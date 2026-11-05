@@ -4,9 +4,33 @@ import { createTag } from '../../../utils/utils.js';
 const mediaQueries = {
   mobile: window.matchMedia('(width < 768px)'),
   tablet: window.matchMedia('(768px <= width < 1280px)'),
+  'tablet-portrait': window.matchMedia('(768px <= width < 1024px)'),
+  'tablet-landscape': window.matchMedia('(1024px <= width < 1280px)'),
+  desktop: window.matchMedia('(width >= 1280px)'),
 };
 
-const VIEWPORT_CLASSES = ['mobile-only', 'tablet-only', 'desktop-only'];
+const isTabletSplit = (section) => !!section.querySelector(':scope > .section-metadata.tablet-split');
+
+const getViewports = (count, split) => {
+  if (count === 2) return [['mobile'], ['tablet', 'desktop']];
+  if (count >= 4 && split) return [['mobile'], ['tablet-portrait'], ['tablet-landscape'], ['desktop']];
+  return [['mobile'], ['tablet'], ['desktop']];
+};
+
+function applyPerViewport(sets, section, apply) {
+  if (sets.length === 1) {
+    apply(sets[0]);
+    return;
+  }
+  const split = isTabletSplit(section);
+  const viewports = getViewports(sets.length, split);
+  const isActive = (vps) => vps.some((vp) => mediaQueries[vp].matches);
+  const update = () => apply(sets[viewports.findIndex(isActive)]);
+  update();
+  // All viewports but desktop, so any viewport change fires; shared by rows to keep their order.
+  const queries = split ? ['mobile', 'tablet-portrait', 'tablet-landscape'] : ['mobile', 'tablet'];
+  queries.forEach((vp) => mediaQueries[vp].addEventListener('change', update));
+}
 
 export function handleBackground(div, section) {
   const items = div.background.content.map((el, i) => {
@@ -23,32 +47,15 @@ export function handleBackground(div, section) {
 
   section.classList.add('has-background');
 
-  const binaryVP = [['mobile-only'], ['tablet-only', 'desktop-only']];
-  const allVP = VIEWPORT_CLASSES.map((vp) => [vp]);
-  const viewports = items.length === 2 ? binaryVP : allVP;
-
+  const viewports = getViewports(items.length, isTabletSplit(section));
   const bgContainer = createTag('div', { class: 'section-background' });
 
-  items.forEach((item, i) => {
-    if (item.type === 'video') {
-      if (items.length > 1 && i < viewports.length) {
-        item.value.classList.add(...viewports[i]);
-      }
-      bgContainer.append(item.value);
-    } else if (item.type === 'image') {
-      if (items.length > 1 && i < viewports.length) {
-        item.value.classList.add(...viewports[i]);
-      }
-      handleFocalpoint(item.value, item.el);
-      bgContainer.append(item.value);
-    } else if (item.type === 'color') {
-      const colorDiv = createTag('div');
-      if (items.length > 1 && i < viewports.length) {
-        colorDiv.classList.add(...viewports[i]);
-      }
-      colorDiv.style.background = item.value;
-      bgContainer.append(colorDiv);
-    }
+  items.slice(0, viewports.length).forEach((item, i) => {
+    const node = item.type === 'color' ? createTag('div') : item.value;
+    if (items.length > 1) node.classList.add(...viewports[i].map((vp) => `${vp}-only`));
+    if (item.type === 'image') handleFocalpoint(item.value, item.el);
+    if (item.type === 'color') node.style.background = item.value;
+    bgContainer.append(node);
   });
 
   section.insertAdjacentElement('afterbegin', bgContainer);
@@ -73,8 +80,9 @@ function handleBackgroundControls(section) {
       control.setAttribute('aria-controls', video.id);
     }
     // Carry the container's viewport classes onto the control so CSS can gate it.
-    VIEWPORT_CLASSES.filter((vp) => container?.classList.contains(vp))
-      .forEach((vp) => control.classList.add(vp));
+    Object.keys(mediaQueries).map((vp) => `${vp}-only`)
+      .filter((cls) => container?.classList.contains(cls))
+      .forEach((cls) => control.classList.add(cls));
     host.append(control);
   });
 }
@@ -88,48 +96,9 @@ export async function handleStyle(text, section) {
 
   if (styleSets.length === 0) return;
 
-  // Single style set - apply statically (backward compatibility)
-  if (styleSets.length === 1) {
-    const styles = styleSets[0];
+  applyPerViewport(styleSets, section, (styles) => {
+    styleSets.forEach((styleSet) => section.classList.remove(...styleSet));
     section.classList.add(...styles);
-
-    return;
-  }
-
-  // Multiple style sets - apply based on viewport
-  const applyStyles = () => {
-    let activeIndex = 0;
-
-    if (styleSets.length === 2) {
-      // Binary: mobile | tablet+desktop
-      activeIndex = mediaQueries.mobile.matches ? 0 : 1;
-    } else if (styleSets.length >= 3) {
-      // Full: mobile | tablet | desktop
-      if (mediaQueries.mobile.matches) {
-        activeIndex = 0;
-      } else if (mediaQueries.tablet.matches) {
-        activeIndex = 1;
-      } else {
-        activeIndex = 2;
-      }
-    }
-
-    // Remove all style classes from all sets
-    styleSets.forEach((styleSet) => {
-      section.classList.remove(...styleSet);
-    });
-
-    // Apply active style set
-    const activeStyles = styleSets[activeIndex];
-    section.classList.add(...activeStyles);
-  };
-
-  // Apply initial styles
-  applyStyles();
-
-  // Add listeners for viewport changes
-  Object.keys(mediaQueries).forEach((key) => {
-    mediaQueries[key].addEventListener('change', applyStyles);
   });
 }
 
@@ -145,7 +114,7 @@ function handleMasonry(text, section) {
   const isStagger = section.className.includes('parallax-stagger-');
   const divs = [...section.querySelectorAll(":scope > div:not([class*='metadata']):not(.section-background)")];
 
-  const applySpans = (rows) => {
+  applyPerViewport(spanSets, section, (rows) => {
     const cards = rows.flatMap((row) => row.map((span, j) => ({
       span,
       index: isStagger ? ((j + 0.5) / row.length).toFixed(2) : undefined,
@@ -159,37 +128,6 @@ function handleMasonry(text, section) {
         div.style.setProperty('--parallax-stagger-index', index);
       }
     });
-  };
-
-  // Single set — apply statically
-  if (spanSets.length === 1) {
-    applySpans(spanSets[0]);
-    return;
-  }
-
-  // Multiple sets — apply based on viewport
-  const applyForViewport = () => {
-    let activeIndex = 0;
-
-    if (spanSets.length === 2) {
-      activeIndex = mediaQueries.mobile.matches ? 0 : 1;
-    } else if (spanSets.length >= 3) {
-      if (mediaQueries.mobile.matches) {
-        activeIndex = 0;
-      } else if (mediaQueries.tablet.matches) {
-        activeIndex = 1;
-      } else {
-        activeIndex = 2;
-      }
-    }
-
-    applySpans(spanSets[activeIndex]);
-  };
-
-  applyForViewport();
-
-  Object.keys(mediaQueries).forEach((key) => {
-    mediaQueries[key].addEventListener('change', applyForViewport);
   });
 }
 

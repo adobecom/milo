@@ -2131,9 +2131,9 @@ export function filterDuplicatedLinkBlocks(blocks) {
   return uniqueBlocks;
 }
 
-export const VIEWPORT_KEYWORDS = ['mobile', 'tablet', 'desktop'];
+export const VIEWPORT_KEYWORDS = ['mobile', 'tablet', 'tablet-portrait', 'tablet-landscape', 'desktop'];
 // TODO: make `-viewport` required post-rollout (drop the bare-keyword fallback)
-const VIEWPORT_DELIMITER = /^(mobile|tablet|desktop)(-viewport)?\s*(\(.*\))?$/s;
+const VIEWPORT_DELIMITER = /^(mobile|tablet|tablet-portrait|tablet-landscape|desktop)(-viewport)?\s*(\(.*\))?$/s;
 
 function isEmptyCell(cell) {
   return !cell || (!cell.children.length && !cell.textContent.trim());

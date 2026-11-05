@@ -12,10 +12,18 @@ understand how it constrains their layout.
 
 | Name | Range | Columns | Typical use |
 |------|-------|---------|-------------|
-| **S** (small) | 0 – 767 px | 6 | Mobile & tablet-portrait.  Simplified, single-column layouts. |
-| **M** (medium) | 768 – 1279 px | 12 | Tablet-landscape.  "Tablet-desktop" feel. |
+| **S** (small) | 0 – 767 px | 6 | Mobile.  Simplified, single-column layouts. |
+| **M** (medium) | 768 – 1279 px | 12 | Tablet.  "Tablet-desktop" feel. |
 | **L** (large) | 1280 – 1440 px | 12 | Standard desktop range. |
 | **XL** (extra-large) | 1441 px + | 12 | HD / stress-test (e.g. 2560 px). |
+
+M can be split at **1024 px** into tablet portrait (768–1023) and
+tablet landscape (1024–1279) through **authoring only**: per-viewport
+block content (`tablet-portrait-viewport` / `tablet-landscape-viewport`,
+see `viewport-content.md`) and per-viewport section metadata
+(`tablet-split`, see below).  The grid and block CSS breakpoints don't
+change; don't add a 1024 px media query to block CSS unless the Figma
+design needs a layout that authoring alone can't produce.
 
 Use **mobile-first** overrides with modern syntax:
 
@@ -76,6 +84,33 @@ In masonry configurations, individual items can span a set number of
 columns using grid-column spans.  The masonry grid itself is defined
 at the section level.  Blocks inside a masonry layout should be
 flexible and not assume a fixed width.
+
+The section's `masonry` metadata row assigns a class per item:
+`span N` → `.grid-span-N`, plus `full-width` and `half-width`.
+
+| Class | S (6 columns) | M / L / XL (12 columns) |
+|-------|---------------|-------------------------|
+| `.grid-span-1` … `.grid-span-12` | full width (span 6) | span 1 … 12 |
+| `.grid-half-width` | span 3 | span 6 |
+| `.grid-full-width` | full width | full width |
+
+---
+
+## Per-viewport section metadata
+
+Section metadata rows (`style`, `layout`, `masonry`, `background`)
+accept one column per viewport:
+
+| Columns | Applied to |
+|---------|-----------|
+| 1 | every viewport |
+| 2 | mobile · tablet + desktop |
+| 3+ | mobile · tablet · desktop (extra columns ignored) |
+| 4+ with `section-metadata (tablet-split)` | mobile · tablet portrait (768–1023) · tablet landscape (1024–1279) · desktop (extra columns ignored) |
+
+Each row is resolved independently, so rows in the same section can
+use different column counts.  Without the `tablet-split` variant,
+4-column rows keep the 3-viewport mapping.
 
 ---
 

@@ -9,7 +9,7 @@ block.
 ## Inputs
 
 - **Figma frame URL** (fileKey and nodeId)
-- **Viewport label** (mobile, tablet, or desktop)
+- **Viewport label** (mobile, tablet, tablet-portrait, tablet-landscape, or desktop)
 
 ---
 

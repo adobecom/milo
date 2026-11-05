@@ -444,11 +444,11 @@
     &.hero {
       height: 1040px;
 
-      &.max-width-8 .foreground {
+      &.max-width-8 {
         --grid-content-width: var(--grid-width-8);
       }
 
-      &.max-width-10 .foreground {
+      &.max-width-10 {
         --grid-content-width: var(--grid-width-10);
       }
     }
@@ -684,7 +684,8 @@
 
     .media-cell {
       padding-inline: unset;
-      max-width: var(--grid-width-10);
+      /* Fixed 1600px cap; --grid-width-10 would resolve against this cell, not the section */
+      max-width: calc(var(--grid-max-width) * 10 / var(--grid-columns));
 
       .video-container,
       picture {

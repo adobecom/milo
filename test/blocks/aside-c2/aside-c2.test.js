@@ -191,6 +191,26 @@ describe('aside-c2', () => {
     await waitFor(() => heading() === 'Mobile heading' && isMediaFirstInDom(block));
   });
 
+  it('reorders when tablet landscape content switches the media-first variant at 1024', async () => {
+    await setViewport({ width: 900, height: 800 });
+    const block = document.createElement('div');
+    block.className = 'aside-c2 split';
+    const content = (name) => `<div><div><h2>${name}</h2></div><div><picture><img width="960" height="720" alt=""></picture></div></div>`;
+    block.innerHTML = `<div><div>mobile-viewport</div></div>${content('Mobile')}
+      <div><div>tablet-portrait-viewport</div></div>${content('Portrait')}
+      <div><div>tablet-landscape-viewport (media-first)</div></div>${content('Landscape')}
+      <div><div>desktop-viewport</div></div>${content('Desktop')}`;
+    document.body.append(block);
+    init(block);
+    const heading = () => block.querySelector('h2').textContent;
+    expect(heading()).to.equal('Portrait');
+    expect(isMediaFirstInDom(block)).to.be.false;
+    await setViewport({ width: 1100, height: 800 });
+    await waitFor(() => heading() === 'Landscape' && isMediaFirstInDom(block));
+    await setViewport({ width: 900, height: 800 });
+    await waitFor(() => heading() === 'Portrait' && !isMediaFirstInDom(block));
+  });
+
   it('keeps a heading that is also a color name as the foreground', () => {
     const block = getBlock('color-heading');
     expect(block.querySelector('.foreground h2').textContent).to.equal('Red');

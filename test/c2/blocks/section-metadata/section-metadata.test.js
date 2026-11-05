@@ -104,3 +104,94 @@ describe('C2 section metadata bento styles', () => {
       .to.equal('1 / 1.1');
   });
 });
+
+describe('C2 section metadata tablet-split', () => {
+  let stylesheet;
+  let viewport;
+  let section;
+
+  before(async () => {
+    viewport = { width: window.innerWidth, height: window.innerHeight };
+    stylesheet = document.createElement('style');
+    stylesheet.textContent = await readFile({ path: '../../../../libs/c2/blocks/section-metadata/section-metadata.css' });
+    document.head.append(stylesheet);
+  });
+
+  after(async () => {
+    stylesheet.remove();
+    await setViewport(viewport);
+  });
+
+  afterEach(() => section.remove());
+
+  const setup = async (variant, count = 4) => {
+    await setViewport({ width: 1400, height: 800 });
+    const cells = (values) => values.slice(0, count).map((v) => `<div>${v}</div>`).join('');
+    section = document.createElement('div');
+    section.className = 'section';
+    section.innerHTML = `<div class="card"></div>
+      <div class="section-metadata ${variant}">
+        <div><div>style</div>${cells(['vp-0', 'vp-1', 'vp-2', 'vp-3'])}</div>
+        <div><div>masonry</div>${cells(['span 12', 'span 8', 'span 6', 'span 4'])}</div>
+        <div><div>background</div>${cells(['#000', '#111', '#222', '#333'])}</div>
+      </div>`;
+    document.body.append(section);
+    await init(section.querySelector('.section-metadata'));
+  };
+
+  const state = () => ({
+    style: [...section.classList].find((cls) => cls.startsWith('vp-')),
+    span: [...section.querySelector('.card').classList].find((cls) => cls.startsWith('grid-')),
+    backgrounds: [...section.querySelectorAll('.section-background > div')]
+      .map((div, i) => (getComputedStyle(div).display === 'none' ? null : i))
+      .filter((i) => i !== null),
+  });
+
+  const SPANS = ['grid-span-12', 'grid-span-8', 'grid-span-6', 'grid-span-4'];
+
+  it('applies a separate column for tablet portrait and tablet landscape', async () => {
+    await setup('tablet-split');
+    for (const [width, index] of [[600, 0], [900, 1], [1100, 2], [1400, 3]]) {
+      await setViewport({ width, height: 800 });
+      await delay(50);
+      expect(state(), `${width}px`).to.deep.equal({ style: `vp-${index}`, span: SPANS[index], backgrounds: [index] });
+    }
+  });
+
+  [
+    // [columns, width, active column, visible backgrounds]
+    [4, [[600, 0, [0]], [900, 1, [1]], [1100, 1, [1]], [1400, 2, [2]]]],
+    [2, [[600, 0, [0]], [900, 1, [1]], [1400, 1, [1]]]],
+    [1, [[600, 0, [0]], [1400, 0, [0]]]],
+  ].forEach(([count, cases]) => {
+    it(`keeps the existing ${count}-column mapping without the variant`, async () => {
+      await setup('', count);
+      expect(section.querySelector('[class*="tablet-portrait"], [class*="tablet-landscape"]')).to.be.null;
+      for (const [width, index, backgrounds] of cases) {
+        await setViewport({ width, height: 800 });
+        await delay(50);
+        expect(state(), `${width}px`).to.deep.equal({ style: `vp-${index}`, span: SPANS[index], backgrounds });
+      }
+    });
+  });
+
+  [
+    ['', 'x-a | container | x-a', 'container | container', 900, 1400],
+    ['tablet-split', 'x-a | container | x-a | x-a', 'x-b | container', 900, 1100],
+  ].forEach(([variant, style, layout, from, to]) => {
+    it(`keeps a class shared by style and layout when resizing (${variant || 'no variant'})`, async () => {
+      await setViewport({ width: from, height: 800 });
+      const cells = (values) => values.split(' | ').map((v) => `<div>${v}</div>`).join('');
+      section = document.createElement('div');
+      section.className = 'section';
+      section.innerHTML = `<div class="section-metadata ${variant}">
+        <div><div>style</div>${cells(style)}</div><div><div>layout</div>${cells(layout)}</div></div>`;
+      document.body.append(section);
+      await init(section.querySelector('.section-metadata'));
+      expect(section.classList.contains('container'), `${from}px`).to.be.true;
+      await setViewport({ width: to, height: 800 });
+      await delay(50);
+      expect(section.classList.contains('container'), `${to}px`).to.be.true;
+    });
+  });
+});
