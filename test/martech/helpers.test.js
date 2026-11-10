@@ -337,6 +337,81 @@ describe('loadAnalyticsAndInteractionData', () => {
     document.cookie = 'kndctr_9E1005A551ED61CA0A490D45_AdobeOrg_consent=general=in';
   });
 
+  describe('alloy_all writes', () => {
+    const runInteract = () => {
+      window.fetch = () => Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({
+          handle: [
+            {
+              type: 'personalization:decisions',
+              payload: [{
+                decisionId: '1',
+                items: [{ meta: { 'activity.id': '123', 'activity.name': 'act', 'option.name': 'opt' } }],
+              }],
+            },
+            { type: 'activation:pull', payload: [{ segments: [{ id: 'seg1' }, { id: 'seg2' }] }] },
+          ],
+        }),
+      });
+      return loadAnalyticsAndInteractionData({
+        locale: { ietf: 'en-US', prefix: 'us' },
+        env: 'prod',
+        calculatedTimeout: 10000,
+      });
+    };
+    // eslint-disable-next-line no-underscore-dangle
+    const getAdobe = () => window.alloy_all.data._adobe_corpnew.digitalData.adobe;
+
+    afterEach(() => {
+      delete window.alloy_all;
+    });
+
+    it('should write to alloy_all without using or replacing marketingtech get/set', async () => {
+      const mtGet = sinon.stub();
+      const mtSet = sinon.stub();
+      window.alloy_all = { get: mtGet, set: mtSet };
+      const result = await runInteract();
+      expect(result.result.propositions).to.have.lengthOf(1);
+      expect(window.alloy_all.get).to.equal(mtGet);
+      expect(window.alloy_all.set).to.equal(mtSet);
+      expect(mtGet.called).to.be.false;
+      expect(mtSet.called).to.be.false;
+      expect(getAdobe().xlg).to.equal('seg1,seg2');
+      expect(getAdobe().target.response).to.include('T:123:act');
+    });
+
+    it('should write to a plain alloy_all without methods and keep its existing data', async () => {
+      window.alloy_all = {
+        data: {
+          _adobe_corpnew: {
+            digitalData: {
+              page: { pageInfo: { language: 'en-US' } },
+              adobe: { xlg: 'seg0' },
+            },
+          },
+        },
+      };
+      const result = await runInteract();
+      expect(result.result.propositions).to.have.lengthOf(1);
+      expect(window.alloy_all.get).to.be.undefined;
+      // eslint-disable-next-line no-underscore-dangle
+      expect(window.alloy_all.data._adobe_corpnew.digitalData.page.pageInfo.language).to.equal('en-US');
+      expect(getAdobe().xlg).to.equal('seg0,seg1,seg2');
+      expect(getAdobe().target.response).to.include('T:123:act');
+    });
+
+    it('should create alloy_all without methods when it does not exist yet', async () => {
+      delete window.alloy_all;
+      const result = await runInteract();
+      expect(result.result.propositions).to.have.lengthOf(1);
+      expect(window.alloy_all.get).to.be.undefined;
+      expect(window.alloy_all.set).to.be.undefined;
+      expect(getAdobe().xlg).to.equal('seg1,seg2');
+      expect(getAdobe().target.response).to.include('T:123:act');
+    });
+  });
+
   describe('getVisitorStatus', () => {
     let getCookieStub;
     let setCookieStub;
