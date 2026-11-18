@@ -63,7 +63,7 @@
   color: var(--s2a-color-gray-400);
 }
 
-@media (width >= 768px) {
+@container page (width >= 768px) {
   .firefly-globe {
     --globe-runway-height: 340vh;
     --globe-travel-vh: 340vh;

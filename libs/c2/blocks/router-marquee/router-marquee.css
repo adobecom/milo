@@ -526,7 +526,7 @@
 }
 
 /* mobile only */
-@media (width < 768px) {
+@container page (width < 768px) {
   .router-marquee.show-cta .rm-ctas .con-button {
     flex: 1;
   }
@@ -563,14 +563,14 @@
 }
 
 /* mobile & tablet only */
-@media (width < 1280px) {
+@container page (width < 1280px) {
   .router-marquee:not(.show-cta) .rm-ctas .con-button:not(.rm-cta-primary) {
     display: none;
   }
 }
 
 /* tablet up */
-@media (width >= 768px) {
+@container page (width >= 768px) {
   .rm-viewport {
     min-height: max(calc(100vh - var(--rm-lcp-height-offset)), 784px);
     min-height: max(calc(100svh - var(--rm-lcp-height-offset)), 784px); /* stylelint-disable-line unit-no-unknown */
@@ -606,7 +606,7 @@
 }
 
 /* large tablet up */
-@media (width >= 1024px) {
+@container page (width >= 1024px) {
   .router-marquee {
     --grid-margin-width: var(--s2a-spacing-64);
   }
@@ -621,7 +621,7 @@
 }
 
 /* desktop up */
-@media (width >= 1280px) {
+@container page (width >= 1280px) {
   .rm-viewport[data-viewport="tablet"] {
     display: none;
   }
