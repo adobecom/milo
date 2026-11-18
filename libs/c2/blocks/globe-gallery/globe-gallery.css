@@ -7,7 +7,7 @@
   --globe-content-inset: calc(max(0px, 100% - var(--globe-copy-max)) / 2 + var(--globe-copy-pad));
 }
 
-@media (width >= 768px) {
+@container page (width >= 768px) {
   .globe-gallery {
     --globe-formation-vh: 360vh;
     --globe-travel-vh: 240vh;
@@ -178,7 +178,7 @@ html[dir="rtl"] .globe-gallery .globe-arc-copy {
 .globe-gallery .globe-canvas,
 .globe-gallery .globe-a11y-cards { height: 100vh; }
 
-@media (width >= 768px) {
+@container page (width >= 768px) {
   /* Align the copy's left edge with --globe-content-inset. */
   .globe-gallery .globe-arc-copy {
     width: 382px;
