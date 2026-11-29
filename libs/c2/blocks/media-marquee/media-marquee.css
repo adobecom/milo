@@ -1,0 +1,155 @@
+.media-marquee {
+  --media-marquee-title-max: none;
+  --media-marquee-text-max: none;
+  /* stylelint-disable-next-line length-zero-no-unit -- unit needed inside calc() */
+  --media-marquee-header-h: 0px;
+
+  isolation: isolate;
+  position: relative;
+  padding-block: calc(var(--media-marquee-header-h) + var(--s2a-section-spacing-xl)) var(--s2a-section-spacing-4xl);
+  text-align: center;
+
+  &.max-title-12 { --media-marquee-title-max: 12ch; }
+  &.max-title-16 { --media-marquee-title-max: 16ch; }
+  &.max-title-24 { --media-marquee-title-max: 24ch; }
+  &.max-title-32 { --media-marquee-title-max: 32ch; }
+  &.max-text-48 { --media-marquee-text-max: 48ch; }
+  &.max-text-56 { --media-marquee-text-max: 56ch; }
+  &.max-text-64 { --media-marquee-text-max: 64ch; }
+}
+
+/* main is pulled under the global nav; clear it when the marquee leads the page */
+body:has(.global-navigation) main > .section:first-child > .media-marquee:first-child {
+  --media-marquee-header-h: var(--global-height-nav, 80px);
+}
+
+body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:first-child {
+  --media-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--feds-height-breadcrumbs, 33px));
+}
+
+@media (width < 1024px) {
+  body:has(header .feds-localnav-bar) main > .section:first-child > .media-marquee:first-child {
+    --media-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--global-height-breadcrumbs, 46px));
+  }
+}
+
+.media-marquee-background {
+  inset: 0;
+  position: absolute;
+  z-index: -1;
+
+  > div {
+    block-size: 100%;
+  }
+
+  picture,
+  .video-container {
+    block-size: 100%;
+    display: block;
+    inline-size: 100%;
+    margin: 0;
+  }
+
+  img,
+  video {
+    block-size: 100%;
+    inline-size: 100%;
+    object-fit: cover;
+  }
+
+  .tablet-only,
+  .desktop-only {
+    display: none;
+  }
+}
+
+.media-marquee-foreground {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-lg);
+}
+
+.media-marquee-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2a-spacing-xs);
+  inline-size: 100%;
+
+  .eyebrow {
+    font-family: var(--body-font-family);
+  }
+}
+
+.media-marquee-title {
+  max-inline-size: var(--media-marquee-title-max);
+  text-wrap: balance;
+}
+
+.media-marquee-body {
+  max-inline-size: var(--media-marquee-text-max);
+  text-wrap: pretty;
+}
+
+.media-marquee-widget {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-md);
+  inline-size: 100%;
+  max-inline-size: 500px; /* Figma "Widget Slot" pricing column width; no grid token */
+  padding-block-start: var(--s2a-spacing-md);
+
+  .action-area {
+    gap: var(--s2a-spacing-2xs);
+    justify-content: center;
+  }
+}
+
+.media-marquee-price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-xs);
+}
+
+.media-marquee-price-headline {
+  color: var(--s2a-color-content-default);
+  font-family: var(--heading-font-family);
+  font-size: var(--s2a-typography-font-size-heading-5);
+  font-weight: var(--s2a-font-weight-heading);
+  letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+  line-height: var(--s2a-typography-line-height-heading-5);
+  text-wrap: balance;
+}
+
+.media-marquee-price-detail {
+  color: var(--s2a-color-content-subtle);
+  font-size: var(--s2a-typography-font-size-body-md);
+  letter-spacing: var(--s2a-typography-letter-spacing-body-md);
+  line-height: var(--s2a-typography-line-height-body-md);
+}
+
+.media-marquee-widget > .media-marquee-price-detail {
+  max-inline-size: 400px; /* Figma "Body Copy 2" width; no grid token */
+}
+
+@media (width >= 768px) {
+  .media-marquee-background {
+    .mobile-only { display: none; }
+    .tablet-only { display: block; }
+  }
+
+  /* The block owns its container so the background stays full-bleed;
+     mirror section grid-width onto it when the section isn't a container. */
+  .section:not(.container).grid-width-6 .media-marquee-foreground { --grid-content-width: var(--grid-width-6); }
+  .section:not(.container).grid-width-8 .media-marquee-foreground { --grid-content-width: var(--grid-width-8); }
+  .section:not(.container).grid-width-10 .media-marquee-foreground { --grid-content-width: var(--grid-width-10); }
+}
+
+@media (width >= 1280px) {
+  .media-marquee-background {
+    .tablet-only:not(.desktop-only) { display: none; }
+    .desktop-only { display: block; }
+  }
+}

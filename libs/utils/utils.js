@@ -140,6 +140,7 @@ const C2_BLOCKS = [
   'iframe',
   'logo-ticker',
   'martech-metadata',
+  'media-marquee',
   'modal-metadata',
   'modal',
   'news',
