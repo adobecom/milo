@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { PROFILES, withMilolibs, describeProfile } from './lib/profiles.mjs';
 import { measureRun } from './lib/measure.mjs';
 import { buildReport, renderMarkdown } from './lib/report.mjs';
+import { acquireLock, cpuCount, hostLoad, skillFingerprint } from './lib/host.mjs';
 
 function args(argv) {
   const o = {};
@@ -65,10 +66,11 @@ const sides = {
 };
 
 const log = (m) => process.stdout.write(`${m}\n`);
+const { waitedMs } = await acquireLock({ log });
 const browser = await chromium.launch({ args: ['--disable-features=HttpsUpgrades', '--no-default-browser-check'] });
 const block = String(a.block || '').split(',').map((s) => s.trim()).filter(Boolean);
 const federal = a.federal === 'as-is' ? 'as-is' : 'same-origin';
-const all = { meta: { before: sides.before, after: sides.after, runs, warmup, viewports, block, federal, scroll: a.scroll !== false, startedAt: new Date().toISOString(), profiles: Object.fromEntries(viewports.map((v) => [v, describeProfile(v)])) }, runs: [] };
+const all = { meta: { before: sides.before, after: sides.after, runs, warmup, viewports, block, federal, scroll: a.scroll !== false, startedAt: new Date().toISOString(), profiles: Object.fromEntries(viewports.map((v) => [v, describeProfile(v)])), host: { cpus: cpuCount(), loadBefore: hostLoad(), waitedMs }, skill: skillFingerprint() }, runs: [] };
 
 // The blocks the page authors (first class of each div with a class in <main>; EDS markup has no other).
 // A block that was refused or never loaded changes the page's height, requests and shifts: not measurable.
@@ -147,6 +149,7 @@ for (const vp of viewports) {
   }
 }
 await browser.close();
+all.meta.host.loadAfter = hostLoad();
 
 writeFileSync(`${out}/runs.json`, JSON.stringify(all, null, 1));
 const report = buildReport(all);

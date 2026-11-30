@@ -122,6 +122,13 @@ Options:
 
 A full run is about 36 loads and takes 8–12 minutes. Start it in the background and keep working.
 
+**One measurement per machine at a time.** CPU throttling is relative to the host, so two runs at once
+(or a run beside a build) slow each other unevenly and the same code measures differently. `perf.mjs`
+takes a machine-wide lock (`$TMPDIR/milo-perf-verify.lock`) and later runs wait for it, so queuing several
+PRs is safe. A lock whose owner has died is taken over. The report records the host's load average and a
+hash of the skill's code. Load above half the CPUs is flagged. Run the skill from the PR branch's copy,
+not a stale one, and compare reports only when they carry the same hash.
+
 ## What it measures
 
 | Profile | Viewport | CPU | Network |
@@ -165,6 +172,7 @@ busters and `milolibs`/`martech` are dropped. Stacks compare the top three frame
 | TBT rose | Δ median > max(30 ms, 10 % of before, IQR) | regression |
 | New request before LCP | in ≥ half the after loads, < half the before loads — and **not** requested by both sides | regression |
 | A request both sides make crossed LCP earlier | present in ≥ half the loads on both sides; only its position moved | info (an effect of LCP moving, not a cause) |
+| At the LCP line | both sides make it and its median start is within ±100 ms of LCP on both | info, never counted as new, removed or crossed: which side of LCP it lands on is chance |
 | LCP rose | Δ median > max(100 ms, 5 %, IQR) | watch |
 | LCP element changed | most common element differs | watch |
 | Renamed or moved file | same type, same file name, or same JS initiator and size ±5 % | info, not a new request |
@@ -190,6 +198,8 @@ Then work through the report:
   on demand (`await import()` on the interaction), move it to `delayed.js`, or lazy-load it
   (`loading="lazy"`, IntersectionObserver).
 - **No longer before LCP / "still requested, but after LCP now"**: an improvement. Say so in the PR.
+- **At the LCP line**: noise, not a finding. The request starts within 100 ms of LCP on both sides, so
+  the half-the-loads rule flips it between reruns of the same code. Don't report it either way.
 - **Initiator stacks changed**: the same URL is now started by different code. It's expected when
   the PR refactors that path; otherwise it's a hint the change reaches further than intended.
 - **Long-task work that changed**: per-script milliseconds inside long tasks, averaged per load.
@@ -247,5 +257,6 @@ To film the result, run **milo-perf-short** on the same output folder.
 - `lib/profiles.mjs`: device profiles, throttling, the local-libs route.
 - `lib/measure.mjs`: one cold load (observers, CDP network, trace, long-task attribution).
 - `lib/report.mjs`: the comparison, the verdict, report.md and the suggested fixes.
+- `lib/host.mjs`: the machine-wide run lock, the host load and the skill-code hash recorded in each report.
 - `fixcheck.mjs`, `lib/fixcheck.mjs`: the review → fix → re-measure comparison.
 - Output: `runs.json` (every load, raw), `report.json` (comparison), `report.md` (writeup).

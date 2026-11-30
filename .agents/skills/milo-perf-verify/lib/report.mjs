@@ -4,6 +4,7 @@ const quant = (xs, q) => { const s = xs.filter((x) => x != null).sort((p, r) => 
 const iqr = (xs) => { const a = quant(xs, 0.75); const b = quant(xs, 0.25); return a == null ? 0 : a - b; };
 const stat = (xs) => ({ median: median(xs), min: xs.length ? Math.min(...xs.filter((x) => x != null)) : null, max: xs.length ? Math.max(...xs.filter((x) => x != null)) : null, iqr: iqr(xs), n: xs.filter((x) => x != null).length });
 const STABLE = 0.5;
+export const BORDER_MS = 100;
 
 const sigOf = (stack) => stack.slice(0, 3).map((f) => `${f.fn}@${f.url}`).join(' <- ') || '(parser)';
 // The initiator as a person would say it: the JS stack, else what kind of load and from which file.
@@ -97,6 +98,22 @@ function compareViewport(B, A) {
   }
   // Moved across the LCP line: requested in both, but pre-LCP on one side only.
   for (const list of [preDiff.added, preDiff.removed]) for (const x of list) x.alsoLater = (fbAll.get(x.key) || 0) >= STABLE && (faAll.get(x.key) || 0) >= STABLE;
+  // A request that starts right at LCP lands on either side of it by chance, so the half-the-loads rule flips
+  // between runs of the same code. Where its median start is within BORDER_MS of LCP on both sides it is jitter:
+  // listed, never counted. A real deferral moves it well past LCP on one side.
+  const offsetOf = (runs, key) => median(runs.map((r) => {
+    const q = r.requests.find((y) => y.norm === key);
+    return q && r.lcp?.t != null ? q.startMs - r.lcp.t : null;
+  }));
+  for (const list of [preDiff.added, preDiff.removed]) {
+    for (const x of list.filter((y) => y.alsoLater)) {
+      x.offsetBefore = offsetOf(B, x.key); x.offsetAfter = offsetOf(A, x.key);
+      x.borderline = [x.offsetBefore, x.offsetAfter].every((o) => o != null && Math.abs(o) <= BORDER_MS);
+    }
+  }
+  preDiff.borderline = [...preDiff.added, ...preDiff.removed].filter((x) => x.borderline);
+  preDiff.added = preDiff.added.filter((x) => !x.borderline);
+  preDiff.removed = preDiff.removed.filter((x) => !x.borderline);
 
   // Initiator stacks of requests both sides make: did the code path that starts them change?
   const stacks = [];
@@ -167,6 +184,7 @@ function judge(v) {
   if (newBeforeLcp.length) findings.push({ level: 'regression', what: `${newBeforeLcp.length} new request(s) before LCP` });
   if (crossedBeforeLcp.length) findings.push({ level: 'info', what: `${crossedBeforeLcp.length} request(s) both sides make crossed LCP earlier` });
   if (v.preLcp.removed.length) findings.push({ level: 'improvement', what: `${v.preLcp.removed.length} fewer request(s) before LCP` });
+  if (v.preLcp.borderline?.length) findings.push({ level: 'info', what: `${v.preLcp.borderline.length} request(s) at the LCP line (±${BORDER_MS} ms), not counted` });
   if (v.preLcp.moved.length) findings.push({ level: 'info', what: `${v.preLcp.moved.length} renamed/moved` });
   if (v.lcpEl.before !== v.lcpEl.after) findings.push({ level: 'watch', what: 'LCP element changed' });
   if (v.errors.length) findings.push({ level: 'watch', what: `${v.errors.length} run error(s)` });
@@ -307,6 +325,12 @@ export function renderMarkdown(r) {
     const later = (list) => list.filter((x) => !seen.has(x.key));
     reqList('New requests (any time)', later(v.requests.added).map((x) => ({ key: x.key })));
     reqList('Requests no longer made (any time)', later(v.requests.removed).map((x) => ({ key: x.key })));
+    if (v.preLcp.borderline?.length) {
+      L.push(`**At the LCP line** (both sides make it; median start within ±${BORDER_MS} ms of LCP on both, so which side of LCP it lands on is chance — not counted):\n`);
+      const ms = (o) => `${o > 0 ? '+' : ''}${Math.round(o)} ms`;
+      for (const x of v.preLcp.borderline) L.push(`- ${code(x.key)}${x.type ? ` (${x.type})` : ''}: starts at LCP ${ms(x.offsetBefore)} on before, LCP ${ms(x.offsetAfter)} on after (median)`);
+      L.push('');
+    }
     if (!v.preLcp.added.length && !v.preLcp.removed.length) L.push(`No request was added or removed before LCP${v.preLcp.moved.length ? ' (renames aside)' : ''}.\n`);
     L.push(v.stacks.length
       ? `**Initiator stacks changed** for ${v.stacks.length} of ${v.commonCount} requests both sides make:\n\n${v.stacks.slice(0, 10).map((s) => `- ${code(s.key)}  \n  before ${code(s.before)}  \n  after ${code(s.after)}`).join('\n')}\n`
@@ -329,8 +353,14 @@ export function renderMarkdown(r) {
   L.push('- CLS is the web-vitals session-window score of shifts without recent input; "with scroll" adds a scroll to the bottom after load.');
   L.push('- TBT is computed from the Chrome trace: main-thread tasks ≥ 50 ms between FCP and the end of the load window (network quiet for 2 s and at least 4.5 s, past Milo\'s delayed phase).');
   L.push('- A request counts as new/removed only if it appears in at least half the loads on one side and fewer than half on the other. URLs are compared with the Milo origin as `{milo}` and the page origin as `{site}`.');
+  L.push(`- A request both sides make whose median start is within ±${BORDER_MS} ms of LCP on both sides is listed "at the LCP line" and never counted: which side of LCP it lands on is chance.`);
   L.push('- Initiator stacks compare the top three frames (function @ file, no line numbers) of the most common stack per request.');
   L.push('- Lab numbers on a shared laptop: read the deltas against the min–max ranges, not as field data.');
+  if (meta.host) {
+    const busy = meta.host.loadBefore > meta.host.cpus / 2 || meta.host.loadAfter > meta.host.cpus / 2;
+    L.push(`- Host: ${meta.host.cpus} CPUs, 1-min load average ${meta.host.loadBefore} at start, ${meta.host.loadAfter} at end${meta.host.waitedMs ? `; queued ${Math.round(meta.host.waitedMs / 1000)} s behind another perf run` : ''}.${busy ? ' ⚠️ Above half the CPUs: other work competed with the CPU throttle, so timings are less comparable.' : ''}`);
+  }
+  if (meta.skill) L.push(`- Measured by milo-perf-verify \`${meta.skill.hash}\`${meta.skill.git ? ` (${meta.skill.git})` : ''}.`);
   if (meta.federal === 'same-origin') L.push('- Federal content (`{federal}` = `main--federal--adobecom.aem.*`) is served the way production serves it, from the page\'s own origin: each URL is fetched once and replayed under the same throttle, with no extra connection. On localhost and `*.aem.*` Milo loads it cross-origin, which production never does. Pass `--federal as-is` to measure the preview hosts.');
   else if (meta.federal === 'as-is') L.push('- Federal content is measured as is, cross-origin from `main--federal--adobecom.aem.*`; on production it comes from the page\'s own origin, so its cost here is an upper bound.');
   if (meta.block?.length) L.push(`- Blocked on both sides (environment, not the change): ${meta.block.map(code).join(', ')}.`);
