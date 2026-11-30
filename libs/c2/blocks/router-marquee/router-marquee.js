@@ -1001,10 +1001,10 @@ const reorderSlidesMaybe = (el, viewports) => {
   // Accepts a 1-based slide number ("3") or an ordered list ("1,6"), separated by commas,
   // whitespace, or line breaks (separate paragraphs / <br>). Negative numbers count from the
   // end ("-1" is the last slide), resolved per viewport since slide counts can differ.
-  const cell = metadata['starting-marquee']?.content?.[0];
-  const order = (cell?.innerHTML || '')
-    .replace(/<\/p>|<br\s*\/?>/gi, ',')
-    .replace(/<[^>]*>/g, '')
+  const cell = metadata['starting-marquee']?.content?.[0]?.cloneNode(true);
+  cell?.querySelectorAll('br').forEach((br) => br.replaceWith(','));
+  cell?.querySelectorAll('p').forEach((p) => p.append(','));
+  const order = (cell?.textContent || '')
     .split(/[\s,]+/)
     .filter(Boolean)
     .map(Number);
