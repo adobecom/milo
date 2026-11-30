@@ -2257,6 +2257,10 @@
     --hub-hero-height: auto;
   }
 
+  .hub-hero .hub-hero-image-grid-container-col {
+    animation: none !important;
+  }
+
   .hub-hero-header.pinned {
     position: relative;
   }
