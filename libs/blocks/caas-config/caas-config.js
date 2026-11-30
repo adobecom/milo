@@ -1108,7 +1108,9 @@ const Configurator = ({ rootEl, isV2 }) => {
   const [title] = useState(rootEl.querySelector('h1, h2, h3, h4, h5, h6, p'));
   const [error, setError] = useState();
   const [cardMutationObsv, setCardMutationObsv] = useState(null);
-  const [isDarkTheme, setIsDarkTheme] = useState(false);
+  const [isDarkTheme, setIsDarkTheme] = useState(
+    () => localStorage.getItem('configutarorTheme') === 'dark',
+  );
   const previewRoot = useRef(null);
   const [isPanelCollapsed, setIsPanelCollapsed] = useState(
     document.body.classList.contains('panel-collapsed'),
@@ -1118,6 +1120,12 @@ const Configurator = ({ rootEl, isV2 }) => {
     rootEl.classList.toggle('is-dark', isDarkTheme);
     return () => rootEl.classList.remove('is-dark');
   }, [isDarkTheme, rootEl]);
+
+  useEffect(() => {
+    if (isV2) {
+      localStorage.setItem('configutarorTheme', isDarkTheme ? 'dark' : 'light');
+    }
+  }, [isDarkTheme, isV2]);
 
   useEffect(async () => {
     caasFilesLoaded
