@@ -45,7 +45,7 @@ const richText = (nodes = []) => {
         'data-template': data.template,
         href: data.href,
         target: data.target,
-      }, [node.value ?? '', richText(node.content)]);
+      }, node.content ? richText(node.content) : node.value ?? '');
       fragment.append(el);
     }
   }
