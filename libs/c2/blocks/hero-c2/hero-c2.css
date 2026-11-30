@@ -1,7 +1,9 @@
 /* stylelint-disable property-no-unknown, unit-no-unknown */
 
 .hero-c2 {
+  --hero-c2-headline-wrap: balance;
   --hero-c2-media-width: 33%;
+  --hero-c2-subcopy-wrap: pretty;
   --hero-c2-radius: var(--s2a-border-radius-md);
   --hero-c2-nav-h: var(--c2-global-height-nav, 80px);
   --hero-c2-pad-top: calc(var(--hero-c2-nav-h) + var(--s2a-spacing-xl));
@@ -36,10 +38,31 @@
     flex-direction: column;
     gap: var(--s2a-spacing-xs);
 
-    .heading-2,
-    p {
-      text-wrap: balance;
+    :is(h1, h2, h3, h4, h5, h6) {
+      max-inline-size: 24ch;
+      text-wrap: var(--hero-c2-headline-wrap);
     }
+
+    p:not(.eyebrow) {
+      max-inline-size: 56ch;
+      text-wrap: var(--hero-c2-subcopy-wrap);
+    }
+  }
+
+  &.headline-wrap-balance {
+    --hero-c2-headline-wrap: balance;
+  }
+
+  &.headline-wrap-pretty {
+    --hero-c2-headline-wrap: pretty;
+  }
+
+  &.subcopy-wrap-balance {
+    --hero-c2-subcopy-wrap: balance;
+  }
+
+  &.subcopy-wrap-pretty {
+    --hero-c2-subcopy-wrap: pretty;
   }
 
   .hero-c2-media-area {
@@ -73,7 +96,14 @@
   }
 
   &.glassy {
+    --hero-c2-glass-edge: var(--s2a-color-transparent-white-04);
+    --hero-c2-glass-tint: var(--s2a-color-transparent-black-16);
     --hero-c2-radius: var(--s2a-border-radius-xs);
+
+    .dark & {
+      --hero-c2-glass-edge: var(--s2a-color-transparent-white-16);
+      --hero-c2-glass-tint: var(--s2a-color-transparent-white-16);
+    }
 
     /* Keep the frame's drop shadow visible */
     .hero-c2-media-area {
@@ -83,9 +113,11 @@
 
   &.glassy .hero-c2-media-bg {
     backdrop-filter: blur(calc(var(--s2a-blur-md) / 2));
-    background: var(--s2a-color-transparent-white-04);
+    background-image:
+      linear-gradient(var(--s2a-color-transparent-white-04), var(--s2a-color-transparent-white-04)),
+      linear-gradient(var(--hero-c2-glass-tint), var(--hero-c2-glass-tint));
+    border: var(--s2a-border-width-sm) solid var(--hero-c2-glass-edge);
     box-shadow:
-      inset 0 0 0 var(--s2a-border-width-sm) var(--s2a-color-gray-25),
       0 32px 64px var(--s2a-color-transparent-black-16),
       0 12px 24px rgb(0 0 0 / 14%),
       0 4px 8px var(--s2a-color-transparent-black-12);
@@ -102,6 +134,7 @@
     inline-size: var(--hero-c2-media-width);
     min-inline-size: min(250px, 100%);
     position: relative;
+    z-index: 1;
 
     img,
     video {
@@ -123,6 +156,12 @@
 
   &.media-full {
     --hero-c2-media-width: 100%;
+  }
+
+  /* avoid bg play/pause covered by media */
+  :root &.media-v-end .hero-c2-media-bg button.play-pause-button {
+    inset-block: var(--s2a-spacing-md) auto;
+    inset-inline: var(--s2a-spacing-md) auto;
   }
 
   &.media-v-start .hero-c2-media {

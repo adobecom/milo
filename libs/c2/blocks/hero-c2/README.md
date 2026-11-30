@@ -18,7 +18,9 @@ Two rows, read by position. The left cell is merged down across both rows and sp
 - **media-bg**: image, video, or a CSS color/gradient as plain text. It fills the media area.
 - **media**: optional image or video, centered over the media-bg. It is the last cell of the second row.
 
-Empty cells render nothing. Without `+++` lines, the second row's first cell is read as the widget and a third row as the footer.
+The media comes before the media-bg in the DOM, so keyboard focus reaches the media first. A video media-bg keeps its pause button above the media, and `media-v-end` moves that button to the top left.
+
+Empty cells render nothing.
 
 ## Variants
 
@@ -27,6 +29,7 @@ Empty cells render nothing. Without `+++` lines, the second row's first cell is 
 - `media-bg-full-width`: like `media-bg-full-height`, but the media-bg always runs to the right edge of the screen.
 - `media-wide`, `media-xtra-wide`, `media-full`: the media is 33% of the media area wide by default, and at least 250px (never wider than the media area); these make it 50%, 75%, or 100%. The media never grows the media area: a media taller than the area scales down to fit it and stays against the edge set by its placement variants.
 - `media-v-start`, `media-v-end`, `media-h-start`, `media-h-end`: place the media at the start or end of the media-bg, vertically or horizontally. Combine one of each for a corner. The media is centered on any axis without a variant.
+- `headline-wrap-balance`, `headline-wrap-pretty`, `subcopy-wrap-balance`, `subcopy-wrap-pretty`: set `text-wrap` on the heading or the subcopy (the paragraphs of the text cell other than the eyebrow). Without them the heading balances and the subcopy is pretty. The heading is capped at 24ch and the subcopy at 56ch, inside the content column.
 - `glassy`: puts the media-bg in a translucent, blurred frame with a thin border and shadow.
 - `merch`, `event`: block-level only. Set them on the block name, not on a viewport marker.
 

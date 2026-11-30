@@ -70,15 +70,12 @@ function extractAfterDividers(cell) {
 }
 
 function decorate(block, buildWidget) {
-  const [textRow, secondRow, footerRow] = block.children;
+  const [textRow, mediaRow] = block.children;
   const [text, mediaBgCell] = textRow?.children || [];
-  const secondCells = [...(secondRow?.children || [])];
-  const media = secondCells.at(-1);
+  const media = mediaRow?.lastElementChild;
   if (!text) return;
 
-  const [splitWidget, splitFooter] = extractAfterDividers(text);
-  const widgetCell = splitWidget || (secondCells.length > 1 ? secondCells[0] : null);
-  const footer = splitFooter || footerRow?.children[0];
+  const [widgetCell, footer] = extractAfterDividers(text);
 
   decorateCopy(text);
   const content = createTag('div', { class: 'hero-c2-content' }, text);
@@ -93,12 +90,12 @@ function decorate(block, buildWidget) {
   }
 
   const mediaArea = createTag('div', { class: 'hero-c2-media-area' });
-  const mediaBg = decorateBackground(mediaBgCell);
-  if (mediaBg) mediaArea.append(mediaBg);
   if (hasContent(media)) {
     media.classList.add('hero-c2-media');
     mediaArea.append(media);
   }
+  const mediaBg = decorateBackground(mediaBgCell);
+  if (mediaBg) mediaArea.append(mediaBg);
 
   const inner = createTag('div', { class: 'hero-c2-inner container' });
   inner.append(content, mediaArea);

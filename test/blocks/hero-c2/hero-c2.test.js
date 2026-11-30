@@ -14,6 +14,7 @@ const ICON = '<picture><img src="/federal/assets/svgs/photoshop.svg" alt="" load
 const COPY = `<p>${ICON} Photoshop</p><h1>Heading</h1><p>Body</p>`;
 const BUTTONS = '<p><em><a href="/one">One</a></em> <strong><a href="/two">Two</a></strong></p>';
 
+const left = (...parts) => parts.join('<p>+++</p>');
 const row = (...cells) => `<div>${cells.map((cell) => `<div>${cell}</div>`).join('')}</div>`;
 
 async function build(classes, ...rows) {
@@ -39,7 +40,7 @@ describe('hero-c2', () => {
 
   describe('structure', () => {
     it('replaces the rows with an inner container holding content and media area', async () => {
-      const block = await build('', row(COPY, IMAGE), row('', IMAGE), row('Footer'));
+      const block = await build('', row(COPY, IMAGE), row('', IMAGE));
       expect(block.children.length).to.equal(1);
       const inner = block.firstElementChild;
       expect(inner.classList.contains('hero-c2-inner')).to.be.true;
@@ -62,9 +63,9 @@ describe('hero-c2', () => {
     it('uses an image cell as the media-bg and a second-row image as the media', async () => {
       const block = await build('', row(COPY, IMAGE), row('', IMAGE));
       const mediaArea = block.querySelector('.hero-c2-media-area');
-      expect(mediaArea.children[0].classList.contains('hero-c2-media-bg')).to.be.true;
-      expect(mediaArea.children[0].querySelector('img')).to.exist;
-      expect(mediaArea.children[1].classList.contains('hero-c2-media')).to.be.true;
+      expect(mediaArea.children[0].classList.contains('hero-c2-media')).to.be.true;
+      expect(mediaArea.children[1].classList.contains('hero-c2-media-bg')).to.be.true;
+      expect(mediaArea.children[1].querySelector('img')).to.exist;
     });
 
     it('turns plain text into a CSS background', async () => {
@@ -89,7 +90,7 @@ describe('hero-c2', () => {
 
   describe('footer', () => {
     it('adds the footer as a caption after the widget', async () => {
-      const block = await build('', row(COPY, ''), row(BUTTONS, ''), row('Footer text'));
+      const block = await build('', row(left(COPY, BUTTONS, '<p>Footer text</p>'), ''), row('', IMAGE));
       const content = block.querySelector('.hero-c2-content');
       const footer = content.lastElementChild;
       expect(footer.classList.contains('hero-c2-footer')).to.be.true;
@@ -98,7 +99,7 @@ describe('hero-c2', () => {
     });
 
     it('omits the footer when empty', async () => {
-      const block = await build('', row(COPY, ''), row(BUTTONS, ''), row('', ''));
+      const block = await build('', row(left(COPY, BUTTONS), ''), row('', IMAGE));
       expect(block.querySelector('.hero-c2-footer')).to.be.null;
     });
   });
@@ -150,7 +151,7 @@ describe('hero-c2', () => {
 
   describe('plain widget', () => {
     it('keeps the media out of the buttons\' supplemental text', async () => {
-      const block = await build('', row(COPY, ''), row(BUTTONS, IMAGE));
+      const block = await build('', row(left(COPY, BUTTONS), ''), row('', IMAGE));
       const media = block.querySelector('.hero-c2-media');
       expect(media.classList.contains('supplemental-text')).to.be.false;
       expect(media.classList.contains('body-xl')).to.be.false;
@@ -162,7 +163,7 @@ describe('hero-c2', () => {
     });
 
     it('does not load merch code or styles', async () => {
-      await build('', row(COPY, ''), row(BUTTONS, ''));
+      await build('', row(left(COPY, BUTTONS), ''), row('', IMAGE));
       expect(document.querySelector('link[href*="merch-widget"]')).to.be.null;
     });
   });
@@ -171,7 +172,7 @@ describe('hero-c2', () => {
     const EVENT = '<p><strong>March 22</strong></p><p>Pre-conference</p><p><strong>March 23-25</strong></p><p>Las Vegas</p>';
 
     it('groups each bold date with the details after it', async () => {
-      const block = await build('event', row(COPY, ''), row(EVENT + BUTTONS, ''));
+      const block = await build('event', row(left(COPY, EVENT + BUTTONS), ''), row('', IMAGE));
       const dates = [...block.querySelectorAll('.hero-c2-event-date')];
       expect(dates.map((date) => date.textContent.trim())).to.deep.equal([
         'March 22Pre-conference',
@@ -181,7 +182,7 @@ describe('hero-c2', () => {
     });
 
     it('keeps the buttons after the dates, outside them', async () => {
-      const block = await build('event', row(COPY, ''), row(EVENT + BUTTONS, ''));
+      const block = await build('event', row(left(COPY, EVENT + BUTTONS), ''), row('', IMAGE));
       const widget = block.querySelector('.hero-c2-widget');
       expect(widget.classList.contains('hero-c2-event')).to.be.true;
       expect(widget.firstElementChild.classList.contains('hero-c2-event-dates')).to.be.true;
@@ -194,7 +195,7 @@ describe('hero-c2', () => {
     const MERCH = '<p><mas-field field="description"></mas-field></p>';
 
     it('builds the shared merch widget and loads its stylesheet', async () => {
-      const block = await build('merch', row(COPY, ''), row(MERCH + BUTTONS, ''));
+      const block = await build('merch', row(left(COPY, MERCH + BUTTONS), ''), row('', IMAGE));
       const widget = block.querySelector('.hero-c2-widget');
       expect(widget.classList.contains('merch-widget-c2')).to.be.true;
       expect(widget.querySelector('.merch-widget-content')).to.exist;
@@ -202,10 +203,27 @@ describe('hero-c2', () => {
     });
 
     it('applies block-level text overrides to the widget content', async () => {
-      const block = await build('merch body-lg', row(COPY, ''), row(MERCH, ''));
+      const block = await build('merch body-lg', row(left(COPY, MERCH), ''), row('', IMAGE));
       const description = block.querySelector('.merch-widget-content > div');
       expect(description.classList.contains('body-lg')).to.be.true;
       expect(description.classList.contains('body-md')).to.be.false;
+    });
+  });
+
+  describe('text wrap', () => {
+    it('balances the heading and prettifies the subcopy by default, with ch caps', async () => {
+      const block = await build('', row(COPY, ''));
+      const heading = getComputedStyle(block.querySelector('h1'));
+      const subcopy = getComputedStyle(block.querySelector('.hero-c2-header p:not(.eyebrow)'));
+      expect([heading.textWrap, subcopy.textWrap]).to.deep.equal(['balance', 'pretty']);
+      expect(heading.maxWidth).to.not.equal('none');
+      expect(subcopy.maxWidth).to.not.equal('none');
+    });
+
+    it('lets variants override the wrap of the heading and the subcopy', async () => {
+      const block = await build('headline-wrap-pretty subcopy-wrap-balance', row(COPY, ''));
+      expect(getComputedStyle(block.querySelector('h1')).textWrap).to.equal('pretty');
+      expect(getComputedStyle(block.querySelector('.hero-c2-header p:not(.eyebrow)')).textWrap).to.equal('balance');
     });
   });
 
@@ -240,6 +258,23 @@ describe('hero-c2', () => {
       };
       expect(await shadow('')).to.equal('none');
       expect(await shadow('glassy')).to.not.equal('none');
+    });
+
+    it('switches the glass edge and tint under a dark ancestor', async () => {
+      await setViewport({ width: 1280, height: 800 });
+      const glass = async () => {
+        const block = await build('glassy', row(COPY, IMAGE));
+        const style = getComputedStyle(block.querySelector('.hero-c2-media-bg'));
+        return [style.borderTopColor, style.backgroundImage];
+      };
+      const [lightEdge, lightFill] = await glass();
+      expect(lightEdge).to.equal('rgba(255, 255, 255, 0.04)');
+      expect(lightFill).to.contain('rgba(0, 0, 0, 0.16)');
+      document.body.classList.add('dark');
+      const [darkEdge, darkFill] = await glass();
+      document.body.classList.remove('dark');
+      expect(darkEdge).to.equal('rgba(255, 255, 255, 0.16)');
+      expect(darkFill).to.not.contain('rgba(0, 0, 0, 0.16)');
     });
 
     it('sizes the media as a share of the media area', async () => {
