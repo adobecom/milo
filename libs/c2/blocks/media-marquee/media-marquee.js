@@ -2,6 +2,8 @@ import { createTag } from '../../../utils/utils.js';
 import { decorateBlockBg, decorateBlockText, decorateButtons, decorateViewportContent } from '../../../utils/decorate.js';
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
+const PRICE = '[is="inline-price"], mas-field[field="prices"]';
+const MAS_CTAS = 'mas-field[field^="ctas"]';
 
 const hasContent = (cell) => !!cell && (!!cell.textContent.trim() || !!cell.querySelector('img, video'));
 
@@ -16,33 +18,19 @@ function decorateEyebrow(eyebrow) {
   eyebrow.classList.add('eyebrow');
 }
 
-// Widget row: optional price headline + detail lines, then the CTAs.
+// Widget row: text and OST/MAS price lines in authored order, plus CTAs.
 function decorateWidget(cell) {
   decorateButtons(cell, 'button-md');
-  const items = [...cell.children].filter((child) => child.classList.contains('action-area') || hasContent(child));
+  const items = [...cell.children].filter((child) => child.matches('.action-area, mas-field') || hasContent(child));
   if (!items.length) return null;
 
-  const widget = createTag('div', { class: 'media-marquee-widget' });
-  const price = createTag('div', { class: 'media-marquee-price' });
-  let textIndex = 0;
   items.forEach((item) => {
-    if (item.classList.contains('action-area')) {
-      widget.append(item);
-      return;
-    }
+    if (item.matches(`.action-area, ${MAS_CTAS}`)) return;
     stripTypeClasses(item);
-    if (textIndex === 0) {
-      item.classList.add('media-marquee-price-headline');
-      price.append(item);
-      widget.append(price);
-    } else {
-      item.classList.add('media-marquee-price-detail');
-      // The line right after the headline (commitment type) groups with it.
-      (textIndex === 1 ? price : widget).append(item);
-    }
-    textIndex += 1;
+    const isPrice = item.matches(`${PRICE}, :has(${PRICE})`);
+    item.classList.add(isPrice ? 'media-marquee-price' : 'media-marquee-widget-text');
   });
-  return widget;
+  return createTag('div', { class: 'media-marquee-widget' }, items);
 }
 
 function decorateCopy(copy) {

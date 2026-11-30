@@ -108,12 +108,6 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
 }
 
 .media-marquee-price {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2a-spacing-xs);
-}
-
-.media-marquee-price-headline {
   color: var(--s2a-color-content-default);
   font-family: var(--heading-font-family);
   font-size: var(--s2a-typography-font-size-heading-5);
@@ -123,14 +117,11 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   text-wrap: balance;
 }
 
-.media-marquee-price-detail {
+.media-marquee-widget-text {
   color: var(--s2a-color-content-subtle);
   font-size: var(--s2a-typography-font-size-body-md);
   letter-spacing: var(--s2a-typography-letter-spacing-body-md);
   line-height: var(--s2a-typography-line-height-body-md);
-}
-
-.media-marquee-widget > .media-marquee-price-detail {
   max-inline-size: 400px; /* Figma "Body Copy 2" width; no grid token */
 }
 
