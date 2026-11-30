@@ -194,7 +194,7 @@ async function routeFederal(context) {
 
 // One cold load. opts: { url, profile, localPort, scroll, video: { dir } , trace }
 export async function measureRun(browser, opts) {
-  const { url, profile, localPort, scroll = true, video, trace = true, block = [], federal = 'same-origin', blocks: authoredBlocks = null, scrollPauseMs = 350, scrollCapMs = 15000 } = opts;
+  const { url, profile, localPort, scroll = true, video, trace = true, block = [], federal = 'same-origin', blocks: authoredBlocks = null } = opts;
   const p = PROFILES[profile];
   const contextOpts = { ...p.context, ignoreHTTPSErrors: false, serviceWorkers: 'block' };
   if (video) contextOpts.recordVideo = { dir: video.dir, size: p.context.viewport };
@@ -246,14 +246,14 @@ export async function measureRun(browser, opts) {
 
   let afterScroll = null;
   if (scroll && !navError) {
-    await page.evaluate(async (pause) => {
+    await page.evaluate(async () => {
       const step = Math.round(window.innerHeight * 0.8);
       for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
         window.scrollTo(0, y);
-        await new Promise((r) => { setTimeout(r, pause); });
+        await new Promise((r) => { setTimeout(r, 350); });
       }
-    }, scrollPauseMs);
-    await settle(page, net, { quietMs: 1500, minMs: 1000, capMs: scrollCapMs });
+    });
+    await settle(page, net, { quietMs: 1500, minMs: 1000, capMs: 15000 });
     afterScroll = await page.evaluate(() => window.__perf.snapshot());
   }
 

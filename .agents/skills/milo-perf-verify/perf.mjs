@@ -9,8 +9,7 @@
 //     [--scenarios scenarios.json]              # several pages: [{ name, page } | { name, before, after }]
 //     [--ready-blocks chart,tabs]               # blocks timed as "Block ready" (default: blocks the diff changes)
 //     [--local-before-port 6457 --local-after-port 6458]   # both sides ?milolibs=local, each on its own aem up
-//     [--thorough]                              # 5 runs + a warm-up per viewport (default: quick, 2 runs, see below)
-//     [--runs 2] [--max-runs 5] [--warmup 1] [--viewports mobile,tablet,desktop] [--no-scroll] [--martech off]
+//     [--runs 5] [--warmup 1] [--viewports mobile,tablet,desktop] [--no-scroll] [--martech off]
 //     [--changed origin/stage...HEAD --repo ../milo-after]  # prove the changed libs/ files ran on the after side
 //     [--allow-unloaded <block>,...] [--allow-unexercised <path>,...]
 //     [--block geo2.adobe.com]                  # abort a host on both sides (one that hangs from this network)
@@ -21,7 +20,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PROFILES, withMilolibs, describeProfile } from './lib/profiles.mjs';
 import { measureRun } from './lib/measure.mjs';
-import { buildReport, renderMarkdown, decidingCells } from './lib/report.mjs';
+import { buildReport, renderMarkdown } from './lib/report.mjs';
 import { acquireLock, cpuCount, hostLoad, skillFingerprint } from './lib/host.mjs';
 
 function args(argv) {
@@ -72,13 +71,8 @@ for (const s of scenarios) {
     process.exit(2);
   }
 }
-// Quick (default): 2 loads per side, one warm-up per side per scenario, a faster scroll pass, and more loads only
-// for a cell that decides the verdict. --thorough: 5 loads and a warm-up per viewport, nothing adaptive.
-const mode = a.thorough ? 'thorough' : 'quick';
-const runs = Number(a.runs || (mode === 'quick' ? 2 : 5));
-const maxRuns = mode === 'quick' ? Math.max(runs, Number(a['max-runs'] || 5)) : runs;
+const runs = Number(a.runs || 5);
 const warmup = Number(a.warmup ?? 1);
-const scrollOpts = mode === 'quick' ? { scrollPauseMs: 150, scrollCapMs: 5000 } : {};
 const viewports = String(a.viewports || 'mobile,tablet,desktop').split(',').filter((v) => PROFILES[v]);
 const out = resolve(a.out || `tmp/perf/${Date.now()}`);
 mkdirSync(out, { recursive: true });
@@ -97,7 +91,7 @@ const all = {
   meta: {
     // before/after/blocks are the first scenario's, for readers of single-scenario reports (fixcheck, perf-short).
     before: scenarios[0].sides.before, after: scenarios[0].sides.after,
-    mode, runs, maxRuns, warmup, viewports, block, federal, scroll: a.scroll !== false, startedAt: new Date().toISOString(),
+    runs, warmup, viewports, block, federal, scroll: a.scroll !== false, startedAt: new Date().toISOString(),
     profiles: Object.fromEntries(viewports.map((v) => [v, describeProfile(v)])),
     host: { cpus: cpuCount(), loadBefore: hostLoad(), waitedMs }, skill: skillFingerprint(),
   },
@@ -157,7 +151,7 @@ const waitFor = (s, side) => s.blocks[side].filter((n) => !allowUnloaded.include
 const measurePair = async (s, si, vp, i) => {
   const order = i % 2 ? ['after', 'before'] : ['before', 'after'];
   for (const side of order) {
-    const r = await measureRun(browser, { url: s.sides[side].url, profile: vp, localPort: s.sides[side].port, scroll: a.scroll !== false, block, federal, blocks: waitFor(s, side), ...scrollOpts });
+    const r = await measureRun(browser, { url: s.sides[side].url, profile: vp, localPort: s.sides[side].port, scroll: a.scroll !== false, block, federal, blocks: waitFor(s, side) });
     r.side = side; r.run = i; r.scenario = si;
     const bad = blockProblems(s, side, r);
     if (side === 'after') for (const p of s.exercised) if (!requested(r, p)) bad.push(`${p} (changed) was never requested`);
@@ -172,7 +166,7 @@ const stop = async (m) => { process.stderr.write(`not measurable: ${m}\n`); awai
 for (const [vi, vp] of viewports.entries()) {
   for (const [si, s] of scenarios.entries()) {
     s.exercised ??= new Set();
-    for (let w = 0; w < (mode === 'quick' && vi > 0 ? 0 : warmup); w += 1) {
+    for (let w = 0; w < warmup; w += 1) {
       for (const side of ['before', 'after']) {
         log(`warm-up ${vp} ${s.name} ${side}`);
         const wr = await measureRun(browser, { url: s.sides[side].url, profile: vp, localPort: s.sides[side].port, scroll: false, trace: false, block, federal, blocks: waitFor(s, side) });
@@ -190,16 +184,6 @@ for (const [vi, vp] of viewports.entries()) {
     const missed = mustRun.filter((p) => !scenarios.some((s) => s.exercised.has(p)));
     if (missed.length) await stop(`no scenario requests ${missed.join(', ')}. Add a scenario that runs it (milo-local-testpage), or pass --allow-unexercised <path> once you've checked it is off the load path.`);
   }
-}
-// One escalation round: more loads only where a near-floor cell would change the verdict.
-all.meta.extra = [];
-if (maxRuns > runs) {
-  const cells = decidingCells(buildReport(all));
-  for (const c of cells) {
-    log(`re-measuring ${c.viewport} ${scenarios[c.scenario].name}: ${c.metric} could change ${c.verdict.toUpperCase()}`);
-    for (let i = runs; i < maxRuns; i += 1) await measurePair(scenarios[c.scenario], c.scenario, c.viewport, i);
-  }
-  all.meta.extra = cells;
 }
 all.meta.exercised = scenarios.map((s) => [...s.exercised]);
 await browser.close();

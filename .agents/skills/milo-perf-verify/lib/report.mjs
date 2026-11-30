@@ -216,45 +216,6 @@ export function levelOf(findings) {
   return has('improvement') ? 'improved' : 'neutral';
 }
 
-// Quick runs (n = 2) leave some cells near the jitter floor. Only the ones that decide the verdict are worth
-// more loads: a cell whose dot, flipped (red/green → ⚪, or a near-floor ⚪ → its sign), changes the PR's verdict.
-// Everything else stays at n = 2 and is the agent's call to explain.
-const ROW_KEYS = { lcp: ['lcp'], cls: ['clsLoad', 'clsScroll'], tbt: ['tbt'], preLcpRequests: ['preLcpRequests'], preLcpKB: ['preLcpKB'], blockReady: ['blockReady'] };
-const borderline = (v, k) => {
-  const m = v.metrics[k];
-  if (!m || m.before.median == null || m.after.median == null) return false;
-  const d = Math.abs(metricDelta(v, k)); const lim = noiseLimit(v, k);
-  const overlap = !(m.after.min > m.before.max || m.after.max < m.before.min);
-  return direction(v, k) ? (d < 2 * lim || overlap) : d > 0.5 * lim;
-};
-// Fragile: a metric dot near the floor, or a request-set finding (new / fewer before LCP) from under 3 loads a
-// side, where "in at least half the loads" is one load. A cell decides the verdict when dropping its fragile
-// findings, or turning one near-floor ⚪ into its sign, changes the PR's verdict or its scenario's verdict.
-export function decidingCells(r) {
-  const all = r.scenarios.flatMap((sc, si) => r.meta.viewports.map((vp) => ({ si, vp, v: sc.viewports[vp] })));
-  const swap = (cell, findings, cells) => levelOf(cells.flatMap((c) => (c === cell ? findings : c.v.findings)));
-  // Both the PR's verdict and the cell's scenario verdict are what a reader sees, so either flipping counts.
-  const changes = (cell, findings) => swap(cell, findings, all) !== r.verdict
-    || swap(cell, findings, all.filter((c) => c.si === cell.si)) !== r.scenarios[cell.si].verdict;
-  const out = [];
-  for (const cell of all) {
-    const { v } = cell;
-    const few = Math.min(v.metrics.lcp.before.n, v.metrics.lcp.after.n) < 3;
-    const fragileRow = (row) => ROW_KEYS[row].some((k) => borderline(v, k));
-    const fragile = (f) => (f.metric ? rowDirection(v, f.metric) && fragileRow(f.metric) : few && /before LCP$/.test(f.what) && f.level !== 'info');
-    const why = [];
-    const robust = v.findings.filter((f) => !fragile(f));
-    if (robust.length !== v.findings.length && changes(cell, robust)) why.push(...v.findings.filter(fragile).map((f) => f.what));
-    for (const row of Object.keys(ROW_KEYS)) {
-      if (rowDirection(v, row) || !fragileRow(row)) continue;
-      const k = ROW_KEYS[row].find((x) => borderline(v, x));
-      if (changes(cell, [...v.findings, { level: metricDelta(v, k) > 0 ? 'regression' : 'improvement', metric: row }])) why.push(`${row} near the floor`);
-    }
-    if (why.length) out.push({ scenario: cell.si, viewport: cell.vp, metric: why.join('; '), verdict: r.verdict });
-  }
-  return out;
-}
-
 export function buildReport(all) {
   const readyBlocks = all.meta.readyBlocks || [];
   // Reports from before scenarios had one page: the meta's before/after.
@@ -413,9 +374,7 @@ export function renderMarkdown(r) {
   const fixes = r.scenarios.flatMap((sc) => suggestFixes({ meta, viewports: sc.viewports }).map((f) => (r.scenarios.length > 1 ? f.replace(/^- /, `- ${sc.name}: `) : f)));
   if (fixes.length) L.push('**To make it neutral or better** (from the evidence; check against the code):', '', ...[...new Set(fixes)], '');
   L.push('<details><summary>Setup, before/after values, requests and stacks</summary>', '');
-  L.push(meta.mode === 'quick'
-    ? `Quick run: ${meta.runs} cold loads per side per viewport, interleaved, after one warm-up per side per scenario; medians with min–max. ${meta.extra?.length ? `Re-measured to ${meta.maxRuns} loads because they decide the verdict: ${meta.extra.map((x) => `${r.scenarios[x.scenario].name} ${x.viewport} ${x.metric}`).join(', ')}.` : 'No cell was close enough to the jitter floor to change the verdict, so none was re-measured.'}`
-    : `${meta.runs} cold loads per side per viewport, interleaved, after ${meta.warmup} warm-up load${meta.warmup === 1 ? '' : 's'}; medians with min–max.`);
+  L.push(`${meta.runs} cold loads per side per viewport, interleaved, after ${meta.warmup} warm-up load${meta.warmup === 1 ? '' : 's'}; medians with min–max.`);
   if (meta.changed?.range) {
     const ran = meta.changed.files.filter((f) => !meta.changed.allowed.some((x) => f.includes(x)));
     const skipped = meta.changed.files.filter((f) => meta.changed.allowed.some((x) => f.includes(x)));

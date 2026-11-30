@@ -44,6 +44,8 @@ nothing on the default page. Measuring only the PR's one Test URL is how a 5 s L
    place doesn't hide a cost in another;
 4. **no page covers a case:** build it with **milo-local-testpage** (from the PR's test mocks, or your own
    markup) so the result is predictable, and measure in local mode. Say in the comment that you built it.
+   A PR's test page often shows only what already existed: on #7236 the 23-chart page had no `bar-line`
+   chart, so it read neutral, while the built `bar-line` page showed LCP +2.5 s on mobile.
 
 Put them in a scenarios file and pass `--scenarios`:
 
@@ -70,6 +72,10 @@ each warm-up load the run stops as **not measurable** (exit 2) when:
   `data-block-status="loaded"`), on either side;
 - a scenario requested none of the changed or expected `libs/` files on the after side, or the
   scenarios together missed one: that logic never ran.
+
+A site page with `?milolibs=local` can author blocks that live in the site's own code, not in Milo (bacom's
+`breadcrumbs`, `card-horizontal`). They never load from localhost on either side: excuse them with
+`--allow-unloaded`, which also stops the run waiting for them on every load.
 
 A changed file that only loads on interaction (say `modal.css`) can be excused with
 `--allow-unexercised <path>`, once you've checked that it's off the load path. Say why in the
@@ -142,9 +148,8 @@ Options:
 | `--scenarios <file.json>` | one scenario from `--page` / `--before` `--after` | The scenarios (Step 1). |
 | `--name` | `Test page` | The single scenario's name. |
 | `--ready-blocks a,b` | the changed blocks | Blocks whose ready time (`data-block-status="loaded"`, after `init`) is a row of the table. |
-| `--thorough` | quick | 5 loads per side per viewport, a warm-up per viewport, the slow scroll pass, no escalation. Only when the quick run's verdict rests on cells you can't call (below). |
-| `--runs`, `--max-runs` | 2, 5 | Quick: loads per side per viewport, and the most a deciding cell is raised to. |
-| `--warmup` | 1 | Discarded loads per side first (quick: per scenario; thorough: per viewport), so CDN and disk caches are warm on both sides. |
+| `--runs` | 5 | Loads per side per viewport. |
+| `--warmup` | 1 | Discarded loads per side per viewport first, so CDN and disk caches are warm on both sides. |
 | `--viewports` | `mobile,tablet,desktop` | Profiles in `lib/profiles.mjs`. |
 | `--no-scroll` | scroll on | Skip the scroll-to-bottom pass (lazy sections, sticky elements). |
 | `--block` | none | Hosts aborted on BOTH sides. Use it for a third party that hangs from your network (`geo2.adobe.com` times out after about 5 s off VPN and gates FCP). Say so in the writeup. |
@@ -155,52 +160,11 @@ Options:
 | `--rerender <dir>` | | Rebuild report.md/json from a saved `runs.json` without measuring. |
 | `PERF_SAVE_TRACE=<prefix>` | | Env var: keep every Chrome trace (open it in DevTools → Performance). |
 
-**Quick is the default** and takes a few minutes: 2 loads per side per viewport, one warm-up per side per
-scenario, then **one escalation round**: a scenario × viewport cell is raised to 5 loads only when it decides
-the verdict (dropping its near-floor dots or its one-load request findings, or turning a near-floor ⚪ into its
-sign, would change the PR's verdict or that scenario's verdict). Every other cell stays at n = 2. The report
-lists what was re-measured. On a heavy page (dozens of blocks, ~1 min a load on mobile) quick still takes
-15–20 minutes; check `uptime` first, since a busy host widens the jitter.
-`--thorough` (about 36 loads per scenario, 8–12 minutes each) is for when the verdict still hangs on a cell
-you can't call from the evidence. Start it in the background and keep working.
-
-**One measurement per machine at a time.** CPU throttling is relative to the host, so two runs at once
-(or a run beside a build) slow each other unevenly and the same code measures differently. `perf.mjs`
-takes a machine-wide lock (`$TMPDIR/milo-perf-verify.lock`) and later runs wait for it, so queuing several
-PRs is safe. A lock whose owner has died is taken over. The report records the host's load average and a
-hash of the skill's code. Load above half the CPUs is flagged. Run the skill from the PR branch's copy,
-not a stale one, and compare reports only when they carry the same hash.
-
-## What it measures
-
-| Profile | Viewport | CPU | Network |
-|---|---|---|---|
-| mobile | 412×915 @2x, touch, Android UA | 4× | 1.6 Mbps, 150 ms RTT (Lighthouse mobile) |
-| tablet | 820×1180 @2x, touch | 2× | 10 Mbps, 40 ms |
-| desktop | 1440×900 @1x | 1× | 10 Mbps, 40 ms (Lighthouse desktop) |
-
-Each load uses a fresh browser context with service workers blocked:
-
-- In-page `PerformanceObserver`s (installed before any page script) record LCP with its element,
-  layout shifts with their source elements and rects, FCP, and `longtask` entries.
-- CDP `Network.*` records every request with its start time on the page clock and its
-  **initiator stack**.
-- A Chrome trace (`devtools.timeline`) gives the main-thread tasks. Each long task is attributed
-  to the functions (`fn @ file`) and rendering steps (Layout, style recalc and so on) inside it.
-
-The load window ends when the network has been quiet for 2 s, and at least 4.5 s after navigation,
-so Milo's delayed phase (`libs/scripts/delayed.js`, about 3 s after LCP) is inside it. A quiet
-network is not a settled page, though: decoration is CPU work and starts after the last request, so
-the window also holds until the page's authored blocks carry `data-block-status` (at most 6 s more,
-then it says `quiet-undecorated` instead of measuring an empty page). Then the page is scrolled to
-the bottom and shifts are collected again ("with scroll").
-
-Definitions:
-
-- **CLS**: the web-vitals session-window score (gaps under 1 s, windows up to 5 s), ignoring shifts
-  after input.
-- **TBT**: the sum over long tasks of (time after FCP − 50 ms), within FCP and the end of the load window.
-- **Before LCP**: the request started before the final LCP entry's `startTime`.
+**Time:** about 36 loads per scenario. A light page takes 8–12 minutes; a heavy one (dozens of blocks, about
+a minute a load on mobile) takes 30 minutes or more. Start it in the background and keep working. Check
+`uptime` first: a load average far above the core count widens the jitter (the report records it as
+`meta.host`). To settle one doubtful cell, rerun only it: `--scenarios` with that one scenario and
+`--viewports <that one>` (about 10 minutes even on a heavy page).
 
 URLs are compared with the side's Milo origin as `{milo}` and the page origin as `{site}`. Cache
 busters and `milolibs`/`martech` are dropped. Stacks compare the top three frames as
@@ -208,10 +172,10 @@ busters and `milolibs`/`martech` are dropped. Stacks compare the top three frame
 
 ## Step 3: read the verdict
 
-With n = 2 the numbers are a sketch; the call is yours. Read the per-load values (min–max in the details), the
-request stacks and the diff, and say how sure you are. A green or red that the code explains (the PR removes
-the request, adds the import) is real at n = 2; one the code doesn't explain, at the floor, is jitter: say so,
-or rerun that scenario with `--thorough`.
+The call is yours. Read the per-load values (min–max in the details), the request stacks and the diff, and say
+how sure you are. A green or red that the code explains (the PR removes the request, adds the import) is real;
+one the code doesn't explain, close to the floor or from a busy host, is jitter: say so, or rerun just that cell
+(above).
 
 Every table cell is the PR's median with a dot: 🟢 better and 🔴 worse, both beyond jitter, ⚪ within
 jitter (≈). Jitter is the noise limit below; requests and KB before LCP also need the two sides' min–max
@@ -249,6 +213,11 @@ Under the tables, **To make it neutral or better** names the likely cause from t
   out as same-origin on production, so a preconnect won't help there.
 - **CLS / TBT**: the top new shift source or the script whose long-task time grew.
 - **Block ready later**: what `init` now awaits before it returns. Render first, fill in afterwards.
+- **The LCP element is now X**: LCP rose because new content became the largest element and paints late
+  (on #7236 a paragraph added after echarts rendered). Render it with the block's first paint, before any
+  awaited library or data, or keep it smaller than the old LCP element.
+- **A new variant imported statically** (from the diff, not generated): every instance of the block pays for it. Load it with `import()`
+  only when the variant is on the page.
 
 Requests that were already made and are only before LCP now, because LCP moved later, are effects, not
 causes, so they never produce a suggestion. These are hints to check against the code, not findings.
