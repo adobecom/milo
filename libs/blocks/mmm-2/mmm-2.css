@@ -423,6 +423,18 @@
   font-size: var(--type-body-s-size);
 }
 
+.mmm-2 .mmm2-conditional-group {
+  margin: var(--spacing-xs) 0 var(--spacing-xs) 8px;
+  padding-left: var(--spacing-s, 24px);
+  border-left: 2px solid var(--color-gray-200);
+}
+
+.mmm-2 .mmm2-checkbox-group[hidden],
+.mmm-2 .mmm2-dropdown-field[hidden],
+.mmm-2 .mep-popup .mmm2-hidden-preview-controls {
+  display: none;
+}
+
 /* Search view: page list */
 
 .mmm-2 .mmm2-page-list {

@@ -3,7 +3,7 @@ import { expect } from '@esm-bundle/chai';
 import { stub } from 'sinon';
 import { render } from '../../../libs/deps/htm-preact.js';
 import { getConfig, setConfig, loadArea, preloadLcpCodeFiles } from '../../../libs/utils/utils.js';
-import { LOCAL_STORAGE_KEYS, filterPageActivities } from '../../../libs/blocks/mmm-2/utils.js';
+import { LOCAL_STORAGE_KEYS, filterPageActivities, getPageLink } from '../../../libs/blocks/mmm-2/utils.js';
 import { waitFor } from '../../helpers/waitfor.js';
 
 const originalFetch = window.fetch;
@@ -38,6 +38,24 @@ function setRoutedFetch(routes) {
     return Promise.resolve(routes[key]);
   });
 }
+
+function authorSearchRows(rows) {
+  const content = document.querySelector('.manifest-manager');
+  rows.forEach(([key, label]) => {
+    const row = document.createElement('div');
+    row.innerHTML = `<div>${key}</div><div>${label}</div>`;
+    content.append(row);
+  });
+}
+
+const PROMO_STATUS_ROWS = [
+  ['Menu: promoStatus', 'Promo status'],
+  ['Control', 'checkboxes'],
+  ['Show when', 'manifestSrc=promo'],
+  ['active', '<strong>Active</strong>'],
+  ['not-started', '<b>Not started</b>'],
+  ['completed', 'Completed'],
+];
 
 describe('mmm-2', () => {
   let getPagesData;
@@ -125,7 +143,127 @@ describe('mmm-2', () => {
 
     const pageItems = document.querySelectorAll('.mmm2-page-item');
     expect(pageItems.length).to.equal(getPagesData.result.length);
-    expect(pageItems[0].querySelector('.mmm2-page-heading a').href).to.equal(getPagesData.result[0].url);
+    expect(pageItems[0].querySelector('.mmm2-page-heading a').href).to.equal(getPageLink(getPagesData.result[0].url));
+  });
+
+  it('authors nested checkbox groups, applies bold defaults before requests and resets hidden selections', async () => {
+    authorSearchRows([
+      ['Menu: targetSetting', "Page's Target Setting"],
+      ['Control', 'checkboxes'],
+      ['on', '<strong>On</strong>'],
+      ['off', 'Off'],
+      ['postLCP', '<b>Post LCP</b>'],
+      ['Menu: manifestSrc', 'Manifest Source'],
+      ['Control', 'checkboxes'],
+      ['pzn', 'PZN'],
+      ['promo', '<strong>Promo</strong>'],
+      ['target', 'Target'],
+      ...PROMO_STATUS_ROWS,
+    ]);
+    setRoutedFetch({ '/get-pages': jsonResponse(getPagesData), '/get-page': jsonResponse(getPageData) });
+    const module = await import('../../../libs/blocks/mmm-2/mmm-2.js');
+    await module.default(document.querySelector('.mmm-2'));
+    await waitFor(() => document.querySelector('.mmm2-page-trigger'));
+    const requests = () => dataRequests().filter(({ args }) => args[0].includes('/get-pages'));
+    const body = () => JSON.parse(requests().at(-1).args[1].body);
+    expect(body()).to.include({ targetSetting: 'on, postLCP', manifestSrc: 'promo', promoStatus: 'active, not-started' });
+    expect(document.querySelectorAll('#mmm2-filter-manifestsrc')).to.have.length(1);
+    const statuses = document.getElementById('mmm2-filter-promostatus');
+    expect(statuses.closest('.mmm2-checkbox-entry').querySelector('input').id)
+      .to.equal('mmm2-filter-manifestsrc-promo');
+    expect([...statuses.querySelectorAll('input')].map(({ checked }) => checked))
+      .to.deep.equal([true, true, false]);
+    document.getElementById('mmm2-filter-promostatus-active').click();
+    await waitFor(() => body().promoStatus === 'not-started');
+    document.getElementById('mmm2-filter-promostatus-not-started').click();
+    await delay();
+    expect(body().promoStatus).to.equal('not-started');
+    expect(document.getElementById('mmm2-filter-promostatus-not-started').checked).to.be.true;
+    document.getElementById('mmm2-filter-manifestsrc-pzn').click();
+    await waitFor(() => body().manifestSrc === 'pzn, promo');
+    document.getElementById('mmm2-filter-manifestsrc-promo').click();
+    await waitFor(() => body().manifestSrc === 'pzn');
+    expect(statuses.hidden).to.be.true;
+    expect(statuses.disabled).to.be.true;
+    expect(body()).to.not.have.property('promoStatus');
+    expect(JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEYS.search))).to.not.have.property('promoStatus');
+    document.getElementById('mmm2-filter-manifestsrc-promo').click();
+    await waitFor(() => body().promoStatus === 'active, not-started');
+    expect(statuses.hidden).to.be.false;
+    document.querySelector('.mmm2-page-trigger').click();
+    await waitFor(() => document.querySelector('.mep-popup'));
+    const detail = dataRequests().find(({ args }) => args[0].includes('/get-page?'));
+    expect(new URL(detail.args[0]).searchParams.get('promoStatus')).to.equal('active, not-started');
+  });
+
+  it('supports conditional authored groups alongside legacy groups', async () => {
+    authorSearchRows(PROMO_STATUS_ROWS);
+    setRoutedFetch({ '/get-pages': jsonResponse(getPagesData) });
+    const module = await import('../../../libs/blocks/mmm-2/mmm-2.js');
+    await module.default(document.querySelector('.mmm-2'));
+    await waitFor(() => document.querySelector('.mmm2-page-trigger'));
+    expect(document.getElementById('mmm2-filter-promostatus').hidden).to.be.false;
+    expect(document.querySelectorAll('.mmm2-filter-checkboxes > fieldset')).to.have.length(2);
+    expect(JSON.parse(dataRequests()[0].args[1].body).promoStatus).to.equal('active, not-started');
+  });
+
+  it('restores valid authored checkbox selections and ignores bold option keys as defaults', async () => {
+    authorSearchRows([
+      ['Menu: manifestSrc', 'Sources'],
+      ['Control', 'checkboxes'],
+      ['<b>pzn</b>', 'PZN'],
+      ['promo', 'Promo'],
+      ['target', 'Target'],
+      ...PROMO_STATUS_ROWS,
+    ]);
+    localStorage.setItem(LOCAL_STORAGE_KEYS.search, JSON.stringify({ promoStatus: 'completed' }));
+    setRoutedFetch({ '/get-pages': jsonResponse(getPagesData) });
+    const module = await import('../../../libs/blocks/mmm-2/mmm-2.js');
+    await module.default(document.querySelector('.mmm-2'));
+    await waitFor(() => document.querySelector('.mmm2-page-trigger'));
+    expect(JSON.parse(dataRequests()[0].args[1].body))
+      .to.include({ manifestSrc: 'pzn, promo, target', promoStatus: 'completed' });
+    expect([...document.querySelectorAll('#mmm2-filter-manifestsrc > .mmm2-checkbox-entry > .mmm2-checkbox-option input')]
+      .every(({ checked }) => checked)).to.be.true;
+  });
+
+  it('disables conditional dropdowns and omits their values until their dependency matches', async () => {
+    authorSearchRows([
+      ['Menu: scheduleWindow', 'Schedule window'],
+      ['Show when', 'subdomain=business'],
+      ['all', 'All'],
+      ['upcoming', '<strong>Upcoming</strong>'],
+    ]);
+    setRoutedFetch({ '/get-pages': jsonResponse(getPagesData) });
+    const module = await import('../../../libs/blocks/mmm-2/mmm-2.js');
+    await module.default(document.querySelector('.mmm-2'));
+    await waitFor(() => document.querySelector('.mmm2-page-trigger'));
+    const body = () => JSON.parse(dataRequests().filter(({ args }) => args[0].includes('/get-pages')).at(-1).args[1].body);
+    const optional = document.getElementById('mmm2-filter-schedulewindow');
+    expect(optional.disabled).to.be.true;
+    expect(body()).to.not.have.property('scheduleWindow');
+    const parent = document.getElementById('mmm2-filter-subdomain');
+    parent.value = 'business';
+    parent.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => body().scheduleWindow === 'upcoming');
+    expect(optional.disabled).to.be.false;
+    expect(optional.value).to.equal('upcoming');
+  });
+
+  it('opens result links with one empty mep parameter while preserving queries and fragments', async () => {
+    const url = 'https://www.adobe.com/products.html?foo=bar&mep=old#plans';
+    setRoutedFetch({ '/get-pages': jsonResponse({ result: [{ ...getPagesData.result[0], url }], totalRecords: 1 }) });
+    const module = await import('../../../libs/blocks/mmm-2/mmm-2.js');
+    await module.default(document.querySelector('.mmm-2'));
+    await waitFor(() => document.querySelector('.mmm2-page-heading a'));
+    const link = document.querySelector('.mmm2-page-heading a');
+    expect(link.href).to.equal('https://www.adobe.com/products.html?foo=bar&mep=#plans');
+    expect(link.textContent).to.equal(url);
+    expect(link.target).to.equal('_blank');
+    expect(link.rel).to.equal('noopener noreferrer');
+    expect(getPageLink('https://www.adobe.com/?foo=bar#plans'))
+      .to.equal('https://www.adobe.com/?foo=bar&mep=#plans');
+    expect(getPageLink('data:text/html,test')).to.equal(undefined);
   });
 
   it('derives blue and outline instruction buttons from CMS bold and italic formatting', async () => {
@@ -150,6 +288,8 @@ describe('mmm-2', () => {
   it('follows CMS menu reordering while retaining API field names and defaults', async () => {
     const content = document.querySelector('.manifest-manager');
     const rows = [...content.children];
+    rows.find((row) => row.children[0].textContent.includes('Menu: geos'))
+      .children[0].textContent = 'Menu: Geos';
     const subdomainIndex = rows.findIndex((row) => row.children[0].textContent.includes('Menu: subdomain'));
     const firstMenu = content.children[1];
     rows.slice(subdomainIndex).forEach((row) => content.insertBefore(row, firstMenu));
@@ -562,9 +702,12 @@ describe('mmm-2', () => {
       await waitFor(() => items[0].querySelector('.mep-popup-footer a'));
       const restored = items[0].querySelector('.mep-popup-footer a');
       expect(restored.href).to.equal(firstHref);
-      items[0].querySelectorAll('.mep-tab')[1].click();
-      expect(restored.getClientRects()).to.have.length(0);
-      items[0].querySelectorAll('.mep-tab')[0].click();
+      expect(items[0].querySelectorAll('.mep-tab')).to.have.length(1);
+      expect(items[0].querySelector('.mep-summary-body')).to.not.exist;
+      const controls = items[0].querySelector('.mmm2-hidden-preview-controls');
+      expect(controls.hidden).to.be.true;
+      expect(controls.inert).to.be.true;
+      expect(getComputedStyle(controls).display).to.equal('none');
       expect(restored.getClientRects().length).to.be.greaterThan(0);
     } finally {
       style.remove();
@@ -641,14 +784,8 @@ describe('mmm-2', () => {
     expect(otherGroup.open).to.be.true;
     expect(otherSelect.value).to.equal('all');
     otherSummary.click();
-    document.querySelectorAll('.mep-popup-tabs .mep-tab')[1].click();
-    const summary = document.querySelector('.mep-summary-body');
-    const values = [...summary.querySelector('.mep-section-data').children];
-    expect(values[0].textContent).to.equal('Manifests Found');
-    expect(values[1].textContent).to.equal('49');
-    expect(summary.textContent).to.include('personalized offer');
-    expect(summary.textContent).to.not.include('Not recorded');
-    expect(summary.textContent).to.not.include('promo or no offer changes');
+    expect(document.querySelectorAll('.mep-popup-tabs .mep-tab')).to.have.length(1);
+    expect(document.querySelector('.mep-summary-body')).to.not.exist;
     document.querySelector('.mmm2-page-trigger').click();
     await waitFor(() => !document.querySelector('.mmm2-page-detail'));
     expect(document.querySelector('.mmm2-page-subtext').textContent)

@@ -15,6 +15,7 @@ import {
   toFilterParam,
   menuOptions,
   normalizeAuthoredFilters,
+  isMenuVisible,
 } from '../utils.js';
 
 // Varied so the skeleton reads as organic placeholder text, not a robotic repeat.
@@ -45,23 +46,39 @@ const DEFAULT_FILTERS = {
 
 const SEARCH_PLACEHOLDER = 'https://www.adobe.com/creativecloud.html\n/test_campaign4/test-campaign4-business.json\nDC1031';
 const SEARCH_MENU_KEYS = {
+  pages: 'pages',
+  geos: 'geos',
+  subdomain: 'subdomain',
   lastseenmanifest: 'lastSeenManifest',
   manifestconsenttype: 'manifestConsentType',
+  targetsetting: 'targetSetting',
+  manifestsrc: 'manifestSrc',
+  promostatus: 'promoStatus',
 };
 const getSearchMenus = (authoredConfig) => Object.entries(authoredConfig)
   .filter(([, group]) => group?.options)
   .map(([key, group]) => ({
     ...group,
-    key: SEARCH_MENU_KEYS[key] ?? key,
+    configKey: key,
+    key: SEARCH_MENU_KEYS[key] ?? group.key ?? key,
   }));
-const normalizeSearchFilters = (savedFilters, authoredConfig) => (
-  normalizeAuthoredFilters(
+const normalizeSearchFilters = (savedFilters, authoredConfig) => {
+  const menus = getSearchMenus(authoredConfig);
+  const menuKeys = Object.fromEntries(menus.map(({ key, configKey }) => [key, configKey]));
+  const normalized = normalizeAuthoredFilters(
     savedFilters,
     authoredConfig,
-    Object.fromEntries(getSearchMenus(authoredConfig).map(({ key }) => [key, key.toLowerCase()])),
+    menuKeys,
     DEFAULT_FILTERS,
-  )
-);
+  );
+  const defaults = normalizeAuthoredFilters({}, authoredConfig, menuKeys, {}).filters;
+  menus.forEach((group) => {
+    if (!isMenuVisible(group, normalized.filters, menus)) {
+      normalized.filters[group.key] = defaults[group.key];
+    }
+  });
+  return normalized;
+};
 
 /**
  * Manifest Manager reads its instructions and dropdowns from the local authored table.
@@ -74,18 +91,27 @@ function SearchView({ authoredConfig }) {
   const [result, setResult] = useState({ result: [], totalRecords: 0 });
   const [loading, setLoading] = useState(false);
   const { filters, resetFilters } = normalizeSearchFilters(savedFilters, authoredConfig);
+  const menus = getSearchMenus(authoredConfig);
+  const menuFilters = Object.fromEntries(menus
+    .filter((group) => isMenuVisible(group, filters, menus))
+    .map(({ key }) => [key, filters[key]]));
   const manifestFilters = {
     lastSeen: filters.lastSeenManifest,
     manifestSrc: filters.manifestSrc,
     manifestConsentType: filters.manifestConsentType,
     manifestCountryRestriction: filters.manifestCountryRestriction,
     filter: toFilterParam(filters.filterText),
+    ...(menuFilters.promoStatus !== undefined ? { promoStatus: menuFilters.promoStatus } : {}),
   };
 
-  const updateFilters = (changes) => setFilters((prev) => ({
-    ...normalizeSearchFilters(prev, authoredConfig).filters,
-    ...changes,
-  }));
+  const updateFilters = (changes) => setFilters((prev) => {
+    const previous = normalizeSearchFilters(prev, authoredConfig).filters;
+    const next = normalizeSearchFilters({ ...previous, ...changes }, authoredConfig).filters;
+    menus.forEach((group) => {
+      if (!isMenuVisible(group, next, menus)) delete next[group.key];
+    });
+    return next;
+  });
   const setFilter = (key, value) => {
     updateFilters({ [key]: value, pageNum: 1 });
   };
@@ -97,9 +123,10 @@ function SearchView({ authoredConfig }) {
     const body = {
       pageNum: filters.pageNum,
       perPage: filters.perPage,
-      ...Object.fromEntries(getSearchMenus(authoredConfig).map(({ key }) => [key, filters[key]])),
-      targetSetting: filters.targetSetting,
-      manifestSrc: filters.manifestSrc,
+      ...Object.fromEntries(['targetSetting', 'manifestSrc']
+        .filter((key) => !menus.some((group) => group.key === key))
+        .map((key) => [key, filters[key]])),
+      ...menuFilters,
       manifestCountryRestriction: filters.manifestCountryRestriction,
       filter: toFilterParam(filters.filterText),
     };
@@ -119,18 +146,61 @@ function SearchView({ authoredConfig }) {
     return html`<div class="mmm2-search-view" role="alert">${authoredConfig.error}</div>`;
   }
 
+  const checkboxMenus = menus.filter(({ control }) => control === 'checkboxes');
+  const legacyMenus = [
+    { key: 'targetSetting', label: "Page's Target Setting", options: TARGETSETTING_OPTIONS },
+    { key: 'manifestSrc', label: 'Manifest Source', options: MANIFESTSRC_OPTIONS },
+  ].filter(({ key }) => !menus.some((group) => group.key === key))
+    .map((group) => ({
+      ...group,
+      options: Object.fromEntries(Object.values(group.options)
+        .map(({ value, label }) => [value, label])),
+    }));
+  const primaryKeys = ['targetSetting', 'manifestSrc'];
+  const groups = [
+    ...primaryKeys.map((key) => checkboxMenus.find((group) => group.key === key)
+      ?? legacyMenus.find((group) => group.key === key)).filter(Boolean),
+    ...checkboxMenus.filter(({ key }) => !primaryKeys.includes(key)),
+  ];
+  const nestedParent = (group) => groups.find((parent) => (
+    group.showWhen?.field.toLowerCase() === parent.key.toLowerCase()
+    && menuOptions(parent).some(({ value }) => group.showWhen.values.includes(value))
+  ));
+  const renderGroup = (group, ancestors = []) => {
+    if (ancestors.includes(group.key)) return null;
+    const authored = group.control === 'checkboxes';
+    return html`<${CheckboxFilterGroup}
+      key=${group.key}
+      id=${`mmm2-filter-${group.key.toLowerCase()}`}
+      legend=${group.label}
+      options=${menuOptions(group)}
+      value=${filters[group.key]}
+      hidden=${!isMenuVisible(group, filters, menus)}
+      requiredSelection=${authored}
+      onChange=${(value) => setFilter(group.key, value)}
+      renderNested=${(option) => checkboxMenus
+    .filter((child) => nestedParent(child)?.key === group.key
+      && child.showWhen.values.find((value) => Object.prototype.hasOwnProperty
+        .call(group.options, value)) === option)
+    .map((child) => html`<div class="mmm2-conditional-group" hidden=${!isMenuVisible(child, filters, menus)}>
+      ${renderGroup(child, [...ancestors, group.key])}
+    </div>`)}
+    />`;
+  };
+
   return html`
     <div class="mmm2-search-view">
       <${HowToAccordion} title=${authoredConfig.howTo.title} content=${authoredConfig.howTo.html} />
       ${resetFilters.length ? html`<p role="status">Unavailable filter selections were reset: ${resetFilters.join(', ')}.</p>` : null}
       <div class="mmm2-filters">
         <div class="mmm2-filter-fields">
-          ${getSearchMenus(authoredConfig).map((group) => html`<${DropdownFilter}
+          ${menus.filter(({ control }) => control !== 'checkboxes').map((group) => html`<${DropdownFilter}
             key=${group.key}
             id=${`mmm2-filter-${group.key === 'lastSeenManifest' ? 'lastseen' : group.key.toLowerCase()}`}
             label=${group.label}
             options=${menuOptions(group)}
             value=${filters[group.key]}
+            hidden=${!isMenuVisible(group, filters, menus)}
             onChange=${(v) => setFilter(group.key, v)}
           />`)}
           <${TextFilter}
@@ -142,20 +212,7 @@ function SearchView({ authoredConfig }) {
           />
         </div>
         <div class="mmm2-filter-checkboxes">
-          <${CheckboxFilterGroup}
-            id="mmm2-filter-targetsetting"
-            legend="Page's Target Setting"
-            options=${Object.values(TARGETSETTING_OPTIONS)}
-            value=${filters.targetSetting}
-            onChange=${(v) => setFilter('targetSetting', v)}
-          />
-          <${CheckboxFilterGroup}
-            id="mmm2-filter-manifestsrc"
-            legend="Manifest Source"
-            options=${Object.values(MANIFESTSRC_OPTIONS)}
-            value=${filters.manifestSrc}
-            onChange=${(v) => setFilter('manifestSrc', v)}
-          />
+          ${groups.filter((group) => !nestedParent(group)).map((group) => renderGroup(group))}
         </div>
         <${SearchTextarea}
           id="mmm2-filter-search"

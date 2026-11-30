@@ -14,6 +14,7 @@ import {
   getDate,
   getAbsUrl,
   getButtonClasses,
+  getPageLink,
 } from '../utils.js';
 
 const COPY_BUTTON_CLASSES = getButtonClasses('strong', 'l');
@@ -320,7 +321,7 @@ function InactivityReportView({ authoredConfig }) {
             ${loading ? html`<${ReportRowsSkeleton} />` : rows.map((item) => html`
               <tr class="mmm2-report-row" key=${item.pageId}>
                 <td><input type="checkbox" checked=${selected.has(item.url)} onChange=${() => toggleRow(item.url)} /></td>
-                <td><a class="mmm2-primary-link" href="${item.url}?mep" target="_blank" rel="noopener">${item.url}</a></td>
+                <td><a class="mmm2-primary-link" href=${getPageLink(item.url)} target="_blank" rel="noopener noreferrer">${item.url}</a></td>
                 <td>${item.target}</td>
                 <td>${getDate(item.aLastSeen)}<br/><a class="mmm2-medium mmm2-link-flat" target="_blank" rel="noopener" href=${getAbsUrl(item.manifestUrl, item.url)}>${item.targetActivityName}</a></td>
                 <td>${getDate(item.pLastSeen)}</td>

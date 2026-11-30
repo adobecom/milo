@@ -1,7 +1,7 @@
 import { html, useState, useRef, useEffect, useLayoutEffect } from '../../../deps/htm-preact.js';
 import { fetchData, DATA_TYPE } from '../../../features/personalization/personalization.js';
 import { getMepPopup, API_URLS } from '../../../features/mep/mep-next/mep-next.js';
-import { filterPageActivities } from '../utils.js';
+import { filterPageActivities, getPageLink } from '../utils.js';
 
 const MANIFEST_SKELETON_WIDTHS = ['60%', '45%', '52%'];
 
@@ -12,7 +12,6 @@ function ManifestCardSkeleton() {
     <div class="mmm2-skeleton-card">
       <div class="mmm2-skeleton-tabs">
         <span class="mmm2-skeleton mmm2-skeleton-text" style=${{ width: '56px' }}></span>
-        <span class="mmm2-skeleton mmm2-skeleton-text" style=${{ width: '68px' }}></span>
       </div>
       <div class="mmm2-skeleton-body">
         <span class="mmm2-skeleton mmm2-skeleton-heading" style=${{ width: '110px' }}></span>
@@ -43,8 +42,9 @@ function PageListItem({ page, manifestFilters }) {
     if (!expanded || popupEl) return undefined;
     let cancelled = false;
     setLoading(true);
-    const { lastSeen, manifestSrc } = manifestFilters;
+    const { lastSeen, manifestSrc, promoStatus } = manifestFilters;
     const params = new URLSearchParams({ id: page.pageId, lastSeen, manifestSrc });
+    if (promoStatus !== undefined) params.set('promoStatus', promoStatus);
     fetchData(
       `${API_URLS.pageDetails}?${params}`,
       DATA_TYPE.JSON,
@@ -54,6 +54,15 @@ function PageListItem({ page, manifestFilters }) {
       const matching = new Set(matchingData.activities);
       const otherActivities = pageData.activities?.filter((activity) => !matching.has(activity));
       const popup = await getMepPopup(matchingData, { otherActivities });
+      popup.querySelectorAll('.mep-popup-tabs .mep-tab')[1]?.remove();
+      popup.querySelector('.mep-summary-body')?.remove();
+      // Shared preview callbacks still read these inputs when selecting variants.
+      const controls = popup.querySelector('.new-manifest')?.closest('.mep-section');
+      if (controls) {
+        controls.hidden = true;
+        controls.inert = true;
+        controls.classList.add('mmm2-hidden-preview-controls');
+      }
       if (!cancelled) {
         setManifestCounts({
           matched: matchingData.activities?.length,
@@ -95,7 +104,7 @@ function PageListItem({ page, manifestFilters }) {
       >
         <span class="mmm2-page-icon ${expanded ? 'is-expanded' : ''}"></span>
         <h5 class="mmm2-page-heading">
-          <a class="mmm2-primary-link" href=${page.url} target="_blank" rel="noopener" onClick=${(e) => e.stopPropagation()}>${page.url}</a>
+          <a class="mmm2-primary-link" href=${getPageLink(page.url)} target="_blank" rel="noopener noreferrer" onClick=${(e) => e.stopPropagation()}>${page.url}</a>
         </h5>
         <span class="mmm2-page-subtext">${countLabel}</span>
       </button>

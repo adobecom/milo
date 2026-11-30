@@ -79,6 +79,29 @@ export function toFilterParam(rawText) {
   return rawText.replace(/,/g, '').replace(/\n/g, ',\n');
 }
 
+export function getPageLink(url) {
+  try {
+    const link = new URL(url);
+    if (!['http:', 'https:'].includes(link.protocol)) return undefined;
+    link.searchParams.set('mep', '');
+    return link.href;
+  } catch {
+    return undefined;
+  }
+}
+
+export function isMenuVisible(group, filters, menus, visited = new Set()) {
+  if (!group.showWhen) return true;
+  if (visited.has(group.key)) return false;
+  const next = new Set(visited).add(group.key);
+  const parent = menus.find(({ key }) => key.toLowerCase() === group.showWhen.field.toLowerCase());
+  if (parent && !isMenuVisible(parent, filters, menus, next)) return false;
+  const field = parent?.key ?? Object.keys(filters)
+    .find((key) => key.toLowerCase() === group.showWhen.field.toLowerCase());
+  const selected = String(filters[field] ?? '').split(',').map((value) => value.trim());
+  return group.showWhen.values.some((value) => selected.includes(value));
+}
+
 export function filterPageActivities(pageData, filters) {
   const { manifestConsentType = '', manifestCountryRestriction = '', filter = '' } = filters;
   const terms = (value) => value.toLowerCase().split(',').map((term) => term.trim()).filter(Boolean);
@@ -164,20 +187,46 @@ export function parseData(el) {
     if (key.startsWith('menu:')) {
       key = key.split(':')[1].trim();
       currentKey = key;
-      data[key] = { label: val, options: {} };
+      data[key] = { key: text.slice(text.indexOf(':') + 1).replace(/\s+/g, ''), label: val, options: {} };
       return;
     }
     const group = data[currentKey];
     if (!group) return;
+    if (key === 'control') {
+      group.control = val.toLowerCase();
+      return;
+    }
+    if (key === 'showwhen') {
+      const [field, values, extra] = val.split('=');
+      if (!field?.trim() || !values?.trim() || extra !== undefined) {
+        data.error = `Invalid Show when condition for ${group.label}.`;
+      } else {
+        group.showWhen = {
+          field: field.trim(),
+          values: values.split(',').map((value) => value.trim()).filter(Boolean),
+        };
+      }
+      return;
+    }
     // Consent API enums are lowercase with spaces; path/geo groups strip whitespace.
     const rawKey = currentKey === 'manifestconsenttype'
       ? text.replace(/\s+/g, ' ').toLowerCase()
       : text.replace(/\s+/g, '');
     group.options[rawKey] = val;
+    if (cols[1].querySelector('strong, b')) {
+      group.defaultChecked ??= [];
+      group.defaultChecked.push(rawKey);
+    }
     if (cols[0].querySelector('strong, b') || cols[1].querySelector('strong, b')) {
       if (Object.prototype.hasOwnProperty.call(group, 'defaultValue')) group.multipleDefaults = true;
       group.defaultValue = rawKey;
     }
+  });
+  Object.values(data).forEach((group) => {
+    if (group.control !== 'checkboxes') return;
+    group.defaultChecked ??= Object.keys(group.options);
+    delete group.defaultValue;
+    delete group.multipleDefaults;
   });
   return data;
 }
@@ -241,6 +290,21 @@ export function normalizeAuthoredFilters(savedFilters, authoredConfig, menuKeys,
   Object.entries(menuKeys).forEach(([key, menu]) => {
     const group = authoredConfig[menu];
     const options = group?.options ?? {};
+    if (group?.control === 'checkboxes') {
+      const saved = savedFilters[key];
+      const selected = typeof saved === 'string'
+        ? saved.split(',').map((value) => value.trim()).filter(Boolean)
+        : [];
+      const valid = selected.filter((value) => Object.keys(options).includes(value));
+      const all = saved === '' || saved === 'all';
+      const values = valid.length ? valid : group.defaultChecked;
+      filters[key] = (all ? Object.keys(options) : values).join(', ');
+      if (!all && selected.length !== valid.length) {
+        filters.pageNum = 1;
+        resetFilters.push(group.label);
+      }
+      return;
+    }
     const defaultValue = group?.defaultValue ?? Object.keys(options)[0];
     if (!Object.prototype.hasOwnProperty.call(filters, key)) {
       filters[key] = defaultValue;
