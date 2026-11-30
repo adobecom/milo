@@ -31,12 +31,23 @@ export const COLLECTOR = () => {
   obs('paint', (e) => { if (e.name === 'first-contentful-paint') P.fcp = e.startTime; });
   P.lt = [];
   obs('longtask', (e) => P.lt.push({ t: Math.round(e.startTime), dur: Math.round(e.duration) }));
+  // When each block name in <main> first finished init (Milo sets data-block-status="loaded" after `await init`).
+  P.ready = {};
+  try {
+    new MutationObserver((ms) => ms.forEach((m) => {
+      const b = m.target;
+      if (b.dataset?.blockStatus !== 'loaded' || !b.closest('main')) return;
+      const name = b.classList[0];
+      if (name && P.ready[name] == null) P.ready[name] = Math.round(performance.now());
+    })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-block-status'] });
+  } catch { /* unsupported */ }
   P.snapshot = () => {
     const r = P.lcpEl && P.lcpEl.isConnected ? P.lcpEl.getBoundingClientRect() : null;
     return {
       timeOrigin: performance.timeOrigin, now: performance.now(), fcp: P.fcp, lcp: P.lcp.at(-1) || null,
       lcpRect: r ? { x: Math.round(r.x), y: Math.round(r.y + window.scrollY), width: Math.round(r.width), height: Math.round(r.height) } : null,
       shifts: P.shifts.slice(), longtasks: P.lt.slice(), scrollHeight: document.documentElement.scrollHeight,
+      ready: { ...P.ready },
     };
   };
 };
@@ -183,7 +194,7 @@ async function routeFederal(context) {
 
 // One cold load. opts: { url, profile, localPort, scroll, video: { dir } , trace }
 export async function measureRun(browser, opts) {
-  const { url, profile, localPort, scroll = true, video, trace = true, block = [], federal = 'same-origin', blocks: authoredBlocks = null } = opts;
+  const { url, profile, localPort, scroll = true, video, trace = true, block = [], federal = 'same-origin', blocks: authoredBlocks = null, scrollPauseMs = 350, scrollCapMs = 15000 } = opts;
   const p = PROFILES[profile];
   const contextOpts = { ...p.context, ignoreHTTPSErrors: false, serviceWorkers: 'block' };
   if (video) contextOpts.recordVideo = { dir: video.dir, size: p.context.viewport };
@@ -235,14 +246,14 @@ export async function measureRun(browser, opts) {
 
   let afterScroll = null;
   if (scroll && !navError) {
-    await page.evaluate(async () => {
+    await page.evaluate(async (pause) => {
       const step = Math.round(window.innerHeight * 0.8);
       for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
         window.scrollTo(0, y);
-        await new Promise((r) => { setTimeout(r, 350); });
+        await new Promise((r) => { setTimeout(r, pause); });
       }
-    });
-    await settle(page, net, { quietMs: 1500, minMs: 1000, capMs: 15000 });
+    }, scrollPauseMs);
+    await settle(page, net, { quietMs: 1500, minMs: 1000, capMs: scrollCapMs });
     afterScroll = await page.evaluate(() => window.__perf.snapshot());
   }
 
@@ -296,5 +307,7 @@ export async function measureRun(browser, opts) {
     // The page's own longtask observer, as a cross-check on the trace (it cannot attribute, the trace can).
     observedLongTasks: load.longtasks,
     requests, scrollHeight: load.scrollHeight, blocks,
+    // ms from navigation until the first instance of each block name finished loading, within the load window.
+    blockReady: load.ready || {},
   };
 }

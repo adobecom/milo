@@ -109,12 +109,13 @@ const added = [...new Map(first.flatMap((v) => v.preLcp.added).map((x) => [x.key
 const moved = [...new Map(first.flatMap((v) => v.preLcp.moved).map((x) => [x.to, x])).values()];
 const stackChanges = first.reduce((n, v) => n + v.stacks.length, 0);
 const common = Math.min(...first.map((v) => v.commonCount));
-const verdictWord = { pass: 'No regression', watch: 'Watch', regression: 'Regression' }[report.verdict];
+const verdictWord = { improved: 'Improved', neutral: 'Neutral', watch: 'Watch', regression: 'Regression', 'trade-off': 'Trade-off' }[report.verdict];
+const chipColour = { improved: '#13804b', neutral: '#6e6e6e', watch: '#b86e00', 'trade-off': '#b86e00' }[report.verdict] || '#c62f3b';
 const list = (xs, f) => xs.slice(0, 4).map((x) => `<li>${esc(f(x))}</li>`).join('') + (xs.length > 4 ? `<li class="dim">and ${xs.length - 4} more</li>` : '');
 const html = `<!doctype html><meta charset="utf-8"><style>
   body{margin:0;width:1920px;height:1080px;background:#f6f1e7;color:#1d1b16;font:28px/1.35 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;box-sizing:border-box;padding:70px 90px}
   h1{font-size:52px;margin:0 0 6px} .sub{color:#7c7462;font-size:26px;margin-bottom:34px}
-  .chip{display:inline-block;padding:4px 18px;border-radius:30px;font-size:30px;font-weight:600;margin-left:18px;vertical-align:middle;color:#fff;background:${report.verdict === 'pass' ? '#13804b' : report.verdict === 'watch' ? '#b86e00' : '#c62f3b'}}
+  .chip{display:inline-block;padding:4px 18px;border-radius:30px;font-size:30px;font-weight:600;margin-left:18px;vertical-align:middle;color:#fff;background:${chipColour}}
   table{border-collapse:separate;border-spacing:0 10px;width:100%} th,td{text-align:left;padding:14px 22px;background:#fff}
   thead th{background:none;color:#7c7462;font-weight:500;font-size:24px;padding-bottom:0} tbody th{border-radius:12px 0 0 12px;width:170px}
   td:last-child{border-radius:0 12px 12px 0} .v{font-variant-numeric:tabular-nums} .d{margin-left:14px;font-size:22px;padding:2px 10px;border-radius:8px}
@@ -168,7 +169,7 @@ const story = {
     { beat: 'context', type: 'card', key: a.ticket || 'TODO', title: a.title || 'TODO the PR title, readable', lines: ['TODO what the change does to loading, in one plain sentence'], say: 'TODO what the change does, in ordinary words' },
     { beat: 'comparison', type: 'split', minDur: 7, say: 'TODO what the filmed loads show: when each side paints, any shift; quote LCP only if it moved beyond the report ranges', left: panel('before', `BEFORE · ${profile}`), right: panel('after', `AFTER · ${profile}`) },
     { beat: 'comparison', type: 'still', src: 'scorecard', evidence: 'report.json', from: [0, 0, 1920, 1080], to: [60, 40, 1800, 1012], minDur: 5, say: 'TODO the scorecard: CLS, TBT, requests before LCP, stacks' },
-    ...(report.verdict === 'pass' ? [] : [{ beat: 'verdict', type: 'verdict', title: 'Open before merge', rows: [{ state: report.verdict === 'regression' ? 'block' : 'open', t: 'TODO the regression to fix, in a few words' }], say: 'TODO what has to change before merge' }]),
+    ...(['improved', 'neutral'].includes(report.verdict) ? [] : [{ beat: 'verdict', type: 'verdict', title: 'Open before merge', rows: [{ state: report.verdict === 'regression' ? 'block' : 'open', t: 'TODO the regression to fix, in a few words' }], say: 'TODO what has to change before merge' }]),
   ],
 };
 const put = (f, body) => { const p = join(W, f); if (existsSync(p)) log(`kept existing ${f}`); else { writeFileSync(p, body); log(`wrote ${f}`); } };

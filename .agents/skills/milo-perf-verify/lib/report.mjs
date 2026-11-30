@@ -55,7 +55,7 @@ function evidenceOf(runs, key) {
   };
 }
 
-function compareViewport(B, A) {
+function compareViewport(B, A, readyBlocks = []) {
   const metric = (fn) => ({ before: stat(B.map(fn)), after: stat(A.map(fn)) });
   const pre = (r) => r.requests.filter((q) => q.preLcp);
   const m = {
@@ -69,6 +69,12 @@ function compareViewport(B, A) {
     requests: metric((r) => r.requests.length),
     totalKB: metric((r) => Math.round(r.requests.reduce((s, q) => s + q.bytes, 0) / 1024)),
     longTasks: metric((r) => r.longTasks.length),
+    // The changed blocks are ready when the last of them has a loaded instance; null when one never loaded.
+    blockReady: metric((r) => {
+      if (!readyBlocks.length || !r.blockReady) return null;
+      const ts = readyBlocks.map((n) => r.blockReady[n]);
+      return ts.every((t) => t != null) ? Math.max(...ts) : null;
+    }),
   };
   const preDiff = diffSets(freq(B, (r) => pre(r).map((q) => q.norm)), freq(A, (r) => pre(r).map((q) => q.norm)));
   const allDiff = diffSets(freq(B, (r) => r.requests.map((q) => q.norm)), freq(A, (r) => r.requests.map((q) => q.norm)));
@@ -156,26 +162,37 @@ export function noiseLimit(v, k) {
   const base = v.metrics[k].before.median || 0;
   if (k === 'clsLoad' || k === 'clsScroll') return Math.max(0.01, noise);
   if (k === 'tbt') return Math.max(30, 0.1 * base, noise);
-  return Math.max(100, 0.05 * base, noise); // lcp, fcp
+  if (k === 'preLcpRequests') return Math.max(1, noise);
+  if (k === 'preLcpKB') return Math.max(5, noise);
+  return Math.max(100, 0.05 * base, noise); // lcp, fcp, blockReady
 }
+
+// +1 worse, -1 better, 0 within jitter. Timings and CLS: the median moved by more than the noise limit. Counts
+// and KB are near-deterministic, so they also need the two sides' min-max ranges not to overlap.
+const COUNTS = new Set(['preLcpRequests', 'preLcpKB']);
+export function direction(v, k) {
+  const m = v.metrics[k];
+  if (!m || m.before.median == null || m.after.median == null) return 0;
+  const d = metricDelta(v, k);
+  if (Math.abs(d) <= noiseLimit(v, k)) return 0;
+  if (COUNTS.has(k) && !(m.after.min > m.before.max || m.after.max < m.before.min)) return 0;
+  return d > 0 ? 1 : -1;
+}
+
+const TABLE = [
+  ['lcp', 'LCP'], ['cls', 'CLS'], ['tbt', 'TBT'], ['preLcpRequests', 'Requests before LCP'], ['preLcpKB', 'KB before LCP'], ['blockReady', 'Block ready'],
+];
+// CLS is one row: the score with scroll (which includes load) when the scroll pass ran; worse if either got worse.
+const clsDir = (v) => { const ds = [direction(v, 'clsLoad'), direction(v, 'clsScroll')]; return ds.includes(1) ? 1 : ds.includes(-1) ? -1 : 0; };
+export const rowDirection = (v, k) => (k === 'cls' ? clsDir(v) : direction(v, k));
 
 function judge(v) {
   const findings = [];
-  const d = (k) => metricDelta(v, k);
-  for (const k of ['clsLoad', 'clsScroll']) {
-    const delta = d(k); const lim = noiseLimit(v, k);
-    if (delta > lim) findings.push({ level: 'regression', what: `CLS ${k === 'clsLoad' ? 'during load' : 'with scroll'} +${delta.toFixed(3)}` });
-    else if (delta < -lim) findings.push({ level: 'improvement', what: `CLS ${k === 'clsLoad' ? 'during load' : 'with scroll'} ${delta.toFixed(3)}` });
-  }
-  {
-    const delta = d('tbt'); const lim = noiseLimit(v, 'tbt');
-    if (delta > lim) findings.push({ level: 'regression', what: `TBT +${Math.round(delta)} ms` });
-    else if (delta < -lim) findings.push({ level: 'improvement', what: `TBT ${Math.round(delta)} ms` });
-  }
-  {
-    const delta = d('lcp'); const lim = noiseLimit(v, 'lcp');
-    if (delta > lim) findings.push({ level: 'watch', what: `LCP +${Math.round(delta)} ms` });
-    else if (delta < -lim) findings.push({ level: 'improvement', what: `LCP ${Math.round(delta)} ms` });
+  for (const [k, label] of TABLE) {
+    const dir = rowDirection(v, k);
+    if (!dir) continue;
+    const mk = k === 'cls' ? (direction(v, 'clsScroll') ? 'clsScroll' : 'clsLoad') : k;
+    findings.push({ level: dir > 0 ? 'regression' : 'improvement', metric: k, what: `${label} ${fmtDelta(mk, metricDelta(v, mk))}` });
   }
   // A request both sides make, that only crossed the LCP boundary because LCP moved, is an effect, not a cause
   // (the writeup says so too) — it must not escalate the verdict.
@@ -191,19 +208,71 @@ function judge(v) {
   return findings;
 }
 
-export function buildReport(all) {
-  const viewports = {};
-  for (const vp of all.meta.viewports) {
-    const B = all.runs.filter((r) => r.profile === vp && r.side === 'before');
-    const A = all.runs.filter((r) => r.profile === vp && r.side === 'after');
-    const v = compareViewport(B, A);
-    v.findings = judge(v);
-    viewports[vp] = v;
+// Better and worse together is a trade-off; worse alone a regression; anything to look at a watch.
+export function levelOf(findings) {
+  const has = (l) => findings.some((f) => f.level === l);
+  if (has('regression')) return has('improvement') ? 'trade-off' : 'regression';
+  if (has('watch')) return 'watch';
+  return has('improvement') ? 'improved' : 'neutral';
+}
+
+// Quick runs (n = 2) leave some cells near the jitter floor. Only the ones that decide the verdict are worth
+// more loads: a cell whose dot, flipped (red/green → ⚪, or a near-floor ⚪ → its sign), changes the PR's verdict.
+// Everything else stays at n = 2 and is the agent's call to explain.
+const ROW_KEYS = { lcp: ['lcp'], cls: ['clsLoad', 'clsScroll'], tbt: ['tbt'], preLcpRequests: ['preLcpRequests'], preLcpKB: ['preLcpKB'], blockReady: ['blockReady'] };
+const borderline = (v, k) => {
+  const m = v.metrics[k];
+  if (!m || m.before.median == null || m.after.median == null) return false;
+  const d = Math.abs(metricDelta(v, k)); const lim = noiseLimit(v, k);
+  const overlap = !(m.after.min > m.before.max || m.after.max < m.before.min);
+  return direction(v, k) ? (d < 2 * lim || overlap) : d > 0.5 * lim;
+};
+// Fragile: a metric dot near the floor, or a request-set finding (new / fewer before LCP) from under 3 loads a
+// side, where "in at least half the loads" is one load. A cell decides the verdict when dropping its fragile
+// findings, or turning one near-floor ⚪ into its sign, changes the PR's verdict or its scenario's verdict.
+export function decidingCells(r) {
+  const all = r.scenarios.flatMap((sc, si) => r.meta.viewports.map((vp) => ({ si, vp, v: sc.viewports[vp] })));
+  const swap = (cell, findings, cells) => levelOf(cells.flatMap((c) => (c === cell ? findings : c.v.findings)));
+  // Both the PR's verdict and the cell's scenario verdict are what a reader sees, so either flipping counts.
+  const changes = (cell, findings) => swap(cell, findings, all) !== r.verdict
+    || swap(cell, findings, all.filter((c) => c.si === cell.si)) !== r.scenarios[cell.si].verdict;
+  const out = [];
+  for (const cell of all) {
+    const { v } = cell;
+    const few = Math.min(v.metrics.lcp.before.n, v.metrics.lcp.after.n) < 3;
+    const fragileRow = (row) => ROW_KEYS[row].some((k) => borderline(v, k));
+    const fragile = (f) => (f.metric ? rowDirection(v, f.metric) && fragileRow(f.metric) : few && /before LCP$/.test(f.what) && f.level !== 'info');
+    const why = [];
+    const robust = v.findings.filter((f) => !fragile(f));
+    if (robust.length !== v.findings.length && changes(cell, robust)) why.push(...v.findings.filter(fragile).map((f) => f.what));
+    for (const row of Object.keys(ROW_KEYS)) {
+      if (rowDirection(v, row) || !fragileRow(row)) continue;
+      const k = ROW_KEYS[row].find((x) => borderline(v, x));
+      if (changes(cell, [...v.findings, { level: metricDelta(v, k) > 0 ? 'regression' : 'improvement', metric: row }])) why.push(`${row} near the floor`);
+    }
+    if (why.length) out.push({ scenario: cell.si, viewport: cell.vp, metric: why.join('; '), verdict: r.verdict });
   }
-  const levels = Object.values(viewports).flatMap((v) => v.findings.map((f) => f.level));
-  const verdict = levels.includes('regression') ? 'regression' : levels.includes('watch') ? 'watch' : 'pass';
-  const summary = Object.entries(viewports).map(([vp, v]) => `${vp}: ${v.findings.map((f) => f.what).join(', ') || 'no change beyond noise'}`).join('; ');
-  return { meta: all.meta, verdict, summary, viewports };
+  return out;
+}
+
+export function buildReport(all) {
+  const readyBlocks = all.meta.readyBlocks || [];
+  // Reports from before scenarios had one page: the meta's before/after.
+  const specs = all.meta.scenarios || [{ name: 'Test page', before: all.meta.before, after: all.meta.after, blocks: all.meta.blocks }];
+  const scenarios = specs.map((sc, si) => {
+    const viewports = {};
+    for (const vp of all.meta.viewports) {
+      const mine = all.runs.filter((r) => (r.scenario ?? 0) === si && r.profile === vp);
+      const v = compareViewport(mine.filter((r) => r.side === 'before'), mine.filter((r) => r.side === 'after'), readyBlocks);
+      v.findings = judge(v);
+      viewports[vp] = v;
+    }
+    return { ...sc, viewports, verdict: levelOf(Object.values(viewports).flatMap((v) => v.findings)) };
+  });
+  const verdict = levelOf(scenarios.flatMap((sc) => Object.values(sc.viewports).flatMap((v) => v.findings)));
+  const summary = scenarios.map((sc) => `${sc.name}: ${sc.verdict}`).join('; ');
+  // viewports: the first scenario's, for readers of single-scenario reports (fixcheck, perf-short).
+  return { meta: all.meta, verdict, summary, scenarios, viewports: scenarios[0].viewports };
 }
 
 const fmt = (s, unit = '', dp = 0) => (s.median == null ? '–' : `${s.median.toFixed(dp)}${unit}`);
@@ -214,16 +283,54 @@ const delta = (b, a, unit = '', dp = 0) => {
   return `${x > 0 ? '+' : ''}${x.toFixed(dp)}${unit}`;
 };
 const code = (s) => `\`${String(s).replace(/`/g, "'")}\``;
-const ICON = { pass: '✅', watch: '⚠️', regression: '❌' };
+export const ICON = { improved: '🟢', neutral: '⚪', watch: '🟡', regression: '🔴', 'trade-off': '⚠️' };
+const DOT = { 1: '🔴', '-1': '🟢', 0: '⚪' };
+const Cap = (x) => `${x[0].toUpperCase()}${x.slice(1)}`;
 
-// The per-viewport verdict row (with its header), shared by report.md and the top of the PR comment.
-export function verdictTable(r) {
-  const { meta } = r;
-  const L = [];
-  L.push(`|${meta.viewports.map((v) => ` ${v[0].toUpperCase()}${v.slice(1)} |`).join('')}`.replace(/^\|/, '| |'));
-  L.push(`|---|${meta.viewports.map(() => '---').join('|')}|`);
-  L.push(`| Verdict |${meta.viewports.map((v) => { const f = r.viewports[v].findings; const lv = f.some((x) => x.level === 'regression') ? 'regression' : f.some((x) => x.level === 'watch') ? 'watch' : 'pass'; const bad = f.filter((x) => x.level !== 'improvement').map((x) => x.what).join('; '); const good = f.filter((x) => x.level === 'improvement').map((x) => x.what).join('; '); return ` ${ICON[lv]} ${[bad, good && (bad ? `better: ${good}` : good)].filter(Boolean).join('. ') || 'no change beyond noise'}`; }).join(' |')} |`);
+// Values as a person reads them: seconds for page timings, ms for TBT and small timing deltas.
+const secs = (ms) => `${(ms / 1000).toFixed(ms >= 10000 ? 1 : 2)} s`;
+const sign = (x) => (x > 0 ? '+' : '−');
+function fmtValue(k, x) {
+  if (x == null) return '–';
+  if (k === 'lcp' || k === 'fcp' || k === 'blockReady') return secs(x);
+  if (k === 'tbt') return `${Math.round(x)} ms`;
+  if (k === 'clsLoad' || k === 'clsScroll') return x.toFixed(2);
+  return `${Math.round(x)}`;
+}
+function fmtDelta(k, d) {
+  if (k === 'lcp' || k === 'fcp' || k === 'blockReady') return Math.abs(d) < 1000 ? `${sign(d)}${Math.round(Math.abs(d))} ms` : `${sign(d)}${(Math.abs(d) / 1000).toFixed(1)} s`;
+  if (k === 'tbt') return `${sign(d)}${Math.round(Math.abs(d))} ms`;
+  if (k === 'clsLoad' || k === 'clsScroll') return `${sign(d)}${Math.abs(d).toFixed(2)}`;
+  return `${sign(d)}${Math.round(Math.abs(d))}`;
+}
+
+// One table per scenario: metrics as rows, viewports as columns. A cell is the after value with a dot: 🟢 better,
+// 🔴 worse (both beyond jitter, with the change), ⚪ within jitter (≈). The before value is in the details.
+export function scenarioTable(meta, sc) {
+  const ready = meta.readyBlocks || [];
+  const rows = TABLE.filter(([k]) => k !== 'blockReady' || (ready.length && meta.viewports.some((vp) => sc.viewports[vp].metrics.blockReady.after.median != null)));
+  const L = [`| |${meta.viewports.map((vp) => ` ${Cap(vp)} |`).join('')}`, `|---|${meta.viewports.map(() => '---').join('|')}|`];
+  for (const [k, label] of rows) {
+    const name = k === 'blockReady' ? `Block ready (${ready.map((n) => `\`${n}\``).join(', ')})` : label;
+    L.push(`| ${name} |${meta.viewports.map((vp) => {
+      const v = sc.viewports[vp];
+      const mk = k === 'cls' ? (meta.scroll === false ? 'clsLoad' : 'clsScroll') : k;
+      const m = v.metrics[mk];
+      if (m.after.median == null) return ' – |';
+      const dir = rowDirection(v, k);
+      return ` ${DOT[dir]} ${fmtValue(mk, m.after.median)} ${dir ? `(${fmtDelta(mk, metricDelta(v, mk))})` : '≈'} |`;
+    }).join('')}`);
+  }
   return L;
+}
+
+// Every scenario's heading and table, shared by report.md and the perf short's PR comment.
+export function verdictTable(r) {
+  const L = [];
+  for (const sc of r.scenarios || [{ name: 'Test page', viewports: r.viewports, verdict: r.verdict }]) {
+    L.push(`**${sc.name}** ${ICON[sc.verdict] || ''} ${sc.verdict}`, '', ...scenarioTable(r.meta, sc), '');
+  }
+  return L.slice(0, -1);
 }
 
 // Fix suggestions from the evidence only: a request LCP lands right after, the block code that started it,
@@ -250,6 +357,12 @@ export function suggestFixes(r) {
     out.push(`- **${code(block)} adds ${xs.length} request(s) before LCP** that LCP does not wait on (${xs.map((x) => code(x.key)).join(', ')}). `
       + 'If they are not needed for the first paint, start them later: `await import()` on demand, after LCP, or from `delayed.js`; lazy-load images below the fold.');
   }
+  // A later LCP with a new LCP element is usually the new element, not slower loading: it paints after the old one.
+  const newLcp = new Map();
+  for (const [vp, v] of vps) if (direction(v, 'lcp') > 0 && v.lcpEl.before !== v.lcpEl.after) newLcp.set(v.lcpEl.after, [...(newLcp.get(v.lcpEl.after) || []), vp]);
+  for (const [el, on] of newLcp) {
+    out.push(`- **The LCP element is now ${code(el)}** (${on.join(', ')}), larger than the old one and painted later. If it is new content, render it with the block's first paint (before any awaited data or library), or keep it smaller than the existing LCP.`);
+  }
   const fedAsIs = r.meta.federal !== 'same-origin';
   const fed = fedAsIs && [...byKey.values()].some((e) => e.x.federal);
   const cross = [...new Set([...byKey.values()].filter((e) => !e.x.federal).map((e) => e.x.host).filter(Boolean))];
@@ -261,6 +374,9 @@ export function suggestFixes(r) {
       const s = v.shiftSources.find((y) => y.after > y.before);
       out.push(`- **CLS on ${vp}**${s ? `: ${code(s.key)} moves` : ''}. Reserve its space (\`aspect-ratio\`, \`min-height\`, a fixed icon box) or insert the content below the fold.`);
     }
+    if (direction(v, 'blockReady') > 0) {
+      out.push(`- **${(r.meta.readyBlocks || []).map(code).join(', ')} ready later on ${vp}** (${fmtDelta('blockReady', metricDelta(v, 'blockReady'))}). Check what \`init\` now awaits before it returns, and what loads ahead of the block's section; render first and fill in afterwards.`);
+    }
     if (metricDelta(v, 'tbt') > noiseLimit(v, 'tbt')) {
       const t = v.tasks.find((y) => y.delta > 0);
       out.push(`- **TBT on ${vp}**${t ? `: ${code(t.key)} +${t.delta} ms in long tasks` : ''}. Split the work (yield between steps) or defer it past LCP.`);
@@ -269,33 +385,68 @@ export function suggestFixes(r) {
   return out;
 }
 
+// The draft verdict sentences: what got better and worse, per scenario. Rewrite them in plain words (the cause,
+// the trade-off) before posting; the numbers come from here.
+function draftSentences(r) {
+  const out = [];
+  for (const sc of r.scenarios) {
+    const by = (level) => {
+      const m = new Map();
+      for (const vp of r.meta.viewports) for (const f of sc.viewports[vp].findings.filter((x) => x.level === level)) m.set(f.what, [...(m.get(f.what) || []), vp]);
+      return [...m].map(([what, vps]) => `${what} (${vps.join(', ')})`);
+    };
+    const good = by('improvement'); const bad = by('regression'); const watch = by('watch');
+    if (!good.length && !bad.length && !watch.length) continue;
+    out.push(`${sc.name}: ${[good.length && `better: ${good.join('; ')}`, bad.length && `worse: ${bad.join('; ')}`, watch.length && `look at: ${watch.join('; ')}`].filter(Boolean).join('. ')}.`);
+  }
+  out.push(out.length ? 'Everything else is within jitter.' : 'Every metric is within jitter on every scenario and viewport.');
+  return out;
+}
+
 export function renderMarkdown(r) {
   const L = [];
   const { meta } = r;
-  L.push(`## ${ICON[r.verdict]} Performance check: ${r.verdict.toUpperCase()}`);
-  L.push('');
-  L.push(`Before: ${meta.before.label} (${code(meta.before.url)})  `);
-  L.push(`After: ${meta.after.label} (${code(meta.after.url)})  `);
-  L.push(`${meta.runs} cold loads per side per viewport, interleaved, after ${meta.warmup} warm-up load${meta.warmup === 1 ? '' : 's'}; medians with min–max.`);
-  if (meta.blocks?.after) L.push('', `Blocks on the page (all loaded on both sides): ${meta.blocks.after.map(code).join(', ')}.`);
+  L.push(`## ${ICON[r.verdict]} Performance: ${r.verdict.toUpperCase()}`, '');
+  L.push(draftSentences(r).join(' '), '');
+  L.push(...verdictTable(r), '');
+  L.push('🟢 better, 🔴 worse, ⚪ within jitter (≈). Each cell is the PR\'s median; the change is against the base.', '');
+  const fixes = r.scenarios.flatMap((sc) => suggestFixes({ meta, viewports: sc.viewports }).map((f) => (r.scenarios.length > 1 ? f.replace(/^- /, `- ${sc.name}: `) : f)));
+  if (fixes.length) L.push('**To make it neutral or better** (from the evidence; check against the code):', '', ...[...new Set(fixes)], '');
+  L.push('<details><summary>Setup, before/after values, requests and stacks</summary>', '');
+  L.push(meta.mode === 'quick'
+    ? `Quick run: ${meta.runs} cold loads per side per viewport, interleaved, after one warm-up per side per scenario; medians with min–max. ${meta.extra?.length ? `Re-measured to ${meta.maxRuns} loads because they decide the verdict: ${meta.extra.map((x) => `${r.scenarios[x.scenario].name} ${x.viewport} ${x.metric}`).join(', ')}.` : 'No cell was close enough to the jitter floor to change the verdict, so none was re-measured.'}`
+    : `${meta.runs} cold loads per side per viewport, interleaved, after ${meta.warmup} warm-up load${meta.warmup === 1 ? '' : 's'}; medians with min–max.`);
   if (meta.changed?.range) {
     const ran = meta.changed.files.filter((f) => !meta.changed.allowed.some((x) => f.includes(x)));
     const skipped = meta.changed.files.filter((f) => meta.changed.allowed.some((x) => f.includes(x)));
-    L.push(`Changed code exercised (\`${meta.changed.range}\`): all ${ran.length} changed libs/ file(s) requested on the after side${skipped.length ? `; not on the load path: ${skipped.map(code).join(', ')}` : ''}.`);
+    L.push(`Changed code exercised (\`${meta.changed.range}\`): all ${ran.length} changed libs/ file(s) requested on the after side of at least one scenario${skipped.length ? `; not on the load path: ${skipped.map(code).join(', ')}` : ''}.`);
+  } else if (meta.changed && !meta.changed.asserted) L.push('⚠️ Changed code not asserted (`--no-changed`): this says nothing about whether the PR\'s code ran.');
+  if (meta.readyBlocks?.length) L.push(`Block ready: when the last of ${meta.readyBlocks.map(code).join(', ')} has a loaded instance (\`data-block-status="loaded"\`, set after its \`init\`).`);
+  L.push('');
+  for (const sc of r.scenarios) {
+    L.push(`### ${sc.name}`, '');
+    L.push(`Before: ${sc.before.label} (${code(sc.before.url)})  `);
+    L.push(`After: ${sc.after.label} (${code(sc.after.url)})  `);
+    if (sc.blocks?.after) L.push(`Blocks on the page (all loaded on both sides): ${sc.blocks.after.map(code).join(', ')}.`);
+    L.push('');
+    L.push(...detailOf(meta, sc));
   }
-  L.push('');
-  L.push(...verdictTable(r));
-  const fixes = suggestFixes(r);
-  if (fixes.length) L.push('', '**Suggested fixes** (from the evidence below; check them against the code):', '', ...fixes);
-  L.push('');
+  L.push(...methodOf(meta));
+  L.push('</details>');
+  return `${L.join('\n')}\n`;
+}
+
+function detailOf(meta, sc) {
+  const L = [];
   const rows = [
     ['CLS (load)', 'clsLoad', '', 3], ['CLS (with scroll)', 'clsScroll', '', 3], ['TBT', 'tbt', ' ms', 0],
     ['LCP', 'lcp', ' ms', 0], ['FCP', 'fcp', ' ms', 0], ['Requests before LCP', 'preLcpRequests', '', 0],
     ['KB before LCP', 'preLcpKB', '', 0], ['Requests total', 'requests', '', 0], ['KB total', 'totalKB', '', 0], ['Long tasks', 'longTasks', '', 0],
+    ...(meta.readyBlocks?.length ? [['Block ready', 'blockReady', ' ms', 0]] : []),
   ];
   for (const vp of meta.viewports) {
-    const v = r.viewports[vp];
-    L.push(`### ${vp[0].toUpperCase()}${vp.slice(1)} <sub>${meta.profiles[vp]}</sub>`);
+    const v = sc.viewports[vp];
+    L.push(`#### ${Cap(vp)} <sub>${meta.profiles[vp]}</sub>`);
     L.push('');
     L.push('| Metric | Before | After | Δ |');
     L.push('|---|---|---|---|');
@@ -347,14 +498,18 @@ export function renderMarkdown(r) {
     } else L.push('Layout shifts: none above 0.001 on either side.\n');
     if (v.errors.length) L.push(`Run errors: ${v.errors.map(code).join(', ')}\n`);
   }
-  L.push('<details><summary>Method and caveats</summary>');
-  L.push('');
+  return L;
+}
+
+function methodOf(meta) {
+  const L = ['**Method and caveats**', ''];
   L.push('- Playwright Chromium, fresh context per load, service workers blocked, CPU and network throttled through CDP (Lighthouse lab presets).');
   L.push('- CLS is the web-vitals session-window score of shifts without recent input; "with scroll" adds a scroll to the bottom after load.');
   L.push('- TBT is computed from the Chrome trace: main-thread tasks ≥ 50 ms between FCP and the end of the load window (network quiet for 2 s and at least 4.5 s, past Milo\'s delayed phase).');
   L.push('- A request counts as new/removed only if it appears in at least half the loads on one side and fewer than half on the other. URLs are compared with the Milo origin as `{milo}` and the page origin as `{site}`.');
   L.push(`- A request both sides make whose median start is within ±${BORDER_MS} ms of LCP on both sides is listed "at the LCP line" and never counted: which side of LCP it lands on is chance.`);
   L.push('- Initiator stacks compare the top three frames (function @ file, no line numbers) of the most common stack per request.');
+  L.push('- Jitter (⚪): a median change within max(100 ms, 5 %, IQR) for LCP, FCP and block ready; max(30 ms, 10 %, IQR) for TBT; max(0.01, IQR) for CLS. Requests and KB before LCP also need the two sides\' min–max ranges not to overlap.');
   L.push('- Lab numbers on a shared laptop: read the deltas against the min–max ranges, not as field data.');
   if (meta.host) {
     const busy = meta.host.loadBefore > meta.host.cpus / 2 || meta.host.loadAfter > meta.host.cpus / 2;
@@ -364,6 +519,6 @@ export function renderMarkdown(r) {
   if (meta.federal === 'same-origin') L.push('- Federal content (`{federal}` = `main--federal--adobecom.aem.*`) is served the way production serves it, from the page\'s own origin: each URL is fetched once and replayed under the same throttle, with no extra connection. On localhost and `*.aem.*` Milo loads it cross-origin, which production never does. Pass `--federal as-is` to measure the preview hosts.');
   else if (meta.federal === 'as-is') L.push('- Federal content is measured as is, cross-origin from `main--federal--adobecom.aem.*`; on production it comes from the page\'s own origin, so its cost here is an upper bound.');
   if (meta.block?.length) L.push(`- Blocked on both sides (environment, not the change): ${meta.block.map(code).join(', ')}.`);
-  L.push('</details>');
-  return `${L.join('\n')}\n`;
+  L.push('');
+  return L;
 }

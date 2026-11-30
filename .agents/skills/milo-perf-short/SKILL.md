@@ -50,7 +50,7 @@ the scene-type reference at the top of `engine/build.mjs`. Fix engine bugs upstr
 
 ## 2. Write the story
 
-`story.json` from `record` has three scenes, plus a drafted `verdict` when the report is not PASS:
+`story.json` from `record` has three scenes, plus a drafted `verdict` when the report is not IMPROVED or NEUTRAL:
 
 | Scene | Beat | Say (about) |
 |---|---|---|

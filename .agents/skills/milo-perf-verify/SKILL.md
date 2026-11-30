@@ -1,20 +1,25 @@
 ---
 name: milo-perf-verify
 description: >
-  Before/after performance check for ANY Milo PR: does the change add CLS on mobile, tablet or
-  desktop, add network requests before LCP, add TBT, or change what starts a request (initiator
-  stacks) or what runs inside long tasks? Interleaves cold loads of the same page on the base
-  and the PR under Lighthouse-style throttling, then writes a GitHub-ready report.md with a
-  PASS / WATCH / REGRESSION verdict. Use for "perf check this PR", "did we add CLS", "any new
-  requests before LCP", "does this add TBT", "milo-perf-verify", or as the perf gate of a review.
+  Before/after performance check for ANY Milo PR, both ways: what got better and what got worse
+  (LCP, CLS, TBT, requests and KB before LCP, when the changed block is ready) on mobile, tablet
+  and desktop, for every scenario the diff targets, building test pages when none exists. Interleaves
+  cold loads on the base and the PR under Lighthouse-style throttling and writes a short GitHub-ready
+  report.md: an IMPROVED / NEUTRAL / WATCH / REGRESSION / TRADE-OFF verdict, one dot table per scenario
+  (green better, red worse, white within jitter) and what to change. Use for "perf check this PR",
+  "does this make it faster", "did we add CLS", "any new requests before LCP", "milo-perf-verify",
+  or as the perf step of a review.
   Pair with milo-local-testpage when no page exercises the change, and with milo-perf-short
   to film the result.
 ---
 
 # Milo performance verification
 
-Every Milo PR changes code that runs on many consumer sites, so every PR should answer four
-questions before it merges:
+Every Milo PR changes code that runs on many consumer sites. The check answers **both** what the PR
+makes better and what it makes worse; a perf PR that shows "no change" usually means the run never hit
+the case it fixes. It asks:
+
+0. **LCP and block ready:** is the page's largest paint, or the changed block's `init`, earlier or later?
 
 1. **CLS:** does the page shift more, on mobile, tablet or desktop, during load or while scrolling?
 2. **Requests before LCP:** is anything new fetched before the largest paint, which competes with it?
@@ -26,9 +31,35 @@ questions before it merges:
 after the change. It never scores a page against an absolute budget. Lab numbers on a laptop are
 only meaningful as a delta.
 
-## Step 1: pick a page that runs the changed code
+## Step 1: pick the scenarios the change targets
 
-The check is worthless when the page doesn't load what the PR changed. Say which code is under test
+Read the diff first and list the cases it changes, then measure each one as its own scenario. A PR that
+only acts on a deep link (`?tab=`), a block variant, a flag, a query parameter or a viewport shows
+nothing on the default page. Measuring only the PR's one Test URL is how a 5 s LCP win gets reported as
+"neutral". For each scenario, in order:
+
+1. the PR's Test URLs (every pair, not the first);
+2. the same pages in the state the code targets: the deep link, the variant class, the param;
+3. an unchanged case the code also runs (the default tab, an existing block variant), so a win in one
+   place doesn't hide a cost in another;
+4. **no page covers a case:** build it with **milo-local-testpage** (from the PR's test mocks, or your own
+   markup) so the result is predictable, and measure in local mode. Say in the comment that you built it.
+
+Put them in a scenarios file and pass `--scenarios`:
+
+```json
+[
+  { "name": "Plans, default tab", "page": "https://main--da-cc--adobecom.aem.live/creativecloud/plans" },
+  { "name": "Plans, ?tab=plan-2", "page": "https://main--da-cc--adobecom.aem.live/creativecloud/plans?tab=plan-2" },
+  { "name": "Built: bar-line chart", "before": "http://localhost:6471/tmp/perf/x.html", "after": "http://localhost:6472/tmp/perf/x.html" }
+]
+```
+
+`page` entries take the `--milolibs-*` / `--local-*-port` flags; `before`/`after` entries are used as is.
+Don't mix remote and local scenarios in one run. "Block ready" is measured for the blocks named by
+`--ready-blocks` (default: the blocks whose `libs/blocks/<x>/` files the PR changes).
+
+The check is worthless when a scenario doesn't load what the PR changed. Say which code is under test
 and the run enforces it — `--changed <range>` with `--repo <after checkout>` (from the diff), or
 `--expect-request /libs/.../x.js,/libs/.../x.css` (the URLs, which also works in remote mode where
 there is no checkout). One of the two is **required**; `--no-changed` skips the proof and stamps the
@@ -37,8 +68,8 @@ each warm-up load the run stops as **not measurable** (exit 2) when:
 
 - a block on the page was refused (`data-failed`: a C1 block on a C2 page) or never loaded (no
   `data-block-status="loaded"`), on either side;
-- a changed or expected `libs/` JS or CSS file was never requested on the after side: that logic
-  never ran.
+- a scenario requested none of the changed or expected `libs/` files on the after side, or the
+  scenarios together missed one: that logic never ran.
 
 A changed file that only loads on interaction (say `modal.css`) can be excused with
 `--allow-unexercised <path>`, once you've checked that it's off the load path. Say why in the
@@ -108,8 +139,12 @@ Options:
 
 | Option | Default | Use |
 |---|---|---|
-| `--runs` | 5 | Cold loads per side per viewport. Raise to 9 when a delta sits near the noise. |
-| `--warmup` | 1 | Discarded loads per side first, so CDN and disk caches are warm on both sides. |
+| `--scenarios <file.json>` | one scenario from `--page` / `--before` `--after` | The scenarios (Step 1). |
+| `--name` | `Test page` | The single scenario's name. |
+| `--ready-blocks a,b` | the changed blocks | Blocks whose ready time (`data-block-status="loaded"`, after `init`) is a row of the table. |
+| `--thorough` | quick | 5 loads per side per viewport, a warm-up per viewport, the slow scroll pass, no escalation. Only when the quick run's verdict rests on cells you can't call (below). |
+| `--runs`, `--max-runs` | 2, 5 | Quick: loads per side per viewport, and the most a deciding cell is raised to. |
+| `--warmup` | 1 | Discarded loads per side first (quick: per scenario; thorough: per viewport), so CDN and disk caches are warm on both sides. |
 | `--viewports` | `mobile,tablet,desktop` | Profiles in `lib/profiles.mjs`. |
 | `--no-scroll` | scroll on | Skip the scroll-to-bottom pass (lazy sections, sticky elements). |
 | `--block` | none | Hosts aborted on BOTH sides. Use it for a third party that hangs from your network (`geo2.adobe.com` times out after about 5 s off VPN and gates FCP). Say so in the writeup. |
@@ -120,7 +155,14 @@ Options:
 | `--rerender <dir>` | | Rebuild report.md/json from a saved `runs.json` without measuring. |
 | `PERF_SAVE_TRACE=<prefix>` | | Env var: keep every Chrome trace (open it in DevTools → Performance). |
 
-A full run is about 36 loads and takes 8–12 minutes. Start it in the background and keep working.
+**Quick is the default** and takes a few minutes: 2 loads per side per viewport, one warm-up per side per
+scenario, then **one escalation round**: a scenario × viewport cell is raised to 5 loads only when it decides
+the verdict (dropping its near-floor dots or its one-load request findings, or turning a near-floor ⚪ into its
+sign, would change the PR's verdict or that scenario's verdict). Every other cell stays at n = 2. The report
+lists what was re-measured. On a heavy page (dozens of blocks, ~1 min a load on mobile) quick still takes
+15–20 minutes; check `uptime` first, since a busy host widens the jitter.
+`--thorough` (about 36 loads per scenario, 8–12 minutes each) is for when the verdict still hangs on a cell
+you can't call from the evidence. Start it in the background and keep working.
 
 **One measurement per machine at a time.** CPU throttling is relative to the host, so two runs at once
 (or a run beside a build) slow each other unevenly and the same code measures differently. `perf.mjs`
@@ -166,18 +208,36 @@ busters and `milolibs`/`martech` are dropped. Stacks compare the top three frame
 
 ## Step 3: read the verdict
 
+With n = 2 the numbers are a sketch; the call is yours. Read the per-load values (min–max in the details), the
+request stacks and the diff, and say how sure you are. A green or red that the code explains (the PR removes
+the request, adds the import) is real at n = 2; one the code doesn't explain, at the floor, is jitter: say so,
+or rerun that scenario with `--thorough`.
+
+Every table cell is the PR's median with a dot: 🟢 better and 🔴 worse, both beyond jitter, ⚪ within
+jitter (≈). Jitter is the noise limit below; requests and KB before LCP also need the two sides' min–max
+ranges not to overlap. A scenario takes its worst dot, the PR its worst scenario:
+
+| Verdict | When |
+|---|---|
+| 🟢 IMPROVED | something is green, nothing is red or watch |
+| ⚪ NEUTRAL | everything within jitter |
+| 🟡 WATCH | nothing red, but the LCP element changed or loads errored |
+| 🔴 REGRESSION | something is red, nothing green |
+| ⚠️ TRADE-OFF | green and red together: say in the comment which wins for users |
+
 | Finding | Rule | Level |
 |---|---|---|
-| CLS (load or with scroll) rose | Δ median > max(0.01, IQR) | regression |
-| TBT rose | Δ median > max(30 ms, 10 % of before, IQR) | regression |
+| LCP or block ready moved | Δ median > max(100 ms, 5 %, IQR) | improvement / regression |
+| CLS (load or with scroll) moved | Δ median > max(0.01, IQR) | improvement / regression |
+| TBT moved | Δ median > max(30 ms, 10 % of before, IQR) | improvement / regression |
+| Requests / KB before LCP moved | Δ > max(1 request or 5 KB, IQR), ranges don't overlap | improvement / regression |
 | New request before LCP | in ≥ half the after loads, < half the before loads — and **not** requested by both sides | regression |
 | A request both sides make crossed LCP earlier | present in ≥ half the loads on both sides; only its position moved | info (an effect of LCP moving, not a cause) |
 | At the LCP line | both sides make it and its median start is within ±100 ms of LCP on both | info, never counted as new, removed or crossed: which side of LCP it lands on is chance |
-| LCP rose | Δ median > max(100 ms, 5 %, IQR) | watch |
 | LCP element changed | most common element differs | watch |
 | Renamed or moved file | same type, same file name, or same JS initiator and size ±5 % | info, not a new request |
 
-Under the verdict table, **Suggested fixes** names the likely cause from the evidence alone:
+Under the tables, **To make it neutral or better** names the likely cause from the evidence alone:
 
 - **LCP waits on X**: a new request started by code (it has a JS stack), finishing within 120 ms of LCP
   in at least half the loads. It names the block and the outermost block function that started it.
@@ -188,6 +248,7 @@ Under the verdict table, **Suggested fixes** names the likely cause from the evi
 - **Preconnect**: only ever for new cross-origin hosts. Federal hosts under `--federal as-is` are called
   out as same-origin on production, so a preconnect won't help there.
 - **CLS / TBT**: the top new shift source or the script whose long-task time grew.
+- **Block ready later**: what `init` now awaits before it returns. Render first, fill in afterwards.
 
 Requests that were already made and are only before LCP now, because LCP moved later, are effects, not
 causes, so they never produce a suggestion. These are hints to check against the code, not findings.
@@ -234,6 +295,8 @@ A finding is resolved when its now-delta is within the same noise limit the verd
 before LCP says whether LCP still waits on it. Requests that are before LCP only because LCP moved never
 count. The per-request outcomes are in `fixcheck.json`, not the comment.
 
+It compares the first scenario of each run; for a multi-scenario run, re-measure the scenario that found the issue as its own run (`--name`).
+
 It refuses two reports that differ in federal mode, blocked hosts, page path or profiles; exit 2 means
 they are not comparable. `--direct` adds an optional head-vs-fix run, shown as its own row. Exit 1 means
 not effective or partly effective, otherwise exit 0. Post `fixcheck.md` as a reply to the review comment
@@ -241,14 +304,21 @@ that raised the finding.
 
 ## Step 5: post it
 
-`report.md` is written to be pasted as a PR comment:
+`report.md` is the PR comment. It is short on purpose: the verdict, a few sentences, one dot table per
+scenario, what to change, and everything else collapsed. Before posting, **replace the draft sentences**
+under the heading with two or three plain ones of your own:
+
+- what is better and what is worse, with the scenario and viewport (say "for these scenarios"; never claim
+  more about the PR than was measured);
+- the cause, from the code and the evidence;
+- for a trade-off, which side matters more for users, and why.
+
+Disclose `--block` hosts, local mode and any test page you built (link it or attach the HTML). Then:
 
 ```sh
 gh pr comment <N> -R adobecom/milo --body-file tmp/perf/prNNNN/report.md
 ```
 
-Lead with one plain sentence of your own above it: what changed, at which viewports, and why.
-Disclose any `--block` hosts, local mode, and a test page you built (link it or attach the HTML).
 To film the result, run **milo-perf-short** on the same output folder.
 
 ## Files
