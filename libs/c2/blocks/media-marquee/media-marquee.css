@@ -80,6 +80,18 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   .eyebrow {
     font-family: var(--body-font-family);
   }
+
+  .eyebrow:has(picture, img) {
+    align-items: center;
+    display: flex;
+    gap: var(--s2a-spacing-xs);
+
+    picture,
+    img {
+      block-size: 24px;
+      inline-size: 24px;
+    }
+  }
 }
 
 .media-marquee-title {

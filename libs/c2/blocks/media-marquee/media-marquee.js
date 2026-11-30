@@ -1,4 +1,4 @@
-import { createTag } from '../../../utils/utils.js';
+import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { decorateBlockBg, decorateBlockText, decorateButtons, decorateViewportContent } from '../../../utils/decorate.js';
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
@@ -12,10 +12,11 @@ const stripTypeClasses = (el) => [...el.classList]
   .forEach((cls) => el.classList.remove(cls));
 
 function decorateEyebrow(eyebrow) {
-  if (!eyebrow || eyebrow.querySelector('picture')) return;
   eyebrow.classList.remove('heading-1');
   stripTypeClasses(eyebrow);
   eyebrow.classList.add('eyebrow');
+  const icon = eyebrow.querySelector('img[src]');
+  if (icon) icon.src = getFederatedUrl(icon.getAttribute('src'));
 }
 
 // Widget row: text and OST/MAS price lines in authored order, plus CTAs.
@@ -41,10 +42,13 @@ function decorateCopy(copy) {
   if (!title) return;
 
   title.classList.add('media-marquee-title');
-  const eyebrow = eyebrowHeading ?? title.previousElementSibling;
-  if (eyebrow?.matches(`p, ${HEADINGS}`)) decorateEyebrow(eyebrow);
-
   const children = [...copy.children];
+  const beforeTitle = children.slice(0, children.indexOf(title));
+  // Product lockup (icon + name) and the eyebrow above the title both render as eyebrows.
+  const product = beforeTitle.find((child) => child.matches('p') && child.querySelector('picture, img'));
+  const eyebrow = eyebrowHeading ?? title.previousElementSibling;
+  new Set([product, eyebrow].filter((el) => el?.matches(`p, ${HEADINGS}`))).forEach(decorateEyebrow);
+
   children.slice(children.indexOf(title) + 1)
     .filter((child) => !child.classList.contains('action-area'))
     .forEach((child) => child.classList.add('media-marquee-body'));
