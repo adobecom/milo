@@ -92,8 +92,8 @@ main .forge-blog-side-navigation {
       background: none;
     }
 
-    &.is-floating {
-      @media (width < 768px) {
+    @media (width < 768px) {
+      &.is-floating {
         margin-inline: var(--s2a-spacing-xs);
         border-radius: var(--s2a-border-radius-md);
         background: var(--s2a-color-transparent-white-64);
