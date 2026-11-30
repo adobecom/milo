@@ -4243,6 +4243,45 @@ describe('Utils', () => {
       expect(window.adobeid.redirect_uri).to.equal('https://www.stage.adobe.com/home?acomLocale=ch_fr');
     });
 
+    describe('on bases whose regions Adobe Home merged', () => {
+      const mergedLocales = {
+        '': { ietf: 'en-US', tk: 'hah7vzn.css' },
+        ara: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl' },
+        ae_ar: { ietf: 'ar-AE', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        'zh-hant': { ietf: 'zh-Hant', tk: 'hah7vzn.css' },
+        hk_zh: { ietf: 'zh-HK', tk: 'hah7vzn.css', base: 'zh-hant' },
+        tw: { ietf: 'zh-TW', tk: 'hah7vzn.css', base: 'zh-hant' },
+        el: { ietf: 'el', tk: 'hah7vzn.css' },
+        gr_el: { ietf: 'el-GR', tk: 'hah7vzn.css', base: 'el' },
+      };
+
+      const getRedirectUri = async (pathname, country) => {
+        ['langfirst', 'adobe-home-redirect'].forEach((name) => {
+          const meta = document.createElement('meta');
+          meta.setAttribute('name', name);
+          meta.setAttribute('content', 'on');
+          document.head.append(meta);
+        });
+        lingoModule.setConfig({ ...imsLingoConfig, locales: mergedLocales, pathname });
+        sessionStorage.setItem('akamai', country);
+        lingoModule.loadIms().catch(() => {});
+        await new Promise((resolve) => { setTimeout(resolve, 100); });
+        return window.adobeid.redirect_uri;
+      };
+
+      [
+        ['/zh-hant/creativecloud/', 'hk', 'acomLocale=zh-hant&acomCountry=hk'],
+        ['/zh-hant/creativecloud/', 'tw', 'acomLocale=zh-hant&acomCountry=tw'],
+        ['/el/creativecloud/', 'gr', 'acomLocale=el&acomCountry=gr'],
+        ['/zh-hant/creativecloud/', 'us', 'acomLocale=zh-hant'],
+        ['/ara/creativecloud/', 'ae', 'acomLocale=ae_ar'],
+      ].forEach(([pathname, country, query]) => {
+        it(`sends ${query} for ${country} on ${pathname}`, async () => {
+          expect(await getRedirectUri(pathname, country)).to.equal(`https://www.stage.adobe.com/home?${query}`);
+        });
+      });
+    });
+
     it('builds a bare /home redirect_uri (no acomLocale) on the root locale', async () => {
       const ahomeMeta = document.createElement('meta');
       ahomeMeta.setAttribute('name', 'adobe-home-redirect');

@@ -2259,6 +2259,8 @@ export const getMepEnablement = (mdKey, paramKey = false) => {
   return getMdValue(mdKey);
 };
 
+const HOME_MERGED_BASES = ['zh-hant', 'el'];
+
 let imsLoaded;
 export async function loadIms() {
   imsLoaded = imsLoaded || (async () => {
@@ -2281,9 +2283,11 @@ export async function loadIms() {
         redirect_uri: ahomeMeta === 'on'
           ? (() => {
             const baseUrl = `https://www${env.name !== 'prod' ? '.stage' : ''}.adobe.com`;
-            const acomPrefix = (lingoRegion?.prefix || locale.prefix).slice(1);
+            const merged = lingoRegion && HOME_MERGED_BASES.includes(locale.prefix.slice(1));
+            const acomPrefix = ((!merged && lingoRegion?.prefix) || locale.prefix).slice(1);
             if (acomPrefix === 'cn' || acomPrefix === 'sea') return `${baseUrl}${locale.prefix}`;
-            return `${baseUrl}/home${acomPrefix ? `?acomLocale=${acomPrefix}` : ''}`;
+            const acomCountry = merged ? `&acomCountry=${lingoRegion.region}` : '';
+            return `${baseUrl}/home${acomPrefix ? `?acomLocale=${acomPrefix}${acomCountry}` : ''}`;
           })() : undefined,
         autoValidateToken: true,
         environment: env.ims,
