@@ -160,7 +160,12 @@ function judge(v) {
     if (delta > lim) findings.push({ level: 'watch', what: `LCP +${Math.round(delta)} ms` });
     else if (delta < -lim) findings.push({ level: 'improvement', what: `LCP ${Math.round(delta)} ms` });
   }
-  if (v.preLcp.added.length) findings.push({ level: 'regression', what: `${v.preLcp.added.length} new request(s) before LCP` });
+  // A request both sides make, that only crossed the LCP boundary because LCP moved, is an effect, not a cause
+  // (the writeup says so too) — it must not escalate the verdict.
+  const newBeforeLcp = v.preLcp.added.filter((x) => !x.alsoLater);
+  const crossedBeforeLcp = v.preLcp.added.filter((x) => x.alsoLater);
+  if (newBeforeLcp.length) findings.push({ level: 'regression', what: `${newBeforeLcp.length} new request(s) before LCP` });
+  if (crossedBeforeLcp.length) findings.push({ level: 'info', what: `${crossedBeforeLcp.length} request(s) both sides make crossed LCP earlier` });
   if (v.preLcp.removed.length) findings.push({ level: 'improvement', what: `${v.preLcp.removed.length} fewer request(s) before LCP` });
   if (v.preLcp.moved.length) findings.push({ level: 'info', what: `${v.preLcp.moved.length} renamed/moved` });
   if (v.lcpEl.before !== v.lcpEl.after) findings.push({ level: 'watch', what: 'LCP element changed' });

@@ -127,13 +127,29 @@ function stackOf(initiator, norm) {
   return frames;
 }
 
+// How many of the authored blocks have not been decorated yet (no data-block-status, not refused).
+const pendingBlocks = (page, names) => page.evaluate((list) => {
+  const els = list.flatMap((n) => [...document.querySelectorAll(`main .${CSS.escape(n)}`)]);
+  return els.filter((e) => !e.hasAttribute('data-block-status') && e.dataset.failed !== 'true').length;
+}, names).catch(() => 0);
+
 // Wait until the network has been quiet for quietMs and at least minMs passed since navigation; capped.
-async function settle(page, net, { quietMs = 2000, minMs = 0, capMs = 30000 }) {
+// A quiet network is not a settled page: Milo decorates blocks after the last request (that work is CPU, not
+// network), so on a throttled profile the window can close before a single block has run, and the page is then
+// measured empty. With `blocks` (the page's authored names) the window holds until they carry data-block-status,
+// for at most graceMs, so an inert block costs a few seconds instead of the run proving nothing.
+async function settle(page, net, { quietMs = 2000, minMs = 0, capMs = 30000, blocks = null, graceMs = 6000 }) {
   const start = Date.now();
+  let quietAt = null;
   for (;;) {
     const elapsed = Date.now() - start;
     if (elapsed > capMs) return 'cap';
-    if (elapsed >= minMs && Date.now() - net.lastActivity >= quietMs && net.inflight.size === 0) return 'quiet';
+    const quiet = elapsed >= minMs && Date.now() - net.lastActivity >= quietMs && net.inflight.size === 0;
+    if (!quiet) { quietAt = null; } else {
+      quietAt ??= elapsed;
+      if (!blocks?.length || !(await pendingBlocks(page, blocks))) return 'quiet';
+      if (elapsed - quietAt >= graceMs) return 'quiet-undecorated';
+    }
     await page.waitForTimeout(250);
   }
 }
@@ -167,7 +183,7 @@ async function routeFederal(context) {
 
 // One cold load. opts: { url, profile, localPort, scroll, video: { dir } , trace }
 export async function measureRun(browser, opts) {
-  const { url, profile, localPort, scroll = true, video, trace = true, block = [], federal = 'same-origin' } = opts;
+  const { url, profile, localPort, scroll = true, video, trace = true, block = [], federal = 'same-origin', blocks: authoredBlocks = null } = opts;
   const p = PROFILES[profile];
   const contextOpts = { ...p.context, ignoreHTTPSErrors: false, serviceWorkers: 'block' };
   if (video) contextOpts.recordVideo = { dir: video.dir, size: p.context.viewport };
@@ -214,7 +230,7 @@ export async function measureRun(browser, opts) {
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
   } catch (e) { navError = e.message.split('\n')[0]; }
   // Milo's delayed phase (libs/scripts/delayed.js) starts ~3 s after LCP; wait past it so its work is counted.
-  const settled = await settle(page, net, { quietMs: 2000, minMs: 4500, capMs: 40000 });
+  const settled = await settle(page, net, { quietMs: 2000, minMs: 4500, capMs: 45000, blocks: authoredBlocks });
   const load = await page.evaluate(() => window.__perf.snapshot());
 
   let afterScroll = null;

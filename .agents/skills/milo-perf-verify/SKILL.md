@@ -28,13 +28,17 @@ only meaningful as a delta.
 
 ## Step 1: pick a page that runs the changed code
 
-The check is worthless when the page doesn't load what the PR changed. Pass `--changed <range>`
-with `--repo <after checkout>`, and the run enforces it. After each warm-up load it stops as **not
-measurable** (exit 2) when:
+The check is worthless when the page doesn't load what the PR changed. Say which code is under test
+and the run enforces it — `--changed <range>` with `--repo <after checkout>` (from the diff), or
+`--expect-request /libs/.../x.js,/libs/.../x.css` (the URLs, which also works in remote mode where
+there is no checkout). One of the two is **required**; `--no-changed` skips the proof and stamps the
+report *changed code not asserted*, which is a statement about the page, not about the PR. After
+each warm-up load the run stops as **not measurable** (exit 2) when:
 
 - a block on the page was refused (`data-failed`: a C1 block on a C2 page) or never loaded (no
   `data-block-status="loaded"`), on either side;
-- a changed `libs/` JS or CSS file was never requested on the after side: that logic never ran.
+- a changed or expected `libs/` JS or CSS file was never requested on the after side: that logic
+  never ran.
 
 A changed file that only loads on interaction (say `modal.css`) can be excused with
 `--allow-unexercised <path>`, once you've checked that it's off the load path. Say why in the
@@ -51,6 +55,11 @@ Sources, in order:
 
 Gotchas seen in practice:
 
+- When building a page with `milo-local-testpage --html`, pass **block** markup (`<div class="my-block">…`),
+  not a section wrapper. `section > div > block` nests the block one level too deep and it silently never
+  decorates — no error, just no `data-block-status`, and the run then exits 2 as not measurable. A fixture
+  written as `<main><div class="section"><div class="block">…` needs the `<main>` **and** the `section`
+  wrapper stripped; `perf.mjs` will tell you the block did not load, but not why.
 - On a C2 page (`<meta name="foundation" content="c2">`) only names listed in `C2_BLOCKS`
   (`libs/utils/utils.js`) load from `libs/c2/blocks/`. A page that authors `blog-header` when the
   block is `forge-blog-header` loads nothing, silently. A 404 for `<page-dir>/undefined.js` is the tell.
@@ -106,6 +115,7 @@ Options:
 | `--block` | none | Hosts aborted on BOTH sides. Use it for a third party that hangs from your network (`geo2.adobe.com` times out after about 5 s off VPN and gates FCP). Say so in the writeup. |
 | `--federal` | `same-origin` | Federal content (`getFederatedContentRoot`: gnav, icons, footers) comes from `main--federal--adobecom.aem.*` on localhost and `*.aem.*`, but from the page's own origin on production (`www.adobe.com/federal/...`). By default each federal URL is fetched once and replayed under the same throttle, with no extra connection, so a change that starts loading federal content isn't charged a cross-origin cost production never pays. Use `as-is` to measure the preview hosts; the report says which mode ran. |
 | `--changed <range>`, `--repo <dir>` | none | The change under test (`git diff` range, run in `--repo`, the after side's checkout). Requires every changed `libs/` JS or CSS file to be requested on the after side. |
+| `--expect-request <paths>` | none | Comma-separated URL paths that must be requested on the after side — the same proof as `--changed` when there is no checkout (remote mode). One of the two is required; `--no-changed` waives it and the report says the change was not asserted. |
 | `--allow-unloaded`, `--allow-unexercised` | none | Comma-separated block names or paths excused from the block and changed-code checks. Only for what is provably off the load path; disclose it. |
 | `--rerender <dir>` | | Rebuild report.md/json from a saved `runs.json` without measuring. |
 | `PERF_SAVE_TRACE=<prefix>` | | Env var: keep every Chrome trace (open it in DevTools → Performance). |
@@ -130,8 +140,11 @@ Each load uses a fresh browser context with service workers blocked:
   to the functions (`fn @ file`) and rendering steps (Layout, style recalc and so on) inside it.
 
 The load window ends when the network has been quiet for 2 s, and at least 4.5 s after navigation,
-so Milo's delayed phase (`libs/scripts/delayed.js`, about 3 s after LCP) is inside it. Then the page
-is scrolled to the bottom and shifts are collected again ("with scroll").
+so Milo's delayed phase (`libs/scripts/delayed.js`, about 3 s after LCP) is inside it. A quiet
+network is not a settled page, though: decoration is CPU work and starts after the last request, so
+the window also holds until the page's authored blocks carry `data-block-status` (at most 6 s more,
+then it says `quiet-undecorated` instead of measuring an empty page). Then the page is scrolled to
+the bottom and shifts are collected again ("with scroll").
 
 Definitions:
 
@@ -150,7 +163,8 @@ busters and `milolibs`/`martech` are dropped. Stacks compare the top three frame
 |---|---|---|
 | CLS (load or with scroll) rose | Δ median > max(0.01, IQR) | regression |
 | TBT rose | Δ median > max(30 ms, 10 % of before, IQR) | regression |
-| New request before LCP | in ≥ half the after loads, < half the before loads | regression |
+| New request before LCP | in ≥ half the after loads, < half the before loads — and **not** requested by both sides | regression |
+| A request both sides make crossed LCP earlier | present in ≥ half the loads on both sides; only its position moved | info (an effect of LCP moving, not a cause) |
 | LCP rose | Δ median > max(100 ms, 5 %, IQR) | watch |
 | LCP element changed | most common element differs | watch |
 | Renamed or moved file | same type, same file name, or same JS initiator and size ±5 % | info, not a new request |

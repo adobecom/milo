@@ -87,9 +87,21 @@ if (a.changed) {
     .split('\n').filter((f) => /^libs\/.*\.(m?js|css)$/.test(f) && !/\.test\.|\/test\//.test(f));
 }
 const allowUnexercised = String(a['allow-unexercised'] || '').split(',').filter(Boolean);
+const expectRequests = String(a['expect-request'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+all.meta.expectRequests = expectRequests;
+const notRequested = (r, p) => !r.requests.some((q) => { try { return new URL(q.url).pathname === p; } catch { return false; } });
+const missingExpect = (r) => expectRequests.filter((p) => notRequested(r, p));
+// A verdict is only about this PR if the code under test actually ran. Prove it from the diff (--changed, needs
+// the after side checked out) or from explicit URLs (--expect-request, which also works in remote mode), or say
+// out loud that nothing was asserted (--no-changed) and let the report carry that warning.
+if (!changedFiles.length && !expectRequests.length && !a['no-changed']) {
+  process.stderr.write('not measurable: nothing proves the code under test ran. Pass --changed <git range> --repo <after checkout>, or --expect-request /libs/.../x.js,/libs/.../x.css (remote mode), or --no-changed to skip the proof (the report will say the change was not asserted).\n');
+  await browser.close();
+  process.exit(2);
+}
 const unexercised = (r) => changedFiles.filter((f) => !allowUnexercised.some((x) => f.includes(x))
   && !r.requests.some((q) => { try { return new URL(q.url).pathname === `/${f}`; } catch { return false; } }));
-all.meta.changed = { range: a.changed || null, files: changedFiles, allowed: allowUnexercised };
+all.meta.changed = { range: a.changed || null, files: changedFiles, allowed: allowUnexercised, asserted: !!(a.changed || expectRequests.length), expectedRequests: expectRequests };
 const authored = {};
 for (const side of ['before', 'after']) authored[side] = await authoredOf(sides[side].url);
 all.meta.blocks = authored;
@@ -104,9 +116,12 @@ for (const vp of viewports) {
   for (let w = 0; w < warmup; w += 1) {
     for (const side of ['before', 'after']) {
       log(`warm-up ${vp} ${side}`);
-      const wr = await measureRun(browser, { url: sides[side].url, profile: vp, localPort: sides[side].port, scroll: false, trace: false, block, federal });
+      const wr = await measureRun(browser, { url: sides[side].url, profile: vp, localPort: sides[side].port, scroll: false, trace: false, block, federal, blocks: authored[side] });
       const bad = blockProblems(side, wr);
-      if (side === 'after') for (const f of unexercised(wr)) bad.push(`${f} (changed) was never requested`);
+      if (side === 'after') {
+        for (const f of unexercised(wr)) bad.push(`${f} (changed) was never requested`);
+        for (const p of missingExpect(wr)) bad.push(`${p} (expected) was never requested`);
+      }
       if (bad.length) {
         process.stderr.write(`not measurable: on ${side} (${vp}) ${bad.join('; ')}. Author the test page with the changed blocks on its foundation (milo-local-testpage checks that) or pass --allow-unloaded <block> / --allow-unexercised <path> with the reason it is not part of the change.\n`);
         await browser.close();
@@ -117,10 +132,13 @@ for (const vp of viewports) {
   for (let i = 0; i < runs; i += 1) {
     const order = i % 2 ? ['after', 'before'] : ['before', 'after'];
     for (const side of order) {
-      const r = await measureRun(browser, { url: sides[side].url, profile: vp, localPort: sides[side].port, scroll: a.scroll !== false, block, federal });
+      const r = await measureRun(browser, { url: sides[side].url, profile: vp, localPort: sides[side].port, scroll: a.scroll !== false, block, federal, blocks: authored[side] });
       r.side = side; r.run = i;
       const bad = blockProblems(side, r);
-      if (side === 'after') { const u = unexercised(r); if (u.length) bad.push(...u.map((f) => `${f} (changed) was never requested`)); }
+      if (side === 'after') {
+        const u = unexercised(r); if (u.length) bad.push(...u.map((f) => `${f} (changed) was never requested`));
+        for (const p of missingExpect(r)) bad.push(`${p} (expected) was never requested`);
+      }
       if (bad.length) r.blockProblems = bad;
       all.runs.push(r);
       const pre = r.requests.filter((q) => q.preLcp).length;
