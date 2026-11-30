@@ -386,7 +386,7 @@ describe('Router Marquee', () => {
     const html = await readFile({ path: './mocks/reorder-multiple.html' });
     const renderTitles = (value) => {
       document.body.innerHTML = html;
-      if (value) document.querySelector('.section-metadata > div > div:last-child').textContent = value;
+      if (value) document.querySelector('.section-metadata > div > div:last-child').innerHTML = value;
       const block = document.querySelector('.router-marquee');
       init(block);
       return [...mobileVp(block).querySelectorAll('.rm-slide')]
@@ -397,6 +397,12 @@ describe('Router Marquee', () => {
     expect(renderTitles()).to.deep.equal(['Slide one title', 'Slide four title', 'Slide two title', 'Slide three title']);
     // out-of-range (9) and duplicate (3) values are ignored
     expect(renderTitles('3,9,3,2')).to.deep.equal(['Slide three title', 'Slide two title', 'Slide one title', 'Slide four title']);
+    // paragraphs and <br> act as delimiters, not as joined digits ("31" / "42")
+    expect(renderTitles('<p>3</p><p>1</p>')).to.deep.equal(['Slide three title', 'Slide one title', 'Slide two title', 'Slide four title']);
+    expect(renderTitles('4<br>2')).to.deep.equal(['Slide four title', 'Slide two title', 'Slide one title', 'Slide three title']);
+    // negative numbers count from the end; duplicates after resolving (-1 and 4) are ignored
+    expect(renderTitles('-1,-3,4')).to.deep.equal(['Slide four title', 'Slide two title', 'Slide one title', 'Slide three title']);
+    expect(renderTitles('-9')).to.deep.equal(['Slide one title', 'Slide two title', 'Slide three title', 'Slide four title']);
   });
 });
 

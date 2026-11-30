@@ -998,16 +998,20 @@ const reorderSlidesMaybe = (el, viewports) => {
   const sectionMeta = el.parentElement?.querySelector('.section-metadata');
   if (!sectionMeta) return;
   const metadata = getMetadata(sectionMeta);
-  // Accepts a single 1-based slide number ("3") or an ordered list ("1,6").
-  const order = [...new Set(
-    (metadata['starting-marquee']?.text?.[0] || '')
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .map((n) => Number(n) - 1),
-  )];
+  // Accepts a 1-based slide number ("3") or an ordered list ("1,6"), separated by commas,
+  // whitespace, or line breaks (separate paragraphs / <br>). Negative numbers count from the
+  // end ("-1" is the last slide), resolved per viewport since slide counts can differ.
+  const cell = metadata['starting-marquee']?.content?.[0];
+  const order = (cell?.innerHTML || '')
+    .replace(/<\/p>|<br\s*\/?>/gi, ',')
+    .replace(/<[^>]*>/g, '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number);
   Object.keys(viewports).forEach((vp) => {
     const slides = viewports[vp];
-    const picked = order.filter((i) => Number.isInteger(i) && i >= 0 && i < slides.length);
+    const picked = [...new Set(order.map((n) => (n < 0 ? slides.length + n : n - 1)))]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < slides.length);
     if (!picked.length) return;
     viewports[vp] = [
       ...picked.map((i) => slides[i]),
