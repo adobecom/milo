@@ -878,7 +878,7 @@ class Footer {
     footerLogoImg.src = logoSrc;
     footerLogoImg.alt = logoAlt;
     const footerLogo = toFragment`<div class="feds-footer-logo">
-        {{footerLogoImg}}
+        ${footerLogoImg}
       </div>`;
     this.elements.footerLogo = footerLogo;
     return this.elements.footer;

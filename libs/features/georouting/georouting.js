@@ -36,10 +36,10 @@ const getAkamaiCode = () => new Promise((resolve) => {
 
 export const toSafeHref = (url) => {
   try {
-    const parsed = new URL(url, window.location.origin);
+    const parsed = new URL(url, window.location.href);
     const isHttp = parsed.protocol === 'https:' || parsed.protocol === 'http:';
     if (!isHttp || parsed.origin !== window.location.origin) return '#';
-    return parsed.href;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return '#';
   }
