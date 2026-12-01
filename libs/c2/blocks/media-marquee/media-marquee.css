@@ -1,6 +1,7 @@
 .media-marquee {
   --media-marquee-title-max: none;
   --media-marquee-text-max: none;
+  --media-marquee-cols: 12;
   /* stylelint-disable-next-line length-zero-no-unit -- unit needed inside calc() */
   --media-marquee-header-h: 0px;
 
@@ -61,6 +62,11 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   .desktop-only {
     display: none;
   }
+}
+
+/* Spec container: no max width at any size; only the side margins (24px sm, 8.333% md+) apply. */
+.media-marquee-foreground.container {
+  --grid-content-width: 100%;
 }
 
 .media-marquee-foreground {
@@ -142,17 +148,29 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
     .mobile-only { display: none; }
     .tablet-only { display: block; }
   }
-
-  /* The block owns its container so the background stays full-bleed;
-     mirror section grid-width onto it when the section isn't a container. */
-  .section:not(.container).grid-width-6 .media-marquee-foreground { --grid-content-width: var(--grid-width-6); }
-  .section:not(.container).grid-width-8 .media-marquee-foreground { --grid-content-width: var(--grid-width-8); }
-  .section:not(.container).grid-width-10 .media-marquee-foreground { --grid-content-width: var(--grid-width-10); }
 }
 
+/* Content spans all columns below lg; from lg the section grid-width-* sets
+   how many of the 12 container columns (8px gutters) the copy spans. */
 @media (width >= 1280px) {
   .media-marquee-background {
     .tablet-only:not(.desktop-only) { display: none; }
     .desktop-only { display: block; }
   }
+
+  .section.grid-width-6 .media-marquee,
+  .section.grid-width-8 .media-marquee { --media-marquee-cols: 8; }
+  .section.grid-width-10 .media-marquee { --media-marquee-cols: 10; }
+
+  .media-marquee-copy {
+    max-inline-size: calc(
+      (100% - 11 * var(--grid-gutter)) * var(--media-marquee-cols) / 12
+      + (var(--media-marquee-cols) - 1) * var(--grid-gutter)
+    );
+  }
+}
+
+/* The lg spec frame is 1440 wide, so 6 columns starts above it. */
+@media (width > 1440px) {
+  .section.grid-width-6 .media-marquee { --media-marquee-cols: 6; }
 }

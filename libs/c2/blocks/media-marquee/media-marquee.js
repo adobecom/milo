@@ -64,15 +64,12 @@ function decorateBackground(block, bg) {
   return colorBg;
 }
 
-// Rows: [background], copy (the row with the title), [widget]
+// Rows: [copy | background], [widget]
 function decorate(block) {
-  const rows = [...block.children];
-  const headingRow = rows.findIndex((row) => row.querySelector(HEADINGS));
-  const copyIndex = headingRow !== -1 ? headingRow : Number(rows.length > 2);
-  const copy = rows[copyIndex]?.children[0];
+  const [copyRow, widgetRow] = block.children;
+  const [copy, bgCell] = copyRow?.children ?? [];
   if (!copy) return;
-  const bgCell = copyIndex > 0 ? rows[0].children[0] : null;
-  const widgetCell = rows[copyIndex + 1]?.children[0];
+  const widgetCell = widgetRow?.children[0];
 
   decorateCopy(copy);
   const widget = widgetCell ? decorateWidget(widgetCell) : null;
