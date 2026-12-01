@@ -1,6 +1,17 @@
 import { createTag } from '../../utils/utils.js';
+import { propertyValueCI } from './utils.js';
 
 let chartId = 0;
+
+const labelDefaults = {
+  'legend label': 'Chart legend',
+  'keyboard instructions': 'Use Left and Right Arrow keys to explore data points, '
+    + 'Home and End to jump, and Escape to dismiss the tooltip.',
+  'data table label': 'View chart data',
+  'data table caption': 'Chart data',
+  'invalid data message': 'Chart data must contain a category and two numeric series.',
+};
+export const BAR_LINE_LABEL_HEADERS = Object.keys(labelDefaults);
 
 export function getBarLineConfig(el) {
   const config = {};
@@ -24,6 +35,13 @@ export function getBarLineConfig(el) {
   return config;
 }
 
+export function getBarLineLabels(headers) {
+  return Object.fromEntries(Object.entries(labelDefaults).map(([key, fallback]) => [
+    key,
+    propertyValueCI(headers || {}, key) || fallback,
+  ]));
+}
+
 const textTag = (tag, text, attributes) => {
   const el = createTag(tag, attributes);
   el.textContent = text;
@@ -36,8 +54,15 @@ export function getBarLineOptions(dataset, units, config = {}) {
   const [, bar, line] = dataset.source[0];
   const yAxes = [units.yAxes[0], units.yAxes[1] || units.yAxes[0]];
   const rotation = config.labelDeg || 0;
-  const labelHeight = config.xAxisLabel && rotation
-    ? dataset.source.slice(1).reduce((max, [label]) => Math.max(max, window.echarts.format.getTextRect(String(label), '16px sans-serif').width), 0) * Math.sin((rotation * Math.PI) / 180) : 0;
+  let labelHeight = 0;
+  if (config.xAxisLabel && rotation) {
+    const maxLabelWidth = dataset.source.slice(1).reduce((max, [label]) => {
+      const { width } = window.echarts.format.getTextRect(String(label), '16px sans-serif');
+      return Math.max(max, width);
+    }, 0);
+    const rotationRadians = (rotation * Math.PI) / 180;
+    labelHeight = maxLabelWidth * Math.sin(rotationRadians);
+  }
   return {
     animation: false,
     legend: { show: false, data: [bar, line] },
@@ -103,11 +128,15 @@ export function getBarLineOptions(dataset, units, config = {}) {
   };
 }
 
-export function decorateBarLineChart(chart, wrapper, { dataset, units }, onResize) {
+export function decorateBarLineChart(chart, wrapper, { dataset, units }, onResize, labels) {
   const [headers, ...rows] = dataset.source;
   const title = wrapper.closest('.chart').querySelector('.title').textContent.trim();
   const controls = createTag('div', { class: 'chart-controls' });
-  const legend = createTag('div', { class: 'chart-legend', role: 'group', 'aria-label': 'Chart legend' });
+  const legend = createTag('div', {
+    class: 'chart-legend',
+    role: 'group',
+    'aria-label': labels['legend label'],
+  });
   const colors = chart.getOption().color;
   headers.slice(1).forEach((name, index) => {
     const button = textTag('button', name, { type: 'button', 'aria-pressed': 'true' });
@@ -130,14 +159,14 @@ export function decorateBarLineChart(chart, wrapper, { dataset, units }, onResiz
   chartId += 1;
   const instructions = textTag(
     'p',
-    'Use Left and Right Arrow keys to explore data points, Home and End to jump, and Escape to dismiss the tooltip.',
+    labels['keyboard instructions'],
     { id: `chart-instructions-${chartId}`, class: 'chart-instructions' },
   );
   const status = createTag('p', { class: 'chart-sr-only', role: 'status', 'aria-atomic': 'true' });
   const details = createTag('details', { class: 'chart-data' });
-  details.append(textTag('summary', 'View chart data'));
+  details.append(textTag('summary', labels['data table label']));
   const table = createTag('table');
-  table.append(textTag('caption', title || 'Chart data'));
+  table.append(textTag('caption', title || labels['data table caption']));
   const thead = createTag('thead');
   const headerRow = createTag('tr');
   headers.forEach((name) => headerRow.append(textTag('th', name, { scope: 'col' })));

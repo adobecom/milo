@@ -158,6 +158,67 @@ describe('combined bar and line chart', () => {
     expect(Array.from(el.querySelectorAll('tbody tr:first-child td')).map((td) => td.textContent))
       .to.eql(['0', '$18.5 USD']);
     expect(el.querySelector('summary').textContent).to.equal('View chart data');
+    expect(el.querySelector('.chart-legend').getAttribute('aria-label')).to.equal('Chart legend');
+    expect(el.querySelector('.chart-instructions').textContent)
+      .to.contain('Use Left and Right Arrow keys');
+  });
+
+  describe('localized chart labels', () => {
+    let localizedJson;
+
+    beforeEach(() => {
+      const data = json.data.map(({ Time, Orders, Price, ...metadata }) => (
+        { Zeit: Time, Bestellungen: Orders, Preis: Price, ...metadata }
+      ));
+      localizedJson = { data };
+      Object.assign(localizedJson.data[0], {
+        'LeGeNd LaBeL': 'Diagrammlegende',
+        'Keyboard Instructions': 'Verwenden Sie die Pfeiltasten, Pos1, Ende und Escape.',
+        'Data Table Label': 'Diagrammdaten anzeigen',
+        'Data Table Caption': 'Diagrammdaten',
+        'Invalid Data Message': 'Die Diagrammdaten sind nicht korrekt.',
+      });
+    });
+
+    [false, true].forEach((multiSheet) => {
+      it(`reads labels from authored ${multiSheet ? 'multi-sheet' : 'single-sheet'} JSON without plotting metadata`, async () => {
+        const data = multiSheet ? {
+          ':type': 'multi-sheet',
+          ':names': ['data', 'marks'],
+          data: localizedJson,
+          marks: { data: [] },
+        } : localizedJson;
+        const markup = html.replace('<h3>Orders and price</h3>', '');
+        const el = await render(data, markup);
+        expect(el.querySelector('.chart-legend').getAttribute('aria-label')).to.equal('Diagrammlegende');
+        expect(el.querySelector('.chart-instructions').textContent)
+          .to.equal('Verwenden Sie die Pfeiltasten, Pos1, Ende und Escape.');
+        expect(el.querySelector('summary').textContent).to.equal('Diagrammdaten anzeigen');
+        expect(el.querySelector('caption').textContent).to.equal('Diagrammdaten');
+        expect(chart.getOption().dataset[0].source[0]).to.eql(['Zeit', 'Bestellungen', 'Preis']);
+        expect(chart.getOption().series.map(({ name }) => name)).to.eql(['Bestellungen', 'Preis']);
+        expect(el.querySelector('tbody tr').textContent).to.contain('09:00').and.to.contain('$18.5 USD');
+        await sendKeys({ press: 'Tab' });
+        expect(el.querySelector('[role="status"]').textContent)
+          .to.contain('Zeit: 09:00').and.to.contain('Preis: $18.5 USD');
+        expect(fetch.callCount).to.equal(1);
+      });
+    });
+
+    it('uses an authored message for invalid data without initializing a chart', async () => {
+      localizedJson.data[0].Preis = 'invalid';
+      const el = await render(localizedJson, html, '.chart-wrapper [role="status"]');
+      expect(chart).to.equal(undefined);
+      expect(el.querySelector('[role="status"]').textContent).to.equal('Die Diagrammdaten sind nicht korrekt.');
+    });
+
+    it('preserves default instructions when the optional authored value is blank', async () => {
+      localizedJson.data[0]['Keyboard Instructions'] = '';
+      const el = await render(localizedJson);
+      expect(el.querySelector('.chart-instructions').textContent)
+        .to.contain('Use Left and Right Arrow keys');
+      expect(el.querySelector('summary').textContent).to.equal('Diagrammdaten anzeigen');
+    });
   });
 
   it('supports keyboard tooltips, endpoints and dismissal with a spoken value summary', async () => {

@@ -7,7 +7,13 @@ import {
   formatExcelDate,
 } from './utils.js';
 import getTheme from './chartLightTheme.js';
-import { getBarLineConfig, getBarLineOptions, decorateBarLineChart } from './bar-line.js';
+import {
+  BAR_LINE_LABEL_HEADERS,
+  getBarLineConfig,
+  getBarLineLabels,
+  getBarLineOptions,
+  decorateBarLineChart,
+} from './bar-line.js';
 
 export const SMALL = 'small';
 export const MEDIUM = 'medium';
@@ -93,9 +99,12 @@ export function processUnits(headers) {
   return units;
 }
 
-export function processDataset(data, preserveCategories = false) {
+export function processDataset(data, preserveCategories = false, additionalHeaders = []) {
   const dataset = {};
-  const optionalHeaders = [LEGACY_UNIT_HEADER, 'group', 'color', 'subheading', X_AXIS_UNIT_HEADER, Y_AXIS_UNIT_HEADER, SECONDARY_Y_AXIS_UNIT_HEADER];
+  const optionalHeaders = [
+    LEGACY_UNIT_HEADER, 'group', 'color', 'subheading', X_AXIS_UNIT_HEADER,
+    Y_AXIS_UNIT_HEADER, SECONDARY_Y_AXIS_UNIT_HEADER, ...additionalHeaders,
+  ];
   const headers = data?.[0];
   const units = processUnits(headers);
   const cleanHeaders = Object.keys(headers).filter((header) => (
@@ -127,7 +136,7 @@ export function processBarLineData(data, { dataPoints } = {}) {
   if (!Array.isArray(data) || !data.length
     || data.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) return null;
 
-  const processed = processDataset(data, true);
+  const processed = processDataset(data, true, BAR_LINE_LABEL_HEADERS);
   const [dimensions, ...rows] = processed.dataset.source;
   if (dimensions.length !== 3 || data.some((row) => dimensions.some((name, index) => {
     const value = row[name];
@@ -548,7 +557,7 @@ const setDonutListeners = (chart, source, seriesData, units = []) => {
 };
 
 const initChart = ({
-  chartWrapper, chartType, data, series, size, onResize, ...rest
+  chartWrapper, chartType, data, series, size, onResize, barLineLabels, ...rest
 }) => {
   const themeName = getTheme(size);
   const options = { chartType, processedData: data, series, size, ...rest };
@@ -564,7 +573,7 @@ const initChart = ({
   }
 
   const cleanup = chartType === 'bar-line'
-    ? decorateBarLineChart(chart, chartWrapper, data, onResize) : () => {};
+    ? decorateBarLineChart(chart, chartWrapper, data, onResize, barLineLabels) : () => {};
 
   const handleEscapeKey = (event) => {
     if (event.key === 'Escape') {
@@ -807,11 +816,12 @@ const init = (el) => {
       if (!rawData) return;
 
       const { data, series } = rawData;
+      const barLineLabels = isBarLine ? getBarLineLabels(data?.[0]) : undefined;
       const processedData = isBarLine
         ? processBarLineData(data, barLineConfig) : processDataset(data);
       if (!processedData) {
         const message = createTag('p', { role: 'status' });
-        message.textContent = 'Chart data must contain a category and two numeric series.';
+        message.textContent = barLineLabels['invalid data message'];
         chartWrapper.replaceChildren(message);
         return;
       }
@@ -833,6 +843,7 @@ const init = (el) => {
         labelDeg,
         colorByData,
         barLineConfig,
+        barLineLabels,
         onResize: () => el.setAttribute('data-responsive-size', getResponsiveSize(authoredSize)),
       };
       const text = propertyValueCI(processedData.headers, 'subheading');
