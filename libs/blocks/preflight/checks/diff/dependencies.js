@@ -1,13 +1,13 @@
 import { getPageStatus, isCrossRepo } from '../adminStatus.js';
 import { getXPath } from './nodePath.js';
 
-const ASSET_SELECTOR = 'img[src$=".svg" i], a[href$=".pdf" i]';
+const ASSET_SELECTOR = 'img[src$=".svg" i], a[href$=".pdf" i], [data-pdf-src]';
 
 const crossRepoFragments = (root) => [...root.querySelectorAll('.fragment[data-path]')]
   .filter((fragment) => isCrossRepo(fragment.dataset.path));
 
 function urlOf(el, pageUrl) {
-  const raw = el.dataset.path || el.getAttribute('src') || el.getAttribute('href');
+  const raw = el.dataset.path || el.dataset.pdfSrc || el.getAttribute('src') || el.getAttribute('href');
   try {
     const url = new URL(raw, pageUrl);
     return url.origin === pageUrl.origin ? url : null;

@@ -52,6 +52,16 @@ describe('preflight dependency changes', () => {
     expect(added).to.have.length(0);
   });
 
+  it('reports an embedded pdf-viewer block whose pdf is unpublished as added', async () => {
+    stubStatuses({ '/files/brochure.pdf': statusOf(NEWER, undefined) });
+    const root = makeRoot('<div class="pdf-viewer" data-pdf-src="/files/brochure.pdf"><iframe></iframe></div>');
+
+    const { added, modified } = await collectDependencyChanges(root, PAGE_URL);
+
+    expect(added).to.deep.equal([{ type: 'added', kind: 'leaf', tag: 'DIV', path: '/div[1]/div[1]' }]);
+    expect(modified).to.have.length(0);
+  });
+
   it('reports nothing for dependencies that are in sync', async () => {
     stubStatuses({ '/icons/same.svg': statusOf(OLDER, NEWER) });
     const root = makeRoot('<img src="/icons/same.svg" alt="">');
