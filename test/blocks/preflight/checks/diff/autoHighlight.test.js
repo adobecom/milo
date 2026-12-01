@@ -7,13 +7,15 @@ const PAGE_HTML = '<body><div><p>Same text</p><img src="/icons/new.svg" alt=""><
 const PREVIEW = 'Thu, 02 Jan 2026 00:00:00 GMT';
 const LIVE = 'Wed, 01 Jan 2026 00:00:00 GMT';
 
+const parseUrl = (url) => new URL(String(url), window.location.origin);
+
 function stubFetch(statusByPath) {
   return sinon.stub(window, 'fetch').callsFake((url) => {
-    const address = String(url);
-    if (!address.includes('admin.hlx.page')) {
+    const parsed = parseUrl(url);
+    if (parsed.hostname !== 'admin.hlx.page') {
       return Promise.resolve({ ok: true, text: () => Promise.resolve(PAGE_HTML) });
     }
-    const [, path] = address.match(/\/main(\/[^?]*)/);
+    const [, path] = parsed.pathname.match(/\/main(\/.*)/);
     const { preview, live } = statusByPath[path] || { preview: LIVE, live: LIVE };
     const json = { preview: { lastModified: preview }, live: { lastModified: live } };
     return Promise.resolve({ ok: true, json: () => Promise.resolve(json) });
@@ -55,17 +57,38 @@ describe('preflight auto highlight', () => {
 
   it('frames an unpublished dependency once when the page diff already marks it as new', async () => {
     sinon.stub(window, 'fetch').callsFake((url) => {
-      const address = String(url);
-      if (address.includes('admin.hlx.page')) {
-        const json = { preview: { lastModified: PREVIEW }, live: { lastModified: address.includes('new.svg') ? undefined : LIVE } };
+      const parsed = parseUrl(url);
+      if (parsed.hostname === 'admin.hlx.page') {
+        const json = { preview: { lastModified: PREVIEW }, live: { lastModified: parsed.pathname.endsWith('/new.svg') ? undefined : LIVE } };
         return Promise.resolve({ ok: true, json: () => Promise.resolve(json) });
       }
-      const html = address.includes('aem.live') ? '<body><div><p>Same text</p></div></body>' : PAGE_HTML;
+      const html = parsed.hostname.endsWith('.aem.live') ? '<body><div><p>Same text</p></div></body>' : PAGE_HTML;
       return Promise.resolve({ ok: true, text: () => Promise.resolve(html) });
     });
 
     await autoHighlightUnpublished(true);
 
     expect(main.querySelectorAll('.preflight-diff-overlay')).to.have.length(1);
+  });
+
+  it('reads the fragments on the page after the page diff has been fetched', async () => {
+    sinon.stub(window, 'fetch').callsFake((url) => new Promise((resolve) => {
+      const parsed = parseUrl(url);
+      const status = { preview: { lastModified: PREVIEW }, live: { lastModified: LIVE } };
+      const response = parsed.hostname === 'admin.hlx.page'
+        ? { ok: true, json: () => Promise.resolve(status) }
+        : { ok: true, text: () => Promise.resolve(PAGE_HTML) };
+      setTimeout(() => resolve(response), 100);
+    }));
+    setTimeout(() => {
+      const fragment = Object.assign(document.createElement('div'), { className: 'fragment' });
+      fragment.dataset.path = '/fragments/late';
+      main.firstElementChild.append(fragment);
+    }, 30);
+
+    await autoHighlightUnpublished(true);
+
+    const fetched = window.fetch.getCalls().map(({ args }) => parseUrl(args[0]).pathname);
+    expect(fetched.some((pathname) => pathname.includes('/fragments/late'))).to.equal(true);
   });
 });

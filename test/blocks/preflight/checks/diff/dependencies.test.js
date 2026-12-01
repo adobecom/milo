@@ -114,4 +114,29 @@ describe('preflight dependency changes', () => {
     expect(added).to.have.length(0);
     expect(window.lana.log.calledWith(sinon.match('offline'))).to.equal(true);
   });
+
+  it('skips a dependency with an invalid URL without dropping valid siblings', async () => {
+    stubStatuses({ '/files/GUIDE.PDF': statusOf(NEWER, undefined) });
+    const root = makeRoot('<a href="http://[::1/bad.pdf">Bad</a><a href="/files/GUIDE.PDF">Guide</a>');
+
+    const { added } = await collectDependencyChanges(root, PAGE_URL);
+
+    expect(added).to.deep.equal([{ type: 'added', kind: 'leaf', tag: 'A', path: '/div[1]/a[2]' }]);
+  });
+
+  it('resolves relative assets against pageUrl and skips external origins', async () => {
+    const bacomPage = new URL('https://main--bacom--adobecom.aem.page/products/page');
+    const fetchStub = stubStatuses({ '/icons/new.svg': statusOf(NEWER, undefined) });
+    const root = makeRoot(
+      '<img src="/icons/new.svg" alt="">'
+      + '<a href="https://external.example/federal/form.pdf">External</a>'
+      + '<img src="https://main--milo--adobecom.aem.live/libs/img/icon.svg" alt="">',
+    );
+
+    const { added } = await collectDependencyChanges(root, bacomPage);
+
+    expect(fetchStub.callCount).to.equal(1);
+    expect(fetchStub.firstCall.args[0]).to.contain('/status/adobecom/bacom/main/icons/new.svg');
+    expect(added).to.deep.equal([{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' }]);
+  });
 });

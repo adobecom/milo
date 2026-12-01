@@ -122,12 +122,18 @@ export function clearHighlights(root) {
   document.querySelector(`.${CONTROL_CLASS}`)?.remove();
 }
 
-const isFramed = (el) => el.classList.contains(ISOLATE_CLASS)
-  || el.parentElement.classList.contains(WRAP_CLASS);
+const frameTarget = (el) => (el.tagName === 'IMG' && el.parentElement?.tagName === 'PICTURE'
+  ? el.parentElement
+  : el);
+
+const isFramed = (el) => {
+  const target = frameTarget(el);
+  return target.classList.contains(ISOLATE_CLASS)
+    || Boolean(target.parentElement?.classList.contains(WRAP_CLASS));
+};
 
 function ensureOverlayHost(el) {
-  const inPicture = el.tagName === 'IMG' && el.parentElement?.tagName === 'PICTURE';
-  const target = inPicture ? el.parentElement : el;
+  const target = frameTarget(el);
   if (target.tagName === 'PICTURE' || VOID_HOST_TAGS.has(target.tagName)) {
     const wrapper = createTag('span', { class: `${WRAP_CLASS} ${ISOLATE_CLASS}` });
     target.replaceWith(wrapper);
@@ -295,7 +301,7 @@ export function highlightOnPage(diff, root, forceHighlights) {
 
   const applyOverlays = () => {
     clearOverlays(root);
-    const apply = (change, modifierClass) => {
+    const resolve = (change, modifierClass) => {
       let el = null;
       try {
         el = resolveOnPage(
@@ -310,8 +316,15 @@ export function highlightOnPage(diff, root, forceHighlights) {
       }
       if (!el) {
         logUnmapped(change);
-        return;
+        return null;
       }
+      return { change, modifierClass, el };
+    };
+    const targets = [
+      ...(diff?.added || []).map((change) => resolve(change, ADDED_MODIFIER)),
+      ...(diff?.modified || []).map((change) => resolve(change, MODIFIED_MODIFIER)),
+    ].filter(Boolean);
+    targets.forEach(({ change, modifierClass, el }) => {
       if (isFramed(el)) return;
       if (change.liveEl) {
         try {
@@ -326,9 +339,7 @@ export function highlightOnPage(diff, root, forceHighlights) {
       const overlay = createTag('span', { class: `${OVERLAY_CLASS} ${modifierClass}${kindClass}`, 'aria-hidden': 'true' });
       const srLabel = createTag('span', { class: `sr-only ${SR_ONLY_CLASS}` }, SR_LABEL[modifierClass]);
       host.append(overlay, srLabel);
-    };
-    (diff?.added || []).forEach((change) => apply(change, ADDED_MODIFIER));
-    (diff?.modified || []).forEach((change) => apply(change, MODIFIED_MODIFIER));
+    });
   };
 
   if (diff?.added?.length || diff?.modified?.length) {

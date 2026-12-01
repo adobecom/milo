@@ -11,8 +11,8 @@ export default async function autoHighlightUnpublished(forceHighlights) {
   if (!root) return;
   try {
     const url = new URL(window.location.href);
-    const [page, fragments, dependencies] = await Promise.all([
-      fetchVersions(url).then((versions) => computeDiff(versions).content),
+    const page = computeDiff(await fetchVersions(url)).content;
+    const [fragments, dependencies] = await Promise.all([
       collectFragmentChanges(root, url),
       collectDependencyChanges(root, url),
     ]);

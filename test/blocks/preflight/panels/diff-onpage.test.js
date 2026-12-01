@@ -365,9 +365,19 @@ describe('preflight diff-onpage', () => {
       expect(root.querySelectorAll('.preflight-diff-overlay')).to.have.length(1);
     });
 
-    it('frames a wrapped image once when two changes resolve to it', () => {
-      root.innerHTML = '<div><img src="/icon.svg" alt=""></div>';
+    it('frames a wrapped image once without shifting to an unchanged sibling', () => {
+      root.innerHTML = '<div><img src="/new.svg" alt=""><img src="/live.svg" alt=""></div>';
       const change = { type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' };
+
+      highlightOnPage({ added: [change, change], modified: [] }, root);
+
+      expect(root.querySelectorAll('.preflight-diff-overlay')).to.have.length(1);
+      expect(root.querySelector('.preflight-diff-highlight-wrap img').getAttribute('src')).to.equal('/new.svg');
+    });
+
+    it('frames an image inside a picture once when two changes resolve to it', () => {
+      root.innerHTML = '<div><p><picture><img src="/icon.svg" alt=""></picture></p></div>';
+      const change = { type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/p[1]/picture[1]/img[1]' };
 
       highlightOnPage({ added: [change, change], modified: [] }, root);
 
