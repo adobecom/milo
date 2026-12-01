@@ -142,7 +142,7 @@ function ensureOverlayHost(el) {
 }
 
 function createOverlayLayer(root) {
-  const layer = createTag('div', { class: OVERLAY_LAYER_CLASS });
+  const layer = createTag('span', { class: OVERLAY_LAYER_CLASS });
   const tracked = [];
   let rafId = null;
 

@@ -482,6 +482,27 @@ describe('preflight diff-onpage', () => {
       expect(overlay.getBoundingClientRect().height).to.be.closeTo(50, 1);
     });
 
+    it('stays visible even when page CSS hides undecorated main > div elements (Milo progressive reveal)', () => {
+      const style = document.createElement('style');
+      style.textContent = 'main > div:not(.section) { display: none; }';
+      document.head.append(style);
+      try {
+        root.innerHTML = '<div class="section"><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2240%22/>" width="80" height="40" alt="A"></div>';
+        const diff = { added: [{ type: 'added', tag: 'IMG', path: '/div[1]/img[1]' }], modified: [] };
+
+        highlightOnPage(diff, root);
+
+        const layer = root.querySelector('.preflight-diff-overlay-layer');
+        const overlay = root.querySelector('.preflight-diff-overlay.is-added');
+        expect(layer.tagName).to.equal('SPAN');
+        expect(window.getComputedStyle(layer).display).to.equal('block');
+        expect(overlay.getBoundingClientRect().width).to.be.closeTo(80, 1);
+        expect(overlay.getBoundingClientRect().height).to.be.closeTo(40, 1);
+      } finally {
+        style.remove();
+      }
+    });
+
     it('frames an element once when two changes resolve to it', () => {
       const change = { type: 'added', kind: 'leaf', tag: 'P', path: '/div[1]/p[1]' };
 
