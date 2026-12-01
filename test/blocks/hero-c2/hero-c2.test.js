@@ -227,6 +227,27 @@ describe('hero-c2', () => {
     });
   });
 
+  describe('character caps', () => {
+    it('sets the heading and subcopy caps with char variants', async () => {
+      const caps = async (classes) => {
+        const block = await build(classes, row(COPY, ''));
+        return [
+          parseFloat(getComputedStyle(block.querySelector('h1')).maxWidth),
+          parseFloat(getComputedStyle(block.querySelector('.hero-c2-header p:not(.eyebrow)')).maxWidth),
+        ];
+      };
+      const [heading, subcopy] = await caps('');
+      const [tight] = await caps('headline-char-12');
+      const [wide] = await caps('headline-char-32');
+      const [, narrow] = await caps('subcopy-char-48');
+      const [, broad] = await caps('subcopy-char-64');
+      expect(tight).to.be.below(heading);
+      expect(wide).to.be.above(heading);
+      expect(narrow).to.be.below(subcopy);
+      expect(broad).to.be.above(subcopy);
+    });
+  });
+
   describe('layout', () => {
     it('gives the content five columns by default and the variants their own count', async () => {
       await setViewport({ width: 1280, height: 800 });
@@ -235,8 +256,9 @@ describe('hero-c2', () => {
         return getComputedStyle(block.querySelector('.hero-c2-content')).gridColumnEnd;
       };
       expect(await span('')).to.equal('span 5');
-      expect(await span('content-narrow')).to.equal('span 4');
-      expect(await span('content-wide')).to.equal('span 6');
+      expect(await span('content-sm')).to.equal('span 4');
+      expect(await span('content-md')).to.equal('span 5');
+      expect(await span('content-lg')).to.equal('span 6');
     });
 
     it('places the media per axis', async () => {
@@ -284,8 +306,8 @@ describe('hero-c2', () => {
         const mediaArea = block.querySelector('.hero-c2-media-area').getBoundingClientRect().width;
         return Math.round((100 * block.querySelector('.hero-c2-media').getBoundingClientRect().width) / mediaArea);
       };
-      expect(await share('media-wide')).to.equal(50);
-      expect(await share('media-xtra-wide')).to.equal(75);
+      expect(await share('media-lg')).to.equal(50);
+      expect(await share('media-xl')).to.equal(75);
       expect(await share('media-full')).to.equal(100);
     });
 

@@ -2,6 +2,8 @@
 
 .hero-c2 {
   --hero-c2-headline-wrap: balance;
+  --hero-c2-headline-ch: 24ch;
+  --hero-c2-subcopy-ch: 56ch;
   --hero-c2-media-width: 33%;
   --hero-c2-subcopy-wrap: pretty;
   --hero-c2-radius: var(--s2a-border-radius-md);
@@ -39,12 +41,12 @@
     gap: var(--s2a-spacing-xs);
 
     :is(h1, h2, h3, h4, h5, h6) {
-      max-inline-size: 24ch;
+      max-inline-size: var(--hero-c2-headline-ch);
       text-wrap: var(--hero-c2-headline-wrap);
     }
 
     p:not(.eyebrow) {
-      max-inline-size: 56ch;
+      max-inline-size: var(--hero-c2-subcopy-ch);
       text-wrap: var(--hero-c2-subcopy-wrap);
     }
   }
@@ -63,6 +65,26 @@
 
   &.subcopy-wrap-pretty {
     --hero-c2-subcopy-wrap: pretty;
+  }
+
+  &.headline-char-12 {
+    --hero-c2-headline-ch: 12ch;
+  }
+
+  &.headline-char-16 {
+    --hero-c2-headline-ch: 16ch;
+  }
+
+  &.headline-char-32 {
+    --hero-c2-headline-ch: 32ch;
+  }
+
+  &.subcopy-char-48 {
+    --hero-c2-subcopy-ch: 48ch;
+  }
+
+  &.subcopy-char-64 {
+    --hero-c2-subcopy-ch: 64ch;
   }
 
   .hero-c2-media-area {
@@ -146,11 +168,15 @@
     }
   }
 
-  &.media-wide {
+  &.media-md {
+    --hero-c2-media-width: 33%;
+  }
+
+  &.media-lg {
     --hero-c2-media-width: 50%;
   }
 
-  &.media-xtra-wide {
+  &.media-xl {
     --hero-c2-media-width: 75%;
   }
 
@@ -243,11 +269,15 @@
     flex-direction: column;
     min-block-size: 820px;
 
-    &.content-narrow {
+    &.content-md {
+      --hero-c2-content-cols: 5;
+    }
+
+    &.content-sm {
       --hero-c2-content-cols: 4;
     }
 
-    &.content-wide {
+    &.content-lg {
       --hero-c2-content-cols: 6;
     }
 
