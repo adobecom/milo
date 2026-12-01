@@ -1,7 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import * as THREE from '../../../../libs/deps/three.js';
-import { renderModalContent } from '../../../../libs/c2/blocks/firefly-globe/firefly-globe.js';
+import { renderModalContent } from '../../../../libs/c2/blocks/firefly-globe/firefly-globe-three.js';
 import createInteraction, { createGalleryA11y, createGlobeControls, createCursor } from '../../../../libs/utils/globe/interaction.js';
 import {
   createCardMaterial, createModalMaterial, createTextMaterial, createPlaceholderTexture,

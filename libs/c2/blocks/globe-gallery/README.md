@@ -10,7 +10,8 @@ diverged copy and is not this block.)
 
 | File | Holds |
 | --- | --- |
-| `globe-gallery.js` | In order: authoring (`parseAuthoredContent`, `fetchFragmentCards`, `buildGlobeDom`, `renderModalContent`, `optimizeImgUrl`); the timeline (every phase constant and threshold, the pure `createFrame` / `createFrameInput` / `deriveFrame`, `cardFoldStartProgress`, and the arc geometry `buildArcCtx`, `getFanData`, `cssToWorld`, `rotateArcPoint`, `arcCamZ`, which use no THREE and no DOM); then the `spec`: `BREAKPOINTS`, seeds, content loading, and `createHooks(ctx)` with arc, grid and fold placement, the ortho camera and the arc copy |
+| `globe-gallery.js` | Dispatches to `globe-gallery-<variant>.js` by `?globegl=` (see `utils/globe/README.md`, WebGL backend variants) |
+| `globe-gallery-three.js` (and the `-ogl`, `-twgl`, `-twgl-fn` copies) | In order: authoring (`parseAuthoredContent`, `fetchFragmentCards`, `buildGlobeDom`, `renderModalContent`, `optimizeImgUrl`); the timeline (every phase constant and threshold, the pure `createFrame` / `createFrameInput` / `deriveFrame`, `cardFoldStartProgress`, and the arc geometry `buildArcCtx`, `getFanData`, `cssToWorld`, `rotateArcPoint`, `arcCamZ`, which use no THREE and no DOM); then the `spec`: `BREAKPOINTS`, seeds, content loading, and `createHooks(ctx)` with arc, grid and fold placement, the ortho camera and the arc copy |
 | `globe-gallery.css` | First-paint rules, the scroll budget vars, arc copy, modal info layout, gallery-only overrides |
 
 ## Authoring
@@ -135,7 +136,7 @@ This prints where each event lands per band, from the live constants and CSS. It
 browser console on any page served by `npm run libs`:
 
 ```js
-const T = await import('/libs/c2/blocks/globe-gallery/globe-gallery.js');
+const T = await import('/libs/c2/blocks/globe-gallery/globe-gallery-three.js');
 const { tAtCamZ, TEXT_APPEAR_START } = await import('/libs/utils/globe/core.js');
 const read = (path) => fetch(path).then((r) => r.text());
 const css = await read('/libs/c2/blocks/globe-gallery/globe-gallery.css');
@@ -146,7 +147,7 @@ const cssVh = (p, band) => {
   const re = new RegExp(p + ':\\s*([0-9.]+)vh');
   return parseFloat(((band === 'md' && mdCss.match(re)) || css.match(re))[1]);
 };
-const js = await read('/libs/c2/blocks/globe-gallery/globe-gallery.js');
+const js = await read('/libs/c2/blocks/globe-gallery/globe-gallery-three.js');
 const pq = await read('/libs/utils/globe/quote-particles.js');
 const pqNum = (k) => +pq.match(new RegExp(k + '\\s*[:=]\\s*(-?[0-9.]+)'))[1];
 const liveP = pqNum('arriveStart') + pqNum('arriveSpan') + 2 * pqNum('ARRIVE_JITTER') + pqNum('SETTLE');
@@ -184,8 +185,8 @@ const cues = (band) => {
 
 ## Phase constants
 
-All in `globe-gallery.js`. To list the exported ones, run
-`await import('/libs/c2/blocks/globe-gallery/globe-gallery.js')` in the console of a page served by `npm run libs`.
+All in `globe-gallery-three.js` (and its variant copies). To list the exported ones, run
+`await import('/libs/c2/blocks/globe-gallery/globe-gallery-three.js')` in the console of a page served by `npm run libs`.
 
 - **`FOLD_PEEL_OVERLAP`**: each card starts folding while that share of its visible peel is still to run, so the grid
   never fully resolves. The fold opens at raw peel `FOLD_START_LOCAL_T = 1 − FOLD_PEEL_OVERLAP^(1/3)`, the inverse of

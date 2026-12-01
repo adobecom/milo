@@ -16,8 +16,8 @@ import init, {
   easeInOutQuint,
   getFanData,
   rotateArcPoint,
-} from '../../../../libs/c2/blocks/globe-gallery/globe-gallery.js';
-import * as TL from '../../../../libs/c2/blocks/globe-gallery/globe-gallery.js';
+} from '../../../../libs/c2/blocks/globe-gallery/globe-gallery-three.js';
+import * as TL from '../../../../libs/c2/blocks/globe-gallery/globe-gallery-three.js';
 import { createGalleryA11y, createGlobeControls } from '../../../../libs/utils/globe/interaction.js';
 import {
   createDisposer, camZAtT, tAtCamZ,

@@ -1,7 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { readFile } from '@web/test-runner-commands';
-import * as TL from '../../../../libs/c2/blocks/firefly-globe/firefly-globe.js';
+import * as TL from '../../../../libs/c2/blocks/firefly-globe/firefly-globe-three.js';
 import { FRAME_MS, DT_SCALE_MIN, DT_SCALE_MAX, scrollYAtTravelT } from '../../../../libs/utils/globe/core.js';
 import {
   DEFAULT_MACHINE_TAG,
@@ -10,7 +10,7 @@ import {
   buildGlobeDom,
   fetchFireflyAssets,
   appendFireflyParams,
-} from '../../../../libs/c2/blocks/firefly-globe/firefly-globe.js';
+} from '../../../../libs/c2/blocks/firefly-globe/firefly-globe-three.js';
 
 // Helpers
 function makeEl(innerHTML) {

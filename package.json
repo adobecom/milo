@@ -21,7 +21,10 @@
     "build:caas-payload-builder": "microbundle ./build/caas-payload-builder.js -o ./tools/send-to-caas/caas-payload-builder.js -f umd --external none --no-sourcemap --target web; mv ./tools/send-to-caas/caas-payload-builder.umd.js ./tools/send-to-caas/caas-payload-builder.js",
     "build:echarts": "cp node_modules/echarts/dist/echarts.common.min.js libs/deps/echarts.common.min.js",
     "build:s2a": "node .github/workflows/update-s2a-styles.js",
-    "build:three": "microbundle ./build/three.js -o ./libs/deps/three.js -f modern --no-sourcemap --target web; mv ./libs/deps/three.modern.mjs ./libs/deps/three.js"
+    "build:three": "microbundle ./build/three.js -o ./libs/deps/three.js -f modern --no-sourcemap --target web; mv ./libs/deps/three.modern.mjs ./libs/deps/three.js",
+    "build:ogl": "microbundle ./build/ogl.js -o ./libs/deps/ogl.js -f modern --no-sourcemap --target web; mv ./libs/deps/ogl.modern.mjs ./libs/deps/ogl.js",
+    "build:twgl": "microbundle ./build/twgl.js -o ./libs/deps/twgl.js -f modern --no-sourcemap --target web; mv ./libs/deps/twgl.modern.mjs ./libs/deps/twgl.js",
+    "build:twgl-math": "microbundle ./build/twgl-math.js -o ./libs/deps/twgl-math.js -f modern --no-sourcemap --target web; mv ./libs/deps/twgl-math.modern.mjs ./libs/deps/twgl-math.js"
   },
   "repository": {
     "type": "git",
@@ -71,6 +74,7 @@
     "eslint-plugin-react-hooks": "^4.6.0",
     "js-yaml": "^4.1.1",
     "microbundle": "0.15.1",
+    "ogl": "1.0.11",
     "playwright": "^1.44.1",
     "postcss": "^8.5.28",
     "postcss-cli": "^11.0.1",
@@ -79,7 +83,8 @@
     "stylelint-config-prettier": "9.0.3",
     "stylelint-config-standard": "25.0.0",
     "tar": "^7.5.21",
-    "three": "0.160.1"
+    "three": "0.160.1",
+    "twgl.js": "7.0.4"
   },
   "overrides": {
     "basic-ftp": "^6.2.4",

@@ -3,7 +3,7 @@ import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import * as THREE from '../../../../libs/deps/three.js';
 import createInteraction, { createCursor } from '../../../../libs/utils/globe/interaction.js';
-import { renderModalContent, fetchFragmentCards } from '../../../../libs/c2/blocks/globe-gallery/globe-gallery.js';
+import { renderModalContent, fetchFragmentCards } from '../../../../libs/c2/blocks/globe-gallery/globe-gallery-three.js';
 import createGlobeModal from '../../../../libs/utils/globe/modal.js';
 import { createDisposer } from '../../../../libs/utils/globe/core.js';
 import {

@@ -1,8 +1,8 @@
 # Shared globe layer
 
-Code shared by `libs/c2/blocks/firefly-globe` and `libs/c2/blocks/globe-gallery`. Each block is one entry file
-holding its authoring, its timeline and its `spec`; everything else is here. This README is the spec for the shared
-modules; each block's README covers only what that block adds.
+Code shared by `libs/c2/blocks/firefly-globe` and `libs/c2/blocks/globe-gallery`. Each block is one entry file per
+WebGL backend (see WebGL backend variants), holding its authoring, its timeline and its `spec`; everything else is here.
+This README is the spec for the shared modules; each block's README covers only what that block adds.
 
 Files ship unminified, so code comments are kept to contracts and hazards at the line an edit would break. Documented
 here: current behaviour that the code alone doesn't make obvious. No history, no rejected alternatives.
@@ -20,6 +20,35 @@ here: current behaviour that the code alone doesn't make obvious. No history, no
 
 `libs/deps/three.js` exports only the symbols listed in `build/three.js`; a missing one is `undefined` at runtime. After
 adding a `THREE.*` call, add the symbol there and run `npm run build:three`.
+
+## WebGL backend variants (evaluation)
+
+`?globegl=three|ogl|twgl|twgl-fn` picks the backend (default `three`; `utils/globe-gl-variant.js`). Each block's entry
+(`firefly-globe.js`, `globe-gallery.js`) only dispatches to `<block>-<variant>.js`, and each variant is a full copy of
+this layer, so a page loads one backend only. This README stays the spec for all of them; what differs:
+
+| Variant | Layer | Library (`npm run build:*`) | Approach |
+| --- | --- | --- | --- |
+| `three` | `globe/` | `deps/three.js` | this layer |
+| `twgl` | `globe-twgl/` | `deps/twgl.js` | `lite/`: the three.js subset re-implemented on TWGL; the other files differ only in their import |
+| `twgl-fn` | `globe-twgl-fn/` | `deps/twgl.js`, `deps/twgl-math.js` | plain-array math (`math.js`), material objects of raw uniform values and explicit draw lists (`draw.js`) |
+| `ogl` | `globe-ogl/` | `deps/ogl.js` | native OGL; `gl.js` adds what OGL lacks |
+
+- Each canvas has its own context and the modal draws the card meshes too. three, `twgl` and `twgl-fn` keep GPU
+  resources per renderer; OGL binds them to one context, so the modal draws twins built in its own (`createTwinScene`).
+- OGL compiles a `Program` when it is created and keeps uniforms on it, so `programInstance` shares one compiled
+  program per shader; it also overrides the render list to sort like three (one pass: order → depth → creation).
+- OGL can't recover a restored context: a restore creates a fresh renderer and rebuilds (orientation resets). three,
+  `twgl` and `twgl-fn` re-upload in place.
+- TWGL's `setUniforms` re-sends every uniform (four calls per sampler) on every draw. Both TWGL renderers do what three
+  does instead: they read each program's active uniforms once, pin each sampler to its own texture unit, upload a
+  uniform only when its value changed, and re-bind textures, VAOs and programs only on change, so they make as many
+  GL calls per frame as three.
+- OGL re-derives `rotation` (an Euler) from `quaternion` on every quaternion write; `globeNode`/`globeMesh` drop that
+  direction of the sync (nothing reads `rotation`; setting it still updates the quaternion).
+- WebGL1 fallback: like three, sRGB textures use `EXT_sRGB` (no mipmaps, LINEAR); twgl's `setTextureFromElement`
+  rejects that unsized format, so both TWGL variants upload it directly (`uploadSrgbExt`). Unlike three, NPOT images
+  aren't resized to power-of-two; they're sampled LINEAR without mipmaps.
 
 ## Block hooks
 
@@ -586,3 +615,6 @@ block with its `easePow` and stylesheet). Block suites are listed in each block'
 - `libs/deps/three.js` has no `MeshBasicMaterial`; build test meshes with `createCardMaterial`.
 - `scrollTop` doesn't stick on an unlaid-out element; overflow-fade cases define it with `Object.defineProperties`.
 - Per-frame values are left unasserted so tuning doesn't break the suite. There is no Nala/E2E for the WebGL path.
+- The suites cover the `three` files. The other backends have no suites of their own; `twgl` passes these suites
+  unchanged when its imports are repointed (its `lite/` mirrors three's API). `test/utils/globe-gl-variant.test.js`
+  covers the `?globegl=` resolver.

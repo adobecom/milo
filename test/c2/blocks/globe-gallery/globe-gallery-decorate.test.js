@@ -1,7 +1,7 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { setConfig } from '../../../../libs/utils/utils.js';
-import init, { parseAuthoredContent } from '../../../../libs/c2/blocks/globe-gallery/globe-gallery.js';
+import init, { parseAuthoredContent } from '../../../../libs/c2/blocks/globe-gallery/globe-gallery-three.js';
 
 setConfig({ codeRoot: '/libs' });
 
