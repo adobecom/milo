@@ -1,6 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import collectDependencyChanges from '../../../../../libs/blocks/preflight/checks/diff/dependencies.js';
+import { clearPageStatusCache } from '../../../../../libs/blocks/preflight/checks/adminStatus.js';
 
 const PAGE_URL = new URL('https://main--milo--adobecom.aem.page/page');
 const OLDER = 'Wed, 01 Jan 2026 00:00:00 GMT';
@@ -26,7 +27,10 @@ function makeRoot(html) {
 
 describe('preflight dependency changes', () => {
   beforeEach(() => { window.lana = { log: sinon.spy() }; });
-  afterEach(() => sinon.restore());
+  afterEach(() => {
+    sinon.restore();
+    clearPageStatusCache();
+  });
 
   it('reports a never-published svg as added', async () => {
     stubStatuses({ '/icons/new.svg': statusOf(NEWER, undefined) });

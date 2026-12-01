@@ -2,6 +2,7 @@ import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import autoHighlightUnpublished from '../../../../../libs/blocks/preflight/checks/diff/autoHighlight.js';
 import { clearHighlights } from '../../../../../libs/blocks/preflight/panels/diff-onpage.js';
+import { clearPageStatusCache } from '../../../../../libs/blocks/preflight/checks/adminStatus.js';
 
 const PAGE_HTML = '<body><div><p>Same text</p><img src="/icons/new.svg" alt=""></div></body>';
 const PREVIEW = 'Thu, 02 Jan 2026 00:00:00 GMT';
@@ -35,6 +36,7 @@ describe('preflight auto highlight', () => {
     clearHighlights(main);
     main.remove();
     sinon.restore();
+    clearPageStatusCache();
   });
 
   it('frames an unpublished dependency even when the page itself has no unpublished changes', async () => {
