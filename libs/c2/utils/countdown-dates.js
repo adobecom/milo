@@ -1,7 +1,7 @@
 import { getMepEnablement, getMetadata } from '../../utils/utils.js';
 import getPromoManifests from '../../features/personalization/promo-utils.js';
 
-// Same sources and priority as the C1 countdown timer: a passed value (e.g. MAS card dates),
+// Same sources and priority as the C1 countdown timer: a passed value (e.g. MAS field dates),
 // then the active MEP promo schedule, then the countdown-timer page metadata
 export default function getCountdownDates(dates) {
   if (dates) return dates;

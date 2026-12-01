@@ -12,7 +12,8 @@ export async function getCountdownLabels() {
 // Default DD:HH:MM:SS display for a countdown from ./countdown.js; blocks can render their own
 export default function createCountdownTimer(countdown, labels, className = 'countdown') {
   const el = createTag('div', { class: className, role: 'timer' });
-  const digits = createTag('span', { class: 'countdown-digits', dir: 'ltr', 'aria-hidden': 'true' }, null, { parent: el });
+  // Follows the page direction so RTL flips the unit order like the C1 countdown timer
+  const digits = createTag('span', { class: 'countdown-digits', 'aria-hidden': 'true' }, null, { parent: el });
   const label = createTag('span', { class: 'sr-only' }, null, { parent: el });
   const values = [];
 

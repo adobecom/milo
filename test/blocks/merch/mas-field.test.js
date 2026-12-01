@@ -1275,6 +1275,7 @@ describe('mas-field', () => {
         document.head.innerHTML = '';
 
         expect(dates).to.equal(`2001-12-12T12:12:00Z,${futureCdtEnd}`);
+        expect(mf.dataset.countdownDates).to.equal(dates);
         expect([...mf.querySelectorAll('a')].some((a) => a.textContent.trim() === 'countdown-timer')).to.be.false;
         expect(container.querySelector('.countdown-timer')).to.not.exist;
       });

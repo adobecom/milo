@@ -119,7 +119,7 @@ describe('countdown helper', () => {
     const [first, second] = timers.map(({ el }) => el);
     expect(first.className).to.equal('countdown');
     expect(first.getAttribute('role')).to.equal('timer');
-    expect(first.querySelector('.countdown-digits').getAttribute('dir')).to.equal('ltr');
+    expect(first.querySelector('.countdown-digits').hasAttribute('dir')).to.be.false;
     expect(first.querySelector('.countdown-digits').textContent).to.equal('01:01:01:01');
     expect(first.querySelector('.sr-only').textContent).to.equal('1 days 1 hours 1 mins 1 secs');
     expect(second.className).to.equal('custom');

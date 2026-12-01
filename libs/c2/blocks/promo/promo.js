@@ -108,12 +108,16 @@ function parseDates(dates) {
 // On C2 pages merch.js sends a MAS fragment's cdtStart/cdtEnd as `milo:mas-countdown`
 // instead of adding the C1 timer; these dates win over page sources.
 function watchMasCountdown(el, state) {
-  el.addEventListener('milo:mas-countdown', ({ detail: { dates } }) => {
+  const applyMasDates = (dates) => {
     if (dates === state.masDates) return;
     state.masDates = dates;
     const ranges = parseDates(dates);
     if (ranges) startCountdown(el, state, ranges);
-  });
+  };
+  el.addEventListener('milo:mas-countdown', ({ detail: { dates } }) => applyMasDates(dates));
+  // Fields inside the block load before its init, so their event has usually fired already
+  const readyDates = el.querySelector('mas-field[data-countdown-dates]')?.dataset.countdownDates;
+  if (readyDates) applyMasDates(readyDates);
 }
 
 export default async function init(el) {

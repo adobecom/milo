@@ -133,5 +133,20 @@ describe('C2 promo', () => {
       clock.tick(10010);
       expect(block.classList.contains('is-live')).to.be.true;
     });
+
+    it('uses dates from a MAS field that was ready before the block loaded', async () => {
+      clock = sinon.useFakeTimers({ now: START, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      document.head.innerHTML = `<meta name="countdown-timer" content="${DATES}">`;
+      document.body.innerHTML = await readFile({ path: './mocks/countdown.html' });
+      const block = document.querySelector('.promo');
+      const field = document.createElement('mas-field');
+      field.dataset.countdownDates = MAS_DATES;
+      block.querySelector(':scope > div > div:last-child').append(field);
+      await init(block);
+      await waitFor(() => block.querySelector('.countdown-digits')?.textContent === '00:00:00:10');
+
+      expect(block.querySelectorAll('.promo-timer')).to.have.length(1);
+      expect(block.querySelector('.countdown-digits').textContent).to.equal('00:00:00:10');
+    });
   });
 });
