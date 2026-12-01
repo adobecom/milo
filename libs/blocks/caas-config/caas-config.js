@@ -1109,7 +1109,7 @@ const Configurator = ({ rootEl, isV2 }) => {
   const [error, setError] = useState();
   const [cardMutationObsv, setCardMutationObsv] = useState(null);
   const [isDarkTheme, setIsDarkTheme] = useState(
-    () => localStorage.getItem('configutarorTheme') === 'dark',
+    () => localStorage.getItem('caasConfiguratorTheme') === 'dark',
   );
   const previewRoot = useRef(null);
   const [isPanelCollapsed, setIsPanelCollapsed] = useState(
@@ -1123,7 +1123,7 @@ const Configurator = ({ rootEl, isV2 }) => {
 
   useEffect(() => {
     if (isV2) {
-      localStorage.setItem('configutarorTheme', isDarkTheme ? 'dark' : 'light');
+      localStorage.setItem('caasConfiguratorTheme', isDarkTheme ? 'dark' : 'light');
     }
   }, [isDarkTheme, isV2]);
 
@@ -1297,7 +1297,18 @@ const init = async (el) => {
   el.classList.toggle('configurator-v2', isV2);
   loadStyle(`${miloLibs || codeRoot}/ui/page/page.css`);
   loadStyle(`${miloLibs || codeRoot}/blocks/caas/caas.css`);
-  if (isV2) loadStyle(`${miloLibs || codeRoot}/blocks/caas-config/caas-config-v2.css`);
+  if (isV2) {
+    const stylesheet = loadStyle(`${miloLibs || codeRoot}/blocks/caas-config/caas-config-v2.css`);
+    if (!stylesheet.sheet) {
+      await new Promise((resolve, reject) => {
+        stylesheet.addEventListener('load', resolve, { once: true });
+        stylesheet.addEventListener('error', () => {
+          reject(new Error(`Failed to load configurator styles: ${stylesheet.href}`));
+        }, { once: true });
+      });
+    }
+  }
+  el.classList.toggle('is-dark', localStorage.getItem('caasConfiguratorTheme') === 'dark');
 
   const app = html` <${Configurator} rootEl=${el} isV2=${isV2} /> `;
 
