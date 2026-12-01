@@ -44,8 +44,8 @@ describe('preflight auto highlight', () => {
 
     await autoHighlightUnpublished(true);
 
-    expect(main.querySelector('.preflight-diff-highlight-wrap > img')).to.exist;
-    expect(main.querySelector('.preflight-diff-overlay.is-added')).to.exist;
+    expect(main.querySelector('div > img')).to.exist;
+    expect(main.querySelector('.preflight-diff-overlay-layer > .preflight-diff-overlay.is-added')).to.exist;
     expect(main.querySelector('p .preflight-diff-overlay')).to.not.exist;
   });
 
@@ -74,23 +74,108 @@ describe('preflight auto highlight', () => {
   });
 
   it('reads the fragments on the page after the page diff has been fetched', async () => {
-    sinon.stub(window, 'fetch').callsFake((url) => new Promise((resolve) => {
+    let releasePageFetch;
+    const pageFetchGate = new Promise((resolve) => { releasePageFetch = resolve; });
+    sinon.stub(window, 'fetch').callsFake((url) => {
       const parsed = parseUrl(url);
-      const status = { preview: { lastModified: PREVIEW }, live: { lastModified: LIVE } };
-      const response = parsed.hostname === 'admin.hlx.page'
-        ? { ok: true, json: () => Promise.resolve(status) }
-        : { ok: true, text: () => Promise.resolve(PAGE_HTML) };
-      setTimeout(() => resolve(response), 100);
-    }));
-    setTimeout(() => {
-      const fragment = Object.assign(document.createElement('div'), { className: 'fragment' });
-      fragment.dataset.path = '/fragments/late';
-      main.firstElementChild.append(fragment);
-    }, 30);
+      if (parsed.hostname === 'admin.hlx.page') {
+        const status = { preview: { lastModified: PREVIEW }, live: { lastModified: LIVE } };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(status) });
+      }
+      return pageFetchGate.then(() => ({ ok: true, text: () => Promise.resolve(PAGE_HTML) }));
+    });
 
-    await autoHighlightUnpublished(true);
+    const run = autoHighlightUnpublished(true);
+    const fragment = Object.assign(document.createElement('div'), { className: 'fragment' });
+    fragment.dataset.path = '/fragments/late';
+    main.firstElementChild.append(fragment);
+    releasePageFetch();
+    await run;
 
     const fetched = window.fetch.getCalls().map(({ args }) => parseUrl(args[0]).pathname);
     expect(fetched.some((pathname) => pathname.includes('/fragments/late'))).to.equal(true);
+  });
+
+  it('paints page highlights immediately without waiting for throttled dependency status calls', async () => {
+    let releaseDependencyStatus;
+    const dependencyGate = new Promise((resolve) => { releaseDependencyStatus = resolve; });
+    const liveHtml = '<body><div><p>Old text</p><img src="/icons/new.svg" alt=""></div></body>';
+    sinon.stub(window, 'fetch').callsFake((url) => {
+      const parsed = parseUrl(url);
+      if (parsed.hostname === 'admin.hlx.page') {
+        if (parsed.pathname.endsWith('/new.svg')) {
+          return dependencyGate.then(() => ({
+            ok: true,
+            json: () => Promise.resolve({
+              preview: { lastModified: PREVIEW },
+              live: { lastModified: undefined },
+            }),
+          }));
+        }
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            preview: { lastModified: PREVIEW },
+            live: { lastModified: LIVE },
+          }),
+        });
+      }
+      const html = parsed.hostname.endsWith('.aem.live') ? liveHtml : PAGE_HTML;
+      return Promise.resolve({ ok: true, text: () => Promise.resolve(html) });
+    });
+
+    const run = autoHighlightUnpublished(true);
+    await new Promise((resolve) => {
+      const obs = new MutationObserver(() => {
+        if (main.querySelector('p > .preflight-diff-overlay.is-modified')) {
+          obs.disconnect();
+          resolve();
+        }
+      });
+      obs.observe(main, { childList: true, subtree: true });
+    });
+
+    expect(main.querySelector('p > .preflight-diff-overlay.is-modified')).to.exist;
+    expect(main.querySelector('.preflight-diff-overlay-layer')).to.not.exist;
+
+    releaseDependencyStatus();
+    await run;
+
+    expect(main.querySelector('p > .preflight-diff-overlay.is-modified')).to.exist;
+    expect(main.querySelector('.preflight-diff-overlay-layer > .preflight-diff-overlay.is-added')).to.exist;
+  });
+
+  it('cancels pending dependency highlights if the user navigates away via popstate', async () => {
+    let releaseDependencyStatus;
+    const dependencyGate = new Promise((resolve) => { releaseDependencyStatus = resolve; });
+    sinon.stub(window, 'fetch').callsFake((url) => {
+      const parsed = parseUrl(url);
+      if (parsed.hostname === 'admin.hlx.page' && parsed.pathname.endsWith('/new.svg')) {
+        return dependencyGate.then(() => ({
+          ok: true,
+          json: () => Promise.resolve({
+            preview: { lastModified: PREVIEW },
+            live: { lastModified: undefined },
+          }),
+        }));
+      }
+      if (parsed.hostname === 'admin.hlx.page') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            preview: { lastModified: LIVE },
+            live: { lastModified: LIVE },
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, text: () => Promise.resolve(PAGE_HTML) });
+    });
+
+    const run = autoHighlightUnpublished(true);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    releaseDependencyStatus();
+    await run;
+
+    expect(main.querySelector('.preflight-diff-overlay')).to.not.exist;
   });
 });

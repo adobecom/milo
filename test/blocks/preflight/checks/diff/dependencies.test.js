@@ -138,6 +138,25 @@ describe('preflight dependency changes', () => {
     expect(added).to.deep.equal([{ type: 'added', kind: 'leaf', tag: 'A', path: '/div[1]/a[2]' }]);
   });
 
+  it('matches svg and pdf URLs with query strings or hash fragments and ignores query-only matches', async () => {
+    const fetchStub = stubStatuses({
+      '/icons/logo.svg': statusOf(NEWER, undefined),
+      '/files/guide.pdf': statusOf(NEWER, OLDER),
+    });
+    const root = makeRoot(
+      '<img src="/icons/logo.svg?v=2" alt="">'
+      + '<a href="/files/guide.pdf#page=2">Guide</a>'
+      + '<a href="/page?next=guide.pdf">Not a PDF</a>'
+      + '<img src="/img/photo.png?fallback=logo.svg" alt="">',
+    );
+
+    const { added, modified } = await collectDependencyChanges(root, PAGE_URL);
+
+    expect(fetchStub.callCount).to.equal(2);
+    expect(added).to.deep.equal([{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' }]);
+    expect(modified).to.deep.equal([{ type: 'modified', kind: 'leaf', tag: 'A', path: '/div[1]/a[1]' }]);
+  });
+
   it('resolves relative assets against pageUrl and skips external origins', async () => {
     const bacomPage = new URL('https://main--bacom--adobecom.aem.page/products/page');
     const fetchStub = stubStatuses({ '/icons/new.svg': statusOf(NEWER, undefined) });

@@ -342,19 +342,144 @@ describe('preflight diff-onpage', () => {
       expect(window.getComputedStyle(h2).isolation).to.equal('isolate');
     });
 
-    it('wraps a void/replaced element (img) that cannot host an appended overlay child', () => {
-      root.innerHTML = '<div><img src="/a.png" alt="A"></div>';
+    it('frames a void/replaced element (img) via an anchored overlay layer without wrapping it in the DOM', () => {
+      root.innerHTML = '<div><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2240%22/>" width="80" height="40" alt="A"></div>';
+      const img = root.querySelector('img');
+      const before = img.getBoundingClientRect();
       const diff = { added: [{ type: 'added', tag: 'IMG', path: '/div[1]/img[1]' }], modified: [], removed: [] };
 
       highlightOnPage(diff, root);
 
+      expect(img.parentElement.tagName).to.equal('DIV');
+      const layer = root.querySelector('.preflight-diff-overlay-layer');
+      const overlay = layer?.querySelector(':scope > .preflight-diff-overlay.is-added');
+      expect(layer).to.exist;
+      expect(overlay).to.exist;
+      expect(window.getComputedStyle(layer).isolation).to.equal('isolate');
+      const after = img.getBoundingClientRect();
+      const overlayRect = overlay.getBoundingClientRect();
+      expect(after.width).to.be.closeTo(before.width, 1);
+      expect(after.height).to.be.closeTo(before.height, 1);
+      expect(overlayRect.width).to.be.closeTo(after.width, 1);
+      expect(overlayRect.height).to.be.closeTo(after.height, 1);
+      expect(overlayRect.left).to.be.closeTo(after.left, 1);
+      expect(overlayRect.top).to.be.closeTo(after.top, 1);
+    });
+
+    it('preserves exact geometry of an absolutely positioned CSS-sized picture SVG (no 0x0 collapse)', () => {
+      root.innerHTML = `
+        <div class="bg-item" style="position: relative; width: 480px; height: 240px;">
+          <picture style="display: block; position: absolute; inset: 0;">
+            <img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 480 240%22/>" style="width: 100%; height: 100%; display: block;" alt="">
+          </picture>
+        </div>`;
       const img = root.querySelector('img');
-      const wrapper = img.parentElement;
-      expect(wrapper.classList.contains('preflight-diff-highlight-wrap')).to.equal(true);
-      expect(wrapper.classList.contains('preflight-diff-highlight-isolate')).to.equal(true);
-      expect(wrapper.querySelector(':scope > .preflight-diff-overlay.is-added')).to.exist;
-      expect(window.getComputedStyle(wrapper).position).to.equal('relative');
-      expect(window.getComputedStyle(wrapper).isolation).to.equal('isolate');
+      const before = img.getBoundingClientRect();
+      expect(before.width).to.be.closeTo(480, 1);
+      expect(before.height).to.be.closeTo(240, 1);
+
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/picture[1]/img[1]' }], modified: [] };
+      highlightOnPage(diff, root);
+
+      const after = img.getBoundingClientRect();
+      const overlay = root.querySelector('.preflight-diff-overlay.is-added');
+      const overlayRect = overlay.getBoundingClientRect();
+      expect(root.querySelector('.bg-item > picture > img')).to.equal(img);
+      expect(after.width).to.be.closeTo(480, 1);
+      expect(after.height).to.be.closeTo(240, 1);
+      expect(overlayRect.width).to.be.closeTo(480, 1);
+      expect(overlayRect.height).to.be.closeTo(240, 1);
+      expect(overlayRect.left).to.be.closeTo(after.left, 1);
+      expect(overlayRect.top).to.be.closeTo(after.top, 1);
+
+      const toggle = document.querySelector('.preflight-diff-control-hide');
+      toggle.click();
+      expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
+      expect(img.getBoundingClientRect().width).to.be.closeTo(480, 1);
+
+      toggle.click();
+      const reShownImg = img.getBoundingClientRect();
+      const reShownOverlay = root.querySelector('.preflight-diff-overlay.is-added').getBoundingClientRect();
+      expect(reShownImg.width).to.be.closeTo(480, 1);
+      expect(reShownOverlay.width).to.be.closeTo(480, 1);
+      expect(reShownOverlay.height).to.be.closeTo(240, 1);
+    });
+
+    it('frames an absolutely positioned img inside an inline 0x0 picture using the img rect', () => {
+      root.innerHTML = `
+        <div class="get-involved" style="position: relative; width: 400px; height: 320px;">
+          <picture style="display: inline; position: static;">
+            <img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 154 308%22/>" style="display: block; position: absolute; top: 10px; left: 20px; width: 154px; height: 308px;" alt="">
+          </picture>
+        </div>`;
+      const img = root.querySelector('img');
+      const before = img.getBoundingClientRect();
+      expect(before.width).to.be.closeTo(154, 1);
+      expect(before.height).to.be.closeTo(308, 1);
+
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/picture[1]/img[1]' }], modified: [] };
+      highlightOnPage(diff, root);
+
+      const after = img.getBoundingClientRect();
+      const overlayRect = root.querySelector('.preflight-diff-overlay.is-added').getBoundingClientRect();
+      expect(after.width).to.be.closeTo(154, 1);
+      expect(after.height).to.be.closeTo(308, 1);
+      expect(overlayRect.left).to.be.closeTo(after.left, 1);
+      expect(overlayRect.top).to.be.closeTo(after.top, 1);
+      expect(overlayRect.width).to.be.closeTo(154, 1);
+      expect(overlayRect.height).to.be.closeTo(308, 1);
+    });
+
+    it('preserves full width of a CSS width:100% viewBox-only SVG without intrinsic dimensions', () => {
+      root.innerHTML = `
+        <div style="width: 360px;">
+          <img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 360 120%22/>" style="display: block; width: 100%; height: 120px;" alt="">
+        </div>`;
+      const img = root.querySelector('img');
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      const after = img.getBoundingClientRect();
+      const overlayRect = root.querySelector('.preflight-diff-overlay.is-added').getBoundingClientRect();
+      expect(after.width).to.be.closeTo(360, 1);
+      expect(after.height).to.be.closeTo(120, 1);
+      expect(overlayRect.width).to.be.closeTo(360, 1);
+      expect(overlayRect.height).to.be.closeTo(120, 1);
+    });
+
+    it('frames an embedded pdf-viewer container via anchored overlay without mutating its children', () => {
+      root.innerHTML = '<div><div class="pdf-container" data-pdf-src="/files/guide.pdf" style="width: 300px; height: 180px;"><iframe></iframe></div></div>';
+      const pdfDiv = root.querySelector('[data-pdf-src]');
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'DIV', path: '/div[1]/div[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      expect(pdfDiv.querySelector('.preflight-diff-overlay')).to.not.exist;
+      const overlay = root.querySelector('.preflight-diff-overlay-layer > .preflight-diff-overlay.is-added');
+      expect(overlay).to.exist;
+      const rect = pdfDiv.getBoundingClientRect();
+      const overlayRect = overlay.getBoundingClientRect();
+      expect(overlayRect.width).to.be.closeTo(rect.width, 1);
+      expect(overlayRect.height).to.be.closeTo(rect.height, 1);
+    });
+
+    it('hides an anchored overlay when its target is hidden (0x0) and syncs when it resizes', async () => {
+      root.innerHTML = '<div><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" style="display: none; width: 100px; height: 50px;" alt=""></div>';
+      const img = root.querySelector('img');
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+      const overlay = root.querySelector('.preflight-diff-overlay.is-added');
+      expect(overlay.hidden).to.equal(true);
+
+      img.style.display = 'block';
+      await new Promise((resolve) => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+      });
+      expect(overlay.hidden).to.equal(false);
+      expect(overlay.getBoundingClientRect().width).to.be.closeTo(100, 1);
+      expect(overlay.getBoundingClientRect().height).to.be.closeTo(50, 1);
     });
 
     it('frames an element once when two changes resolve to it', () => {
@@ -365,14 +490,14 @@ describe('preflight diff-onpage', () => {
       expect(root.querySelectorAll('.preflight-diff-overlay')).to.have.length(1);
     });
 
-    it('frames a wrapped image once without shifting to an unchanged sibling', () => {
+    it('frames an image once without shifting to an unchanged sibling', () => {
       root.innerHTML = '<div><img src="/new.svg" alt=""><img src="/live.svg" alt=""></div>';
       const change = { type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' };
 
       highlightOnPage({ added: [change, change], modified: [] }, root);
 
       expect(root.querySelectorAll('.preflight-diff-overlay')).to.have.length(1);
-      expect(root.querySelector('.preflight-diff-highlight-wrap img').getAttribute('src')).to.equal('/new.svg');
+      expect(root.querySelectorAll('div > img')).to.have.length(2);
     });
 
     it('frames an image inside a picture once when two changes resolve to it', () => {
@@ -410,7 +535,7 @@ describe('preflight diff-onpage', () => {
       expect(lanaLogStub.firstCall.args[1]).to.deep.include({ tags: 'preflight' });
     });
 
-    it('returns a cleanup function that removes every overlay and reverses any positioning/wrapping it applied', () => {
+    it('returns a cleanup function that removes every overlay, layer, and positioning class it applied', () => {
       root.innerHTML = '<div><p>Kept</p><p>Old text</p><h2>New heading</h2><img src="/a.png" alt="A"></div>';
       const diff = {
         added: [
@@ -423,33 +548,31 @@ describe('preflight diff-onpage', () => {
 
       const cleanup = highlightOnPage(diff, root);
       expect(root.querySelectorAll('.preflight-diff-overlay')).to.have.length(3);
-      expect(root.querySelector('.preflight-diff-highlight-wrap')).to.exist;
+      expect(root.querySelector('.preflight-diff-overlay-layer')).to.exist;
       expect(root.querySelector('.preflight-diff-highlight-isolate')).to.exist;
 
       cleanup();
 
       expect(root.querySelectorAll('.preflight-diff-overlay')).to.have.length(0);
+      expect(root.querySelector('.preflight-diff-overlay-layer')).to.not.exist;
       expect(root.querySelector('.preflight-diff-highlight-relative')).to.not.exist;
-      expect(root.querySelector('.preflight-diff-highlight-wrap')).to.not.exist;
       expect(root.querySelector('.preflight-diff-highlight-isolate')).to.not.exist;
-      // The wrapped img is back in the tree, unwrapped, in its original spot.
-      expect(root.querySelector('img')).to.exist;
       expect(root.querySelector('div > img')).to.exist;
     });
 
-    it('clears previously-applied overlays/wrappers at the start of a re-run, even without calling cleanup', () => {
+    it('clears previously-applied overlays and layers at the start of a re-run, even without calling cleanup', () => {
       root.innerHTML = '<div><img src="/a.png" alt="A"></div>';
       const first = { added: [{ type: 'added', tag: 'IMG', path: '/div[1]/img[1]' }], modified: [], removed: [] };
       highlightOnPage(first, root);
       expect(root.querySelector('.preflight-diff-overlay')).to.exist;
-      expect(root.querySelector('.preflight-diff-highlight-wrap')).to.exist;
+      expect(root.querySelector('.preflight-diff-overlay-layer')).to.exist;
 
       const second = { added: [], modified: [], removed: [] };
       highlightOnPage(second, root);
 
       expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
-      expect(root.querySelector('.preflight-diff-highlight-wrap')).to.not.exist;
-      expect(root.querySelector('img')).to.exist;
+      expect(root.querySelector('.preflight-diff-overlay-layer')).to.not.exist;
+      expect(root.querySelector('div > img')).to.exist;
     });
 
     it('handles an empty/undefined diff without throwing', () => {

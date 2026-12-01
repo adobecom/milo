@@ -1,7 +1,8 @@
 import { getPageStatus, isCrossRepo } from '../adminStatus.js';
 import { getXPath } from './nodePath.js';
 
-const ASSET_SELECTOR = 'img[src$=".svg" i], a[href$=".pdf" i], [data-pdf-src]';
+const ASSET_SELECTOR = 'img[src*=".svg" i], a[href*=".pdf" i], [data-pdf-src]';
+const ASSET_EXT = { IMG: /\.svg$/i, A: /\.pdf$/i };
 
 const crossRepoFragments = (root) => [...root.querySelectorAll('.fragment[data-path]')]
   .filter((fragment) => isCrossRepo(fragment.dataset.path));
@@ -10,7 +11,10 @@ function urlOf(el, pageUrl) {
   const raw = el.dataset.path || el.dataset.pdfSrc || el.getAttribute('src') || el.getAttribute('href');
   try {
     const url = new URL(raw, pageUrl);
-    return url.origin === pageUrl.origin ? url : null;
+    if (url.origin !== pageUrl.origin) return null;
+    const ext = !el.dataset.path && !el.dataset.pdfSrc && ASSET_EXT[el.tagName];
+    if (ext && !ext.test(url.pathname)) return null;
+    return url;
   } catch {
     return null;
   }
