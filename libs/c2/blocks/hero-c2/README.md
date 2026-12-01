@@ -14,7 +14,7 @@ Two rows, read by position. The left cell is merged down across both rows and sp
 
 - **text**: eyebrow paragraph, heading, body. The eyebrow is the paragraph directly before the heading and may include an SVG product icon link. The heading comes first in the DOM; `order: -1` shows the eyebrow above it.
 - **widget**: optional, after the first `+++`. Plain text and buttons by default. The `merch` variant builds merch content with `libs/c2/utils/merch-widget`; the `event` variant lays out dates (below).
-- **footer**: optional caption below the widget, after the second `+++`.
+- **footer**: optional paragraphs below the widget, after the second `+++`.
 - **media-bg**: image, video, or a CSS color/gradient as plain text. It fills the media area.
 - **media**: optional image or video, centered over the media-bg. It is the last cell of the second row.
 
@@ -24,8 +24,9 @@ Empty cells render nothing.
 
 ## Variants
 
+- `short`: from 900px, the block is at least 600px tall instead of 820px. It still grows with its content.
 - `content-sm`, `content-md`, `content-lg`: the content takes 4, 5, or 6 columns; the media area takes the rest after a 1-column gap. `content-md` is the default.
-- `media-bg-full-height`: from 900px, the media-bg runs from the top of the screen, behind the nav, to the bottom of the block, and to the edge of the block's grid.
+- `media-bg-full-height`: from 900px, the media-bg runs from the top of the screen, behind the nav, to the bottom of the block, and to the edge of the block's grid. The media stays below the nav. The media-bg has square corners at every viewport; without this variant (or `media-bg-full-width`) it has rounded corners.
 - `media-bg-full-width`: like `media-bg-full-height`, but the media-bg always runs to the right edge of the screen.
 - `media-md`, `media-lg`, `media-xl`, `media-full`: the media is 33% (`media-md`, the default, same as no variant), 50%, 75%, or 100% of the media area wide, and at least 250px (never wider than the media area). The media never grows the media area: a media taller than the area scales down to fit it and stays against the edge set by its placement variants.
 - `media-v-start`, `media-v-end`, `media-h-start`, `media-h-end`: place the media at the start or end of the media-bg, vertically or horizontally. Combine one of each for a corner. The media is centered on any axis without a variant.

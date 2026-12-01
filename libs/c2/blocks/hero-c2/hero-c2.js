@@ -85,7 +85,7 @@ function decorate(block, buildWidget) {
     content.append(widget);
   }
   if (hasContent(footer)) {
-    footer.classList.add('hero-c2-footer', 'caption');
+    footer.classList.add('hero-c2-footer');
     content.append(footer);
   }
 

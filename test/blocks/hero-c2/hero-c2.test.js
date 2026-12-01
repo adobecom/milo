@@ -89,12 +89,12 @@ describe('hero-c2', () => {
   });
 
   describe('footer', () => {
-    it('adds the footer as a caption after the widget', async () => {
+    it('adds the footer after the widget', async () => {
       const block = await build('', row(left(COPY, BUTTONS, '<p>Footer text</p>'), ''), row('', IMAGE));
       const content = block.querySelector('.hero-c2-content');
       const footer = content.lastElementChild;
       expect(footer.classList.contains('hero-c2-footer')).to.be.true;
-      expect(footer.classList.contains('caption')).to.be.true;
+      expect(footer.classList.contains('caption')).to.be.false;
       expect(footer.previousElementSibling.classList.contains('hero-c2-widget')).to.be.true;
     });
 
