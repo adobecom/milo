@@ -260,9 +260,14 @@ const getActiveViewport = () => {
 // Posters are deferred to data-rm-poster during decoration in decorateAnchorVideo, so
 // hidden viewports/slides never fetch them; promote to a real poster when the video loads.
 const promotePoster = (video) => {
-  if (video?.dataset.rmPoster && !video.getAttribute('poster')) {
+  if (!video) return;
+  if (video.dataset.rmPoster && !video.getAttribute('poster')) {
     video.setAttribute('poster', video.dataset.rmPoster);
   }
+  const poster = video.getAttribute('poster');
+  // Firefox drops the poster a frame before the first video frame paints;
+  // the background keeps the poster visible through that gap.
+  if (poster && !video.style.backgroundImage) video.style.backgroundImage = `url("${poster}")`;
 };
 
 const loadVideo = (video) => {
@@ -575,7 +580,7 @@ const updateContentSpacing = (el) => {
   vp.style.setProperty('--rm-controls-h', `${controlsH}px`);
   // Set min-height so the viewport never shrinks below what the content needs
   const needed = wrapperPadTop + foregroundH + contentH + 24 + controlsH;
-  const minHeight = `${Math.max(window.innerHeight, needed)}px`;
+  const minHeight = `max(calc(${window.innerHeight}px - var(--rm-lcp-height-offset)), ${needed}px)`;
   if (vp.style.minHeight !== minHeight) vp.style.minHeight = minHeight;
   // Compact padding-top when content overlaps controls
   // Applied to all wrappers to handle slide changes

@@ -104,6 +104,8 @@ const isDamContent = (path) => path?.includes('/content/dam/');
 export const normalizePath = (p, localize = true) => {
   let path = p;
 
+  if (path?.includes('#_dnn')) return path.replace('#_dnn', '');
+
   if (isDamContent(path) || !path?.includes('/')) return path;
 
   const isFederal = path.includes('/federal/');
@@ -1839,13 +1841,13 @@ export async function init(enablements = {}) {
   try {
     if (manifests?.length) await applyPers({ manifests });
     if (config.mep?.preview) {
-      // Flatten the preview.js → caas/utils.js → {lingo-active, getUuid} discovery chain
+      // Flatten mep-next → caas/utils.js → {lingo-active, getUuid,
+      // caasIdentity, collectionIdentity} discovery chain
       loadLink(`${config.base}/utils/lingo-active.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
       loadLink(`${config.base}/utils/getUuid.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
-      // TEMP: ?mepnext=off -> preview.js, else mep-next; gate + toLowerCase() hack die on removal.
-      const previewSrc = new URLSearchParams(window.location.search.toLowerCase()).get('mepnext') === 'off'
-        ? './preview.js' : '../mep/mep-next/mep-next.js';
-      import(previewSrc).then(({ saveToMmm }) => saveToMmm()).catch((e) => {
+      loadLink(`${config.base}/utils/caasIdentity.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
+      loadLink(`${config.base}/blocks/caas/collectionIdentity.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
+      import('../mep/mep-next/mep-next.js').then(({ saveToMmm }) => saveToMmm()).catch((e) => {
         log(`MEP save error: ${e.toString()}`);
         window.lana?.log(`MEP save error: ${e.toString()}`);
       });
