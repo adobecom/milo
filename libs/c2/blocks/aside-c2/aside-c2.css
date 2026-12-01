@@ -132,7 +132,7 @@
 
 @media (width >= 1280px) {
   .aside-c2 {
-    &.media-wide {
+    &.media-lg {
       .foreground {
         grid-column: 1 / span 4;
       }
@@ -142,11 +142,11 @@
       }
     }
 
-    &.content-narrow-inset .foreground {
+    &.content-sm-inset .foreground {
       grid-column: 2 / span 4;
     }
 
-    &.media-wide.media-first {
+    &.media-lg.media-first {
       .foreground {
         grid-column: 9 / span 4;
       }
@@ -156,7 +156,7 @@
       }
     }
 
-    &.content-narrow-inset.media-first .foreground {
+    &.content-sm-inset.media-first .foreground {
       grid-column: 8 / span 4;
     }
   }

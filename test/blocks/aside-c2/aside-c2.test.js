@@ -261,14 +261,14 @@ describe('aside-c2 styles', () => {
     expect(getComputedStyle(img).borderRadius).to.equal('16px');
   });
 
-  it('places media-first content in the mirrored media-wide columns', () => {
-    const block = getBlock('media-first-wide');
+  it('places media-first content in the mirrored media-lg columns', () => {
+    const block = getBlock('media-first-lg');
     expect(getComputedStyle(block.querySelector('.media')).gridColumnStart).to.equal('1');
     expect(getComputedStyle(block.querySelector('.foreground')).gridColumnStart).to.equal('9');
   });
 
-  it('insets content-narrow-inset content by one column on desktop', () => {
-    const foreground = getBlock('content-narrow-inset').querySelector('.foreground');
+  it('insets content-sm-inset content by one column on desktop', () => {
+    const foreground = getBlock('content-sm-inset').querySelector('.foreground');
     expect(getComputedStyle(foreground).gridColumnStart).to.equal('2');
   });
 
