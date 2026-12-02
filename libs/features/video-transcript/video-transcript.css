@@ -1,7 +1,7 @@
 :root:has(meta[name="foundation"][content="c2"]) {
   .video-container a.transcript-button {
     box-sizing: border-box;
-    height: 32px;
+    height: var(--play-pause-button-size);
     padding-inline: var(--s2a-spacing-md);
     border-radius: var(--s2a-border-radius-xs);
     border: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-white-24);
@@ -44,12 +44,6 @@
     .video-container a.transcript-button {
       inset-inline-end: calc(var(--s2a-spacing-xl) + var(--play-pause-button-size) + var(--s2a-spacing-2));
       inset-block-end: var(--s2a-spacing-xl);
-    }
-  }
-
-  @media (width >= 1440px) {
-    .video-container a.transcript-button {
-      height: 48px;
     }
   }
 

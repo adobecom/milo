@@ -1,6 +1,20 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import { waitFor } from '../../helpers/waitfor.js';
 import init from '../../../libs/c2/blocks/side-by-side/side-by-side.js';
+
+const DESKTOP = { width: 1280, height: 800 };
+const MOBILE = { width: 375, height: 800 };
+
+const loadStyle = (path) => new Promise((resolve) => {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL(path, import.meta.url).href;
+  link.onload = resolve;
+  document.head.append(link);
+});
+
+const rect = (el) => el.getBoundingClientRect();
 
 describe('side-by-side (c2)', () => {
   describe('default (two rows, picture media)', () => {
@@ -79,6 +93,129 @@ describe('side-by-side (c2)', () => {
       expect(block.classList.contains('dark')).to.be.true;
       const overlay = block.querySelector('.card-overlay');
       expect(overlay.classList.contains('dark')).to.be.false;
+    });
+  });
+
+  describe('equal reverse variant', () => {
+    it('keeps both cards stacked when equal is combined with reverse', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.side-by-side');
+      block.classList.add('equal', 'reverse');
+      init(block);
+      const [first, second] = block.children;
+      expect(first.classList.contains('card-stacked')).to.be.true;
+      expect(second.classList.contains('card-stacked')).to.be.true;
+      expect(block.querySelector('.card-overlay')).to.be.null;
+    });
+  });
+
+  describe('content-below and media-height-auto variants', () => {
+    const initOverlay = async (...variants) => {
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.side-by-side');
+      block.classList.add(...variants);
+      init(block);
+      return block.querySelector('.card-overlay');
+    };
+
+    it('keeps the block theme on a large card whose copy renders below the media', async () => {
+      const overlay = await initOverlay('content-below');
+      expect(overlay.classList.contains('dark')).to.be.false;
+    });
+
+    it('keeps the block theme when content-below is combined with media-height-auto', async () => {
+      const overlay = await initOverlay('media-height-auto', 'content-below');
+      expect(overlay.classList.contains('dark')).to.be.false;
+    });
+
+    it('still forces dark on the media-height-auto large card because its copy stays over the media', async () => {
+      const overlay = await initOverlay('media-height-auto');
+      expect(overlay.classList.contains('dark')).to.be.true;
+    });
+
+    it('applies a card-level theme to a content-below large card', async () => {
+      const overlay = await initOverlay('content-below', 'first-card-dark');
+      expect(overlay.classList.contains('dark')).to.be.true;
+    });
+  });
+
+  describe('per-viewport content-below', () => {
+    after(() => setViewport(DESKTOP));
+
+    it('only drops the forced dark in the viewport that sets content-below', async () => {
+      await setViewport(DESKTOP);
+      document.body.innerHTML = await readFile({ path: './mocks/viewport-content-below.html' });
+      const block = document.querySelector('.side-by-side');
+      init(block);
+      const overlay = () => block.querySelector('.card-overlay');
+      expect(block.classList.contains('content-below')).to.be.true;
+      expect(overlay().textContent).to.contain('Desktop overlay title');
+      expect(overlay().classList.contains('dark')).to.be.false;
+
+      await setViewport(MOBILE);
+      await waitFor(() => !block.classList.contains('content-below'));
+      expect(overlay().textContent).to.contain('Mobile overlay title');
+      expect(overlay().classList.contains('dark')).to.be.true;
+    });
+  });
+
+  describe('media-height-auto and content-below layout', () => {
+    const overlayOf = (id) => document.querySelector(`#${id} .card-overlay`);
+
+    before(async () => {
+      await Promise.all([
+        loadStyle('../../../libs/c2/styles/styles.css'),
+        loadStyle('../../../libs/c2/blocks/side-by-side/side-by-side.css'),
+      ]);
+    });
+
+    beforeEach(async () => {
+      await setViewport(DESKTOP);
+      document.body.innerHTML = await readFile({ path: './mocks/layout.html' });
+      document.querySelectorAll('.side-by-side').forEach(init);
+    });
+
+    after(async () => {
+      await setViewport(DESKTOP);
+      document.head.querySelectorAll('link[rel="stylesheet"]').forEach((link) => link.remove());
+      document.body.innerHTML = '';
+    });
+
+    it('sizes the large card and the small card media from the asset ratio', () => {
+      const overlay = rect(overlayOf('media-height-auto'));
+      const stackedMedia = rect(document.querySelector('#media-height-auto .card-stacked .media'));
+      expect(overlay.height).to.be.closeTo((overlay.width * 2) / 3, 1);
+      expect(stackedMedia.height).to.be.closeTo((stackedMedia.width * 2) / 3, 1);
+    });
+
+    it('grows the large card for long copy instead of clipping it, with the media still covering it', () => {
+      const card = overlayOf('media-height-auto-long-copy');
+      const cardRect = rect(card);
+      expect(cardRect.height).to.be.above(cardRect.width / 4 + 1);
+      expect(rect(card.querySelector('.foreground')).height).to.be.closeTo(cardRect.height, 1);
+      expect(rect(card.querySelector('.media img')).height).to.be.closeTo(cardRect.height, 1);
+    });
+
+    it('overlays the large card copy on the bottom of the media on mobile', async () => {
+      await setViewport(MOBILE);
+      const card = overlayOf('media-height-auto');
+      const cardRect = rect(card);
+      expect(cardRect.height).to.be.closeTo((cardRect.width * 2) / 3, 1);
+      expect(rect(card.querySelector('.foreground')).bottom).to.be.closeTo(cardRect.bottom, 1);
+    });
+
+    it('renders the content-below copy under media sized by the asset ratio', () => {
+      const card = overlayOf('media-height-auto-content-below');
+      const mediaRect = rect(card.querySelector('.media'));
+      expect(mediaRect.height).to.be.closeTo((mediaRect.width * 2) / 3, 1);
+      expect(rect(card.querySelector('.foreground')).top).to.be.at.least(mediaRect.bottom - 1);
+    });
+
+    it('crops a taller asset to the default card ratio for content-below without media-height-auto', () => {
+      const media = overlayOf('content-below-tall-asset').querySelector('.media');
+      const mediaRect = rect(media);
+      expect(mediaRect.height).to.be.below((mediaRect.width * 5) / 4 - 1);
+      expect(rect(media.querySelector('img')).height).to.be.closeTo(mediaRect.height, 1);
     });
   });
 
