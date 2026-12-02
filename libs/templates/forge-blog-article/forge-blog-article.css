@@ -141,19 +141,16 @@ main .blog-divider-frame {
   }
 
   main .blog-divider-frame::before {
-    inset-inline: max(0px, calc(var(--grid-margins-width) - var(--forge-blog-frame-space) - var(--s2a-border-width-md)));
+    inset-inline: max(0px, calc(var(--grid-margin-width) - var(--forge-blog-frame-space) - var(--s2a-border-width-md)));
   }
 
 }
 
 @media (width < 600px) {
+  /* C1 grid variables, for the C1 blocks an article can hold (accordion, tabs). */
   main {
     --grid-container-width: calc(100% - 2 * var(--forge-blog-page-margin-sm));
     --grid-margins-width: var(--forge-blog-page-margin-sm);
-  }
-
-  main .forge-ai-summary {
-    width: var(--grid-container-width);
   }
 
   main .forge-blog-related-content .consonant-Wrapper-inner.consonant-Wrapper-inner {
