@@ -730,6 +730,18 @@ describe('forge-blog-side-navigation section list', () => {
     expect(block.querySelectorAll('nav a').length).to.equal(1);
   });
 
+  it('moves related content placed beside it in its own section into the sidenav', async () => {
+    const { main, block } = buildArticle('<h2>Article section</h2><p>Article copy.</p>');
+    block.insertAdjacentHTML(
+      'afterend',
+      '<div class="forge-blog-related-content" hidden data-related-content-initialized="true">Related articles</div>',
+    );
+    const related = main.querySelector('.forge-blog-related-content');
+    await init(block);
+    expect(related.parentElement).to.equal(block.querySelector('.blog-side-navigation-panel'));
+    expect(block.querySelectorAll('nav a').length).to.equal(1);
+  });
+
   [
     '<div class="section blog-layout-end"><div class="section-metadata"></div></div>',
     '<div class="section"><div class="section-metadata"><div><div>Style</div>'
@@ -1488,8 +1500,7 @@ describe('forge-blog-side-navigation section list', () => {
         expect(button.querySelector('.blog-side-navigation-toggle-icon')
           .getAttribute('aria-hidden')).to.equal('true');
         expect(items.every((item) => !item.hidden)).to.equal(true);
-        expect(document.getElementById(button.getAttribute('aria-controls')))
-          .to.equal(block.querySelector('ul'));
+        expect(button.hasAttribute('aria-controls')).to.equal(false);
         expect(button.getAttribute('aria-label')).to.equal('JUMP TO SECTION');
         media.matches = false;
         media.dispatchEvent(new Event('change'));
