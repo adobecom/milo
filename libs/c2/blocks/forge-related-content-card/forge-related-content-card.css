@@ -10,6 +10,8 @@
   .related-content-card-link {
     display: flex;
     align-items: center;
+
+    /* Figma's card widths (404px, 700px from M); grid widths are column-relative, so none matches them. */
     max-width: 404px;
     border: var(--s2a-border-width-sm) solid var(--s2a-color-gray-400);
     border-radius: var(--s2a-border-radius-sm);
@@ -36,6 +38,8 @@
   .related-content-card-image {
     position: relative;
     flex: 0 0 auto;
+
+    /* Figma's thumbnail size; no size token. */
     width: 130px;
     min-height: 130px;
     height: auto;
