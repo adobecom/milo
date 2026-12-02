@@ -377,7 +377,9 @@ export default async function init(block) {
   });
 
   const collapseControls = addCollapseControl(list, label, block.classList.contains('collapsed'));
+  // Related content can sit beside the navigation in its own section, as the C1 block finds it.
   const relatedContent = block.querySelector('.forge-blog-related-content')
+    || block.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
     || articleSections.map((section) => section.querySelector('.forge-blog-related-content')).find(Boolean);
   nav.append(list);
   const title = createTag('strong');
