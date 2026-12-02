@@ -15,6 +15,7 @@
  */
 
 import { getConfig, getMetadata } from '../utils/utils.js';
+import getJarvisClientPreview from './jarvis-client-preview.js';
 
 let clientPromise = null;
 let resolvedClient = null;
@@ -229,10 +230,12 @@ export async function loadAcomAssistant(partialConfig = {}, { loadScript, loadSt
     const autoDefaults = await getAutoDefaults();
     mergedConfig = mergeAcomConfig(autoDefaults, mergedConfig);
 
-    loadStyle(`${assistantBase(mergedConfig.env)}.css`);
+    const preview = getJarvisClientPreview(mergedConfig.env);
+    const asset = preview?.asset ?? assistantBase(mergedConfig.env);
+    loadStyle(`${asset}.css`);
     try {
       await withTimeout(
-        Promise.resolve(loadScript(`${assistantBase(mergedConfig.env)}.js`)),
+        Promise.resolve(loadScript(`${asset}.js`)),
         'client script load timed out',
       );
       const clientReady = await waitForCondition(() => !!window.AdobeMessagingExperienceClient);
@@ -250,6 +253,7 @@ export async function loadAcomAssistant(partialConfig = {}, { loadScript, loadSt
 
     const initializeConfig = {
       ...mergedConfig,
+      env: preview?.env ?? mergedConfig.env,
       callbacks: {
         ...mergedConfig.callbacks,
         initCallback: (...args) => {
