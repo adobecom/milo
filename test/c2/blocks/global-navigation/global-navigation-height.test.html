@@ -1,0 +1,141 @@
+<html>
+  <head>
+    <script type="importmap">
+      {
+        "imports": {
+          "https://main--federal--adobecom.aem.page/federal/libs/global-navigation/dist/main.js": "/test/c2/blocks/global-navigation/mocks/federal-main.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="/libs/styles/styles.css">
+    <meta name="gnav-source" content="https://main--federal--adobecom.aem.page/gnav">
+    <meta name="gnav-foundation" content="c2">
+  </head>
+  <body>
+    <header class="global-navigation c2-gnav-c1-host"></header>
+  </body>
+  <script type="module">
+    import { runTests } from '@web/test-runner-mocha';
+    import { expect } from '@esm-bundle/chai';
+    import sinon from 'sinon';
+    import { setViewport } from '@web/test-runner-commands';
+    import { setConfig, getConfig } from '../../../../libs/utils/utils.js';
+    import { setNavigation } from './mocks/federal-main.js';
+    import init, { getGnavHeight } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
+
+    const DESKTOP = { width: 1440, height: 900 };
+    const MOBILE = { width: 390, height: 844 };
+    const header = document.querySelector('header');
+    let localnavMeta;
+
+    function addBreadcrumbs() {
+      header.insertAdjacentHTML('beforeend', '<div class="breadcrumbs"><ul><li><a href="/">Home</a></li></ul></div>');
+    }
+
+    function enableLocalnav() {
+      localnavMeta = document.createElement('meta');
+      localnavMeta.name = 'localnav';
+      localnavMeta.content = 'true';
+      document.head.append(localnavMeta);
+    }
+
+    async function measure(viewport) {
+      await setViewport(viewport);
+      return getGnavHeight();
+    }
+
+    runTests(() => {
+      // Only C1 styles are loaded, as on a C1 host: the C2 stylesheet that also
+      // defines --c2-global-height-nav must not be what makes these pass.
+      describe('C2 global-navigation height on a C1 host', () => {
+        before(async () => {
+          const link = document.querySelector('link[rel="stylesheet"]');
+          if (!link.sheet) await new Promise((resolve) => { link.addEventListener('load', resolve, { once: true }); });
+          expect(document.querySelector('link[href*="/c2/styles/"]')).to.equal(null);
+        });
+
+        afterEach(() => {
+          header.className = 'global-navigation c2-gnav-c1-host';
+          header.innerHTML = '';
+          localnavMeta?.remove();
+          localnavMeta = null;
+        });
+
+        describe('before Federal initializes', () => {
+          it('reports a single row without breadcrumbs or local navigation', async () => {
+            expect(await measure(DESKTOP)).to.equal(80);
+            expect(await measure(MOBILE)).to.equal(80);
+          });
+
+          it('includes the authored breadcrumbs row', async () => {
+            addBreadcrumbs();
+            expect(await measure(DESKTOP)).to.equal(124);
+            expect(await measure(MOBILE)).to.equal(124);
+          });
+
+          it('includes the local-navigation bar below the desktop breakpoint', async () => {
+            enableLocalnav();
+            expect(await measure(DESKTOP)).to.equal(80);
+            expect(await measure({ width: 1024, height: 900 })).to.equal(80);
+            expect(await measure({ width: 1023, height: 900 })).to.equal(124);
+            expect(await measure(MOBILE)).to.equal(124);
+          });
+
+          it('includes the local-navigation bar once a desktop header is compact', async () => {
+            enableLocalnav();
+            header.classList.add('is-compact');
+            expect(await measure(DESKTOP)).to.equal(124);
+          });
+
+          it('scopes the second-row rules to C2 navigation hosts', async () => {
+            header.classList.remove('c2-gnav-c1-host');
+            addBreadcrumbs();
+            enableLocalnav();
+            expect(await measure(MOBILE)).to.equal(80);
+          });
+        });
+
+        // Runs last: once Federal resolves, the wrapper keeps delegating to it for
+        // the rest of this module's lifetime.
+        describe('across Federal initialization', () => {
+          let paramsGetStub;
+          let originalIms;
+
+          before(() => {
+            paramsGetStub = sinon.stub(URLSearchParams.prototype, 'get');
+            paramsGetStub.withArgs('cache').returns('off');
+            originalIms = window.adobeIMS;
+            window.adobeIMS = { initialized: true, isSignedInUser: () => false };
+            setConfig({ locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } }, locale: {}, contentRoot: '' });
+            getConfig().locale.contentRoot = '/test/features/placeholders';
+          });
+
+          after(() => {
+            paramsGetStub.restore();
+            if (originalIms === undefined) delete window.adobeIMS;
+            else window.adobeIMS = originalIms;
+            setNavigation({});
+          });
+
+          it('keeps the early height while Federal is pending, then delegates to Federal', async () => {
+            addBreadcrumbs();
+            await setViewport(DESKTOP);
+            let resolveNavigation;
+            setNavigation(new Promise((resolve) => { resolveNavigation = resolve; }));
+
+            await init(header);
+            expect(getGnavHeight()).to.equal(124);
+
+            const navigation = { getGnavHeight: sinon.stub().returns(124) };
+            resolveNavigation(navigation);
+            await getConfig().federal.fedsGlobalNavigation;
+
+            expect(getGnavHeight()).to.equal(124);
+            expect(navigation.getGnavHeight.calledOnce).to.equal(true);
+            expect(navigation.getGnavHeight.firstCall.thisValue).to.equal(navigation);
+          });
+        });
+      });
+    });
+  </script>
+</html>
