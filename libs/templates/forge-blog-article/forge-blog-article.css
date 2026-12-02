@@ -90,7 +90,7 @@ main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)
 
 /* :where keeps authored heading-N classes on block headings ahead of this layer. */
 main .forge-blog-side-navigation > p,
-:where(main .forge-blog-related-content > h3) {
+:where(main .forge-blog-related-content > :is(h1, h2, h3, h4, h5, h6)) {
   color: var(--s2a-color-content-heading);
   font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
