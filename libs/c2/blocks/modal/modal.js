@@ -1,6 +1,8 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable import/no-cycle */
-import { createTag, getMetadata, localizeLinkAsync, loadStyle, getConfig } from '../../../utils/utils.js';
+import {
+  createTag, getMetadata, localizeLinkAsync, loadStyle, getConfig, whenTargetReady, isTrustedUrl,
+} from '../../../utils/utils.js';
 import { decorateSectionAnalytics } from '../../../martech/attributes.js';
 import { sendAnalytics } from '../../../martech/helpers.js';
 
@@ -17,10 +19,18 @@ const CLOSE_ICON = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" w
 let delayedModalId = null;
 let prevHash = '';
 let isDeepLink = false;
+let clickedTrigger = null;
 const dialogLoadingSet = new Set();
+
+function isUnsafeHash(id) {
+  let decoded = id;
+  try { decoded = decodeURIComponent(id); } catch (e) { /* keep raw */ }
+  return /[<>"'`\s]/.test(decoded);
+}
 
 export async function findDetails(hash, el) {
   const id = hash.replace('#', '');
+  if (isUnsafeHash(id)) return { id: '', path: undefined, isHash: hash === window.location.hash, title: null };
   const a = el || document.querySelector(`a[data-modal-hash="${hash}"]`);
   const path = a?.dataset.modalPath || await localizeLinkAsync(getMetadata(`-${id}`));
   const ariaLabel = a?.getAttribute('aria-label') || document.querySelector(`a[data-modal-id="${id}"]`)?.getAttribute('aria-label');
@@ -45,11 +55,12 @@ function focusAfterModalClose(modal) {
 
 function focusTriggerElement(modalId, shouldFocus) {
   const triggerElement = document.querySelector(
-    `[data-modal-hash="#${modalId}"][data-is-modal-trigger="true"]`,
+    `[data-modal-hash="#${modalId}"][data-is-modal-trigger="true"], `
+    + `[data-modal-id="${modalId}"][data-is-modal-trigger="true"]`,
   );
 
   if (triggerElement) {
-    if (shouldFocus) triggerElement.focus();
+    if (shouldFocus) triggerElement.focus({ preventScroll: true });
     triggerElement.removeAttribute('data-is-modal-trigger');
     return;
   }
@@ -71,9 +82,21 @@ function focusTriggerElement(modalId, shouldFocus) {
 }
 
 export async function closeModal(modal, shouldFocusTriggerEl = true) {
-  if (typeof modal.closeCallback === 'function') await modal.closeCallback(modal);
+  if (modal.dataset.closing) return;
+  modal.dataset.closing = 'true';
+  const hash = modal.dataset.modalHash ?? window.location.hash;
+  const triggerId = modal.dataset.modalHash?.slice(1) || modal.id;
+  let closeError;
+  try {
+    if (typeof modal.closeCallback === 'function') await modal.closeCallback(modal);
+  } catch (error) {
+    closeError = error;
+  }
   const { id } = modal;
-  const closeEvent = new Event('milo:modal:closed');
+  const closeEvent = new CustomEvent(
+    'milo:modal:closed',
+    { detail: { id, hash } },
+  );
   window.dispatchEvent(closeEvent);
 
   const iframe = modal.querySelector('iframe');
@@ -100,7 +123,7 @@ export async function closeModal(modal, shouldFocusTriggerEl = true) {
       }
       mod.remove();
     }
-    focusTriggerElement(mod.id, shouldFocusTriggerEl);
+    focusTriggerElement(triggerId, shouldFocusTriggerEl);
   });
 
   if (!document.querySelectorAll('.modal-curtain').length) {
@@ -109,8 +132,10 @@ export async function closeModal(modal, shouldFocusTriggerEl = true) {
     window.lenis?.start();
   }
 
-  [...document.querySelectorAll('header, main, footer')]
-    .forEach((element) => element.removeAttribute('aria-disabled'));
+  if (!document.querySelector('.modal-curtain')) {
+    [...document.querySelectorAll('header, main, footer')]
+      .forEach((element) => element.removeAttribute('aria-disabled'));
+  }
 
   const hashId = window.location.hash.replace('#', '');
   if (hashId === modal.id || modal.id === 'checkout-link-modal') {
@@ -118,14 +143,16 @@ export async function closeModal(modal, shouldFocusTriggerEl = true) {
   }
   if (prevHash) prevHash = '';
 
-  if (focusAfterModalClose(modal)) return;
+  const focused = focusAfterModalClose(modal);
+  if (closeError) throw closeError;
+  if (focused) return;
 
   if (document.querySelector('.notification-curtain')) {
     window.dispatchEvent(new Event('milo:modal:closed:notification'));
     return;
   }
 
-  focusTriggerElement(id, shouldFocusTriggerEl);
+  focusTriggerElement(triggerId, shouldFocusTriggerEl);
 }
 
 function isElementInView(element) {
@@ -143,6 +170,7 @@ function getCustomModal(custom, dialog) {
   loadStyle(`${miloLibs || codeRoot}/c2/blocks/modal/modal.css`);
   if (custom.id) dialog.id = custom.id;
   if (custom.title) dialog.setAttribute('aria-label', custom.title);
+  if (custom.hash) dialog.dataset.modalHash = custom.hash;
   if (custom.class) dialog.classList.add(custom.class);
   if (custom.closeEvent) dialog.addEventListener(custom.closeEvent, () => closeModal(dialog));
   if (custom.closeCallback) dialog.closeCallback = custom.closeCallback;
@@ -155,6 +183,10 @@ async function getPathModal(path, dialog) {
     const { getFederatedUrl } = await import('../../../utils/utils.js');
     href = getFederatedUrl(path);
   }
+  if (!isTrustedUrl(href)) {
+    window.lana?.log(`Modal path blocked, untrusted URL: ${href}`, { tags: 'modal' });
+    return;
+  }
   const block = createTag('a', { href });
   dialog.append(block);
 
@@ -163,7 +195,8 @@ async function getPathModal(path, dialog) {
   await getFragment(block);
 }
 
-const isSameOrigin = (iframe) => new URL(iframe.src).origin === window.location.origin;
+const isSameOrigin = (iframe) => new URL(iframe.src || window.location.href).origin
+  === window.location.origin;
 
 function addIframeKeydownListener(iframe, dialog) {
   try {
@@ -177,26 +210,58 @@ function addIframeKeydownListener(iframe, dialog) {
 }
 
 export async function getModal(details, custom) {
-  if (!((details?.path && details?.id) || custom)) return null;
+  if (custom?.signal?.aborted) return null;
+  if (!(custom || (details?.path && details?.id && isTrustedUrl(details.path)))) return null;
   const { id, deepLink } = details || custom;
   if (id !== LOCALE_MODAL_ID) isDeepLink = deepLink;
-  const activeElementData = document.activeElement.dataset;
-  if (!isDeepLink
-    && (activeElementData.modalHash === `#${id}`
-    || activeElementData.modalId === id)
-  ) {
-    document.activeElement.dataset.isModalTrigger = 'true';
+  const triggerId = custom?.hash?.slice(1) || id;
+  const isTrigger = (node) => node?.isConnected
+    && (node.dataset?.modalHash === `#${triggerId}` || node.dataset?.modalId === triggerId);
+  const trigger = isDeepLink ? null : [document.activeElement, clickedTrigger].find(isTrigger);
+  clickedTrigger = null;
+  if (trigger) {
+    trigger.dataset.isModalTrigger = 'true';
+  }
+  let openedViaKeyboard = true;
+  if (trigger) {
+    try {
+      openedViaKeyboard = trigger.matches(':focus-visible');
+    } catch (e) {
+      openedViaKeyboard = true;
+    }
   }
 
   dialogLoadingSet.add(id);
-  const dialog = createTag('div', { class: 'dialog-modal', id, role: 'dialog', 'aria-modal': true });
-  const loadedEvent = new Event('milo:modal:loaded');
+  const dialog = createTag('div', { class: 'dialog-modal', role: 'dialog', 'aria-modal': true });
+  const loadedEvent = new CustomEvent(
+    'milo:modal:loaded',
+    { detail: { id, hash: window.location.hash } },
+  );
 
   if (custom && !custom?.title) {
     custom.title = (await findDetails(window.location.hash, null))?.title;
   }
   if (custom) getCustomModal(custom, dialog);
-  if (details) await getPathModal(details.path, dialog);
+  if (details) {
+    // Load inside a hidden, connected wrapper: aem-fragment / mas-field only fetch once
+    // connected, and blocks resolve their modal via el.closest('.dialog-modal') at init.
+    // The id is set on attach, so #id lookups (hashchange, dedupe, close) skip it until then.
+    const staging = createTag('div', { hidden: '' }, dialog);
+    document.body.append(staging);
+    try {
+      await getPathModal(details.path, dialog);
+    } catch (e) {
+      window.lana?.log(`Modal fragment failed to load: ${e?.message}`, { tags: 'modal' });
+      dialogLoadingSet.delete(id);
+      return null;
+    } finally {
+      staging.remove();
+    }
+  }
+  if (custom?.signal?.aborted) {
+    dialogLoadingSet.delete(id);
+    return null;
+  }
   if (delayedModalId === id) {
     dialog.classList.add('delayed-modal');
     const mediaBlock = dialog.querySelector('div.media');
@@ -250,24 +315,28 @@ export async function getModal(details, custom) {
     e.preventDefault();
   });
 
-  const documentKeydownListener = (event) => (event.key === 'Escape') && closeModal(dialog);
+  const documentKeydownListener = (event) => {
+    if (event.key !== 'Escape') return;
+    close.setAttribute('daa-ll', `${analyticsEventName}:modalClose:escapeClose`);
+    close.click();
+  };
   dialog.addEventListener('keydown', documentKeydownListener);
   dialog._documentKeydownListener = documentKeydownListener;
 
   decorateSectionAnalytics(dialog, `${id}-modal`, getConfig());
   dialog.prepend(close);
   dialog.append(focusPlaceholder);
+  dialog.id = id;
   document.body.append(dialog);
   dialogLoadingSet.delete(id);
-  firstFocusable?.focus({ preventScroll: true, ...focusVisible });
-  window.dispatchEvent(loadedEvent);
-
+  firstFocusable?.focus({ preventScroll: true, focusVisible: openedViaKeyboard });
   if (!dialog.classList.contains('curtain-off')) {
     document.documentElement.classList.add('disable-scroll');
     /** Stop lenis behaviour on modal open */
     window.lenis?.stop();
     const curtain = createTag('div', {
       class: 'modal-curtain is-open',
+      'data-modal-id': id,
       'daa-ll': `${analyticsEventName}:modalClose:curtainClose`,
     });
     curtain.addEventListener('click', (e) => {
@@ -277,6 +346,8 @@ export async function getModal(details, custom) {
     [...document.querySelectorAll('header, main, footer')]
       .forEach((element) => element.setAttribute('aria-disabled', 'true'));
   }
+  window.dispatchEvent(loadedEvent);
+  if (!dialog.isConnected || custom?.signal?.aborted) return dialog;
 
   const iframe = dialog.querySelector('iframe');
   if (iframe) {
@@ -366,6 +437,8 @@ export function delayedModal(el) {
 // Deep link-based
 export default async function init(el) {
   const { modalHash, modalPath } = el.dataset;
+  // Personalization may change the modal content or aup-select, so wait before opening.
+  if (window.location.hash === modalHash) await whenTargetReady();
   if (getConfig().mep?.fragments?.[modalPath]?.action === 'remove') return null;
   if (delayedModal(el) || window.location.hash !== modalHash || document.querySelector(`div.dialog-modal${modalHash}`)) return null;
   if (dialogLoadingSet.has(modalHash?.replace('#', ''))) return null; // prevent duplicate modal loading
@@ -381,6 +454,11 @@ function safeQuerySelector(selector) {
     return null;
   }
 }
+
+// Safari doesn't focus clicked links, so remember the clicked modal link
+document.addEventListener('click', (e) => {
+  clickedTrigger = e.target.closest?.('[data-modal-hash], [data-modal-id]') ?? null;
+}, true);
 
 // Click-based modal
 window.addEventListener('hashchange', async (e) => {

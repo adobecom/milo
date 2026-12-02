@@ -11,6 +11,72 @@ import {
 import { getLingoActive } from '../../utils/lingo-active.js';
 import { fetchWithTimeout } from '../utils/utils.js';
 import getUuid from '../../utils/getUuid.js';
+import { isHtmlIdentityEnabled } from '../../utils/caasIdentity.js';
+import { isCollectionIdentityPolicyMiss, toCollectionIdentityUrl } from './collectionIdentity.js';
+
+// A site whose cards are published under forced-`.html` identities must resolve
+// authored url references the same way, or a collection's lookups would hash
+// the extensionless url and miss every card. This applies to every authored
+// reference list -- featuredCards, excludedCards and hideCtaIds -- plus the
+// current-page id, because all of them are matched against the published
+// contentId. The three lists share getCardsString, so a url and a uuid are
+// interchangeable in any of them and the lists cannot drift apart; the
+// current-page id is hashed on its own and shares only toCollectionIdentityUrl.
+// Only a url-shaped value is resolved; any other authored value keeps its
+// long-standing verbatim passthrough (see resolvableUrl).
+//
+// Opt in via the `caas-identity-html` metadata property. This is the CONSUMER
+// side only, and it is NOT a single site-wide switch: the publishers carry
+// their own flag (the `htmlIdentity` column in /.milo/caas/config.json and the
+// bulk-publisher preset column), and every site that renders these cards by url
+// needs this metadata -- including a site that merely features another site's
+// cards in a collection. Believing it is one switch is what causes the silent
+// miss described below.
+//
+// The metadata turns the policy on for the PAGE; whether it applies to a given
+// url is then decided per url, because a single collection legitimately mixes
+// sections that are hashed differently. Which sections those are is configured
+// per site via the `caas-identity-extensionless-sections` metadata, and must
+// match what the publishing side was given (see collectionIdentity.js). Both
+// call sites that hash a url go through toCollectionIdentityUrl, which reads
+// that configuration itself, so neither can apply the flag without it.
+const htmlIdentityEnabled = () => isHtmlIdentityEnabled(getMetadata('caas-identity-html'));
+
+// A missing opt-in produces no error: the lookup just silently returns a card
+// that is not in the collection, which authors experience as "my featured card
+// vanished" with nothing to correlate it to. This runs on a real Milo page, so
+// lana is loaded here. Logged once per page
+// because a collection can reference many in-scope links and they would all
+// report the same single root cause.
+let identityPolicyMissLogged = false;
+const cardResolveFailuresLogged = new Set();
+
+// Test-only. Both latches above are module-level by design, matching
+// resetIdentityNoticesForTesting in tools/send-to-caas/auto-publish.js: that
+// makes the "reports once, then stays quiet" behaviour untestable from a known
+// state, because the first test to trip a given notice trips it for the rest
+// of the file. Without this the once-per-list assertions silently become
+// order-dependent and start passing against zero logs.
+export const resetIdentityNoticesForTesting = () => {
+  identityPolicyMissLogged = false;
+  cardResolveFailuresLogged.clear();
+};
+
+const warnOnIdentityPolicyMiss = (link) => {
+  if (identityPolicyMissLogged) return;
+  // isCollectionIdentityPolicyMiss is given the site's extensionless sections,
+  // so a link in one of them -- extensionless by design rather than by
+  // omission -- is not reported. Otherwise the warning would fire on every
+  // correctly authored blog link and train readers to ignore it.
+  if (!isCollectionIdentityPolicyMiss(link, htmlIdentityEnabled())) return;
+  identityPolicyMissLogged = true;
+  window.lana?.log(
+    `CaaS: card link whose id depends on the .html identity policy resolved with the policy off; set the 'caas-identity-html' metadata to 'true' or these cards will not resolve. Example: ${link}`,
+    // sampleRate is explicit because lana defaults to 1, i.e. it drops ~99% of
+    // calls; this is a rare per-page diagnostic, not volume telemetry.
+    { tags: 'caas,htmlIdentity', severity: 'warning', sampleRate: 100 },
+  );
+};
 
 // CaaS deep-link URL per wrapper element, keyed off-DOM for MEP preview (URL too large for data-*).
 export const mepCaasConfigUrls = new WeakMap();
@@ -22,6 +88,7 @@ export const LANGS = {
   'fr-ca': 'fr-ca',
   ja: 'ja',
   ar: 'ar',
+  ara: 'ar',
   arabic: 'ar',
   bg: 'bg',
   cs: 'cs',
@@ -333,13 +400,6 @@ const getTags = (() => {
   });
 })();
 
-const getContentIdStr = (cardStr, card) => {
-  if (card.contentId) {
-    return cardStr.length ? `${cardStr}%2C${card.contentId}` : card.contentId;
-  }
-  return cardStr;
-};
-
 const wrapInParens = (s) => `(${s})`;
 
 const buildComplexQuery = (andLogicTags, orLogicTags, notLogicTags) => {
@@ -556,6 +616,36 @@ const isLocaleInRegionalSites = (regionalSites, locStr, langStr) => {
   );
 };
 
+// A page with no locale prefix (e.g. bacom's base English pages, which live
+// directly at /products/... with no /en/) still has its first path segment
+// extracted positionally by callers below — but that segment is real content,
+// not a locale, and must not be mistaken for one just because it occupies
+// that position in the URL. Trust it as a locale when either:
+//  - it's one of this site's own known codes (a family's own base code, or
+//    any family's regionalSites codes), or
+//  - it's a real locale code in Milo's classic locale table (LOCALES) — e.g.
+//    bacom's /uk/ pages: 'uk' isn't onboarded to bacom's Lingo mapping, but
+//    it IS a real locale prefix, so it must fall through to the classic
+//    non-LFL lookup rather than being swept into the unprefixed root family.
+// Otherwise the path is unprefixed and belongs to the site's root ('/') family.
+const resolveSiteLocaleStr = (siteLocalesData, uniqueSiteId, rawLocaleStr) => {
+  if (!rawLocaleStr) return '';
+  if (rawLocaleStr in LOCALES) return rawLocaleStr;
+  const knownCodes = new Set();
+  siteLocalesData
+    .filter((entry) => entry.uniqueSiteId === uniqueSiteId)
+    .forEach(({ baseSite, regionalSites }) => {
+      const baseLocale = baseSite?.split('/')[1];
+      if (baseLocale) knownCodes.add(baseLocale);
+      (regionalSites || '')
+        .split(',')
+        .map((site) => site.trim().replace(/^\//, ''))
+        .filter(Boolean)
+        .forEach((code) => knownCodes.add(code));
+    });
+  return knownCodes.has(rawLocaleStr) ? rawLocaleStr : '';
+};
+
 let lingoSiteMappingPromise;
 function fetchLingoSiteMapping(fqdn = 'www.adobe.com') {
   if (!lingoSiteMappingPromise) {
@@ -577,6 +667,69 @@ export function initBulkPublisherLingoMapping() {
   });
 }
 
+/**
+ * Returns true when the path's locale is known to require Language First Localization,
+ * false when it is known NOT to (e.g. English regional sites like gb, au, in, jp, kr),
+ * null when the origin is not present in the lingo-site-mapping at all (unboarded data
+ * stream — caller should default to non-LFL), or throws when the mapping fetch fails
+ * (caller should surface the error rather than silently misclassifying the page).
+ */
+export async function isLingoLangFirstPath(origin, path, fqdn = 'www.adobe.com') {
+  const configJson = await fetchLingoSiteMapping(fqdn);
+  const siteQueryIndexMap = configJson['site-query-index-map']?.data ?? [];
+  const siteLocalesData = configJson['site-locales']?.data ?? [];
+
+  const matched = siteQueryIndexMap.find(
+    ({ caasOrigin }) => caasOrigin?.toLowerCase() === origin.toLowerCase(),
+  );
+  if (!matched) return null;
+
+  const { uniqueSiteId } = matched;
+
+  let pathname = path;
+  if (!path.startsWith('/')) {
+    try {
+      pathname = new URL(path.startsWith('http') ? path : `https://${path}`).pathname;
+    } catch {
+      pathname = `/${path.split('/').slice(1).join('/')}`;
+    }
+  }
+  const rawLocaleStr = pathname.split('/')[1] || '';
+  const localeStr = resolveSiteLocaleStr(siteLocalesData, uniqueSiteId, rawLocaleStr);
+
+  let foundInMapping = false;
+  let isEnglishRegional = false;
+
+  for (const { uniqueSiteId: sid, baseSite, regionalSites } of siteLocalesData) {
+    if (sid === uniqueSiteId) {
+      const baseLocale = baseSite.split('/')[1] || '';
+      if (localeStr === baseLocale) {
+        foundInMapping = true;
+        break;
+      }
+      if (isLocaleInRegionalSites(regionalSites, localeStr)) {
+        foundInMapping = true;
+        if (baseSite === '/') isEnglishRegional = true;
+        break;
+      }
+    }
+  }
+
+  return foundInMapping && !isEnglishRegional;
+}
+
+// Some lingo-site-mapping base-site path segments don't match an existing
+// caas:language tag id (e.g. the '/ara' base-site resolves to the 3-letter
+// path segment 'ara', but the CaaS language taxonomy only has 'ar'). This maps
+// those base-site segments to the tag id they should resolve to everywhere
+// a base-site segment is compared against, or returned as, a language value.
+const BASE_SITE_LANG_TAG_ALIASES = { ara: 'ar' };
+const normalizeBaseSiteLang = (lang) => (
+  Object.prototype.hasOwnProperty.call(BASE_SITE_LANG_TAG_ALIASES, lang)
+    ? BASE_SITE_LANG_TAG_ALIASES[lang]
+    : lang
+);
+
 async function getIsLingoLocale(origin, country, language, fqdn = 'www.adobe.com') {
   if (origin === 'news') return true;
   const configJson = await fetchLingoSiteMapping(fqdn);
@@ -594,20 +747,24 @@ async function getIsLingoLocale(origin, country, language, fqdn = 'www.adobe.com
     }
     isKnownLingoSiteLocale = siteLocalesData.some(({ uniqueSiteId, baseSite, regionalSites }) => {
       if (uniqueSiteId !== siteId) return false;
-      const baseLocale = baseSite?.split('/')[1];
-      const matchesBase = country === baseLocale;
-      const langMatchesBase = language === baseLocale;
+      // Compare country against the raw (un-normalized) base-site segment, not its
+      // language-tag alias, so a normalized alias (e.g. 'ara' -> 'ar') can never
+      // collide with an unrelated country code (e.g. 'ar' = Argentina).
+      const rawBaseSegment = baseSite?.split('/')[1];
+      const normalizedBaseLang = normalizeBaseSiteLang(rawBaseSegment);
+      const matchesBase = country === rawBaseSegment;
+      const langMatchesBase = normalizeBaseSiteLang(language) === normalizedBaseLang;
       const matchesRegional = isLocaleInRegionalSites(regionalSites, country, language);
       return matchesBase || matchesRegional || langMatchesBase;
     });
 
     if (isKnownLingoSiteLocale) {
       // determine if the country is allowed to be used for the langauge
-      const baseSiteLocale = language === 'en' ? '' : language;
+      const baseSiteLocale = language === 'en' ? '' : normalizeBaseSiteLang(language);
       siteLocalesData
         .filter(({ uniqueSiteId }) => uniqueSiteId === siteId)
         .forEach(({ baseSite, regionalSites }) => {
-          if (baseSiteLocale === baseSite || baseSiteLocale === baseSite.split('/')[1]) {
+          if (baseSiteLocale === baseSite || baseSiteLocale === normalizeBaseSiteLang(baseSite.split('/')[1])) {
             if (country === 'xx' || isLocaleInRegionalSites(regionalSites, country, language)) {
               isPermittedLingoSiteLocale = true;
             }
@@ -652,7 +809,7 @@ async function getLingoSiteLocale(origin, path, fqdn = 'www.adobe.com') {
       }
     }
   }
-  const localeStr = pathname.split('/')[1];
+  const rawLocaleStr = pathname.split('/')[1] || '';
 
   try {
     let siteId;
@@ -666,10 +823,15 @@ async function getLingoSiteLocale(origin, path, fqdn = 'www.adobe.com') {
     if (matchedByOrigin) {
       siteId = matchedByOrigin.uniqueSiteId;
     }
+    const localeStr = resolveSiteLocaleStr(siteLocalesData, siteId, rawLocaleStr);
     // check if the localeStr is in the baseSite or regionalSites.
     // if not, use the og country/language logic
     if (!siteLocalesData.some(({ uniqueSiteId, baseSite, regionalSites }) => uniqueSiteId === siteId && (localeStr === baseSite.split('/')[1] || isLocaleInRegionalSites(regionalSites, localeStr)))) {
-      const locale = LOCALES[localeStr]?.ietf || 'en-US';
+      // Not part of this site's Lingo mapping — fall back to the classic
+      // Milo locale lookup using the raw (unresolved) path segment, since it
+      // may still be a valid geo-locale prefix even though it isn't one of
+      // this site's own Lingo codes.
+      const locale = LOCALES[rawLocaleStr]?.ietf || 'en-US';
       /* eslint-disable-next-line prefer-const */
       let [currLang, currCountry] = locale.split('-');
       return {
@@ -681,10 +843,14 @@ async function getLingoSiteLocale(origin, path, fqdn = 'www.adobe.com') {
     siteLocalesData
       .filter(({ uniqueSiteId }) => uniqueSiteId === siteId)
       .forEach(({ baseSite, regionalSites }) => {
-        if (localeStr === baseSite.split('/')[1]) {
+        const baseLocale = baseSite.split('/')[1];
+        // baseLocale is '' for the root ('/') family, which has no code of its
+        // own — skip it here and let the pre-initialized {xx, en} default
+        // (above) stand, rather than overwriting it with a blank language.
+        if (baseLocale && localeStr === baseLocale) {
           lingoSiteMapping = {
             country: 'xx',
-            language: baseSite.split('/')[1],
+            language: normalizeBaseSiteLang(baseLocale),
           };
           return;
         }
@@ -694,10 +860,11 @@ async function getLingoSiteLocale(origin, path, fqdn = 'www.adobe.com') {
               country: localeStr,
               language: 'en',
             };
+            return;
           }
           lingoSiteMapping = {
             country: localeStr,
-            language: baseSite.split('/')[1],
+            language: normalizeBaseSiteLang(baseLocale),
           };
         }
       });
@@ -867,25 +1034,119 @@ const addMissingStateProps = (state) => {
   return state;
 };
 
-const fetchUuidForCard = async (card) => {
-  if (!card.contentId) {
+// Only a url is resolved to an id. Anything else is passed through verbatim,
+// which is what getContentIdStr did for every value before url support
+// existed. This matters beyond tidiness: the collection bundle matches
+// hideCtaIds against both the authored value and its rolling hash
+// (`hideCtaIds.concat(hideCtaIds.map((id) => rollingHash(id, ...)))`), so an
+// authored short id works there today. Hashing it would turn it into a
+// different string that matches neither form, silently un-hiding a CTA on
+// every tenant -- a change this per-url work has no reason to make.
+//
+// A scheme is NOT required of the author. Card identity is a hash of the
+// SCHEME-LESS url, so `business.adobe.com/resources/x` is a perfectly ordinary
+// authored value; requiring `https://` would stop resolving it and regress
+// featured cards. A host-shaped first segment is the discriminator, which no
+// legacy short id has.
+//
+// The value is TRIMMED before anything else, because the trimmed value is also
+// what must be hashed: deciding on one string and hashing another leaves stray
+// whitespace in the hash input, which matches nothing.
+// A SCHEME is always returned, even though the authored value need not carry
+// one. localizeLinkCore opens with `new URL(href)` and has a blanket
+// `catch { return href; }`, so a scheme-less value throws there and comes back
+// UNLOCALIZED while a schemed one gets the page prefix prepended -- on a /de
+// page the two shapes of one authored link resolve different cards. This file
+// routes excludedCards and hideCtaIds through here, where a miss fails open and
+// the content the author removed comes back. The scheme is
+// stripped again in toCollectionIdentityUrl before hashing.
+const resolvableUrl = (value) => {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  // The host test runs on the post-scheme remainder rather than being
+  // short-circuited by it: `https://` alone would otherwise be classified
+  // resolvable, hash the empty string and inject a deterministic garbage id.
+  const bare = trimmed.replace(/^https?:\/\//i, '');
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+(?::\d+)?([/?#]|$)/i.test(bare)) return null;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${bare}`;
+};
+
+// The authoring contract for the three reference lists, exported so the
+// configurator validates against the resolver itself rather than restating it.
+// featuredCards, excludedCards and hideCtaIds all resolve through the same
+// getCardsString helper, so a url and a uuid are interchangeable in each.
+//
+// Deliberately narrower than what the block TOLERATES. A legacy short id is
+// passed through verbatim and does work in hideCtaIds, which the collection
+// bundle matches against both the authored value and its rolling hash -- but
+// it does nothing in featuredCards or excludedCards, because Chimera ignores a
+// non-uuid id. One validator serves all three, so it marks the value that only
+// works in one of them. Advisory only: FormInput styles an invalid value, it
+// does not reject it, and the hideCtaIds subTitle says so.
+export const isResolvableCardReference = (value) => {
+  const trimmed = typeof value === 'string' ? value.trim() : value;
+  return isValidUuid(trimmed) || !!resolvableUrl(trimmed);
+};
+
+const fetchUuidForCard = async (card, listName = 'cards') => {
+  // Trimmed up front so that every branch agrees. resolvableUrl trims, but the
+  // uuid test and the verbatim passthrough did not: a pasted uuid with stray
+  // whitespace failed the anchored uuid regex, failed the host test, and was
+  // then returned RAW into excludeIds, where it matches nothing -- so the
+  // exclusion silently does not apply and the removed card comes back.
+  const contentId = typeof card.contentId === 'string' ? card.contentId.trim() : card.contentId;
+  if (!contentId) {
     return null;
   }
-  if (isValidUuid(card.contentId)) {
-    return card.contentId;
+  const url = resolvableUrl(contentId);
+  if (isValidUuid(contentId) || !url) {
+    return contentId;
   }
   try {
-    const localizedLink = await localizeLinkAsync(card.contentId, null, true);
-    const substr = String(localizedLink).split('https://').pop();
-    return await getUuid(substr);
+    const localizedLink = await localizeLinkAsync(url, null, true);
+    const localizedUrl = new URL(String(localizedLink));
+    // Publishers identify pages by origin and pathname, not tracking or anchor suffixes.
+    const link = `${localizedUrl.origin}${localizedUrl.pathname}`;
+    warnOnIdentityPolicyMiss(link);
+    // toCollectionIdentityUrl strips the scheme the same way the publishers do.
+    // The old split('https://') missed http:// entirely, leaving the scheme on
+    // the hash input so the id could never match the published card.
+    return await getUuid(toCollectionIdentityUrl(link, htmlIdentityEnabled()));
   } catch (error) {
+    // A dropped reference is otherwise invisible: the id simply never reaches
+    // Chimera, so an excluded card reappears or a featured card does not
+    // surface, with nothing for an author or an operator to correlate against.
+    //
+    // The list is named because the consequences are not comparable: a dropped
+    // featuredCards id is cosmetic, while a dropped excludedCards or hideCtaIds
+    // id FAILS OPEN -- content the author deliberately removed comes back. The
+    // cause is included because an unavailable crypto.subtle (insecure context)
+    // and a localization failure are otherwise indistinguishable here, and the
+    // first fails every reference on the page rather than one.
+    //
+    // Logged once per LIST, not once per page: these failures are systemic
+    // rather than per-card, so sampling every reference would report one root
+    // cause many times -- but a single page-wide latch is worse. The lists
+    // resolve in a fixed order with featuredCards first, so a page-wide latch
+    // lets the cosmetic failure permanently suppress the fail-open one, which
+    // is the signal that actually matters.
+    if (!cardResolveFailuresLogged.has(listName)) {
+      cardResolveFailuresLogged.add(listName);
+      window.lana?.log(
+        `CaaS: could not resolve an authored ${listName} reference to an id: ${card.contentId} | ${error?.message || error}`,
+        {
+          tags: 'caas,card-resolve',
+          severity: listName === 'featuredCards' ? 'warning' : 'error',
+          sampleRate: 100,
+        },
+      );
+    }
     return null;
   }
 };
 
-const getCardsString = async (cards = []) => {
+const getCardsString = async (cards = [], listName = 'cards') => {
   const uuids = await Promise.all(cards.map(async (card) => {
-    const uuid = await fetchUuidForCard(card);
+    const uuid = await fetchUuidForCard(card, listName);
     return uuid !== null ? uuid : undefined;
   }));
   return uuids.filter(Boolean).join('%2C');
@@ -956,13 +1217,38 @@ export const getProducts = async (state) => {
   }
 };
 
+/**
+ * Chimera returns cards in order, with featured cards first. With the default `featured` sort
+ * the card library keeps that order, so when users can't filter, search or re-sort, only the
+ * first `totalCardsToShow` cards are ever shown and the rest of `collectionSize` is unused.
+ * Other sorts (and event filters) need the full set, including to backfill slots left by
+ * featured cards that are unavailable.
+ */
+export const getRequestSize = (state) => {
+  const collectionSize = parseInt(state.collectionSize, 10);
+  if (!collectionSize) return state.totalCardsToShow;
+  if (state.sortDefault !== 'featured' || state.filterEvent?.length) return state.collectionSize;
+
+  const shownLimit = parseInt(state.totalCardsToShow, 10);
+  if (!(shownLimit > 0) || collectionSize <= shownLimit) return state.collectionSize;
+
+  const hasUserControls = state.sortEnablePopup
+    || state.showFilters
+    || state.showSearch
+    || state.showBookmarksFilter
+    || state.onlyShowBookmarkedCards
+    || state.partialLoadEnabled
+    || state.container === 'categories';
+  return hasUserControls ? state.collectionSize : shownLimit;
+};
+
 export const getConfig = async (originalState, strs = {}) => {
   const state = addMissingStateProps(originalState);
   const originSelection = Array.isArray(state.source) ? state.source.join(',') : state.source;
   const { country, language, locales, geoCountry } = await getCountryAndLang(state);
-  const featuredCards = state.featuredCards ? await getCardsString(state.featuredCards) : '';
-  const excludedCards = state.excludedCards && state.excludedCards.reduce(getContentIdStr, '');
-  const hideCtaIds = state.hideCtaIds ? state.hideCtaIds.reduce(getContentIdStr, '') : '';
+  const featuredCards = state.featuredCards ? await getCardsString(state.featuredCards, 'featuredCards') : '';
+  const excludedCards = state.excludedCards ? await getCardsString(state.excludedCards, 'excludedCards') : '';
+  const hideCtaIds = state.hideCtaIds ? await getCardsString(state.hideCtaIds, 'hideCtaIds') : '';
   const hideCtaTags = state.hideCtaTags ? state.hideCtaTags : [];
   const targetActivity = state.targetEnabled
   && state.targetActivity ? `/${encodeURIComponent(state.targetActivity)}.json` : '';
@@ -1003,9 +1289,18 @@ export const getConfig = async (originalState, strs = {}) => {
   const currentPage = `${window.location.hostname}${window.location.pathname}`;
   let currentPageUuid = null;
   try {
-    currentPageUuid = await getUuid(currentPage);
+    const identityUrl = toCollectionIdentityUrl(currentPage, htmlIdentityEnabled());
+    currentPageUuid = await getUuid(identityUrl);
   } catch (error) {
-    window.lana?.log(`Could not get UUID for current page: ${currentPage}`, error);
+    // The cause and the options are separate arguments: passing the Error as
+    // the second argument gave lana an options object with no sampleRate, and
+    // its default of 1 drops ~99% of calls -- so this almost never arrived.
+    window.lana?.log(
+      `Could not get UUID for current page: ${currentPage} | ${error?.message || error}`,
+      // A distinct tag from the authored-reference failures: this is the
+      // page's OWN identity, so it fails alone rather than per reference.
+      { tags: 'caas,page-identity', severity: 'error', sampleRate: 100 },
+    );
   }
 
   let excludedCardsWithCurrent;
@@ -1019,7 +1314,7 @@ export const getConfig = async (originalState, strs = {}) => {
     excludedCardsWithCurrent = excludedCards;
   }
 
-  const products = state.detailsTextOption === 'productName' ? await getProducts(state) : {};
+  const products = state.detailsTextOption.startsWith('product') ? await getProducts(state) : {};
 
   const config = {
     collection: {
@@ -1045,7 +1340,7 @@ export const getConfig = async (originalState, strs = {}) => {
       }&excludeIds=${excludedCardsWithCurrent
       }&currentEntityId=&featuredCards=${featuredCards
       }&environment=&draft=${state.draftDb
-      }&size=${state.collectionSize || state.totalCardsToShow
+      }&size=${getRequestSize(state)
       }${geoCountryParam
       }${localesQueryParam
       }${debug
@@ -1157,6 +1452,7 @@ export const getConfig = async (originalState, strs = {}) => {
         leftPanel: {
           header: strs.filterLeftPanel || 'Refine Your Results',
           clearAllFiltersText: strs.filterClearAll || 'Clear All',
+          clearAllFiltersAriaLabel: strs.filterClearAllAriaLabel || 'Clear all filters',
           mobile: {
             filtersBtnLabel: strs.filterMobileButton || 'Filters',
             panel: {
@@ -1177,6 +1473,7 @@ export const getConfig = async (originalState, strs = {}) => {
         topPanel: {
           groupLabel: strs.filterGroupLabel || 'Filters:',
           clearAllFiltersText: strs.filterClearAll || 'Clear All',
+          clearAllFiltersAriaLabel: strs.filterClearAllAriaLabel || 'Clear all filters',
           moreFiltersBtnText: strs.filtermore || 'More Filters +',
           mobile: {
             group: {

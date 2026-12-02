@@ -1,16 +1,18 @@
 import { html, signal, useEffect } from '../../../deps/htm-preact.js';
-import { checkUnpublishedFragments } from '../checks/merch.js';
+import { checkUnpublishedFragments, findStaticPrices } from '../checks/merch.js';
 
 const wcsElements = signal([]);
 const masFieldsMultipleFragmentWarnings = signal([]);
 const unpublishedFragments = signal([]);
+const uncheckedFragmentCount = signal(0);
+const staticPrices = signal([]);
 const loading = signal(true);
 
 const MAS_UNPUBLISHED_HIGHLIGHT = 'preflight-mas-unpublished';
 
 const ALLOWED_MAS_HOSTS = ['mas.adobe.com'];
 
-function isMasUrl(href) {
+export function isMasUrl(href) {
   if (!href) return false;
   try {
     const url = new URL(href);
@@ -20,7 +22,7 @@ function isMasUrl(href) {
   }
 }
 
-function getFragmentIdFromMasElement(el) {
+export function getFragmentIdFromMasElement(el) {
   if (el.tagName === 'MAS-FIELD') {
     const aem = el.querySelector('aem-fragment');
     return aem?.getAttribute('fragment') || null;
@@ -56,7 +58,7 @@ function getBlockLocation(element) {
   return Math.round(rect.top + scrollTop);
 }
 
-function checkMasFieldsMultipleFragments() {
+export function checkMasFieldsMultipleFragments() {
   const main = document.querySelector('main');
   main?.querySelectorAll(`.${MAS_MULTIPLE_FRAGMENTS_HIGHLIGHT}`).forEach((el) => el.classList.remove(MAS_MULTIPLE_FRAGMENTS_HIGHLIGHT));
   const sections = main?.querySelectorAll(':scope > div.section') || [];
@@ -98,12 +100,13 @@ function checkMasFieldsMultipleFragments() {
   masFieldsMultipleFragmentWarnings.value = warnings;
 }
 
-async function checkUnpublishedFragmentsForPanel() {
+export async function checkUnpublishedFragmentsForPanel() {
   const main = document.querySelector('main');
   main?.querySelectorAll(`.${MAS_UNPUBLISHED_HIGHLIGHT}`).forEach((el) => {
     el.classList.remove(MAS_UNPUBLISHED_HIGHLIGHT);
   });
-  const { unpublished } = await checkUnpublishedFragments({ area: document });
+  const { unpublished, unchecked } = await checkUnpublishedFragments({ area: document });
+  uncheckedFragmentCount.value = unchecked.length;
   unpublishedFragments.value = unpublished.map((u) => {
     u.cards?.forEach((c) => c.classList.add(MAS_UNPUBLISHED_HIGHLIGHT));
     const firstCard = u.cards?.[0];
@@ -115,11 +118,15 @@ async function checkUnpublishedFragmentsForPanel() {
   });
 }
 
+export function checkStaticPricesForPanel() {
+  staticPrices.value = findStaticPrices(document);
+}
+
 function getService() {
   return document.getElementsByTagName('mas-commerce-service')?.[0];
 }
 
-function formatDate(dateString) {
+export function formatDate(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
   return date.toLocaleDateString('en-US', {
@@ -132,7 +139,7 @@ function formatDate(dateString) {
   });
 }
 
-function selectOffers(offers, { country }) {
+export function selectOffers(offers, { country }) {
   let selected;
   if (offers.length < 2) {
     selected = offers;
@@ -153,7 +160,7 @@ function selectOffers(offers, { country }) {
   return selected;
 }
 
-function isPromotionActive(promotion, instant, quantity = 1) {
+export function isPromotionActive(promotion, instant, quantity = 1) {
   if (!promotion) return false;
   const {
     start,
@@ -182,7 +189,7 @@ function isPromotionActive(promotion, instant, quantity = 1) {
   return now >= startDate && now <= endDate;
 }
 
-async function checkUrl(url) {
+export async function checkUrl(url) {
   try {
     const response = await fetch(url, {
       method: 'HEAD',
@@ -226,7 +233,7 @@ async function checkUrl(url) {
   }
 }
 
-async function checkWcsElements() {
+export async function checkWcsElements() {
   const elements = [];
 
   const allWcsElements = document.querySelectorAll('[data-wcs-osi]');
@@ -240,8 +247,10 @@ async function checkWcsElements() {
       const tagName = elem.tagName.toLowerCase();
       const href = elem.getAttribute('href');
       const ariaLabel = elem.getAttribute('aria-label');
-      const displayText = ariaLabel || textContent || `<${tagName}> element`;
+      const isPrice = elem.getAttribute('is') === 'inline-price';
+      const displayText = ariaLabel || textContent || (isPrice ? 'Price' : `<${tagName}> element`);
       const promoCode = elem.getAttribute('data-promotion-code');
+      const priceUnavailable = elem.classList.contains('placeholder-failed');
 
       const elementData = {
         type: tagName,
@@ -255,7 +264,27 @@ async function checkWcsElements() {
         checking: false,
         promoCode,
         promoCodeStatus: null,
+        priceUnavailable,
       };
+
+      if (priceUnavailable) {
+        elem.classList.add('preflight-price-unavailable');
+        if (textContent) elem.classList.add('preflight-merch-error');
+        const footer = !isPrice && elem.closest('merch-card')?.querySelector('[slot="footer"]');
+        if (footer) {
+          if (!footer.querySelector('.preflight-price-unavailable-label')) {
+            const label = document.createElement('span');
+            label.className = 'preflight-price-unavailable-label';
+            label.textContent = 'Offer unavailable';
+            footer.append(label);
+          }
+        } else if (!elem.nextElementSibling?.classList.contains('preflight-price-unavailable-label')) {
+          const label = document.createElement('span');
+          label.className = 'preflight-price-unavailable-label';
+          label.textContent = 'Offer unavailable';
+          elem.after(label);
+        }
+      }
 
       elements.push(elementData);
     }
@@ -351,7 +380,7 @@ function WcsElementItem({ wcsElem }) {
   let statusIconClass = '';
   if (wcsElem.checking) {
     statusIconClass = 'result-icon purple';
-  } else if (wcsElem.urlStatus === 'error' || wcsElem.promoCodeStatus === 'expired' || wcsElem.promoCodeStatus === 'not-found') {
+  } else if (wcsElem.priceUnavailable || wcsElem.urlStatus === 'error' || wcsElem.promoCodeStatus === 'expired' || wcsElem.promoCodeStatus === 'not-found') {
     statusIconClass = 'result-icon red';
   } else if (wcsElem.urlStatus === 'undetermined') {
     statusIconClass = 'result-icon orange';
@@ -361,7 +390,7 @@ function WcsElementItem({ wcsElem }) {
   const showUrlInfo = wcsElem.href;
 
   return html`
-    <div class="preflight-item merch-item merch-wcs-item ${(wcsElem.urlStatus === 'error' || wcsElem.urlStatus === 'undetermined' || wcsElem.promoCodeStatus === 'expired' || wcsElem.promoCodeStatus === 'not-found') ? 'has-url-error' : ''}">
+    <div class="preflight-item merch-item merch-wcs-item ${(wcsElem.priceUnavailable || wcsElem.urlStatus === 'error' || wcsElem.urlStatus === 'undetermined' || wcsElem.promoCodeStatus === 'expired' || wcsElem.promoCodeStatus === 'not-found') ? 'has-url-error' : ''}">
       <div class="preflight-item-text">
         <p class="preflight-item-title">
           ${statusIconClass && html`<span class="${statusIconClass}"></span>`}
@@ -369,6 +398,9 @@ function WcsElementItem({ wcsElem }) {
         </p>
         <p class="preflight-item-description">
           <strong>WCS OSI:</strong> <code class="wcs-osi-code">${wcsElem.wcsOsi}</code>
+          ${wcsElem.priceUnavailable && html`
+            <br/><span class="url-error-message">Offer unavailable</span>
+          `}
           ${wcsElem.promoCode && html`
             <br/><br/>
             <strong>Promotion Code:</strong> <code class="wcs-osi-code">${wcsElem.promoCode}</code>
@@ -499,18 +531,58 @@ function UnpublishedFragmentsSection() {
   `;
 }
 
+function StaticPriceItem({ price }) {
+  return html`
+    <div class="preflight-item merch-item merch-error">
+      <div class="preflight-item-text">
+        <p class="preflight-item-title">
+          <span class="result-icon red"></span>
+          ${price.text}${price.hidden && ' (hidden)'}
+        </p>
+        <p class="preflight-item-description">${price.snippet}</p>
+        ${!price.hidden && html`
+          <button
+            class="preflight-action merch-scroll-btn"
+            onclick=${() => scrollToElement(getBlockLocation(price.element))}>
+            Scroll to price
+          </button>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function StaticPricesSection() {
+  const prices = staticPrices.value;
+  if (prices.length === 0) return null;
+  return html`
+    <div class="merch-section">
+      <h3 class="merch-section-title">Static prices</h3>
+      <p class="merch-section-description">These prices are typed on the page, so they won't update when the offer changes. Replace them with OST or M@S prices. Hidden ones are in closed tabs or other content not shown right now.</p>
+      <div class="merch-blocks-list">
+        ${prices.map((price) => html`<${StaticPriceItem} price=${price} />`)}
+      </div>
+    </div>
+  `;
+}
+
 function MerchSummary() {
   const totalElements = wcsElements.value.length;
-  const passedCount = wcsElements.value.filter((elem) => (elem.urlStatus === 'success' || !elem.href)
+  const passedCount = wcsElements.value.filter((elem) => !elem.priceUnavailable
+    && (elem.urlStatus === 'success' || !elem.href)
     && (!elem.promoCode || elem.promoCodeStatus === 'valid')).length;
-  const failedCount = wcsElements.value.filter((elem) => elem.urlStatus === 'error'
+  const failedCount = wcsElements.value.filter((elem) => elem.priceUnavailable
+    || elem.urlStatus === 'error'
     || elem.promoCodeStatus === 'expired'
     || elem.promoCodeStatus === 'not-found').length;
   const undeterminedCount = wcsElements.value.filter((elem) => elem.urlStatus === 'undetermined').length;
   const masWarningsCount = masFieldsMultipleFragmentWarnings.value.length;
   const unpublishedCount = unpublishedFragments.value.length;
+  const uncheckedCount = uncheckedFragmentCount.value;
+  const staticPriceCount = staticPrices.value.length;
 
-  if (totalElements === 0 && masWarningsCount === 0 && unpublishedCount === 0) {
+  if (totalElements === 0 && masWarningsCount === 0 && unpublishedCount === 0
+    && uncheckedCount === 0 && staticPriceCount === 0) {
     return html`
       <div class="merch-summary no-blocks">
         <h3>No Merch Elements Found</h3>
@@ -551,6 +623,18 @@ function MerchSummary() {
           <span class="merch-stat-label">Unpublished M@S fragments</span>
         </div>
       `}
+      ${uncheckedCount > 0 && html`
+        <div class="merch-summary-stat has-warnings">
+          <span class="merch-stat-number">${uncheckedCount}</span>
+          <span class="merch-stat-label">M@S fragments couldn't be checked</span>
+        </div>
+      `}
+      ${staticPriceCount > 0 && html`
+        <div class="merch-summary-stat has-errors">
+          <span class="merch-stat-number">${staticPriceCount}</span>
+          <span class="merch-stat-label">Static prices</span>
+        </div>
+      `}
     </div>
   `;
 }
@@ -561,6 +645,7 @@ export default function Merch() {
     setTimeout(() => {
       checkWcsElements();
       checkUnpublishedFragmentsForPanel();
+      checkStaticPricesForPanel();
     }, 3000);
   }, []);
 
@@ -578,6 +663,7 @@ export default function Merch() {
         <${MerchSummary} />
         <${MasFieldsMultipleFragmentSection} />
         <${UnpublishedFragmentsSection} />
+        <${StaticPricesSection} />
       </div>
     `;
   }
@@ -587,6 +673,7 @@ export default function Merch() {
       <${MerchSummary} />
       <${MasFieldsMultipleFragmentSection} />
       <${UnpublishedFragmentsSection} />
+      <${StaticPricesSection} />
       <div class="merch-section">
         <h3 class="merch-section-title">Elements</h3>
         <div class="merch-blocks-list">

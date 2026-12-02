@@ -1,5 +1,5 @@
 import {
-  getConfig, loadLink, loadScript, getMepEnablement, getMetadata, isSignedOut,
+  getConfig, loadIms, loadLink, loadScript, getMepEnablement, getMetadata, isSignedOut,
 } from '../utils/utils.js';
 
 const ALLOY_PROPOSITION_FETCH = 'alloy_propositionFetch';
@@ -65,6 +65,12 @@ function calculateResponseTime(responseStart) {
   return roundToQuarter(responseTime);
 }
 
+const getPznLabel = () => {
+  const signedIn = isSignedOut() ? 'signedout' : 'signedin';
+  const v2page = getMepEnablement('personalization-v2') ? '-v2page' : '';
+  return `pzn=v1-${signedIn}${v2page}`;
+};
+
 export const getTargetAjoPersonalization = async (
   { handleAlloyResponse, config, sendTargetResponseAnalytics },
 ) => {
@@ -72,10 +78,11 @@ export const getTargetAjoPersonalization = async (
   const ajo = config.mep.ajoEnabled;
   const eventName = ajo ? ALLOY_PROPOSITION_FETCH : ALLOY_SEND_EVENT;
   const targetAjo = ajo ? 'ajo' : 'target';
+  const pznLabel = getPznLabel();
   window.addEventListener(eventName, () => {
     const responseTime = calculateResponseTime(responseStart);
     try {
-      window.lana.log(`target response time: ${responseTime}`, {
+      window.lana.log(`target response time: ${responseTime} | ${pznLabel}`, {
         tags: 'martech',
         errorType: 'e',
         sampleRate: 0.5,
@@ -93,7 +100,7 @@ export const getTargetAjoPersonalization = async (
 
   if (response.error) {
     try {
-      window.lana.log(`${targetAjo} response time: ad blocker`, {
+      window.lana.log(`${targetAjo} response time: ad blocker | ${pznLabel}`, {
         tags: 'martech',
         errorType: 'e',
         sampleRate: 0.5,
@@ -105,6 +112,10 @@ export const getTargetAjoPersonalization = async (
     return { targetAjoManifests, targetAjoPropositions };
   }
   if (response.timeout) {
+    window.lana?.log(
+      `${targetAjo} response time: timed out after ${timeout}ms | ${pznLabel}`,
+      { tags: 'martech', errorType: 'e', sampleRate: 10 },
+    );
     waitForEventOrTimeout(eventName, 5100 - timeout)
       .then(() => sendTargetResponseAnalytics(true, responseStart, timeout));
   } else {
@@ -116,33 +127,31 @@ export const getTargetAjoPersonalization = async (
   return { targetAjoManifests, targetAjoPropositions };
 };
 
-const setupEntitlementCallback = () => {
-  const setEntitlements = async (destinations) => {
-    const { getEntitlements } = await import('../features/personalization/personalization.js');
-    return getEntitlements(destinations);
-  };
-
-  const getEntitlements = (resolve) => {
-    const handleEntitlements = (detail) => {
-      if (detail?.result?.destinations?.length) {
-        resolve(setEntitlements(detail.result.destinations));
-      } else {
-        resolve([]);
-      }
-    };
-    waitForEventOrTimeout(ALLOY_SEND_EVENT, ENTITLEMENT_TIMEOUT, [])
-      .then(handleEntitlements)
-      .catch(() => resolve([]));
-  };
-
+export const setupEntitlementCallback = (signedIn = Promise.resolve(true)) => {
   const { miloLibs, codeRoot, entitlements: resolveEnt } = getConfig();
-  getEntitlements(resolveEnt);
+  const entitlementEvent = waitForEventOrTimeout(ALLOY_SEND_EVENT, ENTITLEMENT_TIMEOUT, []);
 
-  loadLink(
-    `${miloLibs || codeRoot}/features/personalization/personalization.js`,
-    { as: 'script', rel: 'modulepreload' },
-  );
+  const handleEntitlements = async (detail) => {
+    if (!detail?.result?.destinations?.length) return [];
+    const { getEntitlements } = await import('../features/personalization/personalization.js');
+    return getEntitlements(detail.result.destinations);
+  };
+
+  signedIn
+    .then((isSignedIn) => {
+      if (!isSignedIn) return [];
+      loadLink(
+        `${miloLibs || codeRoot}/features/personalization/personalization.js`,
+        { as: 'script', rel: 'modulepreload' },
+      );
+      return entitlementEvent.then(handleEntitlements);
+    })
+    .catch(() => [])
+    .then(resolveEnt);
 };
+
+const hasServerSignInHint = () => !!window.performance
+  ?.getEntriesByType('navigation')?.[0]?.serverTiming?.length;
 
 function isProxied() {
   const { hostname } = window.location;
@@ -157,6 +166,9 @@ const loadMartechFiles = async (config) => {
   filesLoadedPromise = async () => {
     if (getMepEnablement('xlg') === 'loggedout' || !isSignedOut()) {
       setupEntitlementCallback();
+    } else if (!hasServerSignInHint()) {
+      // Server-Timing sign-in hint is absent on non-adobe.com hosts (e.g. aem.live).
+      setupEntitlementCallback(loadIms().then(() => !!window.adobeIMS?.isSignedInUser()));
     }
 
     setDeep(
@@ -166,7 +178,14 @@ const loadMartechFiles = async (config) => {
     );
     setDeep(window, 'digitalData.diagnostic.franklin.implementation', 'milo');
 
-    const launchUrl = config.env.consumer?.marTechUrl || (
+    let launchUrlOverride = null;
+    try {
+      launchUrlOverride = new URL(getMetadata('launch-url').trim()).href;
+    } catch (e) {
+      launchUrlOverride = null;
+    }
+
+    const launchUrl = launchUrlOverride || config.env.consumer?.marTechUrl || (
       isProxied()
         ? '/marketingtech'
         : 'https://assets.adobedtm.com'

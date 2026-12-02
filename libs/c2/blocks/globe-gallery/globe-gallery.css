@@ -1,0 +1,224 @@
+/* stylelint-disable property-no-vendor-prefix, value-no-vendor-prefix */
+
+.globe-gallery {
+  --globe-runway-height: 550vh;
+  --globe-formation-vh: 345vh;
+  --globe-travel-vh: 455vh;
+  --globe-content-inset: calc(max(0px, 100% - var(--globe-copy-max)) / 2 + var(--globe-copy-pad));
+}
+
+@media (width >= 768px) {
+  .globe-gallery {
+    --globe-formation-vh: 360vh;
+    --globe-travel-vh: 240vh;
+  }
+}
+
+.globe-gallery .globe-arc-copy {
+  --globe-arc-pad: var(--s2a-spacing-md);
+
+  position: fixed;
+
+  /* Full width less a gap each side, capped. */
+  width: calc(100% - var(--s2a-spacing-xs) * 2);
+  max-width: 359px;
+  bottom: var(--s2a-spacing-xs);
+
+  /* The pill hugs the edge; its own padding lands the copy on --globe-content-inset. */
+  inset-inline-start: var(--s2a-spacing-xs);
+  box-sizing: border-box;
+  padding: var(--globe-arc-pad);
+  background: var(--s2a-color-transparent-black-64);
+  -webkit-backdrop-filter: blur(var(--s2a-blur-lg));
+  backdrop-filter: blur(var(--s2a-blur-lg));
+  border-radius: var(--s2a-border-radius-md);
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity, transform;
+  transform-origin: left bottom;
+}
+
+html[dir="rtl"] .globe-gallery .globe-arc-copy {
+  transform-origin: right bottom;
+}
+
+.globe-gallery .globe-arc-copy-title {
+  /* 18px: between Title-4 and body — no standard type class fits. */
+  font-family: var(--heading-font-family);
+  font-size: var(--s2a-font-size-lg);
+  line-height: var(--s2a-font-line-height-21);
+
+  /* stylelint-disable-next-line custom-property-pattern -- upstream S2A token has an underscore */
+  letter-spacing: var(--s2a-font-letter-spacing-neg-0_48);
+  color: var(--s2a-color-gray-25);
+  margin: 0 0 var(--s2a-spacing-2xs);
+}
+
+.globe-gallery .globe-arc-copy-body {
+  font-family: var(--body-font-family);
+  color: var(--s2a-color-gray-400);
+  margin: 0;
+}
+
+.globe-gallery .globe-arc-copy-body p {
+  margin: 0;
+}
+
+.globe-gallery .globe-arc-copy-body p + p {
+  margin-top: var(--s2a-spacing-xs);
+}
+
+.globe-gallery .globe-modal-name,
+.globe-gallery .globe-modal-role-label,
+.globe-gallery .globe-modal-badges { flex-shrink: 0; }
+
+.globe-gallery .globe-modal-badges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Push badges to the bottom of the content area. */
+.globe-gallery .globe-modal-info > .globe-modal-badges {
+  margin-top: auto;
+}
+
+.globe-gallery .globe-modal-name {
+  font-family: var(--heading-font-family);
+  font-size: var(--s2a-font-size-xl);
+  line-height: var(--s2a-font-line-height-md);
+  letter-spacing: var(--s2a-font-letter-spacing-5xl);
+  color: var(--s2a-color-gray-25);
+  margin: 0 0 var(--s2a-spacing-3xs);
+}
+
+.globe-gallery .globe-modal-role-label {
+  font-family: var(--body-font-family);
+  font-size: var(--s2a-font-size-sm);
+  line-height: var(--s2a-font-line-height-sm);
+  font-weight: var(--s2a-font-weight-body);
+  color: var(--s2a-color-gray-400);
+  margin: 0 0 var(--s2a-spacing-xs);
+}
+
+.globe-gallery .globe-modal-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2a-spacing-sm);
+}
+
+.globe-gallery .globe-modal-badge-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.globe-gallery .globe-modal-badge-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.globe-gallery .globe-modal-badge-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.globe-gallery .globe-modal-badge-app,
+.globe-gallery .globe-modal-badge-role {
+  font-family: var(--body-font-family);
+  font-size: 13px;
+}
+
+.globe-gallery .globe-modal-badge-app {
+  font-weight: var(--s2a-font-weight-adobe-clean-bold);
+  color: var(--s2a-color-gray-25);
+}
+
+.globe-gallery .globe-modal-badge-app-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2a-spacing-3xs);
+}
+
+.globe-gallery .globe-modal-badge-app-link::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-right: var(--s2a-border-width-md) solid var(--s2a-color-gray-25);
+  border-top: var(--s2a-border-width-md) solid var(--s2a-color-gray-25);
+  transform: rotate(45deg) translateY(-1px);
+  flex-shrink: 0;
+}
+
+.globe-gallery .globe-modal-badge-app-link:hover {
+  text-decoration: underline;
+}
+
+.globe-gallery .globe-modal-badge-role {
+  color: var(--s2a-color-gray-400);
+}
+
+.globe-gallery .globe-canvas,
+.globe-gallery .globe-controls,
+.globe-gallery .globe-a11y,
+.globe-gallery .globe-a11y-cards {
+  position: fixed;
+}
+
+.globe-gallery .globe-canvas,
+.globe-gallery .globe-a11y-cards { height: 100vh; }
+
+@media (width >= 768px) {
+  /* Align the copy's left edge with --globe-content-inset. */
+  .globe-gallery .globe-arc-copy {
+    width: 382px;
+    max-width: none;
+    bottom: var(--s2a-spacing-lg);
+    inset-inline-start: calc(var(--globe-content-inset) - var(--globe-arc-pad));
+  }
+
+  .globe-gallery .globe-modal-name { margin: 0 0 var(--s2a-spacing-2xs); }
+
+  .globe-gallery .globe-modal-role-label { margin: 0 0 var(--s2a-spacing-md); }
+
+  .globe-gallery .globe-modal-badges { gap: 10px; }
+
+  .globe-gallery .globe-modal-badge-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .globe-gallery .globe-modal-badge-app,
+  .globe-gallery .globe-modal-badge-role { font-size: var(--s2a-font-size-sm); }
+}
+
+html .globe-gallery.globe-reduced .globe-arc-copy {
+  position: static;
+  width: 100%;
+  max-width: none;
+  padding: var(--globe-arc-pad) var(--globe-content-inset);
+  pointer-events: auto;
+  opacity: 1;
+}
+
+/* Scrolls with the globe; the base 50vh still centres on the sphere. */
+.globe-gallery.globe-reduced .globe-canvas,
+.globe-gallery.globe-reduced .globe-a11y,
+.globe-gallery.globe-reduced .globe-a11y-cards,
+.globe-gallery.globe-reduced .globe-controls {
+  position: absolute;
+}
+
+html[dir="rtl"] .globe-gallery .globe-modal-badge-app-link::after {
+  transform: scaleX(-1) rotate(45deg) translateY(-1px);
+}

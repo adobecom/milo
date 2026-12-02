@@ -1,6 +1,45 @@
 /* eslint-disable no-underscore-dangle */
 import { expect } from '@esm-bundle/chai';
-import { setBackgroundFocus, decorateBlockText, getButtonType, decoratePictures } from '../../libs/utils/decorate.js';
+import { setViewport } from '@web/test-runner-commands';
+import {
+  setBackgroundFocus, decorateBlockText, getButtonType,
+  decoratePictures, decorateViewportContent, normalizeMasFieldText,
+} from '../../libs/utils/decorate.js';
+
+describe('normalizeMasFieldText', () => {
+  it('can normalize body fields without wrapping other MAS roles', () => {
+    const cell = document.createElement('div');
+    cell.innerHTML = '<mas-field field="description"></mas-field><mas-field field="prices"></mas-field><mas-field field="badge"></mas-field>';
+    normalizeMasFieldText(cell, 'md', 'mas-field[field="description"]');
+    expect(cell.querySelector('[field="description"]').parentElement.className).to.equal('body-md');
+    expect(cell.querySelector('[field="prices"]').parentElement).to.equal(cell);
+    expect(cell.querySelector('[field="badge"]').parentElement).to.equal(cell);
+  });
+
+  it('preserves paragraph attributes and siblings without duplicating field containers', () => {
+    const cell = document.createElement('div');
+    cell.innerHTML = '<p id="copy" class="body-lg" data-tracking="copy">Before <mas-field field="description"></mas-field> after</p>';
+    const field = cell.querySelector('mas-field');
+    normalizeMasFieldText(cell, 'lg');
+    const body = cell.firstElementChild;
+    expect(body.tagName).to.equal('DIV');
+    expect(body.id).to.equal('copy');
+    expect(body.dataset.tracking).to.equal('copy');
+    expect(body.textContent).to.equal('Before  after');
+    expect(field.parentElement).to.equal(body);
+    normalizeMasFieldText(cell, 'lg');
+    expect(cell.firstElementChild).to.equal(body);
+    expect(cell.querySelectorAll('div').length).to.equal(1);
+  });
+
+  it('leaves headings, CTAs, and ordinary paragraphs untouched', () => {
+    const cell = document.createElement('div');
+    cell.innerHTML = '<h1><mas-field field="cardTitle"></mas-field></h1><mas-field field="description"><h2>Title</h2></mas-field><mas-field field="ctas[buy]"></mas-field><p class="body-lg">Ordinary copy</p>';
+    const original = cell.innerHTML;
+    normalizeMasFieldText(cell, 'lg');
+    expect(cell.innerHTML).to.equal(original);
+  });
+});
 
 describe('setBackgroundFocus', () => {
   let container;
@@ -300,5 +339,103 @@ describe('decoratePictures', () => {
     expect(noSources.classList.contains('large-image-decorated')).to.be.false;
     expect(noImg.classList.contains('large-image-decorated')).to.be.false;
     expect(nanWidth.classList.contains('large-image-decorated')).to.be.false;
+  });
+});
+
+describe('decorateViewportContent — delimiter detection', () => {
+  let el;
+
+  beforeEach(() => {
+    el = document.createElement('div');
+    document.body.appendChild(el);
+  });
+
+  afterEach(() => el.remove());
+
+  it('ignores multi-cell rows that hold a viewport keyword', () => {
+    el.innerHTML = `
+      <div><div>Header</div><div></div></div>
+      <div><div>mobile-viewport</div><div>tile 1</div></div>
+      <div><div>desktop-viewport</div><div>tile 2</div></div>`;
+
+    const { hasViewportVariations } = decorateViewportContent(el, () => {});
+
+    expect(hasViewportVariations).to.be.false;
+    expect(el.children.length).to.equal(3);
+    expect(el.children[0].textContent).to.equal('Header');
+  });
+
+  it('treats only a keyword with optional -viewport and (variants) as a delimiter', () => {
+    el.innerHTML = `
+      <div><div>Mobile</div></div>
+      <div><div>m0</div></div>
+      <div><div>Desktop benefits</div></div>
+      <div><div>Tablet (variant-a, variant-b)</div></div>
+      <div><div>t0</div></div>
+      <div><div>desktop-viewport(variant-c)</div></div>
+      <div><div>d0</div></div>`;
+
+    const { content } = decorateViewportContent(el, () => {});
+
+    expect(Object.keys(content)).to.deep.equal(['mobile', 'tablet', 'desktop']);
+    expect(content.mobile.container.textContent).to.equal('m0Desktop benefits');
+    expect(content.tablet.variants).to.deep.equal(['variant-a', 'variant-b']);
+    expect(content.desktop.variants).to.deep.equal(['variant-c']);
+  });
+
+  it('treats a delimiter whose variants wrap onto a second line as a delimiter', () => {
+    el.innerHTML = `
+      <div><div>mobile-viewport</div></div>
+      <div><div>m0</div></div>
+      <div><div><p>desktop-viewport (variant-a,</p>
+        <p>variant-b)</p></div></div>
+      <div><div>d0</div></div>`;
+
+    const { content } = decorateViewportContent(el, () => {});
+
+    expect(Object.keys(content)).to.deep.equal(['mobile', 'desktop']);
+    expect(el.textContent).to.not.include('viewport');
+    expect(content.desktop.variants).to.deep.equal(['variant-a', 'variant-b']);
+  });
+
+  it('does not throw on rows without cells', () => {
+    el.innerHTML = '<div><div>mobile-viewport</div></div><div></div><div>text only</div>';
+
+    expect(() => decorateViewportContent(el, () => {})).to.not.throw();
+  });
+
+  it('removes the delimiter of an empty viewport and keeps the 3-viewport layout', async () => {
+    const { innerWidth: width, innerHeight: height } = window;
+    await setViewport({ width: 1000, height });
+    el.innerHTML = `
+      <div><div>mobile-viewport</div></div>
+      <div><div>tablet-viewport</div></div>
+      <div><div>t0</div></div>
+      <div><div>desktop-viewport</div></div>
+      <div><div>d0</div></div>`;
+
+    try {
+      const { content } = decorateViewportContent(el, () => {});
+
+      expect(Object.keys(content)).to.deep.equal(['mobile', 'tablet', 'desktop']);
+      expect(content.mobile.container.children.length).to.equal(0);
+      expect(el.textContent).to.equal('t0');
+    } finally {
+      await setViewport({ width, height });
+    }
+  });
+
+  it('leaves empty cells empty (inheritance runs earlier, in decorateSection)', () => {
+    el.innerHTML = `
+      <div><div>mobile-viewport</div></div>
+      <div><div>m0</div><div>m1</div></div>
+      <div><div>tablet-viewport</div></div>
+      <div><div></div><div>t1</div></div>`;
+
+    const { content } = decorateViewportContent(el, () => {});
+    const text = [el, ...Object.values(content).map((vp) => vp.container)]
+      .map((node) => node.textContent).join('|');
+
+    expect(text.match(/m0/g)).to.have.length(1);
   });
 });

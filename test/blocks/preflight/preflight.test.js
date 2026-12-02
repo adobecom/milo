@@ -1,7 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { html, render } from '../../../libs/deps/htm-preact.js';
-import { Preflight } from '../../../libs/blocks/preflight/preflight.js';
+import init, { Preflight } from '../../../libs/blocks/preflight/preflight.js';
 
 const TAB_TITLES = ['General', 'SEO', 'Martech', 'M@S', 'Accessibility', 'Performance', 'Assets'];
 // Signal-driven re-renders (tab switch) and useEffect checks resolve on a later tick.
@@ -62,5 +62,12 @@ describe('Preflight modal (isolation)', () => {
     const cta = container.querySelector('#panel-3 .preflight-action');
     expect(cta, 'martech CTA exists').to.exist;
     expect(() => cta.click()).to.not.throw();
+  });
+
+  it('init renders the modal and preloads the icon masks', async () => {
+    init(container);
+    expect(container.querySelectorAll('.preflight-tab-button')).to.have.lengthOf(TAB_TITLES.length);
+    expect(document.head.querySelector('link[rel="preload"][href*="check.svg"]')).to.exist;
+    await tick();
   });
 });

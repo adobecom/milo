@@ -7,6 +7,8 @@ import {
   getFederatedContentRoot,
   getFedsPlaceholderConfig,
   shouldBlockFreeTrialLinks,
+  getViewportContent,
+  VIEWPORT_KEYWORDS,
 } from './utils.js';
 
 const { miloLibs, codeRoot } = getConfig();
@@ -55,7 +57,8 @@ export function decorateButtons(el, size) {
   if (buttons.length === 0) return;
 
   buttons.forEach((button) => {
-    if (button.classList.contains('merch-card-autoblock') && button.classList.contains('link-block')) return;
+    if ((button.classList.contains('merch-card-autoblock') || button.classList.contains('merch'))
+      && button.classList.contains('link-block')) return;
     const parent = button.parentElement;
     if (shouldBlockFreeTrialLinks(button)) return;
     let target = button;
@@ -155,6 +158,24 @@ export function decorateBlockText(el, config = blockTextConfig, type = null) {
   }
   decorateButtons(el, sizeMap.button ? `button-${sizeMap.button}` : '');
   if (type === 'merch') decorateIconStack(el);
+}
+
+export function normalizeMasFieldText(cell, bodySize, fieldSelector = 'mas-field') {
+  cell.querySelectorAll(`:scope > ${fieldSelector}, :scope > p.body-${bodySize} > ${fieldSelector}`)
+    .forEach((field) => {
+      if (field.querySelector('h1, h2, h3, h4, h5, h6') || field.getAttribute('field')?.startsWith('ctas')) return;
+      const parent = field.parentElement;
+      const body = createTag('div', { class: `body-${bodySize}` });
+      // A div survives merch.js unwrapping block-valued fields, unlike an authored p.
+      if (parent === cell) {
+        field.before(body);
+        body.append(field);
+      } else {
+        [...parent.attributes].forEach(({ name, value }) => body.setAttribute(name, value));
+        body.append(...parent.childNodes);
+        parent.replaceWith(body);
+      }
+    });
 }
 
 export function handleFocalpoint(pic, child, removeChild) {
@@ -320,10 +341,12 @@ export function syncPausePlayIcon(video, event) {
   if (!video || video.hasAttribute('data-hoverplay')) return;
   const holder = video.closest('.video-holder');
   if (!holder) return;
-  const offsetFiller = holder.querySelector('.offset-filler');
-  if (!offsetFiller) return;
-  const playPauseBtn = holder.querySelector('.pause-play-wrapper, .play-pause-button') || holder.querySelector('a, button');
+  const playPauseBtn = holder.querySelector('.pause-play-wrapper, .play-pause-button')
+    || holder.querySelector('a, button')
+    || (video.id && document.querySelector(`[aria-controls="${video.id}"]`));
   if (!playPauseBtn) return;
+  const offsetFiller = playPauseBtn.querySelector('.offset-filler');
+  if (!offsetFiller) return;
   if (event?.type === 'playing' && offsetFiller.classList.contains('is-playing')) return;
   offsetFiller.classList.toggle('is-playing');
   const isPlaying = offsetFiller.classList.contains('is-playing');
@@ -357,7 +380,7 @@ export function addAccessibilityControl(videoString, videoAttrs, indexOfVideo, t
   `;
 
   const control = isC2
-    ? `<button class='play-pause-button' ${labels}>${C2_PLAY_PAUSE_ICONS}</button>`
+    ? `<button class='play-pause-button video-button' ${labels}>${C2_PLAY_PAUSE_ICONS}</button>`
     : `<a class='pause-play-wrapper' role='button' ${labels}>${icons}</a>`;
 
   return `<div class='video-container video-holder'>${videoString}${control}</div>`;
@@ -373,7 +396,11 @@ export function handlePause(event) {
   }
   event.preventDefault();
   event.stopPropagation();
-  const video = event.target.closest('.video-holder').parentElement.querySelector('video');
+  const holder = event.target.closest('.video-holder');
+  const video = holder
+    ? holder.parentElement.querySelector('video')
+    : document.getElementById(event.target.closest('.play-pause-button, .pause-play-wrapper')?.getAttribute('aria-controls'));
+  if (!video) return;
   const isManualToggle = event.type === 'click' || event.code === 'Enter' || event.code === 'Space';
   if (event.type === 'blur') {
     video.pause();
@@ -414,7 +441,7 @@ export function applyAccessibilityEvents(videoEl) {
       videoEl.pause();
       return;
     }
-    videoEl.addEventListener('canplay', () => isVideoReady(videoEl) && videoEl.play());
+    videoEl.addEventListener('canplay', () => !videoEl.hasAttribute(USER_PAUSED_ATTR) && isVideoReady(videoEl) && videoEl.play());
   }
 }
 
@@ -498,14 +525,41 @@ export function decorateMultiViewport(el) {
   return foreground;
 }
 
-export async function loadCDT(el, classList) {
+/**
+ * Resolves the block-level element a countdown timer belongs to: the highest ancestor of `el`
+ * that still sits inside the same section/main/body. Used to scope one timer per block.
+ */
+export function getCdtScope(el) {
+  let node = el;
+  let parent = node?.parentElement;
+  while (parent && !parent.matches?.('.section, main, body')) {
+    node = parent;
+    parent = node.parentElement;
+  }
+  return node ?? el;
+}
+
+// One countdown timer per block, whichever loader (block decoration or MAS field) claims it
+// first. The claim is taken synchronously so two loaders racing on the same block can't both
+// render, and it is released once the rendered timer leaves the block (e.g. a MAS re-render
+// replaced the field content) so the timer can be rebuilt.
+const PENDING = Symbol('cdt-pending');
+const cdtScopes = new WeakMap();
+
+export async function loadCDT(el, classList, cdtMetadata) {
+  const scope = getCdtScope(el);
+  const claim = cdtScopes.get(scope);
+  if (claim === PENDING || (claim && scope.contains(claim))) return;
+  cdtScopes.set(scope, PENDING);
   try {
-    await Promise.all([
+    const [, timer] = await Promise.all([
       loadStyle(`${miloLibs || codeRoot}/features/cdt/cdt.css`),
       import('../features/cdt/cdt.js')
-        .then(({ default: initCDT }) => initCDT(el, classList)),
+        .then(({ default: initCDT }) => initCDT(el, classList, cdtMetadata)),
     ]);
+    cdtScopes.set(scope, timer);
   } catch (error) {
+    cdtScopes.delete(scope);
     window.lana?.log(`Failed to load countdown timer: ${error}`, { tags: 'countdown-timer', severity: 'error' });
   }
 }
@@ -530,7 +584,10 @@ function updateFirstVideo() {
 
 function updateAriaLabel(videoEl, videoAttrs) {
   if (!videoEl.getAttributeNames().includes('data-hoverplay')) {
-    const pausePlayWrapper = videoEl.parentElement.querySelector('.pause-play-wrapper, .play-pause-button') || videoEl.closest('.pause-play-wrapper, .play-pause-button');
+    const pausePlayWrapper = videoEl.parentElement.querySelector('.pause-play-wrapper, .play-pause-button')
+      || videoEl.closest('.pause-play-wrapper, .play-pause-button')
+      || (videoEl.id && document.querySelector(`[aria-controls="${videoEl.id}"]`));
+    if (!pausePlayWrapper) return;
     const pauseIcon = pausePlayWrapper.querySelector('.pause-icon');
     const playIcon = pausePlayWrapper.querySelector('.play-icon');
     const indexOfVideo = pausePlayWrapper.getAttribute('video-index');
@@ -564,7 +621,13 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
   anchorTag.hash = anchorTag.hash.replace(`#${HIDE_CONTROLS}`, '');
   if (anchorTag.closest('.marquee, .aside, .hero-marquee, .quiz-marquee') && !anchorTag.hash) anchorTag.hash = '#autoplay';
   const { dataset, parentElement } = anchorTag;
-  const attrs = getVideoAttrs(anchorTag.hash, dataset);
+  let attrs = getVideoAttrs(anchorTag.hash, dataset);
+  // Router Marquee poster deferred to a private attr
+  // until slide activates, avoiding eager fetch when hidden.
+  if (anchorTag.closest('.router-marquee')) attrs = attrs.replace("poster='", "data-rm-poster='");
+  else if (anchorTag.closest('.hero-marquee') && !getConfig().mep?.blocks?.['hero-marquee']) {
+    attrs = attrs.replace("poster='", "data-hm-poster='");
+  }
   const tabIndex = anchorTag.tabIndex || 0;
   const videoIndex = (tabIndex === -1) ? 'tabindex=-1' : '';
   let video = `<video ${attrs} data-video-source=${src} ${videoIndex}></video>`;
@@ -585,6 +648,10 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
     el: videoEl,
     options: { rootMargin: '1000px' },
     callback: () => {
+      if (videoEl.dataset.hmPoster) {
+        videoEl.setAttribute('poster', videoEl.dataset.hmPoster);
+        delete videoEl.dataset.hmPoster;
+      }
       if (videoEl.querySelector('source')) return;
       videoEl.appendChild(createTag('source', { src, type: 'video/mp4' }));
     },
@@ -607,6 +674,10 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
   }
   applyHoverPlay(videoEl);
   applyInViewPortPlay(videoEl);
+  if (anchorTag.closest('div')?.querySelector('a.video-transcript-source')) {
+    import('../features/video-transcript/video-transcript.js')
+      .then(({ default: decorateVideoTranscript }) => decorateVideoTranscript(videoEl));
+  }
   anchorTag.remove();
 }
 
@@ -623,8 +694,6 @@ export function decorateBlockKit(el, kits = {}) {
 }
 
 /* Per-viewport content decoration */
-const VIEWPORT_KEYWORDS = ['mobile', 'tablet', 'desktop'];
-const VIEWPORT_SUFFIX = '-viewport';
 
 const VIEWPORT_QUERIES = {
   'mobile-tablet-desktop': {
@@ -645,13 +714,12 @@ const VIEWPORT_QUERIES = {
   desktop: { desktop: 'all' },
 };
 
-function isEmptyCell(el) {
-  if (!el) return true;
-  return !el.children.length && !el.textContent?.trim();
-}
-
-function cloneChildren(source) {
-  return [...source.childNodes].map((child) => child.cloneNode(true));
+export function cloneWithPreviewMetadata(source) {
+  const clone = source.cloneNode(true);
+  if (getConfig()?.mep?.preview && source.nodeType === Node.ELEMENT_NODE) {
+    document.dispatchEvent(new CustomEvent('mep:content-cloned', { detail: { source, clone } }));
+  }
+  return clone;
 }
 
 function parseVariants(text) {
@@ -659,16 +727,6 @@ function parseVariants(text) {
   return match
     ? match[1].split(',').map((cls) => cls.trim()).filter(Boolean)
     : [];
-}
-
-function getDelimiterKeyword(row) {
-  if (row.children.length !== 1) return null;
-  const text = row.children[0].textContent.trim().toLowerCase();
-  // TODO: remove bare-keyword fallback post-rollout (replace with the line below)
-  // return VIEWPORT_KEYWORDS.find((kw) => text.startsWith(kw + VIEWPORT_SUFFIX)) ?? null;
-  return VIEWPORT_KEYWORDS.find((kw) => (
-    text.startsWith(kw + VIEWPORT_SUFFIX) || text === kw || text.startsWith(`${kw} `) || text.startsWith(`${kw}(`)
-  )) ?? null;
 }
 
 function warnDuplicateH1s(viewportData) {
@@ -684,57 +742,14 @@ function warnDuplicateH1s(viewportData) {
   }
 }
 
-function resolveInheritance(rows, previousContent) {
-  if (!previousContent) return;
-
-  const [contentRow, ...extraRows] = rows;
-  const prevChildren = [...previousContent.children];
-  const [prevContentRow, ...prevExtraRows] = prevChildren;
-
-  if (contentRow && prevContentRow) {
-    [...contentRow.children].forEach((col, i) => {
-      const prevCol = prevContentRow.children[i];
-      if (isEmptyCell(col) && prevCol && !isEmptyCell(prevCol)) {
-        col.replaceChildren(...cloneChildren(prevCol));
-      }
-    });
-  }
-
-  extraRows.forEach((row, i) => {
-    const prevRow = prevExtraRows[i];
-    const cell = row?.children[0];
-    const prevCell = prevRow?.children[0];
-    if (cell && isEmptyCell(cell) && prevCell && !isEmptyCell(prevCell)) {
-      cell.replaceChildren(...cloneChildren(prevCell));
-    }
-  });
-}
-
 function parseViewportContent(el) {
   const children = [...el.children];
   const content = {};
   const delimiterEls = [];
 
   VIEWPORT_KEYWORDS.forEach((keyword, kwIndex) => {
-    const delimiterIdx = children.findIndex((child) => getDelimiterKeyword(child) === keyword);
+    const { viewportRows: rows, delimiterIdx } = getViewportContent(children, keyword, kwIndex);
     if (delimiterIdx < 0) return;
-
-    // Find the next delimiter (if any) to bound this section
-    const nextIdx = children.findIndex((child, i) => {
-      if (i <= delimiterIdx) return false;
-      const nextKw = getDelimiterKeyword(child);
-      return nextKw && VIEWPORT_KEYWORDS.indexOf(nextKw) > kwIndex;
-    });
-
-    const rows = children.slice(
-      delimiterIdx + 1,
-      nextIdx < 0 ? children.length : nextIdx,
-    );
-
-    // Inherit from the nearest defined lower viewport
-    const prevKey = VIEWPORT_KEYWORDS.slice(0, kwIndex).reverse()
-      .find((k) => content[k]);
-    resolveInheritance(rows, content[prevKey]?.container);
 
     const container = createTag('div');
     container.append(...rows);

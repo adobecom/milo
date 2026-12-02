@@ -21,6 +21,12 @@ libs/navigation/dist/
 **/.CLAUDE.md
 mcp-server.log
 .playwright-stamp
+.scout/*
+.pinata/docs/*
+.pinata/logs/
+.pinata/specs/
+.pinata/state/
+.pinata/scripts/__pycache__/
 
 # Font files should not be committed due to copyright & branding reasons. Use Typekit instead.
 *.otf

@@ -9,8 +9,8 @@
   font-family: var(--body-font-family);
   color: var(--s2a-color-gray-900);
   background-color: transparent;
-  padding: var(--s2a-spacing-2xl) 0;
   position: relative;
+
   @supports (animation-timeline: view()) {
     view-timeline-name: --ct-table;
     view-timeline-axis: block;
@@ -89,7 +89,6 @@
 
       .ct-header-item-card {
         box-shadow: 0 4px 16px var(--s2a-color-transparent-black-08);
-        transition: box-shadow 250ms ease;
       }
 
       .header-item-collapsible,
@@ -162,6 +161,7 @@
     border: var(--s2a-border-width-lg) solid var(--s2a-color-gray-25);
     padding: var(--s2a-spacing-md);
     background: var(--s2a-color-gray-25);
+    transition: box-shadow 250ms ease;
 
     @supports (animation-timeline: view()) {
       animation: ct-card-fade linear forwards;
@@ -175,6 +175,10 @@
 
     &.primary {
       border: var(--s2a-border-width-lg) solid var(--s2a-color-border-knockout);
+
+      .sub-header-item-container > p:not(:has(strong, em, a, picture)) {
+        color: var(--s2a-color-gray-1000);
+      }
     }
 
     > .header-item-collapsible {
@@ -329,18 +333,18 @@
     }
 
     &.btn-section p,
-    p:last-child:has(a) {
+    &:where(:not(.header-item-collapsible *)) p:last-child:has(a) {
       width: 100%;
     }
 
     &.btn-section p em,
-    p:last-child em {
+    &:where(:not(.header-item-collapsible *)) p:last-child em {
       display: flex;
       width: 100%;
     }
 
     &.btn-section a,
-    p:last-child a {
+    &:where(:not(.header-item-collapsible *)) p:last-child a {
       display: flex;
       width: 100%;
       justify-content: center;
@@ -361,7 +365,7 @@
     }
 
     &.btn-section strong a,
-    p:last-child strong a {
+    &:where(:not(.header-item-collapsible *)) p:last-child strong a {
       background-color: var(--s2a-color-blue-900);
       border: var(--s2a-border-width-md) solid var(--s2a-color-blue-900);
       color: var(--s2a-color-gray-25);
@@ -374,7 +378,7 @@
     }
 
     &.btn-section em a,
-    p:last-child em a {
+    &:where(:not(.header-item-collapsible *)) p:last-child em a {
       background-color: transparent;
       border: var(--s2a-border-width-md) solid var(--s2a-color-gray-900);
       color: var(--s2a-color-gray-900);
@@ -700,7 +704,6 @@
     column-gap: var(--s2a-spacing-md);
     width: var(--s2a-grid-container-width);
     margin-inline: auto;
-    padding: var(--s2a-layout-sm) 0;
 
     .header-content-wrapper {
       padding-inline: 0;
@@ -797,7 +800,7 @@
 
     .sub-header-item-container {
       &.btn-section a,
-      p:last-child a {
+      &:where(:not(.header-item-collapsible *)) p:last-child a {
         padding: 14px var(--s2a-spacing-lg);
       }
     }
