@@ -21,13 +21,13 @@
     position: relative;
 
     .foreground {
-      [class^='body-'] {
+      :is(.body-sm, .body-md, .body-lg) {
         color: inherit;
       }
     }
   }
 
-  .card-stacked .foreground [class^='body-'] {
+  .card-stacked .foreground :is(.body-sm, .body-md, .body-lg) {
     color: var(--s2a-color-content-subtle);
   }
 
@@ -71,18 +71,15 @@
     }
   }
 
-  /* Not named body-* — that prefix is reserved by decorateTextOverrides()
-     (libs/utils/decorate.js) for block-level text-size overrides and gets
-     stripped/corrupted if used here. */
-  &.content-subtle .card .foreground [class^='body-'] {
+  &.content-subtle .card .foreground :is(.body-sm, .body-md, .body-lg) {
     color: var(--s2a-color-content-subtle);
   }
 
-  .card.content-subtle .foreground [class^='body-'] {
+  .card.content-subtle .foreground :is(.body-sm, .body-md, .body-lg) {
     color: var(--s2a-color-content-subtle);
   }
 
-  .card.content-solid .foreground [class^='body-'] {
+  .card.content-solid .foreground :is(.body-sm, .body-md, .body-lg) {
     color: inherit;
   }
 

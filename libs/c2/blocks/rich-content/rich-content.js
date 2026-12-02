@@ -1,4 +1,10 @@
-import { decorateBlockText, decorateViewportContent, normalizeMasFieldText } from '../../../utils/decorate.js';
+import {
+  C2_BODY_SELECTOR,
+  decorateBlockText,
+  decorateViewportContent,
+  isC2TextClass,
+  normalizeMasFieldText,
+} from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const HERO_OVERLAY_PROP = '--rc-hero-overlay';
@@ -40,8 +46,8 @@ function hangOpeningQuote(header) {
 
 function decorateMasText(el) {
   decorateBlockText(el);
-  const bodyClass = [...(el.querySelector(':scope > [class*="body-"]')?.classList ?? [])]
-    .find((cls) => cls.startsWith('body-'));
+  const bodyClass = [...(el.querySelector(`:scope > :is(${C2_BODY_SELECTOR})`)?.classList ?? [])]
+    .find((cls) => isC2TextClass(cls, 'body'));
   normalizeMasFieldText(el, bodyClass?.slice(5) ?? 'md');
 }
 
@@ -53,11 +59,11 @@ function decorateText(el) {
 
 function promoteParagraphHeading(content, headingSize = '2', skipFirst = false) {
   if (!content || content.querySelector('h1, h2, h3, h4, h5, h6')) return;
-  const ps = [...content.querySelectorAll('p, div[class*="body-"]')]
+  const ps = [...content.querySelectorAll(`p, div:is(${C2_BODY_SELECTOR})`)]
     .filter((paragraph) => !paragraph.closest('mas-field'));
   const target = skipFirst ? ps[1] : ps[0];
   if (!target) return;
-  const bodyClass = [...target.classList].find((c) => c.startsWith('body-'));
+  const bodyClass = [...target.classList].find((c) => isC2TextClass(c, 'body'));
   if (bodyClass) target.classList.replace(bodyClass, `heading-${headingSize}`);
 }
 
@@ -235,7 +241,7 @@ function decorate(block, root = block) {
 
   if (iconImg) iconImg.src = getFederatedUrl(iconImg.getAttribute('src'));
 
-  const bodyClass = firstP && [...firstP.classList].find((c) => c.startsWith('body-'));
+  const bodyClass = firstP && [...firstP.classList].find((c) => isC2TextClass(c, 'body'));
   if (bodyClass) firstP.classList.replace(bodyClass, 'eyebrow');
   if (!isJumpLink) return;
   decorateJumpLinks(content, foreground);

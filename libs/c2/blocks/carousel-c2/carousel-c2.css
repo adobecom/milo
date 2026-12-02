@@ -77,7 +77,7 @@
               animation-fill-mode: var(--carousel-animation-fill);
               animation-range: var(--carousel-text-animation-range);
 
-              :is([class*="heading-"]) {
+              :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6) {
                 margin-bottom: 8px;
               }
 
@@ -86,7 +86,7 @@
                 transform: translateX(-100%);
               }
 
-              [class*="body-"]:not(.action-area) {
+              :is(.body-sm, .body-md, .body-lg):not(.action-area) {
                 min-width: unset;
                 width: unset;
                 max-width: unset;

@@ -169,6 +169,23 @@ describe('hub-hero block', () => {
     });
   });
 
+  describe('text size variants', () => {
+    afterEach(() => document.body.replaceChildren());
+
+    it('ignores block classes that only contain a text prefix', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.hub-hero');
+      block.className = 'hub-hero char-heading-16 heading-3 body-length-md body-lg button-lg';
+      await init(block);
+
+      const heading = block.querySelector('h1');
+      expect(heading.classList.contains('heading-3')).to.be.true;
+      expect(heading.classList.contains('heading-16')).to.be.false;
+      expect(block.querySelector('.hub-hero-header .body-lg')).to.exist;
+      expect(block.querySelector('.hub-hero-header .body-length')).to.be.null;
+    });
+  });
+
   describe('top-level structure (default.html)', () => {
     let block;
     before(async () => {

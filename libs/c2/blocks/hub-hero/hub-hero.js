@@ -1,4 +1,4 @@
-import { decorateBlockText, normalizeMasFieldText } from '../../../utils/decorate.js';
+import { decorateBlockText, isC2TextClass, normalizeMasFieldText } from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
 import { getGnavHeight } from '../../../blocks/global-navigation/utilities/utilities.js';
@@ -818,7 +818,8 @@ const initCarouselSizes = (hubHero, header, grid, carousel) => {
   }).observe(document.body, { childList: true, subtree: true });
 };
 
-const findSize = (classes, key) => classes.find((item) => item.match(key))?.split(key)?.[1];
+const findSize = (classes, type) => classes
+  .find((cls) => isC2TextClass(cls, type))?.split(`${type}-`)[1];
 
 export default async function init(el) {
   el.classList.toggle('touch-scroll', window.matchMedia(CAROUSEL_TOUCH_SCROLL_QUERY).matches);
@@ -826,12 +827,12 @@ export default async function init(el) {
   const heroHeader = el.querySelector('div:first-child');
   const classes = [...el.classList];
   const isThreeSlides = classes.includes('slides-3');
-  const bodySize = findSize(classes, 'body-') ?? 'lg';
+  const bodySize = findSize(classes, 'body') ?? 'lg';
 
   decorateBlockText(heroHeader, {
-    heading: findSize(classes, 'heading-') ?? '1',
+    heading: findSize(classes, 'heading') ?? '1',
     body: bodySize,
-    button: findSize(classes, 'button-') ?? 'lg',
+    button: findSize(classes, 'button') ?? 'lg',
   });
   [...heroHeader.children].forEach((cell) => normalizeMasFieldText(cell, bodySize));
 

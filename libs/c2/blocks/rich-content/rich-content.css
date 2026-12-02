@@ -41,11 +41,11 @@
     position: relative;
     z-index: 2;
 
-    [class*="heading-"] {
+    :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6) {
       text-wrap: balance;
     }
 
-    [class*="body-"]:not(.action-area) {
+    :is(.body-sm, .body-md, .body-lg):not(.action-area) {
       text-wrap: pretty;
       max-width: 680px;
     }
@@ -372,15 +372,15 @@
     --rc-sweep-offset: 230px;
   }
 
-  .rich-content.narrow .content [class*="heading-"]:not(.action-area) {
+  .rich-content.narrow .content :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6):not(.action-area) {
     max-width: 680px;
   }
 
-  .rich-content.narrow-xs .content [class*="heading-"]:not(.action-area) {
+  .rich-content.narrow-xs .content :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6):not(.action-area) {
     max-width: 560px;
   }
 
-  .rich-content .content [class*="body-"]:not(.action-area) {
+  .rich-content .content :is(.body-sm, .body-md, .body-lg):not(.action-area) {
     min-width: 560px;
     width: calc((100% / var(--grid-columns)) * 8);
 
@@ -390,8 +390,8 @@
     }
   }
 
-  .rich-content.narrow .content [class*="body-"]:not(.action-area),
-  .rich-content.narrow-xs .content [class*="body-"]:not(.action-area) {
+  .rich-content.narrow .content :is(.body-sm, .body-md, .body-lg):not(.action-area),
+  .rich-content.narrow-xs .content :is(.body-sm, .body-md, .body-lg):not(.action-area) {
     max-width: 415px;
     min-width: initial;
   }
@@ -525,16 +525,16 @@
     }
   }
 
-  .rich-content.narrow .content [class*="heading-"]:not(.action-area) {
+  .rich-content.narrow .content :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6):not(.action-area) {
     max-width: 800px;
   }
 
-  .rich-content.narrow-xs .content [class*="heading-"]:not(.action-area) {
+  .rich-content.narrow-xs .content :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6):not(.action-area) {
     max-width: 660px;
   }
 
-  .rich-content.narrow .content [class*="body-"]:not(.action-area),
-  .rich-content.narrow-xs .content [class*="body-"]:not(.action-area) {
+  .rich-content.narrow .content :is(.body-sm, .body-md, .body-lg):not(.action-area),
+  .rich-content.narrow-xs .content :is(.body-sm, .body-md, .body-lg):not(.action-area) {
     max-width: 515px;
   }
 }

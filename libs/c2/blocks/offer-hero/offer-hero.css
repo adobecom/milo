@@ -52,11 +52,11 @@
       margin-block-start: var(--s2a-spacing-md);
     }
 
-    [class*='body-'] {
+    :is(.body-sm, .body-md, .body-lg) {
       max-width: 590px;
     }
 
-    :is(h1, h2, h3, h4, h5, h6) + [class*='body-'] {
+    :is(h1, h2, h3, h4, h5, h6) + :is(.body-sm, .body-md, .body-lg) {
       margin-block-start: var(--s2a-spacing-xs);
     }
 
@@ -347,7 +347,7 @@
         max-width: calc(100% - 482px);
       }
 
-      [class*='body-'] {
+      :is(.body-sm, .body-md, .body-lg) {
         max-width: calc(100% - 438px);
       }
     }
@@ -390,7 +390,7 @@
         max-width: 800px;
       }
 
-      [class*='body-'] {
+      :is(.body-sm, .body-md, .body-lg) {
         max-width: 590px;
       }
     }

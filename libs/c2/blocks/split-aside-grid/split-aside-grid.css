@@ -234,7 +234,7 @@
     max-width: 420px;
     width: 100%;
 
-    > *:is([class*='heading-'], [class*='body-']) {
+    > *:is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6, .body-sm, .body-md, .body-lg) {
       margin-bottom: var(--s2a-spacing-xs);
     }
 
@@ -374,7 +374,7 @@
       min-width: 0;
       padding-inline-start: calc(var(--grid-item-icon-size) + var(--grid-item-header-gap));
 
-      [class*="heading-"] {
+      :is(.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6) {
         display: none;
       }
 

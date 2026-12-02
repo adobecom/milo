@@ -267,16 +267,28 @@ export const decorateBlockHrs = (el) => {
   if (hasHr) el.classList.add('has-divider');
 };
 
+const C2_TEXT_CLASSES = {
+  heading: ['heading-super', 'heading-1', 'heading-2', 'heading-3', 'heading-4', 'heading-5', 'heading-6'],
+  body: ['body-sm', 'body-md', 'body-lg'],
+};
+
+export const C2_BODY_SELECTOR = C2_TEXT_CLASSES.body.map((cls) => `.${cls}`).join(', ');
+
+export const isC2TextClass = (cls, type) => (
+  C2_TEXT_CLASSES[type]?.includes(cls) ?? cls.startsWith(type)
+);
+
 function applyTextOverrides(el, override, targetEl) {
   const parts = override.split('-');
   const type = isC2 ? parts[0] : parts[1];
   const modifier = isC2 ? parts[1] : parts[0];
+  const isOfType = (cls) => (isC2 ? isC2TextClass(cls, type) : cls.startsWith(type));
   const scopeEl = targetEl !== false ? targetEl : el;
   const els = [...scopeEl.querySelectorAll('[class]')]
-    .filter((elOfType) => [...elOfType.classList].some((cls) => cls.startsWith(type)));
+    .filter((elOfType) => [...elOfType.classList].some(isOfType));
   if (!els.length) return;
   els.forEach((elem) => {
-    const replace = [...elem.classList].find((i) => i.startsWith(type));
+    const replace = [...elem.classList].find(isOfType);
     elem.classList.replace(replace, `${type}-${modifier}`);
   });
 }
@@ -286,7 +298,9 @@ const textOverridesConfig = isC2 ? ['heading-', 'body-', 'button-'] : ['-heading
 export function decorateTextOverrides(el, options = textOverridesConfig, target = false) {
   const overrides = [...el.classList]
     .filter((elClass) => options.some((ovClass) => (
-      isC2 ? elClass.startsWith(ovClass) : elClass.endsWith(ovClass)
+      isC2
+        ? elClass.startsWith(ovClass) && isC2TextClass(elClass, ovClass.slice(0, -1))
+        : elClass.endsWith(ovClass)
     )));
   if (!overrides.length) return;
   overrides.forEach((override) => {

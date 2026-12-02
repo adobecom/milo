@@ -1,5 +1,5 @@
 import { createTag } from '../../../utils/utils.js';
-import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
+import { decorateBlockText, decorateViewportContent, isC2TextClass } from '../../../utils/decorate.js';
 
 const DESKTOP_MQ = window.matchMedia('(width >= 1280px)');
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -206,7 +206,7 @@ function decorate(block, el) {
     decorateBlockText(descCol, { heading: '2' });
     const standalone = descCol.querySelector(':scope > :last-child:has(a:only-child)');
     if (standalone) {
-      const bodyClass = [...standalone.classList].find((c) => c.startsWith('body-'));
+      const bodyClass = [...standalone.classList].find((c) => isC2TextClass(c, 'body'));
       if (bodyClass) standalone.classList.replace(bodyClass, 'label');
       standalone.querySelector('a').classList.add('standalone-link');
     }
