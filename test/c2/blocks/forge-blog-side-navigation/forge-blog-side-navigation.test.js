@@ -1261,7 +1261,7 @@ describe('forge-blog-side-navigation section list', () => {
       await new Promise(requestAnimationFrame);
       const end = main.querySelector('.blog-article-end');
       const contentEnd = end.getBoundingClientRect().bottom;
-      expect(main.style.getPropertyValue('--forge-blog-divider-height')).to.equal('');
+      expect(main.style.getPropertyValue('--forge-blog-header-divider-height')).to.equal('');
       expect(block.getBoundingClientRect().bottom).to.be.closeTo(contentEnd, 1);
     } finally {
       style.remove();

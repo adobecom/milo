@@ -407,7 +407,7 @@ function decorateDividers(el) {
     }
     const height = endpoint.getBoundingClientRect().bottom
       - headerSection.getBoundingClientRect().top;
-    headerSection.style.setProperty('--forge-blog-divider-height', `${height}px`);
+    headerSection.style.setProperty('--forge-blog-header-divider-height', `${height}px`);
   };
 
   disconnectAll();
