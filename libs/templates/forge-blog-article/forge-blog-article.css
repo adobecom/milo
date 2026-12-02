@@ -88,8 +88,9 @@ main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)
   letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
 }
 
+/* :where keeps authored heading-N classes on block headings ahead of this layer. */
 main .forge-blog-side-navigation > p,
-main .forge-blog-related-content > h3 {
+:where(main .forge-blog-related-content > h3) {
   color: var(--s2a-color-content-heading);
   font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
@@ -99,7 +100,7 @@ main .forge-blog-related-content > h3 {
   text-transform: uppercase;
 }
 
-main .forge-ai-summary :is(h1, h2, h3, h4, h5, h6) {
+:where(main .forge-ai-summary :is(h1, h2, h3, h4, h5, h6)) {
   font-weight: var(--s2a-font-weight-heading);
   font-size: var(--forge-blog-summary-heading-size);
   line-height: var(--forge-blog-summary-heading-leading);
