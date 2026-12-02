@@ -39,4 +39,24 @@ describe('forge-blog-article template', () => {
     const summary = document.querySelector('.forge-ai-summary');
     expect(getComputedStyle(summary).borderTopLeftRadius).to.equal('16px');
   });
+
+  it('lets an authored heading-N class size a block heading', () => {
+    // Stand-in for milo's C2 `.heading-4` rule, at its specificity.
+    const style = document.createElement('style');
+    style.textContent = '.heading-4 { font-size: 40px; }';
+    document.head.append(style);
+    const summaryHeading = document.querySelector('.forge-ai-summary h2');
+    const related = document.createElement('div');
+    related.className = 'forge-blog-related-content';
+    related.innerHTML = '<h3>Related content</h3>';
+    document.querySelector('main > .section:nth-child(2)').append(related);
+    const relatedHeading = related.querySelector('h3');
+    [summaryHeading, relatedHeading].forEach((heading) => heading.classList.add('heading-4'));
+
+    expect(getComputedStyle(summaryHeading).fontSize).to.equal('40px');
+    expect(getComputedStyle(relatedHeading).fontSize).to.equal('40px');
+    related.remove();
+    style.remove();
+    summaryHeading.classList.remove('heading-4');
+  });
 });
