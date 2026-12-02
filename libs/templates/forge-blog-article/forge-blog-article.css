@@ -41,49 +41,45 @@ main {
   }
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content > :is(p, ul, ol, blockquote, table) {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote, table) {
   margin-block: 0 var(--forge-blog-paragraph-space);
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content li + li {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content li + li {
   margin-block-start: var(--s2a-spacing-xs);
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content > :is(h2, h3, h4, h5, h6) {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(h2, h3, h4, h5, h6) {
   margin-block: var(--forge-blog-heading-space-h3) var(--forge-blog-heading-space-below);
   line-height: 1.1;
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content > h2 {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h2 {
   margin-block-start: var(--forge-blog-heading-space-h2);
   font-size: var(--s2a-typography-font-size-heading-3);
   letter-spacing: var(--s2a-typography-letter-spacing-heading-3);
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content > :first-child {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :first-child {
   margin-block-start: 0;
 }
 
-main .blog-article-content .container {
-  padding-inline: 0;
-}
-
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) > :not(.content) + .content > :first-child,
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .section > :not(.content) + .content > :first-child {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > :first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > :first-child {
   margin-block-start: var(--forge-blog-paragraph-space);
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) > :not(.content) + .content > :is(h2, h3, h4, h5, h6):first-child,
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .section > :not(.content) + .content > :is(h2, h3, h4, h5, h6):first-child {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > :is(h2, h3, h4, h5, h6):first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > :is(h2, h3, h4, h5, h6):first-child {
   margin-block-start: var(--forge-blog-heading-space-h3);
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content > h3 {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h3 {
   font-size: var(--s2a-typography-font-size-heading-4);
   letter-spacing: var(--s2a-typography-letter-spacing-heading-4);
 }
 
-main :is(.blog-article-content > .section, main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo)) .content > :is(h4, h5, h6) {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(h4, h5, h6) {
   font-size: var(--s2a-typography-font-size-heading-5);
   letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
 }
@@ -133,16 +129,14 @@ main .blog-progress-bar {
   background: var(--s2a-color-blue-900);
 }
 
-main .blog-divider-frame,
-main .blog-divider-frame + .blog-article-layout {
+main .blog-divider-frame {
   --forge-blog-header-divider-dots: var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) calc(2 * var(--s2a-border-width-md));
   --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
   --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
 }
 
 @media (width >= 600px) {
-  main .blog-divider-frame,
-  main .blog-divider-frame + .blog-article-layout {
+  main .blog-divider-frame {
     --forge-blog-header-divider-gap: var(--forge-blog-frame-space);
   }
 
@@ -150,16 +144,6 @@ main .blog-divider-frame + .blog-article-layout {
     inset-inline: max(0px, calc(var(--grid-margins-width) - var(--forge-blog-frame-space) - var(--s2a-border-width-md)));
   }
 
-  main .blog-divider-frame + .blog-article-layout {
-    --forge-blog-header-divider-inline-space: var(--forge-blog-frame-space);
-
-    column-gap: calc(2 * var(--forge-blog-frame-space) + var(--s2a-border-width-md));
-  }
-
-  main .blog-divider-frame + .blog-article-layout > .forge-blog-side-navigation,
-  main .blog-divider-frame + .blog-article-layout .forge-ai-summary {
-    margin-block-start: 0;
-  }
 }
 
 @media (width < 600px) {
@@ -178,12 +162,7 @@ main .blog-divider-frame + .blog-article-layout {
   }
 }
 
-main > .blog-article-layout,
-main .blog-divider-frame + .blog-article-layout {
-  padding-block-end: var(--forge-blog-end-spacing);
-}
-
-main:not(:has(> .blog-article-layout)) > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo):has(> :not(.metadata, .section-metadata, .card-metadata)):not(:has(~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.metadata, .section-metadata, .card-metadata))) {
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo):has(> :not(.metadata, .section-metadata, .card-metadata)):not(:has(~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.metadata, .section-metadata, .card-metadata))) {
   padding-block-end: var(--forge-blog-end-spacing);
 }
 
