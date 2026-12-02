@@ -679,7 +679,8 @@ a {
   }
 }
 
-h1, h2, h3, h4, h5, h6, [class*="heading-"] {
+h1, h2, h3, h4, h5, h6,
+.heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6 {
   margin: 0;
   font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
@@ -1719,8 +1720,7 @@ span.hang-opening-quote {
   }
 }
 
-[class^='body-'] a:not(.con-button):not(.standalone-link):not(.promo-cta),
-[class*=' body-'] a:not(.con-button):not(.standalone-link):not(.promo-cta) {
+:is(.body-xs, .body-sm, .body-md, .body-lg, .body-xl) a:not(.con-button):not(.standalone-link):not(.promo-cta) {
   color: inherit;
 }
 
