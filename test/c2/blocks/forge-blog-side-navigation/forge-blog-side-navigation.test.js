@@ -1500,8 +1500,7 @@ describe('forge-blog-side-navigation section list', () => {
         expect(button.querySelector('.blog-side-navigation-toggle-icon')
           .getAttribute('aria-hidden')).to.equal('true');
         expect(items.every((item) => !item.hidden)).to.equal(true);
-        expect(document.getElementById(button.getAttribute('aria-controls')))
-          .to.equal(block.querySelector('ul'));
+        expect(button.hasAttribute('aria-controls')).to.equal(false);
         expect(button.getAttribute('aria-label')).to.equal('JUMP TO SECTION');
         media.matches = false;
         media.dispatchEvent(new Event('change'));

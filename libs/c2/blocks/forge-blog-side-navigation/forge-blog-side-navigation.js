@@ -220,7 +220,8 @@ function addCollapseControl(list, label, collapsed) {
     class: 'blog-side-navigation-toggle',
     type: 'button',
     'aria-label': label,
-    'aria-controls': list.id,
+    // No aria-controls: a collapsed list still shows the current section, so it would point at a
+    // list that is showing while aria-expanded says closed. aria-expanded alone tells the truth.
     'aria-expanded': 'true',
   }, icon);
   const items = [...list.children];
