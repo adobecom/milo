@@ -59,15 +59,6 @@ https://main--project--owner.aem.live/?milolibs=local (prod code, prod content)
 https://feat-branch--project--owner.aem.page/?milolibs=local (feature code, stage content)
 ```
 
-### Previewing a Jarvis PR
-
-On `stage.adobe.com`, `*.aem.page`, or localhost, add `?jarvisClientPr=1234` to
-a page with Jarvis chat or AcomAssistant enabled to load the latest deployed
-Leo PR build. Use `?jarvisClientPr=1234-abc1234-1764585330123` to pin the build ID
-from the deployment comment. The Leo PR must have a successful `deploy-pr`
-deployment. Milo loads the PR's client in `dev` mode; the client loads its
-matching UI. You can combine this with `milolibs` to preview a Milo branch too.
-
 ## Testing
 ### Unit Testing
 ```sh
