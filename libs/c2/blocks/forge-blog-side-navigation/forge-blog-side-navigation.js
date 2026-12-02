@@ -1,6 +1,6 @@
 import { createTag, getConfig, loadBlock, MILO_EVENTS, scrollToHashedElement } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
-import { getBlogSections } from '../forge-blog-header/forge-blog-header.js';
+import { getBlogSections } from '../forge-blog-header/forge-blog-utils.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
@@ -81,8 +81,8 @@ function addHeadingClasses(sections) {
 
 function unmarkArticle(main, block) {
   markArticle(main, []);
-  block.style.removeProperty('--blog-side-navigation-track-size');
-  ['--blog-side-navigation-height', '--blog-side-navigation-block-size', '--blog-side-navigation-overflow-size']
+  block.style.removeProperty('--forge-blog-side-navigation-track-size');
+  ['--forge-blog-side-navigation-height', '--forge-blog-side-navigation-block-size', '--forge-blog-side-navigation-overflow-size']
     .forEach((name) => main.style.removeProperty(name));
 }
 
@@ -121,7 +121,7 @@ function trackActiveSection(block, headings, collapseControls) {
       const style = getComputedStyle(jumpNavigation);
       stickyTop = style.position === 'sticky' ? parseFloat(style.top) || 0 : undefined;
       const height = stickyTop === undefined ? 0 : jumpNavigation.getBoundingClientRect().height;
-      main.style.setProperty('--blog-side-navigation-height', `${height}px`);
+      main.style.setProperty('--forge-blog-side-navigation-height', `${height}px`);
       headingTops = headings.map((heading) => heading.getBoundingClientRect().top + scrollTop);
       scrollMargin = parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0;
       measure = false;
@@ -159,9 +159,9 @@ function trackActiveSection(block, headings, collapseControls) {
       return total + child.offsetHeight
         + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
     }, 0) : 0;
-    setSize(main, '--blog-side-navigation-block-size', size);
+    setSize(main, '--forge-blog-side-navigation-block-size', size);
     const end = main.querySelector(':scope > .blog-article-end') || navSection;
-    const overflow = parseFloat(main.style.getPropertyValue('--blog-side-navigation-overflow-size')) || 0;
+    const overflow = parseFloat(main.style.getPropertyValue('--forge-blog-side-navigation-overflow-size')) || 0;
     const navBottom = navSection.getBoundingClientRect().bottom;
     const articleHeight = end.getBoundingClientRect().bottom - overflow - navBottom;
     let panelBottom = 0;
@@ -171,8 +171,8 @@ function trackActiveSection(block, headings, collapseControls) {
       panelBottom = trackTop + panel.offsetTop + panel.offsetHeight;
     }
     const extra = Math.max(0, panelBottom - articleHeight);
-    setSize(main, '--blog-side-navigation-overflow-size', extra);
-    setSize(block, '--blog-side-navigation-track-size', Math.max(0, articleHeight + extra));
+    setSize(main, '--forge-blog-side-navigation-overflow-size', extra);
+    setSize(block, '--forge-blog-side-navigation-track-size', Math.max(0, articleHeight + extra));
   };
   const resize = () => {
     reserve();

@@ -1261,7 +1261,7 @@ describe('forge-blog-side-navigation section list', () => {
       await new Promise(requestAnimationFrame);
       const end = main.querySelector('.blog-article-end');
       const contentEnd = end.getBoundingClientRect().bottom;
-      expect(main.style.getPropertyValue('--blog-divider-height')).to.equal('');
+      expect(main.style.getPropertyValue('--forge-blog-divider-height')).to.equal('');
       expect(block.getBoundingClientRect().bottom).to.be.closeTo(contentEnd, 1);
     } finally {
       style.remove();
@@ -1318,7 +1318,7 @@ describe('forge-blog-side-navigation section list', () => {
         requestAnimationFrame(() => requestAnimationFrame(resolve));
       });
       await settle();
-      const reserved = () => parseFloat(main.style.getPropertyValue('--blog-side-navigation-block-size'));
+      const reserved = () => parseFloat(main.style.getPropertyValue('--forge-blog-side-navigation-block-size'));
       const before = reserved();
       block.querySelector('.blog-side-navigation-panel')
         .append(Object.assign(document.createElement('div'), { style: 'height: 300px' }));
@@ -1351,7 +1351,7 @@ describe('forge-blog-side-navigation section list', () => {
       await init(block);
       const panel = block.querySelector('.blog-side-navigation-panel');
       panel.append(Object.assign(document.createElement('div'), { style: 'height: 500px' }));
-      await waitFor(() => main.style.getPropertyValue('--blog-side-navigation-overflow-size') !== '');
+      await waitFor(() => main.style.getPropertyValue('--forge-blog-side-navigation-overflow-size') !== '');
       await new Promise(requestAnimationFrame);
       const end = main.querySelector('.blog-article-end');
       expect(panel.getBoundingClientRect().bottom)
@@ -1359,7 +1359,7 @@ describe('forge-blog-side-navigation section list', () => {
       expect(block.getBoundingClientRect().bottom)
         .to.be.closeTo(end.getBoundingClientRect().bottom, 1);
       panel.lastElementChild.remove();
-      await waitFor(() => main.style.getPropertyValue('--blog-side-navigation-overflow-size') === '0px');
+      await waitFor(() => main.style.getPropertyValue('--forge-blog-side-navigation-overflow-size') === '0px');
     } finally {
       style.remove();
       await setViewport(originalViewport);
