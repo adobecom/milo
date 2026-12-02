@@ -1702,6 +1702,17 @@ span.hang-opening-quote {
     from { transform: translateY(0); }
     to { transform: translateY(20vh); }
   }
+
+  /* Promo after a move-up-fast section starts overlapping its bottom edge */
+  .section.parallax-move-up-fast + .section:has(> .promo) {
+    position: relative;
+    z-index: 1;
+    margin-block-start: calc(-1 * var(--s2a-spacing-xl));
+
+    @media (prefers-reduced-motion: reduce) {
+      margin-block-start: 0;
+    }
+  }
 }
 
 .dark {
