@@ -2109,3 +2109,105 @@ describe('forge-blog-header C2 routing', () => {
     }
   });
 });
+
+describe('forge-blog-header authoring shapes', () => {
+  const hero = '<picture><img src="/hero.png" alt="Hero" width="800" height="450"></picture>';
+  const authorRow = '<div><div><p><a href="/blog/authors/rachel">Rachel Thornton</a></p><p>Author Title</p></div></div>';
+  const contentRow = (title, media = '') => `<div><div><h1>${title}</h1><p>Summary of the article</p></div><div>${media}</div></div>`;
+  const viewportRow = (keyword) => `<div><div>${keyword}</div></div>`;
+  let stylesheet;
+  let fetchStub;
+  let originalViewport;
+
+  function buildC2Block(rows) {
+    const main = document.createElement('main');
+    const section = document.createElement('div');
+    section.className = 'section';
+    const block = document.createElement('div');
+    block.className = 'forge-blog-header';
+    block.innerHTML = rows.join('');
+    section.append(block);
+    main.append(section);
+    document.body.append(main);
+    return block;
+  }
+
+  const isBeside = (block) => {
+    const title = block.querySelector('.blog-header-title').getBoundingClientRect();
+    const media = block.querySelector('.blog-header-media').getBoundingClientRect();
+    return media.left >= title.right;
+  };
+
+  beforeEach(() => {
+    originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    stylesheet = document.createElement('style');
+    stylesheet.textContent = `${c2StylesCss}\n${blogHeaderCss}`;
+    document.head.append(stylesheet);
+    fetchStub = mockFetch();
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    stylesheet.remove();
+    fetchStub.restore();
+    await setViewport(originalViewport);
+  });
+
+  it('renders the one-column shape Forge writes as before, with no media and no grid', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const { block } = buildBlock();
+    await init(block);
+    const parts = [...block.querySelectorAll('.blog-header-eyebrow, .blog-header-title, .blog-header-summary, .blog-header-byline')];
+    expect(parts.map((part) => part.className.split(' ')[0])).to.deep.equal([
+      'blog-header-eyebrow', 'blog-header-title', 'blog-header-summary', 'blog-header-byline',
+    ]);
+    expect(block.querySelector('.blog-header-title h1').classList.contains('heading-2')).to.be.true;
+    expect(block.querySelector('.blog-header-media')).to.not.exist;
+    expect(getComputedStyle(block).display).to.equal('flex');
+  });
+
+  [375, 900, 1440].forEach((width) => {
+    it(`renders the C2 shape without media like the one-column shape at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const block = buildC2Block([contentRow('Title of the article'), authorRow]);
+      await init(block);
+      expect(block.querySelector('.blog-header-title h1').textContent).to.equal('Title of the article');
+      expect(block.querySelector('.blog-header-summary p').textContent).to.equal('Summary of the article');
+      expect(block.querySelectorAll('.blog-header-author').length).to.equal(1);
+      expect(block.querySelector('.blog-header-media')).to.not.exist;
+      expect(getComputedStyle(block).display).to.equal('flex');
+    });
+
+    it(`places authored media ${width < 768 ? 'after the byline' : 'beside the text'} at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const block = buildC2Block([contentRow('Title of the article', hero), authorRow]);
+      await init(block);
+      const media = block.querySelector('.blog-header-media');
+      expect(media.querySelector('picture img').getAttribute('src')).to.equal('/hero.png');
+      if (width < 768) {
+        const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
+        expect(media.getBoundingClientRect().top).to.be.at.least(byline.bottom);
+      } else {
+        expect(isBeside(block)).to.be.true;
+      }
+    });
+  });
+
+  it('swaps to the desktop-viewport content at 1280px and keeps one byline', async () => {
+    await setViewport({ width: 1279, height: 900 });
+    const block = buildC2Block([
+      viewportRow('mobile-viewport'), contentRow('Mobile title'), authorRow,
+      viewportRow('desktop-viewport'), contentRow('Desktop title', hero),
+    ]);
+    await init(block);
+    expect(block.querySelector('.blog-header-title h1').textContent).to.equal('Mobile title');
+    expect(block.querySelector('.blog-header-media')).to.not.exist;
+
+    await setViewport({ width: 1280, height: 900 });
+    await waitFor(() => block.querySelector('.blog-header-media'));
+    expect(block.querySelector('.blog-header-title h1').textContent).to.equal('Desktop title');
+    expect(block.querySelectorAll('.blog-header-title h1').length).to.equal(1);
+    expect(block.querySelectorAll('.blog-header-byline').length).to.equal(1);
+    expect(block.querySelectorAll('.blog-header-author').length).to.equal(1);
+  });
+});

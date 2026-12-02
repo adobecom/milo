@@ -1,7 +1,8 @@
 import {
-  createTag, getConfig, getFederatedContentRoot, getMetadata, loadBlock, MILO_EVENTS,
+  createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
+  MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
-import { decorateBlockText } from '../../../utils/decorate.js';
+import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
 import { copyMedia, getBlogSections, getReadingTime } from './forge-blog-utils.js';
@@ -344,6 +345,54 @@ function decorateSummary(row) {
   }
 }
 
+/* Authored shapes
+ * C2: a content row (text: the <h1> and summary; media: optional hero), then one row per
+ *     author. Viewport rows may precede each content row.
+ * One column, as Forge writes today: the <h1> row, the summary row, then one row per author.
+ * A second cell in any row means the C2 shape. */
+const isViewportRow = (row) => VIEWPORT_KEYWORDS
+  .some((keyword, index) => getViewportContent([row], keyword, index).delimiterIdx === 0);
+const isContentRow = (row) => row.children.length > 1;
+
+// Authors build the byline once, outside the viewport content. In the C2 shape only the rows
+// after the first content row count; authors don't vary by viewport.
+function takeAuthorRows(el) {
+  const rows = [...el.children];
+  const firstContent = rows.findIndex(isContentRow);
+  const authorRows = firstContent < 0
+    ? rows.slice(2)
+    : rows.filter((row) => !isContentRow(row) && !isViewportRow(row));
+  authorRows.forEach((row) => row.remove());
+  if (firstContent < 0) return authorRows;
+  const groupEnd = rows.findIndex((row, i) => i > firstContent
+    && (isContentRow(row) || isViewportRow(row)));
+  return groupEnd < 0 ? authorRows : authorRows.filter((row) => rows.indexOf(row) < groupEnd);
+}
+
+function splitContentRow(row) {
+  const [text, mediaCell] = row.children;
+  const heading = text.querySelector('h1, h2, h3, h4, h5, h6');
+  const titleRow = createTag('div', null, createTag('div', null, heading || ''));
+  const rest = [...text.childNodes].filter((node) => node.nodeType === Node.ELEMENT_NODE
+    || node.textContent.trim());
+  const summaryRow = rest.length ? createTag('div', null, createTag('div', null, rest)) : null;
+  const hasMedia = mediaCell?.children.length || mediaCell?.textContent.trim();
+  const media = hasMedia ? createTag('div', { class: 'blog-header-media' }, [...mediaCell.childNodes]) : null;
+  return [titleRow, summaryRow, media];
+}
+
+function decorateContent(container) {
+  const [first, second] = container.children;
+  const [titleRow, summaryRow, media] = first && isContentRow(first)
+    ? splitContentRow(first) : [first, second, null];
+  titleRow?.classList.add('blog-header-title');
+  if (titleRow) decorateBlockText(titleRow, { heading: '2' });
+  summaryRow?.classList.add('blog-header-summary');
+  decorateSummary(summaryRow);
+  if (summaryRow) decorateBlockText(summaryRow, { body: 'lg' });
+  container.replaceChildren(...[titleRow, summaryRow, media].filter(Boolean));
+}
+
 async function buildByline(authorsData, config) {
   const authorLinkEnabled = getMetadata('article-author-link') !== 'off';
   const authors = createTag('div', { class: 'blog-header-authors' });
@@ -520,13 +569,15 @@ export default async function init(el) {
 
   const config = getConfig();
 
-  const [titleRow, summaryRow, ...authorRows] = el.children;
-  const authorsData = authorRows.map(getAuthorData);
-  titleRow?.classList.add('blog-header-title');
-  if (titleRow) decorateBlockText(titleRow, { heading: '2' });
-  summaryRow?.classList.add('blog-header-summary');
-  decorateSummary(summaryRow);
-  if (summaryRow) decorateBlockText(summaryRow, { body: 'lg' });
+  const authorsData = takeAuthorRows(el).map(getAuthorData);
+  // Viewport content swaps inside this container; the eyebrow, byline and their listeners stay
+  // on the block root. Authored text variants on the block apply to the swapped content.
+  const content = createTag('div', { class: 'blog-header-content' }, [...el.children]);
+  const overrides = [...el.classList].filter((name) => /^(heading|body|button)-/.test(name));
+  content.classList.add(...overrides);
+  el.classList.remove(...overrides);
+  el.append(content);
+  decorateViewportContent(content, decorateContent);
 
   const [eyebrow, byline] = await Promise.all([
     buildEyebrow(config, readingTime),
@@ -534,7 +585,6 @@ export default async function init(el) {
   ]);
 
   el.prepend(eyebrow);
-  authorRows.forEach((row) => row.remove());
   el.append(byline);
   decorateDividers(el);
   decorateProgressBar(el, main);

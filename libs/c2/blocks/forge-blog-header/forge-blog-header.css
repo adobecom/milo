@@ -43,6 +43,22 @@
     }
   }
 
+  /* Swapped per viewport; its children lay out as the header's own. */
+  .blog-header-content {
+    display: contents;
+  }
+
+  /* Optional hero. Below 768px it follows the text and byline. */
+  .blog-header-media {
+    order: 1;
+
+    :is(picture, img, video) {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
+    }
+  }
+
   .blog-header-byline {
     display: flex;
     flex-direction: column;
@@ -337,6 +353,26 @@
 }
 
 @media (width >= 768px) {
+  /* With a hero: text in the first column, the hero beside it. */
+  .forge-blog-header:has(.blog-header-media) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s2a-spacing-xl);
+    align-content: start;
+
+    > :not(.blog-header-content),
+    .blog-header-content > :not(.blog-header-media) {
+      grid-column: 1;
+    }
+
+    .blog-header-media {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+      align-self: center;
+      order: 0;
+    }
+  }
+
   .forge-blog-header .blog-header-byline {
     gap: var(--s2a-spacing-2xl);
   }
