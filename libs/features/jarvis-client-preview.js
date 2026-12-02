@@ -9,7 +9,8 @@ export default function getJarvisClientPreview({ hostname, search } = window.loc
     return null;
   }
 
-  // Match the milolibs host check in the consumer's setLibs(), which runs before Milo loads.
+  // Keep this in sync with the milolibs host check in Creative Cloud's setLibs():
+  // https://www.stage.adobe.com/creativecloud/scripts/utils.js
   if (!['.aem.', '.hlx.', '.stage.', 'localhost', '.da.'].some((part) => hostname.includes(part))) {
     // eslint-disable-next-line no-console
     console.warn('Ignoring jarvisClientPr: this host is not eligible for milolibs previews.');
