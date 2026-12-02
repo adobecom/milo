@@ -320,6 +320,21 @@ describe('Jarvis Chat', () => {
     });
   });
 
+  it('accepts opaque Jarvis build IDs without imposing a deployment format', () => {
+    const url = new URL('https://www.stage.adobe.com/?jarvisClientPr=Preview_42.v2~qa');
+    expect(getJarvisClientPreview(url)?.asset).to.equal(
+      'https://dev-client.messaging.adobe.com/pr/Preview_42.v2~qa/AdobeMessagingClient',
+    );
+  });
+
+  it('rejects build values that could change the URL path or add a query or fragment', () => {
+    ['.', '..', 'a/b', 'a\\b', 'a?b', 'a#b', '%2f'].forEach((build) => {
+      const url = new URL('https://www.stage.adobe.com/');
+      url.searchParams.set('jarvisClientPr', build);
+      expect(getJarvisClientPreview(url), build).to.be.null;
+    });
+  });
+
   it('ignores a valid preview ID on a host that does not allow milolibs', () => {
     const url = new URL('https://www.adobe.com/?env=stage&jarvisClientPr=1234');
     expect(getJarvisClientPreview(url)).to.be.null;

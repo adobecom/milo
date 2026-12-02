@@ -2,10 +2,10 @@ export default function getJarvisClientPreview({ hostname, search } = window.loc
   const build = new URLSearchParams(search).get('jarvisClientPr');
   if (build === null) return null;
 
-  // Match Leo's PR number and pinned build ID formats. Never accept a URL.
-  if (!/^[1-9][0-9]*(-[0-9a-f]{7}-[0-9]+)?$/.test(build)) {
+  // Treat the ID as opaque. Allow only URL-unreserved characters, excluding dot segments.
+  if (!/^[A-Za-z0-9._~-]+$/.test(build) || build === '.' || build === '..') {
     // eslint-disable-next-line no-console
-    console.warn('Ignoring jarvisClientPr: expected a PR number or a pinned build ID.');
+    console.warn('Ignoring jarvisClientPr: expected a single URL-safe path segment.');
     return null;
   }
 
