@@ -1,6 +1,7 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
+import { copyMedia } from '../forge-blog-header/forge-blog-utils.js';
 
 // Elements excluded from the fetched article's reading-time word count.
 const READING_TIME_EXCLUDE = [
@@ -62,41 +63,6 @@ function formatDate(value, config) {
 function formatCategory(tag) {
   const slug = tag.split('/').pop().replace(/-/g, ' ').trim();
   return slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : '';
-}
-
-// Resolve relative image URLs against the fetched article URL.
-// Media from a fetched document is copied rather than cloned: only these attributes reach the
-// page, so no inline handler, style or unexpected element from that document comes along.
-const MEDIA_ATTRIBUTES = {
-  PICTURE: [],
-  SOURCE: ['type', 'media', 'srcset', 'sizes'],
-  IMG: ['src', 'srcset', 'sizes', 'alt', 'width', 'height', 'loading'],
-};
-
-function resolveMediaUrl(name, value, baseUrl) {
-  if (name === 'src') return new URL(value, baseUrl).href;
-  if (name !== 'srcset') return value;
-  return value.split(',').map((part) => {
-    const [url, descriptor] = part.trim().split(/\s+/);
-    if (!url) return part.trim();
-    return `${new URL(url, baseUrl).href}${descriptor ? ` ${descriptor}` : ''}`;
-  }).join(', ');
-}
-
-// Throws on a URL that cannot be resolved.
-export function copyMedia(media, baseUrl) {
-  const names = MEDIA_ATTRIBUTES[media.tagName];
-  if (!names) return null;
-  const copy = createTag(media.tagName.toLowerCase());
-  names.forEach((name) => {
-    const value = media.getAttribute(name);
-    if (value !== null) copy.setAttribute(name, resolveMediaUrl(name, value, baseUrl));
-  });
-  if (media.tagName === 'PICTURE') {
-    copy.append(...[...media.querySelectorAll(':scope > source, :scope > img')]
-      .map((child) => copyMedia(child, baseUrl)));
-  }
-  return copy;
 }
 
 function getCardMetadata(doc) {

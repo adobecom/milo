@@ -6,12 +6,13 @@ import { closeModal } from '../../../../libs/c2/blocks/modal/modal.js';
 import initAuthor from '../../../../libs/blocks/blog-author/blog-author.js';
 import initSideNavigation from '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.js';
 import { waitFor } from '../../../helpers/waitfor.js';
-import init, {
-  getReadingTime,
+import init from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.js';
+import { getReadingTime } from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
+import {
   openShareModal,
   getShareUrl,
   getShareData,
-} from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.js';
+} from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-share.js';
 
 const placeholders = {
   'blog-share': 'Share',
@@ -1105,7 +1106,7 @@ describe('forge-blog-header section dividers', () => {
   }
 
   const frameHeight = (headerSection) => parseFloat(
-    headerSection.style.getPropertyValue('--blog-divider-height'),
+    headerSection.style.getPropertyValue('--forge-blog-divider-height'),
   );
   const distance = (from, to) => to.getBoundingClientRect().bottom
     - from.getBoundingClientRect().top;
@@ -1255,7 +1256,7 @@ describe('forge-blog-header section dividers', () => {
     const { main, headerSection, block } = buildSections({ noDividers: true });
     await init(block);
     expect(main.querySelector('.blog-divider-frame')).to.not.exist;
-    expect(headerSection.style.getPropertyValue('--blog-divider-height')).to.equal('');
+    expect(headerSection.style.getPropertyValue('--forge-blog-divider-height')).to.equal('');
   });
 
   describe('divider styling', () => {
@@ -1303,7 +1304,7 @@ describe('forge-blog-header section dividers', () => {
       const fixture = buildSections();
       await init(fixture.block);
       const { article, end, navigation } = await addSideNavigation(fixture);
-      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--blog-article-column-gap'));
+      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--forge-blog-article-column-gap'));
       const frame = getComputedStyle(navigation, '::before');
       const navRect = navigation.getBoundingClientRect();
       expect(frame.content).to.equal('""');
@@ -1333,7 +1334,7 @@ describe('forge-blog-header section dividers', () => {
       fixture.main.dir = 'rtl';
       await init(fixture.block);
       const { article, navigation } = await addSideNavigation(fixture);
-      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--blog-article-column-gap'));
+      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--forge-blog-article-column-gap'));
       const frame = getComputedStyle(navigation, '::before');
       expect(gap).to.equal(112);
       expect(navigation.getBoundingClientRect().right - parseFloat(frame.right) - gap / 2)
