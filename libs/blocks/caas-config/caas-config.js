@@ -33,6 +33,7 @@ import MultiField from '../../ui/controls/MultiField.js';
 import '../../utils/lana.js';
 
 const LS_KEY = 'caasConfiguratorState';
+const VERSION_LS_KEY = 'caasConfiguratorVersion';
 
 const cloneObj = (obj) => JSON.parse(JSON.stringify(obj));
 
@@ -953,7 +954,6 @@ const CopyBtn = ({ isV2 = false }) => {
   const getUrl = async () => {
     const url = new URL(window.location.href);
     url.search = '';
-    if (isV2) url.searchParams.set('configurator', 'v2');
     const reducedState = removeDefaultsFromState(state);
     const hashStr = await getEncodedObject(reducedState, fgKeyReplacer);
     // starts with ~~ to differentiate from old hash format
@@ -1222,7 +1222,10 @@ const Configurator = ({ rootEl, isV2 }) => {
           <a
             class="config-ui-switch"
             href=${alternateUiUrl.href}
-            onClick=${() => saveStateToLocalStorage(state)}
+            onClick=${() => {
+    saveStateToLocalStorage(state);
+    if (isV2) localStorage.removeItem(VERSION_LS_KEY);
+  }}
           >${isV2 ? 'Classic' : 'NEW Modern'} UI</a>
           <${CopyBtn} isV2=${isV2} />
         </div>
@@ -1293,7 +1296,13 @@ const Configurator = ({ rootEl, isV2 }) => {
 
 const init = async (el) => {
   const { miloLibs, codeRoot } = getConfig();
-  const isV2 = new URLSearchParams(window.location.search).get('version') === 'v2';
+  const version = new URLSearchParams(window.location.search).get('version');
+  const isV2 = (version ?? localStorage.getItem(VERSION_LS_KEY)) === 'v2';
+  if (version === 'v2') {
+    localStorage.setItem(VERSION_LS_KEY, 'v2');
+  } else if (version !== null) {
+    localStorage.removeItem(VERSION_LS_KEY);
+  }
   el.classList.toggle('configurator-v2', isV2);
   loadStyle(`${miloLibs || codeRoot}/ui/page/page.css`);
   loadStyle(`${miloLibs || codeRoot}/blocks/caas/caas.css`);
