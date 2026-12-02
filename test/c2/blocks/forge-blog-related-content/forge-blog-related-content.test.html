@@ -118,6 +118,23 @@
             expect(block.querySelector('h3').textContent).to.equal('Recommended reading');
           });
 
+          [
+            { variants: [], tag: 'H3', look: 'heading-6' },
+            { variants: ['h2'], tag: 'H2', look: 'heading-6' },
+            { variants: ['heading-4'], tag: 'H3', look: 'heading-4' },
+            { variants: ['h4', 'heading-3'], tag: 'H4', look: 'heading-3' },
+          ].forEach(({ variants, tag, look }) => {
+            it(`renders an ${tag.toLowerCase()} with ${look} for variants (${variants.join(', ')})`, async () => {
+              const { block, navigation } = buildArticle();
+              block.classList.add(...variants);
+              navigation.append(block);
+              await init(block);
+              const heading = block.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)');
+              expect(heading.tagName).to.equal(tag);
+              expect([...heading.classList].filter((name) => name.startsWith('heading-'))).to.deep.equal([look]);
+            });
+          });
+
           it('renders authored heading markup as literal text rather than HTML', async () => {
             const { block, navigation } = buildArticle({ title: 'Placeholder' });
             const title = '<img src=x onerror="void 0"> & Related content';
