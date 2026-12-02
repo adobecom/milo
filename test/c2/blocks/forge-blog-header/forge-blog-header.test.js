@@ -2193,6 +2193,16 @@ describe('forge-blog-header authoring shapes', () => {
     });
   });
 
+  it('stacks the byline beside a hero at 1440px so author names do not break', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const block = buildC2Block([contentRow('Title of the article', hero), authorRow, authorRow]);
+    await init(block);
+    const [first, second] = [...block.querySelectorAll('.blog-header-author')]
+      .map((author) => author.getBoundingClientRect());
+    expect(second.top).to.be.at.least(first.bottom);
+    expect(getComputedStyle(block.querySelector('.blog-header-byline')).flexDirection).to.equal('column');
+  });
+
   it('swaps to the desktop-viewport content at 1280px and keeps one byline', async () => {
     await setViewport({ width: 1279, height: 900 });
     const block = buildC2Block([

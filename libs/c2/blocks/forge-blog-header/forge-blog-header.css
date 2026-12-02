@@ -489,6 +489,23 @@
     }
   }
 
+  /* Beside a hero the text column is half as wide, so the byline stays stacked. */
+  .forge-blog-header:has(.blog-header-media) {
+    .blog-header-byline,
+    .blog-header-authors {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .blog-header-authors {
+      gap: var(--s2a-spacing-md);
+    }
+
+    .blog-header-share {
+      margin-inline-start: 0;
+    }
+  }
+
   .blog-divider-frame {
     > .forge-blog-side-navigation {
       --forge-blog-header-divider-inline-space: 56px;
