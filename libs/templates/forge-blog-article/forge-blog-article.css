@@ -134,15 +134,15 @@ main .blog-progress-bar {
 
 main .blog-divider-frame,
 main .blog-divider-frame + .blog-article-layout {
-  --forge-blog-divider-dots: var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) calc(2 * var(--s2a-border-width-md));
-  --forge-blog-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-divider-dots));
-  --forge-blog-divider-rule-size: var(--s2a-border-width-md);
+  --forge-blog-header-divider-dots: var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) calc(2 * var(--s2a-border-width-md));
+  --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
+  --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
 }
 
 @media (width >= 600px) {
   main .blog-divider-frame,
   main .blog-divider-frame + .blog-article-layout {
-    --forge-blog-divider-gap: var(--forge-blog-frame-space);
+    --forge-blog-header-divider-gap: var(--forge-blog-frame-space);
   }
 
   main .blog-divider-frame::before {
@@ -150,7 +150,7 @@ main .blog-divider-frame + .blog-article-layout {
   }
 
   main .blog-divider-frame + .blog-article-layout {
-    --forge-blog-divider-inline-space: var(--forge-blog-frame-space);
+    --forge-blog-header-divider-inline-space: var(--forge-blog-frame-space);
 
     column-gap: calc(2 * var(--forge-blog-frame-space) + var(--s2a-border-width-md));
   }
