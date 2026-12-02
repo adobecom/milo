@@ -21,7 +21,7 @@ Test content pages live under `/drafts/nala/blocks/brand-concierge/`.
 
 ### Previewing a Jarvis PR
 
-On `stage.adobe.com` (including subdomains), `*.aem.page`, or localhost, add
+On a host eligible for `milolibs` (AEM, Helix, stage, localhost, or DA), add
 `?jarvisClientPr=1234` to load the latest successful `deploy-pr` build for that
 Leo PR. To pin a deployment, use its full build ID from the PR comment, for
 example `?jarvisClientPr=1234-abc1234-1764585330123`. The client runs in `dev`

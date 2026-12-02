@@ -208,7 +208,7 @@ const openChat = (event) => {
 
 const startInitialization = async (config, event, onDemand) => {
   const env = config.env.name === 'prod' ? 'prod' : 'stage';
-  const preview = getJarvisClientPreview(env);
+  const preview = getJarvisClientPreview();
   const asset = preview?.asset ?? `https://${env === 'stage' ? 'stage-' : ''}client.messaging.adobe.com/latest/AdobeMessagingClient`;
   await Promise.all([
     loadStyle(`${asset}.css`),

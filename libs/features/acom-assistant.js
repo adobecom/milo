@@ -230,7 +230,7 @@ export async function loadAcomAssistant(partialConfig = {}, { loadScript, loadSt
     const autoDefaults = await getAutoDefaults();
     mergedConfig = mergeAcomConfig(autoDefaults, mergedConfig);
 
-    const preview = getJarvisClientPreview(mergedConfig.env);
+    const preview = getJarvisClientPreview();
     const asset = preview?.asset ?? assistantBase(mergedConfig.env);
     loadStyle(`${asset}.css`);
     try {

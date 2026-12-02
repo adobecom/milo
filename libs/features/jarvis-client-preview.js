@@ -1,4 +1,4 @@
-export default function getJarvisClientPreview(env, { hostname, search } = window.location) {
+export default function getJarvisClientPreview({ hostname, search } = window.location) {
   const build = new URLSearchParams(search).get('jarvisClientPr');
   if (build === null) return null;
 
@@ -9,15 +9,10 @@ export default function getJarvisClientPreview(env, { hostname, search } = windo
     return null;
   }
 
-  // Check the host as well as the environment: Milo's ?env can override host detection.
-  const isPreviewHost = hostname === 'localhost'
-    || hostname === 'localhost.corp.adobe.com'
-    || hostname === 'stage.adobe.com'
-    || hostname.endsWith('.stage.adobe.com')
-    || hostname.endsWith('.aem.page');
-  if (!isPreviewHost || env === 'prod') {
+  // Match the milolibs host check in the consumer's setLibs(), which runs before Milo loads.
+  if (!['.aem.', '.hlx.', '.stage.', 'localhost', '.da.'].some((part) => hostname.includes(part))) {
     // eslint-disable-next-line no-console
-    console.warn('Ignoring jarvisClientPr: Jarvis PR builds are only supported on preview hosts.');
+    console.warn('Ignoring jarvisClientPr: this host is not eligible for milolibs previews.');
     return null;
   }
 

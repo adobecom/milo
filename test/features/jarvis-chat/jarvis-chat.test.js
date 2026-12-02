@@ -303,9 +303,26 @@ describe('Jarvis Chat', () => {
     expect(initializeSpy.firstCall.args[0].env).to.equal('stage');
   });
 
-  it('ignores a valid preview ID on a production host even with the stage environment', () => {
+  it('accepts a Jarvis preview on the same hosts as milolibs', () => {
+    [
+      'main--milo--adobecom.aem.page',
+      'main--milo--adobecom.aem.live',
+      'main--milo--adobecom.hlx.live',
+      'www.stage.adobe.com',
+      'localhost',
+      'preview.da.live',
+    ].forEach((host) => {
+      const url = new URL(`https://${host}/?jarvisClientPr=1234`);
+      expect(getJarvisClientPreview(url), host).to.deep.equal({
+        asset: 'https://dev-client.messaging.adobe.com/pr/1234/AdobeMessagingClient',
+        env: 'dev',
+      });
+    });
+  });
+
+  it('ignores a valid preview ID on a host that does not allow milolibs', () => {
     const url = new URL('https://www.adobe.com/?env=stage&jarvisClientPr=1234');
-    expect(getJarvisClientPreview('stage', url)).to.be.null;
+    expect(getJarvisClientPreview(url)).to.be.null;
   });
 
   it('should use prod asset URL in prod environment', async () => {
