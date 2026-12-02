@@ -83,6 +83,8 @@
 
   .blog-header-author-avatar {
     flex: 0 0 auto;
+
+    /* Figma's avatar size; no size token. */
     width: 48px;
     height: 48px;
     border-radius: 50%;
@@ -123,6 +125,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--s2a-spacing-xs);
+
+    /* Figma's share-button padding; no 5px or 18px spacing token. */
     padding: 5px 18px;
     border: var(--s2a-border-width-md) solid var(--s2a-color-border-default);
     border-radius: var(--s2a-border-radius-round);
@@ -139,6 +143,8 @@
     .icon {
       display: flex;
       flex: none;
+
+      /* Icon size; no size token. */
       width: 16px;
       height: 16px;
       margin: 0;
@@ -185,7 +191,8 @@
 .blog-divider-frame {
   &,
   & ~ .blog-article-section {
-    --forge-blog-header-divider-dots: var(--s2a-color-gray-400) 0 2px, transparent 2px 7px;
+    /* Dot and gap lengths of the dotted rule; no 7px token. */
+    --forge-blog-header-divider-dots: var(--s2a-color-gray-400) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 7px;
     --forge-blog-header-divider-gap: var(--s2a-spacing-3xl);
     --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
     --forge-blog-header-divider-rule-image: linear-gradient(var(--s2a-color-gray-400), var(--s2a-color-gray-400));
@@ -206,6 +213,7 @@
   }
 
   & ~ .blog-article-section {
+    /* No 56px spacing token. */
     --forge-blog-header-divider-space: 56px;
   }
 
@@ -222,6 +230,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--s2a-spacing-lg);
+
+  /* Figma's share card width at S (368px from M); no size token. */
   width: 262px;
   max-width: 100%;
 
@@ -238,12 +248,16 @@
     border-radius: var(--s2a-border-radius-sm);
     overflow: hidden;
     background: var(--s2a-color-gray-25);
+
+    /* Figma's card shadow; no shadow level matches it. */
     box-shadow: 4px 4px 4px var(--s2a-color-transparent-black-04);
   }
 
   .blog-share-card-image {
     display: block;
     width: 100%;
+
+    /* Share card image height at S (184px from M); no size token. */
     height: 131px;
     object-fit: cover;
   }
@@ -295,11 +309,14 @@
     border: none;
     border-radius: var(--s2a-border-radius-sm);
     background: var(--s2a-color-gray-25);
+
+    /* Figma's card shadow; no shadow level matches it. */
     box-shadow: 4px 4px 4px var(--s2a-color-transparent-black-04);
     color: var(--s2a-color-gray-1000);
     cursor: pointer;
 
     svg {
+      /* Icon size; no size token. */
       width: 20px;
       height: 20px;
     }
@@ -322,7 +339,7 @@
 
   .blog-share-feedback {
     position: absolute;
-    bottom: calc(100% + var(--s2a-spacing-xs));
+    inset-block-end: calc(100% + var(--s2a-spacing-xs));
     inset-inline-end: 0;
     padding: var(--s2a-spacing-2xs) var(--s2a-spacing-xs);
     border-radius: var(--s2a-border-radius-6);
@@ -390,6 +407,8 @@
       content: "";
       position: absolute;
       inset-block-start: 0;
+
+      /* 56px: the frame's gutter; no spacing token. */
       inset-inline: max(0px, calc(var(--grid-margin-width) - 56px));
       block-size: var(--forge-blog-header-divider-height, 100%);
       background-image:
@@ -397,7 +416,7 @@
         repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots));
       background-position: left top, right top;
       background-repeat: repeat-y;
-      background-size: 2px 100%;
+      background-size: var(--s2a-border-width-md) 100%;
       pointer-events: none;
       z-index: 1;
     }
@@ -413,6 +432,7 @@
       block-size: max(0px, calc(var(--forge-blog-side-navigation-track-size, 0px) - var(--forge-blog-header-divider-gap)));
 
       > .blog-side-navigation-panel {
+        /* 76px: Figma's offset of the panel below the rule; no spacing token. */
         margin-block-start: calc(76px - var(--forge-blog-header-divider-gap));
       }
 
@@ -422,7 +442,7 @@
         position: absolute;
         inset-block: calc(-1 * var(--forge-blog-header-divider-gap)) 0;
         inset-inline-start: calc(100% + var(--forge-blog-header-divider-inline-space));
-        inline-size: 2px;
+        inline-size: var(--s2a-border-width-md);
         background-image: repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots));
         pointer-events: none;
         z-index: 1;
@@ -435,6 +455,7 @@
   }
 
   .blog-share {
+    /* Figma's share card at M and up; no size tokens. */
     width: 368px;
 
     .blog-share-card-image {
@@ -446,6 +467,7 @@
     }
 
     .blog-share-action svg {
+      /* Icon size; no size token. */
       width: 32px;
       height: 32px;
     }
@@ -471,6 +493,7 @@
     }
 
     .blog-header-author-avatar {
+      /* Figma's avatar size at L; no size token. */
       width: 64px;
       height: 64px;
     }
@@ -483,6 +506,7 @@
       gap: var(--s2a-spacing-sm);
 
       .icon {
+        /* Icon size at L; no size token. */
         width: 22px;
         height: 22px;
       }
@@ -508,6 +532,7 @@
 
   .blog-divider-frame {
     > .forge-blog-side-navigation {
+      /* No 56px or 112px spacing tokens. */
       --forge-blog-header-divider-inline-space: 56px;
     }
 

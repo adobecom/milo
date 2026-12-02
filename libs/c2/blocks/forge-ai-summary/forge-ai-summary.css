@@ -5,6 +5,8 @@
   gap: var(--s2a-spacing-md);
   margin: var(--s2a-spacing-lg) auto;
   padding: var(--s2a-spacing-lg);
+
+  /* Figma's 3px frame; border-width tokens are 1, 2 and 4px. */
   border: 3px solid var(--s2a-color-border-subtle);
   border-radius: var(--s2a-border-radius-sm);
   color: var(--s2a-color-content-default);
@@ -57,10 +59,10 @@
   }
 
   li + li {
-    margin-top: var(--s2a-spacing-sm);
+    margin-block-start: var(--s2a-spacing-sm);
   }
 
   .ai-summary-content > div > :last-child {
-    margin-bottom: 0;
+    margin-block-end: 0;
   }
 }

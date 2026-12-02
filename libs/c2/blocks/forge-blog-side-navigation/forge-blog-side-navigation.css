@@ -4,6 +4,7 @@
    that track. The article sections are inset into the column the track leaves free. */
 .forge-blog-side-navigation,
 main > .blog-article-section {
+  /* Figma's navigation column width; no size token. */
   --forge-blog-side-navigation-column: min(280px, calc((100% - 2 * var(--grid-margin-width)) * 0.3));
   --forge-blog-side-navigation-column-gap: var(--s2a-spacing-xl);
 
@@ -11,6 +12,7 @@ main > .blog-article-section {
   --forge-blog-side-navigation-row-size: 66px;
 
   @media (width >= 1280px) {
+    /* No 56px spacing token. */
     --forge-blog-side-navigation-column-gap: 56px;
   }
 }
@@ -68,7 +70,7 @@ main .forge-blog-side-navigation {
 
   .blog-side-navigation-panel > nav {
     position: sticky;
-    top: var(--global-height-nav);
+    inset-block-start: var(--global-height-nav);
     z-index: 1;
     box-sizing: border-box;
     max-height: calc(100dvh - var(--global-height-nav) - var(--s2a-spacing-xs));
@@ -84,7 +86,7 @@ main .forge-blog-side-navigation {
 
     @media (width >= 768px) {
       position: relative;
-      top: auto;
+      inset-block-start: auto;
       max-height: none;
       margin-inline: 0;
       overflow-y: visible;
@@ -92,16 +94,15 @@ main .forge-blog-side-navigation {
       background: none;
     }
 
-    @media (width < 768px) {
-      &.is-floating {
-        margin-inline: var(--s2a-spacing-xs);
-        border-radius: var(--s2a-border-radius-md);
-        background: var(--s2a-color-transparent-white-64);
-        backdrop-filter: blur(var(--s2a-blur-64));
-        box-shadow: var(--s2a-shadow-level-4-x) var(--s2a-shadow-level-4-y)
-          var(--s2a-shadow-level-4-blur) var(--s2a-shadow-level-4-spread)
-          var(--s2a-shadow-level-4-color);
-      }
+    /* Set by the script only while the nav sticks, which is below 768px. */
+    &.is-floating {
+      margin-inline: var(--s2a-spacing-xs);
+      border-radius: var(--s2a-border-radius-md);
+      background: var(--s2a-color-transparent-white-64);
+      backdrop-filter: blur(var(--s2a-blur-64));
+      box-shadow: var(--s2a-shadow-level-4-x) var(--s2a-shadow-level-4-y)
+        var(--s2a-shadow-level-4-blur) var(--s2a-shadow-level-4-spread)
+        var(--s2a-shadow-level-4-color);
     }
   }
 
@@ -133,6 +134,8 @@ main .forge-blog-side-navigation {
       border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
       border-radius: var(--s2a-border-radius-4);
       background: var(--s2a-color-background-default);
+
+      /* Figma's card shadow; no shadow level matches it. */
       box-shadow: 1px 1px 4px 0 var(--s2a-color-transparent-black-08);
     }
   }
@@ -193,38 +196,6 @@ main .forge-blog-side-navigation {
         background: transparent;
       }
     }
-
-    &:has(> .blog-side-navigation-toggle) {
-      display: flex;
-      align-items: center;
-      gap: var(--s2a-spacing-xs);
-
-      @media (width >= 768px) {
-        gap: 0;
-      }
-
-      > a {
-        flex: 1;
-        min-width: 0;
-      }
-    }
-  }
-
-  /* Collapsed: only the active link shows, with room for a two-line mobile label. */
-  nav li:has(> .blog-side-navigation-toggle[aria-expanded="false"]) {
-    background: transparent;
-
-    > a {
-      font-weight: var(--s2a-font-weight-label);
-
-      @media (width >= 768px) {
-        font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
-
-        &:not([aria-current="location"]) {
-          font-weight: var(--s2a-font-weight-body);
-        }
-      }
-    }
   }
 
   .blog-side-navigation-toggle {
@@ -232,6 +203,8 @@ main .forge-blog-side-navigation {
     place-items: center;
     box-sizing: border-box;
     flex: none;
+
+    /* Figma's toggle size; no size token. */
     width: 32px;
     height: 32px;
     margin-inline-end: var(--s2a-spacing-xs);
@@ -262,46 +235,82 @@ main .forge-blog-side-navigation {
       outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
       outline-offset: calc(-1 * var(--s2a-border-width-md));
     }
+  }
+}
 
-    .blog-side-navigation-toggle-icon {
-      position: relative;
-      width: 12px;
-      height: 12px;
+/* A row with a toggle: the link takes the free space. */
+main .forge-blog-side-navigation nav li:has(> .blog-side-navigation-toggle) {
+  display: flex;
+  align-items: center;
+  gap: var(--s2a-spacing-xs);
 
-      &::before,
-      &::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        width: 12px;
-        height: 2px;
-        margin: auto;
-        border-radius: 1px;
-        background: currentcolor;
-      }
+  @media (width >= 768px) {
+    gap: 0;
+  }
 
-      &::after {
-        width: 2px;
-        height: 12px;
-      }
-    }
+  > a {
+    flex: 1;
+    min-width: 0;
+  }
+}
 
-    &[aria-expanded="true"] .blog-side-navigation-toggle-icon {
-      box-sizing: border-box;
-      width: 14px;
-      height: 14px;
-      border: 2px solid currentcolor;
-      border-radius: 50%;
+/* Collapsed: only the active link shows, with room for a two-line mobile label. */
+main .forge-blog-side-navigation nav li:has(> .blog-side-navigation-toggle[aria-expanded="false"]) {
+  background: transparent;
 
-      &::before {
-        width: 6px;
-        height: 2px;
-      }
+  > a {
+    font-weight: var(--s2a-font-weight-label);
 
-      &::after {
-        display: none;
+    @media (width >= 768px) {
+      font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+
+      &:not([aria-current="location"]) {
+        font-weight: var(--s2a-font-weight-body);
       }
     }
+  }
+}
+
+/* The toggle's plus/minus glyph, drawn at Figma's icon sizes (no icon size tokens). */
+main .forge-blog-side-navigation .blog-side-navigation-toggle .blog-side-navigation-toggle-icon {
+  position: relative;
+  width: 12px;
+  height: 12px;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 12px;
+    height: var(--s2a-border-width-md);
+    margin: auto;
+
+    /* Half the stroke; no 1px radius token. */
+    border-radius: 1px;
+    background: currentcolor;
+  }
+
+  &::after {
+    width: var(--s2a-border-width-md);
+    height: 12px;
+  }
+}
+
+main .forge-blog-side-navigation .blog-side-navigation-toggle[aria-expanded="true"] .blog-side-navigation-toggle-icon {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: var(--s2a-border-width-md) solid currentcolor;
+  border-radius: 50%;
+
+  &::before {
+    width: 6px;
+    height: var(--s2a-border-width-md);
+  }
+
+  &::after {
+    display: none;
   }
 }
 
@@ -319,7 +328,7 @@ main .forge-blog-side-navigation {
   @media (width >= 768px) {
     display: block;
     position: sticky;
-    top: calc(var(--global-height-nav) + var(--s2a-spacing-lg));
+    inset-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-lg));
     max-height: calc(100dvh - var(--global-height-nav) - var(--s2a-spacing-3xl));
     overflow-y: auto;
   }
@@ -344,7 +353,7 @@ main > .blog-article-section {
 
   [id] {
     /* The navigation height is 0 from 768px, where it no longer sticks above the article. */
-    scroll-margin-top: calc(var(--global-height-nav) + var(--forge-blog-side-navigation-height, 0px) + var(--s2a-spacing-lg));
+    scroll-margin-block-start: calc(var(--global-height-nav) + var(--forge-blog-side-navigation-height, 0px) + var(--s2a-spacing-lg));
   }
 
   > .content {
