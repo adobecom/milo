@@ -45,7 +45,6 @@ const defaultConfig = {
       onDemand: { description: 'On Demand' },
     },
     useLightText: false,
-    useLongDescription: false,
     disableBanners: false,
     reservoir: { sample: 3, pool: 1000 },
     ctaAction: '_self',
