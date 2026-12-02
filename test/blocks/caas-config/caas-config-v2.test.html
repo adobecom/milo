@@ -1,0 +1,222 @@
+<html>
+  <head>
+    <script type="importmap">
+      {
+        "imports": {
+          "/libs/utils/utils.js": "/test/blocks/caas/mocks/utils.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main></main>
+    <script type="module">
+      import { runTests } from '@web/test-runner-mocha';
+      import { expect } from '@esm-bundle/chai';
+      import { stub } from 'sinon';
+      import { render } from '../../../libs/deps/htm-preact.js';
+      import init from '../../../libs/blocks/caas-config/caas-config.js';
+      import { decodeCompressedString } from '../../../libs/blocks/caas/utils.js';
+      import { loadStyle } from '../caas/mocks/utils.js';
+      import { findByLabel } from '../../helpers/selectors.js';
+      import { waitFor } from '../../helpers/waitfor.js';
+      import { stubFetch, restoreFetch } from './mockFetch.js';
+
+      runTests(() => {
+        describe('Modern CaaS configurator', () => {
+          const originalUrl = window.location.href;
+          const originalCollection = window.ConsonantCardCollection;
+          let root;
+          let collection;
+          let config;
+          let clipboardWrite;
+
+          const setQuery = (query = '') => {
+            const url = new URL(originalUrl);
+            new URLSearchParams(query).forEach((value, key) => url.searchParams.set(key, value));
+            url.hash = '';
+            window.history.replaceState(null, '', url);
+          };
+
+          const mount = async () => {
+            await init(root);
+            await waitFor(() => root.querySelector('.resetToDefaultState') && collection.called);
+          };
+
+          beforeEach(() => {
+            localStorage.clear();
+            setQuery();
+            document.body.classList.remove('panel-collapsed');
+            root = document.createElement('div');
+            root.className = 'caas-config';
+            root.innerHTML = '<div><div><h1>CaaS Configurator</h1></div></div>';
+            document.querySelector('main').append(root);
+            collection = stub().callsFake((cfg, el) => {
+              config = cfg;
+              const card = document.createElement('article');
+              card.className = 'test-collection-card';
+              el.append(card);
+            });
+            window.ConsonantCardCollection = collection;
+            loadStyle.reset();
+            loadStyle.returns({ sheet: {} });
+            stubFetch();
+          });
+
+          afterEach(() => {
+            render(null, root);
+            root.remove();
+            clipboardWrite?.restore();
+            clipboardWrite = undefined;
+            loadStyle.reset();
+            restoreFetch();
+            localStorage.clear();
+            document.body.classList.remove('panel-collapsed');
+            window.history.replaceState(null, '', originalUrl);
+            window.ConsonantCardCollection = originalCollection;
+          });
+
+          it('uses Classic UI by default and links to Modern UI', async () => {
+            await mount();
+            expect(root.classList.contains('configurator-v2')).to.be.false;
+            expect(root.querySelector('.preview-toolbar')).to.be.null;
+            const switchUrl = new URL(root.querySelector('.config-ui-switch').href);
+            expect(switchUrl.searchParams.get('version')).to.equal('v2');
+          });
+
+          it('restores Modern UI and the selected theme without query parameters', async () => {
+            setQuery('?version=v2');
+            await mount();
+            expect(root.classList.contains('configurator-v2')).to.be.true;
+            expect(localStorage.getItem('caasConfiguratorVersion')).to.equal('v2');
+            root.querySelector('.theme-toggle').click();
+            await waitFor(() => localStorage.getItem('caasConfiguratorTheme') === 'dark');
+
+            render(null, root);
+            collection.resetHistory();
+            setQuery();
+            await mount();
+            expect(root.classList.contains('configurator-v2')).to.be.true;
+            expect(root.classList.contains('is-dark')).to.be.true;
+            expect(root.querySelector('.theme-toggle').getAttribute('aria-checked')).to.equal('true');
+          });
+
+          it('lets an explicit Classic version override the saved Modern preference', async () => {
+            localStorage.setItem('caasConfiguratorVersion', 'v2');
+            setQuery('?version=classic');
+            await mount();
+            expect(root.classList.contains('configurator-v2')).to.be.false;
+            expect(root.querySelector('.preview-toolbar')).to.be.null;
+            expect(localStorage.getItem('caasConfiguratorVersion')).to.be.null;
+          });
+
+          it('preserves configuration and unrelated parameters when switching to Classic UI', async () => {
+            setQuery('?version=v2&caasver=alpha');
+            await mount();
+            const layout = findByLabel('Layout Type', root);
+            layout.value = '3up';
+            layout.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.layout.type === '3up');
+
+            const switchLink = root.querySelector('.config-ui-switch');
+            const switchUrl = new URL(switchLink.href);
+            expect(switchUrl.searchParams.has('version')).to.be.false;
+            expect(switchUrl.searchParams.get('caasver')).to.equal('alpha');
+            root.addEventListener('click', (event) => event.preventDefault(), { once: true });
+            switchLink.click();
+            expect(localStorage.getItem('caasConfiguratorVersion')).to.be.null;
+            expect(JSON.parse(localStorage.getItem('caasConfiguratorState')).layoutType).to.equal('3up');
+          });
+
+          it('updates the imperative preview after configuration changes without losing it on UI changes', async () => {
+            setQuery('?version=v2');
+            await mount();
+            const originalPreview = root.querySelector('#caas');
+            const layout = findByLabel('Layout Type', root);
+            layout.value = '3up';
+            layout.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.layout.type === '3up');
+            const preview = root.querySelector('#caas');
+            expect(preview).to.not.equal(originalPreview);
+            expect(originalPreview.isConnected).to.be.false;
+            expect(root.querySelectorAll('#caas')).to.have.lengthOf(1);
+            expect(preview.querySelector('.test-collection-card')).to.not.be.null;
+            expect(root.querySelector('.preview-layout').textContent).to.include('3');
+
+            const renderCount = collection.callCount;
+            root.querySelector('.theme-toggle').click();
+            await waitFor(() => localStorage.getItem('caasConfiguratorTheme') === 'dark');
+            const collapse = root.querySelector('.collapse-panel');
+            collapse.click();
+            await waitFor(() => root.querySelector('#caas-settings').hidden);
+            expect(collapse.getAttribute('aria-expanded')).to.equal('false');
+            expect(root.querySelector('.tool-content').classList.contains('settings-hidden')).to.be.true;
+            collapse.click();
+            await waitFor(() => !root.querySelector('#caas-settings').hidden);
+            expect(collapse.getAttribute('aria-expanded')).to.equal('true');
+            expect(root.querySelector('.tool-content').classList.contains('settings-hidden')).to.be.false;
+            expect(root.querySelector('#caas')).to.equal(preview);
+            expect(preview.querySelector('.test-collection-card')).to.not.be.null;
+            expect(collection.callCount).to.equal(renderCount);
+          });
+
+          it('copies configuration without UI preferences and announces success', async () => {
+            setQuery('?version=v2');
+            localStorage.setItem('caasConfiguratorTheme', 'dark');
+            await mount();
+            const layout = findByLabel('Layout Type', root);
+            layout.value = '3up';
+            layout.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.layout.type === '3up');
+            clipboardWrite = stub(navigator.clipboard, 'write').resolves();
+            const copy = root.querySelector('.copy-config');
+            expect(copy.textContent.trim()).to.equal('Copy configuration');
+            copy.click();
+            await waitFor(() => copy.textContent.trim() === 'Copied!');
+            expect(copy.getAttribute('aria-live')).to.equal('polite');
+            expect(clipboardWrite.calledOnce).to.be.true;
+
+            const url = new URL(root.querySelector('.copy-text').value);
+            expect(url.search).to.equal('');
+            const copiedConfig = await decodeCompressedString(url.hash.slice(3));
+            expect(copiedConfig.layoutType).to.equal('3up');
+            expect(copiedConfig).to.not.have.property('version');
+            expect(copiedConfig).to.not.have.property('caasConfiguratorVersion');
+            expect(copiedConfig).to.not.have.property('caasConfiguratorTheme');
+          });
+
+          it('waits for Modern styles before rendering and applies the saved theme', async () => {
+            setQuery('?version=v2');
+            localStorage.setItem('caasConfiguratorTheme', 'dark');
+            const stylesheet = document.createElement('link');
+            loadStyle.returns(stylesheet);
+            const mounting = mount();
+            expect(root.querySelector('.tool-header')).to.be.null;
+            stylesheet.dispatchEvent(new Event('load'));
+            await mounting;
+            expect(root.querySelector('.tool-header')).to.not.be.null;
+            expect(root.classList.contains('is-dark')).to.be.true;
+          });
+
+          it('rejects initialization when Modern styles cannot load', async () => {
+            setQuery('?version=v2');
+            const stylesheet = document.createElement('link');
+            stylesheet.href = '/libs/blocks/caas-config/caas-config-v2.css';
+            loadStyle.returns(stylesheet);
+            const initialization = init(root);
+            stylesheet.dispatchEvent(new Event('error'));
+            let error;
+            try {
+              await initialization;
+            } catch (err) {
+              error = err;
+            }
+            expect(error).to.be.instanceOf(Error);
+            expect(error.message).to.equal(`Failed to load configurator styles: ${stylesheet.href}`);
+            expect(root.querySelector('.tool-header')).to.be.null;
+          });
+        });
+      });
+    </script>
+  </body>
+</html>
