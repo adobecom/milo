@@ -1,4 +1,5 @@
 import { createTag } from '../../../utils/utils.js';
+import { replaceKey } from '../../../features/placeholders.js';
 
 // Helpers shared by the forge-* blog blocks. Blocks only export init.
 
@@ -51,6 +52,12 @@ export function getReadingTime(main) {
 
   // Match Milo's reading-time block: 200 words/minute
   return Math.ceil(wordCount / 200);
+}
+
+// The 1-min-read or 5-min-read placeholder with its number replaced, e.g. "6 min read".
+export async function getReadingTimeText(minutes, config) {
+  const key = minutes > 1 ? '5-min-read' : '1-min-read';
+  return (await replaceKey(key, config)).replace(/\d+/, minutes);
 }
 
 export function getBlogSections(headerSection) {

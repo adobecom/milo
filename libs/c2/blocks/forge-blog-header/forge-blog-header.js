@@ -3,9 +3,8 @@ import {
   MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
-import { copyMedia, getBlogSections, getReadingTime } from './forge-blog-utils.js';
+import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText } from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
   'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
@@ -136,9 +135,8 @@ function getProfileData(doc, profileUrl) {
     !row.querySelector('picture, img')
     && !/^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/.test(row.textContent.trim())
   ));
-  const socialIndex = rows.findIndex((row) => [...row.querySelectorAll('a')].some((link) => (
-    /(?:linkedin|twitter|x|facebook|instagram)\.com/.test(link.getAttribute('href'))
-  )));
+  const socialIndex = rows.findIndex((row) => [...row.querySelectorAll('a')]
+    .some((link) => resolveSocialPlatform(link.href)));
   const [nameRow, titleRow] = socialIndex < 0 ? rows : rows.slice(0, socialIndex);
   const companyRow = socialIndex < 0
     ? rows[5] || rows[4]
@@ -317,10 +315,7 @@ async function buildEyebrow(config, readingTime) {
   }
 
   let endText = getMetadata('eyebrow-end');
-  if (!endText && readingTime > 0) {
-    const key = readingTime > 1 ? '5-min-read' : '1-min-read';
-    endText = (await replaceKey(key, config)).replace(/[15]/g, readingTime);
-  }
+  if (!endText && readingTime > 0) endText = await getReadingTimeText(readingTime, config);
 
   if (startText) {
     const start = createTag('span', { class: 'blog-header-eyebrow-start' });
@@ -376,7 +371,8 @@ function splitContentRow(row) {
   const rest = [...text.childNodes].filter((node) => node.nodeType === Node.ELEMENT_NODE
     || node.textContent.trim());
   const summaryRow = rest.length ? createTag('div', null, createTag('div', null, rest)) : null;
-  const hasMedia = mediaCell?.children.length || mediaCell?.textContent.trim();
+  // Only media makes a hero; a colour or other text in the cell is ignored.
+  const hasMedia = mediaCell?.querySelector('picture, img, video, a[href]');
   const media = hasMedia ? createTag('div', { class: 'blog-header-media' }, [...mediaCell.childNodes]) : null;
   return [titleRow, summaryRow, media];
 }
