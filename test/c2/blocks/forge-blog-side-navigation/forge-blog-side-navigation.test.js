@@ -14,6 +14,12 @@ const SIDE_NAV_CSS = (await Promise.all([
   readFile({ path: '../../../../libs/c2/styles/styles.css' }),
   readFile({ path: '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.css' }),
 ])).join('\n');
+// A page with the article template loads its stylesheet before the blocks' own.
+const ARTICLE_CSS = (await Promise.all([
+  readFile({ path: '../../../../libs/c2/styles/styles.css' }),
+  readFile({ path: '../../../../libs/templates/forge-blog-article/forge-blog-article.css' }),
+  readFile({ path: '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.css' }),
+])).join('\n');
 
 setConfig({
   locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } },
@@ -1232,35 +1238,93 @@ describe('forge-blog-side-navigation section list', () => {
 
   it('keeps the article in place on mobile while a 2, 3 or 4 link list waits for its sections', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
-    const style = document.createElement('style');
-    style.textContent = SIDE_NAV_CSS;
-    document.head.append(style);
+    const long = 'A detailed heading about choosing the right automation approach for your business and customers';
+    // Titles too long for one line wrap in the open list, or take two lines when it is closed.
+    // A label replaces its heading's text; without a list the headings' own text shows.
+    const cases = [
+      ...[2, 3, 4].map((count) => ({
+        name: `${count} short titles`,
+        titles: ['One', 'Two', 'Three', 'Four'].slice(0, count),
+      })),
+      { name: 'a long title', titles: [long, 'Second section'] },
+      {
+        name: 'a long label on a short heading, before milo wraps the text',
+        titles: ['Overview', 'Second section'],
+        labels: [long, 'Second section'],
+        unwrapped: true,
+      },
+      { name: 'a short label on a long heading', titles: [long, 'Second section'], labels: ['Overview', 'Second section'] },
+      { name: 'a long heading and no list', titles: [long, 'Second section'], labels: [] },
+      { name: 'a long title, closed', titles: [long, 'Second section', 'Third'], collapsed: true },
+      { name: 'a long title, measured as the header shows', titles: [long, 'Two'], headerLoads: true },
+      { name: 'a long title, authored in its own section', titles: [long, 'Two'], ownSection: true },
+    ];
+    // The article's move once the navigation is built, for each case that moved it.
+    const moves = {};
+    let style;
     try {
       await setViewport({ width: 390, height: 800 });
-      for (const count of [2, 3, 4]) {
-        const titles = ['One', 'Two', 'Three', 'Four'].slice(0, count);
-        // Starts like a real article (no heading margin collapsing through the article column).
-        const content = `<div>Intro</div>${titles.map((title) => `<h2>${title}</h2>`).join('')}`;
-        const { main, block } = buildArticle(content);
-        block.innerHTML = '<div><div>On this page</div></div>'
-          + `<div><div><ol>${titles.map((title) => `<li>${title}</li>`).join('')}</ol></div></div>`;
-        const articleSection = main.lastElementChild;
-        articleSection.dataset.status = 'pending';
-        await init(block);
-        const article = main.querySelector('.blog-article-start');
-        expect(article.classList.contains('blog-article-section')).to.equal(true);
-        // The section is shown once loaded, before the deferred navigation initializes.
-        delete articleSection.dataset.status;
-        const pendingTop = article.getBoundingClientRect().top;
-        expect(pendingTop).to.be.greaterThan(0);
-        document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
-        await waitFor(() => block.querySelectorAll('nav a').length === count);
-        expect(block.querySelector('button').getAttribute('aria-expanded')).to.equal('true');
-        expect(article.getBoundingClientRect().top).to.be.closeTo(pendingTop, 1);
-        main.remove();
+      for (const [look, css] of [['', SIDE_NAV_CSS], [' with the template', ARTICLE_CSS]]) {
+        style = document.createElement('style');
+        style.textContent = css;
+        document.head.append(style);
+        for (const item of cases) {
+          const {
+            name, titles, labels = titles, unwrapped, collapsed = false, headerLoads, ownSection,
+          } = item;
+          // Starts like a real article (no heading margin collapsing through the article column).
+          const content = `<div>Intro</div>${titles.map((title) => `<h2>${title}</h2>`).join('')}`;
+          const { main, block } = buildArticle(content);
+          block.classList.toggle('collapsed', collapsed);
+          if (labels.length) {
+            block.innerHTML = '<div><div>On this page</div></div>'
+              + `<div><div><ol>${labels.map((label) => `<li>${label}</li>`).join('')}</ol></div></div>`;
+          }
+          const [headerSection, articleSection] = main.children;
+          // Milo loads a navigation authored in its own section after the header's section.
+          const navigationSection = ownSection && document.createElement('div');
+          if (navigationSection) {
+            navigationSection.className = 'section';
+            navigationSection.dataset.status = 'decorated';
+            headerSection.after(navigationSection);
+            navigationSection.append(block);
+          }
+          const text = articleSection.querySelector('.content');
+          // Milo wraps a section's text in .content as the section loads.
+          if (unwrapped) text.replaceWith(...text.childNodes);
+          articleSection.dataset.status = 'pending';
+          // A navigation in the header's section initializes while milo hides that section.
+          if (headerLoads) headerSection.dataset.status = 'decorated';
+          await init(block);
+          const article = main.querySelector('.blog-article-start');
+          expect(article.classList.contains('blog-article-section')).to.equal(true);
+          if (unwrapped) {
+            text.append(...articleSection.childNodes);
+            articleSection.append(text);
+          }
+          if (headerLoads) {
+            // Milo shows the header's section, then loads the next one.
+            delete headerSection.dataset.status;
+            await Promise.resolve();
+          }
+          if (navigationSection) delete navigationSection.dataset.status;
+          // The section is shown once loaded, before the deferred navigation initializes.
+          delete articleSection.dataset.status;
+          const pendingTop = article.getBoundingClientRect().top;
+          expect(pendingTop).to.be.greaterThan(0);
+          document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
+          await waitFor(() => block.querySelectorAll('nav a').length === titles.length);
+          expect(block.querySelector('button').getAttribute('aria-expanded'))
+            .to.equal(String(!collapsed));
+          const move = article.getBoundingClientRect().top - pendingTop;
+          if (Math.abs(move) > 1) moves[`${name}${look}`] = `${pendingTop} to ${pendingTop + move}`;
+          main.remove();
+        }
+        style.remove();
       }
+      expect(moves).to.deep.equal({});
     } finally {
-      style.remove();
+      style?.remove();
       await setViewport(originalViewport);
     }
   });

@@ -5,6 +5,7 @@ import { getBlogSections, groupHeader } from '../forge-blog-header/forge-blog-ut
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
 const pendingInitializations = new WeakMap();
+const pendingMeasures = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
 // Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
 const SCROLL_GAP = 24;
@@ -19,8 +20,9 @@ let latestJump = 0;
 // Section headings: the article's own copy, and the copy blocks that hold article sections.
 const SECTION_HEADINGS = ':scope > .content h2, :scope > .rich-content h2, :scope > .aside-c2 h2';
 // Authored jump labels name the article text's H2s in order, as on C1 pages, so a list written
-// there lands on the same headings. Headings in the copy blocks keep their own text.
-const LABELLED_HEADINGS = ':scope > .content h2';
+// there lands on the same headings. Headings in the copy blocks keep their own text. A section
+// still waiting to load has its text unwrapped.
+const LABELLED_HEADINGS = ':scope > h2, :scope > .content h2';
 
 function getAuthoredConfig(block) {
   if (!authoredConfigs.has(block)) {
@@ -205,21 +207,116 @@ function unmarkArticle(main, block) {
     '--forge-blog-side-navigation-summary-offset', '--forge-blog-side-navigation-pending-rows'].forEach((name) => main.style.removeProperty(name));
 }
 
-// The rows the jump section opens with below 1024px: one per section heading, or one when the
-// block is authored collapsed.
-function countPendingRows(block, sections) {
-  if (block.classList.contains('collapsed')) return 1;
-  const headings = sections.flatMap((section) => (
+// The section headings of sections still loading, whose text may not be wrapped yet.
+function getPendingHeadings(sections) {
+  return sections.flatMap((section) => (
     [...section.querySelectorAll(`:scope > h2, ${SECTION_HEADINGS}`)]
   )).filter((heading) => (
     heading.textContent.trim() && !heading.closest('nav, .fragment, [hidden], [aria-hidden="true"]')
   ));
+}
+
+// The rows the jump section opens with below 1024px: one per section heading, or one when the
+// block is authored collapsed.
+function countPendingRows(block, headings) {
+  if (block.classList.contains('collapsed')) return 1;
   return Math.max(1, headings.length);
+}
+
+// The headings the authored labels name, in order.
+function getLabelledHeadings(headings, sections) {
+  const labelled = new Set(sections.flatMap((section) => (
+    [...section.querySelectorAll(LABELLED_HEADINGS)]
+  )));
+  return headings.filter((heading) => labelled.has(heading));
+}
+
+// Each heading's title in the list: its authored label, else its own text.
+function getTitles(headings, labelledHeadings, labels) {
+  return headings.map((heading) => {
+    const labelIndex = labelledHeadings.indexOf(heading);
+    return (labelIndex >= 0 && labels[labelIndex]) || heading.textContent.trim();
+  });
 }
 
 function setSize(element, name, size) {
   const value = `${size}px`;
   if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+}
+
+// The height the panel takes above the article below 1024px, where its parts stack in flow.
+function getStackedSize(panel) {
+  return [...panel.children].reduce((total, child) => {
+    if (child.hidden || getComputedStyle(child).display === 'none') return total;
+    const style = getComputedStyle(child);
+    return total + child.offsetHeight
+      + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
+  }, 0);
+}
+
+// The jump section the list opens with, to measure while its sections load: the same label,
+// titles and toggle, without links or ids. At the top of the page the first section is current.
+function buildPendingPanel(block, label, titles) {
+  const collapsed = block.classList.contains('collapsed');
+  const items = titles.map((title, index) => {
+    const text = createTag('span', { class: 'blog-side-navigation-label' });
+    text.textContent = title;
+    const link = createTag('a', index ? null : { 'aria-current': 'location' }, text);
+    const item = createTag('li', null, link);
+    item.hidden = collapsed && index > 0;
+    return item;
+  });
+  if (items.length > 1) {
+    const icon = createTag('span', { class: 'blog-side-navigation-toggle-icon' });
+    items[0].append(createTag('button', {
+      class: 'blog-side-navigation-toggle',
+      type: 'button',
+      'aria-expanded': String(!collapsed),
+    }, icon));
+  }
+  const title = createTag('strong');
+  title.textContent = label;
+  return createTag('div', { class: 'blog-side-navigation-panel' }, [
+    createTag('p', null, title),
+    createTag('nav', null, createTag('ul', null, items)),
+  ]);
+}
+
+// Below 1024px the article keeps the jump section's measured height while its sections load,
+// so titles that wrap and authored labels do not move it. Until then it keeps the pending rows.
+function reservePending(block, headings, sections) {
+  if (!headings.length) return;
+  const main = block.closest('main');
+  const { heading, labels } = getAuthoredConfig(block);
+  const titles = getTitles(headings, getLabelledHeadings(headings, sections), labels);
+  const measure = () => {
+    pendingMeasures.delete(block);
+    if (!block.isConnected) return;
+    // The label placeholder loads with the list; its fallback takes the same one line.
+    const panel = buildPendingPanel(block, heading || 'jump to section', titles);
+    const { hidden } = block;
+    // Shown and removed in the same task, so the panel is never painted.
+    block.hidden = false;
+    block.append(panel);
+    if (getComputedStyle(panel).display === 'contents' && block.getClientRects().length) {
+      setSize(main, '--forge-blog-side-navigation-block-size', getStackedSize(panel));
+    }
+    panel.remove();
+    block.hidden = hidden;
+  };
+  const section = block.closest('.section');
+  if (!section?.dataset.status) {
+    measure();
+    return;
+  }
+  // The header's section is hidden while it loads; measure as it shows, before the article.
+  const observer = new MutationObserver(() => {
+    if (section.dataset.status) return;
+    observer.disconnect();
+    measure();
+  });
+  observer.observe(section, { attributes: true, attributeFilter: ['data-status'] });
+  pendingMeasures.set(block, () => observer.disconnect());
 }
 
 function trackActiveSection(block, headings, collapseControls, relatedContent) {
@@ -292,12 +389,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     }
     // The floating bar shows one row, but the jump section keeps its place in the article.
     const floating = stacked && jumpNavigation.classList.contains('is-floating');
-    const measured = stacked && !floating ? [...panel.children].reduce((total, child) => {
-      if (child.hidden || getComputedStyle(child).display === 'none') return total;
-      const style = getComputedStyle(child);
-      return total + child.offsetHeight
-        + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
-    }, 0) : 0;
+    const measured = stacked && !floating ? getStackedSize(panel) : 0;
     const size = floating ? inFlowSize : measured;
     inFlowSize = size;
     setSize(main, '--forge-blog-side-navigation-block-size', size);
@@ -466,6 +558,7 @@ function moveToHeaderSection(block, header) {
 
 export default async function init(el) {
   sectionTrackers.get(el)?.();
+  pendingMeasures.get(el)?.();
   const main = el.closest('main');
   const header = main?.querySelector('.forge-blog-header');
   if (!header) {
@@ -488,7 +581,9 @@ export default async function init(el) {
     // Size the headings before the sections reveal, not after the navigation initializes.
     addHeadingClasses(pendingSections);
     // Reserve the open jump section, so the article stays put when the navigation renders.
-    main.style.setProperty('--forge-blog-side-navigation-pending-rows', countPendingRows(el, pendingSections));
+    const pendingHeadings = getPendingHeadings(pendingSections);
+    main.style.setProperty('--forge-blog-side-navigation-pending-rows', countPendingRows(el, pendingHeadings));
+    reservePending(el, pendingHeadings, pendingSections);
     if (pendingInitializations.has(el)) return;
     const retry = () => {
       pendingInitializations.delete(el);
@@ -520,10 +615,7 @@ export default async function init(el) {
     && !heading.closest('.forge-blog-header, nav, .fragment, [hidden], [aria-hidden="true"]')
     && el.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
   ));
-  const labelled = new Set(articleSections.flatMap((section) => (
-    [...section.querySelectorAll(LABELLED_HEADINGS)]
-  )));
-  const labelledHeadings = headings.filter((heading) => labelled.has(heading));
+  const labelledHeadings = getLabelledHeadings(headings, articleSections);
   const { heading: authoredHeading, labels } = getAuthoredConfig(el);
   delete el.dataset.failed;
   delete el.dataset.reason;
@@ -549,9 +641,9 @@ export default async function init(el) {
   const nav = createTag('nav', { 'aria-label': label });
   const list = createTag('ul');
 
+  const titles = getTitles(headings, labelledHeadings, labels);
   headings.forEach((heading, index) => {
-    const labelIndex = labelledHeadings.indexOf(heading);
-    const title = (labelIndex >= 0 && labels[labelIndex]) || heading.textContent.trim();
+    const title = titles[index];
     let { id } = heading;
     // Keep an existing anchor so deep links survive, even when the author chose a jump label.
     if (!id || !isUniqueId(id, heading)) {
