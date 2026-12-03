@@ -1,4 +1,5 @@
 import { createTag } from '../../../utils/utils.js';
+import { announceStatus, prepareStatusRegion } from '../../../utils/decorate.js';
 
 const SET_COUNT = 3;
 const MAX_SCROLL_DELTA = 100;
@@ -46,9 +47,13 @@ function initPlayPause(button, el, playLabel, pauseLabel) {
     button.classList.toggle('is-playing', playing);
   };
 
-  button.addEventListener('click', () => update(!isPlaying));
+  button.addEventListener('click', () => {
+    update(!isPlaying);
+    announceStatus(button.getAttribute('aria-label'));
+  });
   reducedMotionMQ.addEventListener('change', ({ matches }) => update(!matches));
 
+  prepareStatusRegion();
   update(isPlaying);
 }
 

@@ -190,6 +190,26 @@ describe('video uploaded using franklin bot', () => {
     expect(pausePlayWrapper.querySelector('.is-playing')).to.exist;
   });
 
+  it('announces the new label after a user toggle, but not after automatic changes', async () => {
+    const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
+    const block = document.querySelector('.video.autoplay.viewportplay');
+    init(block.querySelector('a'));
+    const video = block.querySelector('video');
+    const control = block.querySelector('.pause-play-wrapper');
+    const region = document.querySelector('[role="status"]');
+    expect(region, 'status region exists before the first announcement').to.exist;
+    expect(control.contains(region)).to.be.false;
+
+    control.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
+    await nextFrame();
+    expect(region.textContent.trim()).to.equal(control.getAttribute('aria-label'));
+
+    region.textContent = '';
+    video.dispatchEvent(new Event('ended'));
+    await nextFrame();
+    expect(region.textContent).to.equal('');
+  });
+
   it('handlePause should return undefined if called with unknown event', async () => {
     const event = {};
     event.stopPropagation = sinon.stub();

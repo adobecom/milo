@@ -337,6 +337,28 @@ export function getVideoAttrs(hash, dataset) {
   return `${globalAttrs} controls`;
 }
 
+let statusRegion = null;
+let lastStatus = '';
+let clearStatusTimer;
+
+export function prepareStatusRegion() {
+  if (!statusRegion?.isConnected) {
+    statusRegion = createTag('div', { class: 'sr-only', role: 'status' });
+    document.body.append(statusRegion);
+  }
+  return statusRegion;
+}
+
+export function announceStatus(message) {
+  if (!message) return;
+  const region = prepareStatusRegion();
+  const text = message === lastStatus ? `${message}\u00A0` : message;
+  lastStatus = text;
+  requestAnimationFrame(() => { region.textContent = text; });
+  clearTimeout(clearStatusTimer);
+  clearStatusTimer = setTimeout(() => { region.textContent = ''; }, 2000);
+}
+
 export function syncPausePlayIcon(video, event) {
   if (!video || video.hasAttribute('data-hoverplay')) return;
   const holder = video.closest('.video-holder');
@@ -412,6 +434,7 @@ export function handlePause(event) {
     if (isManualToggle) video.setAttribute(USER_PAUSED_ATTR, '');
   }
   syncPausePlayIcon(video);
+  if (isManualToggle) announceStatus(event.currentTarget.getAttribute('aria-label'));
 }
 
 export function applyHoverPlay(video) {
@@ -433,6 +456,7 @@ export function applyAccessibilityEvents(videoEl) {
   if (pausePlayWrapper?.querySelector('.accessibility-control')) {
     pausePlayWrapper.addEventListener('click', handlePause);
     pausePlayWrapper.addEventListener('keydown', handlePause);
+    prepareStatusRegion();
   }
   if (videoEl.hasAttribute('autoplay')) {
     videoEl.addEventListener('playing', (event) => syncPausePlayIcon(videoEl, event));

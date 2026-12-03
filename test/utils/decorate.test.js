@@ -1,9 +1,11 @@
 /* eslint-disable no-underscore-dangle */
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
 import { setViewport } from '@web/test-runner-commands';
 import {
   setBackgroundFocus, decorateBlockText, getButtonType,
   decoratePictures, decorateViewportContent, normalizeMasFieldText,
+  announceStatus, prepareStatusRegion,
 } from '../../libs/utils/decorate.js';
 
 describe('normalizeMasFieldText', () => {
@@ -437,5 +439,70 @@ describe('decorateViewportContent — delimiter detection', () => {
       .map((node) => node.textContent).join('|');
 
     expect(text.match(/m0/g)).to.have.length(1);
+  });
+});
+
+describe('announceStatus', () => {
+  const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
+  const regions = () => document.querySelectorAll('[role="status"]');
+
+  afterEach(() => regions().forEach((region) => region.remove()));
+
+  it('clears the message after it has been announced', async () => {
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const region = prepareStatusRegion();
+      announceStatus('Clear me');
+      await nextFrame();
+      expect(region.textContent).to.equal('Clear me');
+      clock.tick(1999);
+      expect(region.textContent).to.equal('Clear me');
+      clock.tick(1);
+      expect(region.textContent).to.equal('');
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('announces through one visually hidden page-level status region', async () => {
+    const region = prepareStatusRegion();
+    expect(region.parentElement).to.equal(document.body);
+    expect(region.classList.contains('sr-only')).to.be.true;
+
+    announceStatus('Pause motion');
+    expect(region.textContent).to.equal('');
+    await nextFrame();
+    expect(region.textContent).to.equal('Pause motion');
+    expect(prepareStatusRegion()).to.equal(region);
+    expect(regions()).to.have.length(1);
+  });
+
+  it('makes a repeated message differ so VoiceOver reads it again', async () => {
+    const region = prepareStatusRegion();
+    announceStatus('Repeat me');
+    await nextFrame();
+    announceStatus('Repeat me');
+    await nextFrame();
+    expect(region.textContent).to.equal('Repeat me\u00A0');
+    announceStatus('Something else');
+    await nextFrame();
+    expect(region.textContent).to.equal('Something else');
+  });
+
+  it('ignores empty messages and recreates a region removed from the page', async () => {
+    const region = prepareStatusRegion();
+    announceStatus('Kept');
+    await nextFrame();
+    announceStatus(null);
+    announceStatus('');
+    await nextFrame();
+    expect(region.textContent).to.equal('Kept');
+
+    region.remove();
+    announceStatus('Recreated');
+    await nextFrame();
+    expect(regions()).to.have.length(1);
+    expect(regions()[0]).not.to.equal(region);
+    expect(regions()[0].textContent).to.equal('Recreated');
   });
 });

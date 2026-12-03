@@ -951,6 +951,24 @@ describe('globe-gallery: controls', () => {
       .to.equal('globe-controls');
   });
 
+  it('announces the spin label after a click, but not on other state updates', async () => {
+    const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
+    const button = root.querySelector('.globe-spin-toggle');
+    const region = document.querySelector('[role="status"]');
+    expect(region, 'status region exists before the first click').to.exist;
+    visible = true;
+    controls.update();
+    await nextFrame();
+    expect(region.textContent).to.equal('');
+
+    button.click();
+    await nextFrame();
+    expect(region.textContent.trim()).to.equal('Resume');
+    button.click();
+    await nextFrame();
+    expect(region.textContent.trim()).to.equal('Pause');
+  });
+
   it('toggles spin state, label, class, and analytics value', () => {
     const button = root.querySelector('.globe-spin-toggle');
     expect(controls.isSpinPaused()).to.be.false;

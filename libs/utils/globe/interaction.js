@@ -1,6 +1,7 @@
 import * as THREE from '../../deps/three.js';
 // eslint-disable-next-line import/no-relative-packages
 import { createTag } from '../utils.js';
+import { announceStatus, prepareStatusRegion } from '../decorate.js';
 import {
   FRAME_MS, MAX_VEL, clamp, dropTravel, isRtl, mediaMatches,
 } from './core.js';
@@ -252,6 +253,7 @@ export function createGlobeControls(ctx, { name, labels, getVisible, getHintDism
   function onSpinClick() {
     paused = !paused;
     renderSpinState();
+    announceStatus(spinBtn.getAttribute('aria-label'));
   }
 
   function onRotateClick(e) {
@@ -276,6 +278,7 @@ export function createGlobeControls(ctx, { name, labels, getVisible, getHintDism
     spinBtn = layerEl.querySelector('.globe-spin-toggle');
     hintEl = layerEl.querySelector('.globe-hint');
     disposer.listen(spinBtn, 'click', onSpinClick);
+    prepareStatusRegion();
     layerEl.querySelectorAll('.globe-rotate').forEach((btn) => {
       disposer.listen(btn, 'click', onRotateClick);
     });

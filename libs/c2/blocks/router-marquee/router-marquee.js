@@ -1,6 +1,6 @@
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
 import { createTag, getFederatedUrl, getFederatedContentRoot, getConfig, shouldBlockFreeTrialLinks } from '../../../utils/utils.js';
-import { cloneWithPreviewMetadata } from '../../../utils/decorate.js';
+import { announceStatus, cloneWithPreviewMetadata, prepareStatusRegion } from '../../../utils/decorate.js';
 import { getMetadata } from '../section-metadata/section-metadata.js';
 
 let USER_ACTION = false;
@@ -840,6 +840,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     if (!e.target.closest('.rm-pause-play') && !paused) pause(true);
   });
 
+  if (playPauseBtn) prepareStatusRegion();
   playPauseBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     if (paused) {
@@ -847,6 +848,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     } else {
       pause(true);
     }
+    announceStatus(playPauseBtn.getAttribute('aria-label'));
   });
 
   // mobile swipe

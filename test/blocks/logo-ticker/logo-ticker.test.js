@@ -89,6 +89,22 @@ describe('Logo Ticker', () => {
     expect(button.getAttribute('aria-pressed')).to.equal('true');
   });
 
+  it('announces the new label when the user toggles, but not on load', async () => {
+    const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
+    document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+    const block = document.querySelector('.logo-ticker');
+    init(block);
+    const button = block.querySelector('.logo-ticker-play-pause');
+    const region = document.querySelector('[role="status"]');
+    await nextFrame();
+    expect(region.textContent).to.equal('');
+    expect(button.contains(region)).to.be.false;
+
+    button.click();
+    await nextFrame();
+    expect(region.textContent.trim()).to.equal(button.getAttribute('aria-label'));
+  });
+
   it('omits the track aria-label when there is no second row', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/no-aria.html' });
     const block = document.querySelector('.logo-ticker');

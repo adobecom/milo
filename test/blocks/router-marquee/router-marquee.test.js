@@ -738,6 +738,24 @@ describe('router-marquee promo placeholder slide', () => {
     expect(activeVp.querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Play');
   });
 
+  it('announces the play/pause label only when the user toggles it', async () => {
+    block = buildBlock(`${slideHtml('One')}${slideHtml('Two')}`);
+    init(block);
+    const activeVp = initializedViewport(block);
+    const button = activeVp.querySelector('.rm-pause-play');
+    const region = document.querySelector('[role="status"]');
+    region.textContent = '';
+    await nextFrame();
+    expect(region.textContent).to.equal('');
+
+    button.click();
+    await nextFrame();
+    expect(region.textContent.trim()).to.equal(button.getAttribute('aria-label'));
+    button.click();
+    await nextFrame();
+    expect(region.textContent.trim()).to.equal(button.getAttribute('aria-label'));
+  });
+
   it('does not start autoplay under reduced motion when the first promotion resolves', async () => {
     const realMatchMedia = window.matchMedia.bind(window);
     window.matchMedia = (query) => {
