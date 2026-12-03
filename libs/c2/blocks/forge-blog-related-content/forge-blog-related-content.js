@@ -5,6 +5,8 @@ import { decorateBlockText, decorateTextOverrides } from '../../../utils/decorat
 import { getHeadingLevel } from '../forge-blog-header/forge-blog-utils.js';
 
 export default async function init(block) {
+  // The side navigation moves this block into its panel and loads it again; until then, and on
+  // a page without one, it stays hidden.
   if (!block.closest('.forge-blog-side-navigation')) {
     block.hidden = true;
     return;
