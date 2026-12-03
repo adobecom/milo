@@ -116,6 +116,18 @@ describe('forge-blog-side-navigation section list', () => {
     });
   });
 
+  it('lists section headings inside rich-content and aside-c2, in page order', async () => {
+    const { main, block } = buildArticle('<h2>First</h2>');
+    main.querySelector(':scope > .section:last-child').insertAdjacentHTML(
+      'beforeend',
+      '<div class="rich-content"><nav class="jump-links"><h2>Not a section</h2></nav><h2>Rich</h2></div>'
+        + '<div class="aside-c2"><h2>Aside</h2></div><div class="content"><h2>Last</h2></div>',
+    );
+    await init(block);
+    expect([...block.querySelectorAll('nav a')].map((link) => link.textContent))
+      .to.deep.equal(['First', 'Rich', 'Aside', 'Last']);
+  });
+
   describe('authored jump labels', () => {
     let previousLana;
 
@@ -1064,8 +1076,12 @@ describe('forge-blog-side-navigation section list', () => {
       expect(block.getBoundingClientRect().bottom).to.be.closeTo(contentEnd, 1);
       window.scrollTo({ top: contentEnd + window.scrollY - 60, behavior: 'instant' });
       await frame();
-      expect(panel.getBoundingClientRect().bottom)
-        .to.be.closeTo(block.getBoundingClientRect().bottom, 1);
+      // The panel stops the article's end spacing above the end of the track.
+      expect(panel.getBoundingClientRect().bottom).to.be.closeTo(
+        block.getBoundingClientRect().bottom - parseFloat(getComputedStyle(block).paddingBlockEnd),
+        1,
+      );
+      expect(parseFloat(getComputedStyle(block).paddingBlockEnd)).to.be.greaterThan(0);
       window.scrollTo({ top: 0, behavior: 'instant' });
       await frame();
       for (const width of [1279, 1024, 768, 767, 390, 458, 1440, 390]) {

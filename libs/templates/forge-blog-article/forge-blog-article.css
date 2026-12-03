@@ -177,7 +177,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
 main .forge-blog-related-content:not([class*="heading-"]) > :is(h1, h2, h3, h4, h5, h6):is(.heading-6, :not([class*="heading-"])),
 main .forge-blog-side-navigation.forge-blog-side-navigation .blog-side-navigation-panel > p {
   color: var(--s2a-color-content-heading);
-  font-family: var(--s2a-font-family-heading);
+  font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
   font-size: var(--forge-blog-side-title-size);
   line-height: var(--forge-blog-side-title-leading);
@@ -203,7 +203,7 @@ main .forge-blog-header {
 
 main .blog-header-title h1 {
   color: var(--s2a-color-content-heading);
-  font-family: var(--s2a-font-family-heading);
+  font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
   line-height: 1;
 }

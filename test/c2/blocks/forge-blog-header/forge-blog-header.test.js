@@ -482,6 +482,18 @@ describe('forge-blog-header decoration', () => {
       .to.equal('October 1, 2026');
   });
 
+  [['07-17-2023', 'July 17, 2023'], ['2023/07/17', 'July 17, 2023'], ['July 17, 2023', 'July 17, 2023'],
+    ['7/22/2022', 'July 22, 2022'], ['2026', '2026'], ['13-01-2024', '13-01-2024'],
+    ['someday', 'someday']].forEach(([authored, shown]) => {
+    it(`reads the authored date ${authored} as that calendar day`, async () => {
+      fetchStub = mockFetch();
+      setMetadata('publication-date', authored);
+      const { block } = buildBlock();
+      await init(block);
+      expect(block.querySelector('.blog-header-eyebrow-start').textContent).to.equal(shown);
+    });
+  });
+
   it('labels the updated date in brackets after the publication date', async () => {
     fetchStub = mockFetch();
     setMetadata('publication-date', '2026-10-01');
@@ -1126,6 +1138,42 @@ describe('forge-blog-header decoration', () => {
     expect(block.querySelector('span.blog-header-author-name').textContent).to.equal('Rachel Thornton');
     expect(fetchStub.getCalls().some((c) => isProfileRequest(c.args[0]))).to.equal(true);
   });
+
+  it('still shows the profile photo when article-author-link is off', async () => {
+    setMetadata('article-author-link', 'off');
+    fetchStub = mockFetch();
+    const { block } = buildBlock();
+    await init(block);
+    await waitFor(() => block.querySelector('.blog-header-author-avatar picture'));
+    expect(block.querySelector('.blog-header-author-avatar img').getAttribute('src')).to.not.match(FEDERAL_LOGO);
+    expect(block.querySelectorAll('a.blog-header-author-name').length).to.equal(0);
+    expect([...block.querySelectorAll('.blog-header-author-meta')].map((meta) => meta.textContent))
+      .to.deep.equal(['Author Title | Company']);
+  });
+
+  it('reads the photo from an older profile page without a blog-author block', async () => {
+    fetchStub = mockFetch({
+      profileMarkup: '<div><p><picture><img src="./media_legacy.png" alt=""></picture></p>'
+        + '<h1 id="legacy">Legacy Author</h1></div>',
+    });
+    const { block } = buildBlock();
+    await init(block);
+    await waitFor(() => block.querySelector('.blog-header-author-avatar picture'));
+    expect(block.querySelector('.blog-header-author-avatar img').getAttribute('src'))
+      .to.include('media_legacy.png');
+  });
+
+  it('fetches a mixed-case author profile at its lowercase path, as C1 does', async () => {
+    fetchStub = mockFetch();
+    const { block } = buildBlock();
+    const link = block.querySelector('a');
+    link.setAttribute('href', link.getAttribute('href').replace('rachel-thornton', 'Rachel-Thornton'));
+    await init(block);
+    await waitFor(() => fetchStub.getCalls().some((c) => isProfileRequest(c.args[0])));
+    const profileCall = fetchStub.getCalls().find((c) => isProfileRequest(c.args[0]));
+    expect(String(profileCall.args[0])).to.match(/\/rachel-thornton-\d+\.plain\.html$/);
+    expect(block.querySelector('a.blog-header-author-name').getAttribute('href')).to.include('Rachel-Thornton');
+  });
 });
 
 describe('forge-blog-header author layout', () => {
@@ -1209,6 +1257,12 @@ describe('forge-blog-header author layout', () => {
           .to.equal(20);
       });
     });
+  });
+
+  it('sets the title in the heading stack, falling back to the web font', async () => {
+    const { block } = buildBlock();
+    await init(block);
+    expect(getComputedStyle(block.querySelector('h1')).fontFamily).to.include('adobe-clean-display');
   });
 
   it('allows author widths to exceed 340px on a wide desktop with long content', async () => {

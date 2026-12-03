@@ -1,7 +1,7 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
 import { replaceKey } from '../../../features/placeholders.js';
-import { copyMedia, getHeadingLevel, getReadingTime, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
+import { copyMedia, getHeadingLevel, getReadingTime, getReadingTimeText, parseDate } from '../forge-blog-header/forge-blog-utils.js';
 
 // Parts of a fetched article that are not its copy, beyond what the header's count skips.
 const LINKED_READING_TIME_EXCLUDE = [
@@ -17,17 +17,6 @@ function logError(message) {
 function trimTitle(title) {
   if (!title) return '';
   return title.split('|')[0].trim();
-}
-
-function parseDate(value) {
-  const parts = value?.trim().match(/(\d{1,4})\D(\d{1,2})\D(\d{1,4})/);
-  if (!parts) return null;
-  const nums = parts.slice(1).map(Number);
-  const [year, month, day] = parts[1].length === 4
-    ? [nums[0], nums[1], nums[2]]
-    : [nums[2], nums[0], nums[1]];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function formatDate(value, config) {

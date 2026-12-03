@@ -38,6 +38,19 @@ export function copyMedia(media, baseUrl) {
   return copy;
 }
 
+// Reads YYYY-MM-DD and MM-DD-YYYY (the blog's two authored shapes) as a UTC day, so the date shown
+// does not move with the time zone. Anything else is not a date (the header shows it as authored).
+export function parseDate(value) {
+  const text = value?.trim() || '';
+  const iso = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  const us = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (!iso && !us) return null;
+  const [year, month, day] = (iso ? [iso[1], iso[2], iso[3]] : [us[3], us[1], us[2]]).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC rolls 13-01-2024 over into 2025; refuse a day that is not on the calendar.
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
+}
+
 // Japanese, Chinese and Thai are written without spaces between words.
 const UNSPACED_LANGUAGES = /^(?:ja|th|zh)(?:-|$)/i;
 

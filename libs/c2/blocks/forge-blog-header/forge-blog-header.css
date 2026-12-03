@@ -46,7 +46,7 @@
 
   .blog-header-title [class*="heading-"] {
     margin: 0;
-    font-family: var(--s2a-font-family-heading);
+    font-family: var(--heading-font-family);
     font-weight: var(--s2a-font-weight-heading);
     color: var(--s2a-color-content-default);
   }
@@ -144,6 +144,12 @@
     line-height: var(--s2a-font-line-height-20);
     text-decoration: none;
     overflow-wrap: anywhere;
+
+    /* A 24px tall target (WCAG 2.5.8) on the 20px line, without moving the details below it. */
+    &:is(a) {
+      padding-block: var(--s2a-spacing-2);
+      margin-block: calc(-1 * var(--s2a-spacing-2));
+    }
 
     &:is(a):hover {
       text-decoration: underline;
@@ -262,7 +268,7 @@ main > .section:has(> .forge-blog-header) {
   .blog-share-heading {
     margin: 0;
     padding-inline-end: var(--s2a-spacing-lg);
-    font-family: var(--s2a-font-family-heading);
+    font-family: var(--heading-font-family);
     font-size: var(--s2a-font-size-lg);
     font-weight: var(--s2a-font-weight-heading);
     line-height: var(--s2a-font-line-height-20);

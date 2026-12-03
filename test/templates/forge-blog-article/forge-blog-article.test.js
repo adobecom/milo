@@ -135,7 +135,7 @@ describe('forge-blog-article template', () => {
   it('sets the article title in the display face at 48/48 on tablets, 56/56 from 1280 and 32/32 on phones', async () => {
     const main = document.querySelector('main');
     const tokens = {
-      '--s2a-font-family-heading': 'Courier',
+      '--heading-font-family': 'Courier',
       '--s2a-font-weight-heading': '900',
       '--s2a-font-size-3xl': '32px',
       '--s2a-font-size-6xl': '48px',
@@ -264,7 +264,8 @@ describe('forge-blog-article template', () => {
   it('sets both rail labels in the heading face, 16/16 on phones, 16/18 on tablets and 18/18 from 1280', async () => {
     const tokens = document.createElement('link');
     tokens.rel = 'stylesheet';
-    tokens.href = '/libs/c2/styles/s2a-tokens.css';
+    // The C2 stylesheet defines the heading stack, with the web font behind the local names.
+    tokens.href = '/libs/c2/styles/styles.css';
     await new Promise((resolve) => {
       tokens.onload = resolve;
       document.head.append(tokens);
@@ -280,7 +281,7 @@ describe('forge-blog-article template', () => {
     try {
       for (const [width, size] of [[375, '16px 16px'], [800, '16px 18px'], [1280, '18px 18px']]) {
         await setViewport({ width, height: 600 });
-        expect(type(), `at ${width}px`).to.deep.equal(Array(2).fill(`"Adobe Clean Display" 900 ${size} -0.2px none`));
+        expect(type(), `at ${width}px`).to.deep.equal(Array(2).fill(`"Adobe Clean Display Black", "Adobe Clean Display", adobe-clean-display, "Arial Bold Adjusted", sans-serif 900 ${size} -0.2px none`));
       }
     } finally {
       tokens.remove();

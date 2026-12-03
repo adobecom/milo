@@ -35,7 +35,8 @@
     display: none;
   }
 
-  a:focus-visible {
+  /* CaaS's video icon is a button of its own, with no focus style. */
+  :is(a, button, .consonant-Card-videoIco):focus-visible {
     outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
     outline-offset: calc(-1 * var(--s2a-border-width-md));
   }

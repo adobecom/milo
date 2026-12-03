@@ -8,6 +8,8 @@ const pendingInitializations = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
 // Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
 const SCROLL_GAP = 24;
+// Section headings: the article's own copy, and the copy blocks that hold article sections.
+const SECTION_HEADINGS = ':scope > .content h2, :scope > .rich-content h2, :scope > .aside-c2 h2';
 
 function getAuthoredConfig(block) {
   if (!authoredConfigs.has(block)) {
@@ -100,9 +102,9 @@ function unmarkArticle(main, block) {
 function countPendingRows(block, sections) {
   if (block.classList.contains('collapsed')) return 1;
   const headings = sections.flatMap((section) => (
-    [...section.querySelectorAll(':scope > h2, :scope > .content h2')]
+    [...section.querySelectorAll(`:scope > h2, ${SECTION_HEADINGS}`)]
   )).filter((heading) => (
-    heading.textContent.trim() && !heading.closest('.fragment, [hidden], [aria-hidden="true"]')
+    heading.textContent.trim() && !heading.closest('nav, .fragment, [hidden], [aria-hidden="true"]')
   ));
   return Math.max(1, headings.length);
 }
@@ -206,7 +208,8 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     if (!stacked) {
       // Count the gap above the panel and its top margin, not just its height.
       const trackTop = block.getBoundingClientRect().top - navBottom;
-      panelBottom = trackTop + panel.offsetTop + panel.offsetHeight;
+      panelBottom = trackTop + panel.offsetTop + panel.offsetHeight
+        + parseFloat(getComputedStyle(block).paddingBlockEnd);
     }
     const extra = Math.max(0, panelBottom - articleHeight);
     setSize(main, '--forge-blog-side-navigation-overflow-size', extra);
@@ -394,7 +397,7 @@ export default async function init(el) {
   const articleSections = getArticleSections(headerSection, el);
   addHeadingClasses(articleSections);
   const headings = articleSections.flatMap((section) => (
-    [...section.querySelectorAll(':scope > .content h2')]
+    [...section.querySelectorAll(SECTION_HEADINGS)]
   )).filter((heading) => (
     heading.textContent.trim()
     && !heading.closest('.forge-blog-header, nav, .fragment, [hidden], [aria-hidden="true"]')
