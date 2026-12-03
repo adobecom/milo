@@ -74,9 +74,9 @@ function decorate(container, tags) {
   }
 }
 
-export default async function init(block) {
-  const { heading, links } = getContent(block);
-  const tags = ((heading && !links.length) || block.classList.contains('include-caas'))
+export default async function init(el) {
+  const { heading, links } = getContent(el);
+  const tags = ((heading && !links.length) || el.classList.contains('include-caas'))
     ? await getAutomaticTags() : [];
-  decorateViewportContent(block, (container) => decorate(container, tags));
+  decorateViewportContent(el, (container) => decorate(container, tags));
 }
