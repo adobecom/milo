@@ -88,9 +88,13 @@
     gap: var(--s2a-spacing-3xs);
   }
 
-  /* The heading font has no tabular figures, so fix each pair's width to stop the timer jittering */
+  /* The heading font has no tabular figures, so give each digit a fixed slot to stop the timer jittering */
   .promo-timer .countdown-value {
-    min-inline-size: 2ch;
+    display: flex;
+  }
+
+  .promo-timer .countdown-digit {
+    inline-size: 1ch;
     text-align: center;
   }
 }

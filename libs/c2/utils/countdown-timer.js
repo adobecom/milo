@@ -22,10 +22,18 @@ export default function createCountdownTimer(countdown, labels, className = 'cou
     if (!values.length) {
       parts.forEach((part, i) => {
         if (i) createTag('span', { class: 'countdown-separator' }, ':', { parent: digits });
-        values.push(createTag('span', { class: 'countdown-value' }, null, { parent: digits }));
+        // Digits stay left to right inside a unit in RTL, like the C1 countdown timer
+        values.push(createTag('span', { class: 'countdown-value', dir: 'ltr' }, null, { parent: digits }));
       });
     }
-    parts.forEach(({ value }, i) => { values[i].textContent = String(value).padStart(2, '0'); });
+    // One span per digit, so a changing digit doesn't shift its neighbours in a proportional font
+    parts.forEach(({ value }, i) => {
+      const text = String(value).padStart(2, '0');
+      if (values[i].childElementCount !== text.length) {
+        values[i].replaceChildren(...[...text].map(() => createTag('span', { class: 'countdown-digit' })));
+      }
+      [...text].forEach((digit, d) => { values[i].children[d].textContent = digit; });
+    });
     label.textContent = parts.map(({ unit, value }) => `${value} ${labels[unit]}`).join(' ');
   };
 

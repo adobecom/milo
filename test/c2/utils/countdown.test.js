@@ -130,4 +130,19 @@ describe('countdown helper', () => {
     expect(second.querySelector('.countdown-digits').textContent).to.equal('01:01:01:01');
     countdown.stop();
   });
+
+  it('puts each digit in its own span, left to right inside a unit', () => {
+    clock = sinon.useFakeTimers({ now: START, toFake: FAKE });
+    const countdown = createCountdown([{ start: START, end: START + 123 * 86400000 }]);
+    const { el } = createCountdownTimer(countdown, LABELS);
+    countdown.start();
+
+    const [days, hours] = el.querySelectorAll('.countdown-value');
+    expect(days.getAttribute('dir')).to.equal('ltr');
+    expect([...days.children].map((d) => d.textContent)).to.deep.equal(['1', '2', '3']);
+    expect([...hours.querySelectorAll('.countdown-digit')].map((d) => d.textContent)).to.deep.equal(['0', '0']);
+    clock.tick(1000);
+    expect([...days.children].map((d) => d.textContent)).to.deep.equal(['1', '2', '2']);
+    countdown.stop();
+  });
 });
