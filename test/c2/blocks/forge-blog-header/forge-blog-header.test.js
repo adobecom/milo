@@ -1429,7 +1429,7 @@ describe('forge-blog-header section dividers', () => {
       });
     });
 
-    it('positions the frame 56px into the gutters above section backgrounds without changing layout', async () => {
+    it('positions the frame 56px into the gutters, below the header, without changing layout', async () => {
       await setViewport({ width: 1440, height: 900 });
       const { main, headerSection, block } = buildSections();
       const tableSection = main.children[1];
@@ -1446,7 +1446,11 @@ describe('forge-blog-header section dividers', () => {
       expect(frame.zIndex).to.equal('1');
       expect(frame.pointerEvents).to.equal('none');
       expect(frame.backgroundImage).to.include('rgb(198, 198, 198)');
-      expect(parseFloat(frame.blockSize)).to.be.closeTo(frameHeight(headerSection), 0.01);
+      // The guides start at the rule under the header and end with the frame.
+      const headerHeight = headerSection.getBoundingClientRect().height;
+      expect(parseFloat(frame.insetBlockStart)).to.be.closeTo(headerHeight, 0.01);
+      expect(parseFloat(frame.blockSize))
+        .to.be.closeTo(frameHeight(headerSection) - headerHeight, 0.01);
       expect(getComputedStyle(tableSection).display).to.equal('grid');
 
       const before = rects([...main.children]);

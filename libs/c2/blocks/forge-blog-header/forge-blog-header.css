@@ -404,14 +404,15 @@
       --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
     }
 
+    /* The vertical guides run from the rule under the header to the end of the article. */
     &::before {
       content: "";
       position: absolute;
-      inset-block-start: 0;
+      inset-block-start: 100%;
 
       /* 56px: the frame's gutter; no spacing token. */
       inset-inline: max(0px, calc(var(--grid-margin-width) - 56px));
-      block-size: var(--forge-blog-header-divider-height, 100%);
+      block-size: max(0px, calc(var(--forge-blog-header-divider-height, 100%) - 100%));
       background-image:
         repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots)),
         repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots));
