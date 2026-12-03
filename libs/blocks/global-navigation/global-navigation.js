@@ -1138,6 +1138,7 @@ class Gnav {
     // If user is not signed in, decorate the 'Sign In' element
     if (!isSignedInUser) {
       await decorateSignIn({ rawElem, decoratedElem });
+      decoratedElem.style.removeProperty('min-width');
       return;
     }
 
@@ -1188,6 +1189,7 @@ class Gnav {
 
     this.blocks.profile.buttonElem = await decorateProfileTrigger({ avatar });
     decoratedElem.append(this.blocks.profile.buttonElem);
+    decoratedElem.style.removeProperty('min-width');
 
     // Decorate the profile dropdown
     // after user interacts with button or after 3s have passed
