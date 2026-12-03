@@ -737,6 +737,63 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   }
 }
 
+/* Below 900 the block stacks each row and trades columns through selects. The blog keeps the
+   grid: every column at least 140 wide, scrolling sideways inside the table's own box when they
+   don't fit, never the page. The module gives a table that scrolls focus and a name. */
+@media (width < 900px) {
+  main .comparison-table-c2 {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) repeat(var(--ct-card-count, 2), minmax(140px, 1fr));
+    overflow-x: auto;
+  }
+
+  main .comparison-table-c2 .header-content {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  main .comparison-table-c2 .header-cards-container {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    grid-template-columns: repeat(var(--ct-card-count, 2), minmax(0, 1fr));
+    align-self: stretch;
+  }
+
+  main .comparison-table-c2 .header-content-wrapper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  main .comparison-table-c2 .table-container {
+    grid-column: 1 / -1;
+  }
+
+  main .comparison-table-c2 .table-row {
+    grid-template-columns: minmax(0, 1fr) repeat(var(--ct-card-count, 2), minmax(0, 1fr));
+  }
+
+  main .comparison-table-c2 .table-row .table-row-header {
+    grid-column: auto;
+  }
+
+  main .comparison-table-c2 .mobile-filter-select,
+  main .comparison-table-c2 .mobile-title-row::after {
+    display: none;
+  }
+}
+
+/* Every column shows at every size, so the block's column picker has nothing to do. */
+main .comparison-table-c2 :is(.ct-header-item-card, .accessibility-header-cell).hidden {
+  display: block;
+}
+
+main .comparison-table-c2 .table-cell.hidden {
+  display: flex;
+}
+
+main .comparison-table-c2 .mobile-title-row {
+  margin-block-start: 0;
+}
+
 @media (width >= 1280px) {
   main .comparison-table-c2 {
     --forge-blog-table-head-size: var(--s2a-font-size-lg);

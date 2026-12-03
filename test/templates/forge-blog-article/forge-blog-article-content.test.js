@@ -23,6 +23,8 @@ const type = (el) => {
 
 describe('forge-blog-article template: blocks in the article', () => {
   let table;
+  let wide;
+  let narrow;
 
   before(async () => {
     setConfig({ miloLibs: '/libs', codeRoot: '/test/templates/forge-blog-article/mocks' });
@@ -30,7 +32,10 @@ describe('forge-blog-article template: blocks in the article', () => {
     document.body.innerHTML = await readFile({ path: './mocks/content-blocks.html' });
     await loadTemplate();
     await Promise.all(['comparison-table-c2', 'quote', 'forge-tag-cta', 'rich-content', 'faq'].map(loadBlockStyle));
-    table = document.querySelector('main .comparison-table-c2');
+    [table, wide, narrow] = document.querySelectorAll('main .comparison-table-c2');
+    // The block decorates the authored 4- and 2-column tables after the template has loaded.
+    const { default: initTable } = await import('../../../libs/c2/blocks/comparison-table-c2/comparison-table-c2.js');
+    [wide, narrow].forEach(initTable);
   });
 
   afterEach(async () => {
@@ -95,15 +100,60 @@ describe('forge-blog-article template: blocks in the article', () => {
     expect(css(heading).textAlign).to.equal('center');
   });
 
-  it('stacks each row label over its values on phones, at the start of a full-width band', async () => {
+  it('keeps every column on phones, each at least 140 wide, scrolling inside the table only when they do not fit', async () => {
+    const frames = () => new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+    const columns = (el) => [el.querySelector('.header-content'), ...el.querySelectorAll('.ct-header-item-card')];
+    const widths = (el) => columns(el).map((cell) => box(cell).width);
+    const scroller = (el) => ['tabindex', 'role', 'aria-label'].map((name) => el.getAttribute(name));
+
     await setViewport({ width: 375, height: 800 });
-    const row = table.querySelector('.table-row:not(.accessibility-header-row)');
-    const label = row.querySelector('.table-row-header');
-    const [first, second] = row.querySelectorAll('.table-cell');
-    expect(box(label).width).to.be.closeTo(box(row).width, 0.5);
-    expect(css(label).textAlign).to.equal('start');
-    expect(box(first).top).to.be.at.least(box(label).bottom - 0.5);
-    expect(box(first).top).to.equal(box(second).top);
+    await frames();
+    // Every table spans the article column (the mock's is 359 wide; a page's is 327).
+    const column = box(table.closest('.section')).width;
+    expect([table, wide, narrow].map((el) => box(el).width)).to.deep.equal(Array(3).fill(column));
+    // Two columns fit the column: they share it, and nothing scrolls.
+    expect(widths(narrow)).to.deep.equal([(column - 2) / 2, (column - 2) / 2]);
+    expect(narrow.scrollWidth).to.equal(narrow.clientWidth);
+    expect(scroller(narrow)).to.deep.equal([null, null, null]);
+    // Three and four do not: each keeps 140, and the table scrolls in its own box, never the page.
+    expect(widths(table)).to.deep.equal([140, 140, 140]);
+    expect(widths(wide)).to.deep.equal([140, 140, 140, 140]);
+    expect([table.scrollWidth, wide.scrollWidth]).to.deep.equal([420, 560]);
+    expect(css(wide).overflowX).to.equal('auto');
+    expect(document.documentElement.scrollWidth).to.equal(375);
+    // A table that scrolls takes focus, named by the heading before it when there is one.
+    expect(scroller(wide)).to.deep.equal(['0', 'region', 'CDP vs. CRM vs. DMP']);
+    expect(scroller(table)).to.deep.equal(['0', null, null]);
+    // Each row reads across: the label in the first column, each value under its header.
+    const row = [...wide.querySelector('.table-row:not(.accessibility-header-row)').children];
+    expect(row.map((cell) => box(cell).top)).to.deep.equal(Array(4).fill(box(row[0]).top));
+    columns(wide).forEach((head, index) => {
+      expect(box(row[index]).left).to.be.closeTo(box(head).left, 0.5);
+      expect(box(row[index]).width).to.be.closeTo(box(head).width, 0.5);
+    });
+    expect(css(row[0]).textAlign).to.equal('start');
+    // The block hides columns past the second on phones and adds pickers; the blog shows them all.
+    expect(wide.querySelectorAll('.hidden').length).to.be.above(0);
+    [...wide.querySelectorAll('.ct-header-item-card, .table-cell')].forEach((cell) => expect(css(cell).display).to.not.equal('none'));
+    expect(wide.querySelectorAll('.accessibility-header-cell[role="columnheader"]').length).to.equal(3);
+    [...wide.querySelectorAll('.accessibility-header-cell')].forEach((cell) => expect(css(cell).display).to.equal('block'));
+    [...wide.querySelectorAll('.mobile-filter-select')].forEach((select) => expect(css(select).display).to.equal('none'));
+    expect(getComputedStyle(wide.querySelector('.mobile-title-row'), '::after').display).to.equal('none');
+
+    // Wider windows fit every column, so nothing scrolls and no table is a stop for the keyboard.
+    for (const width of [899, 900, 1023, 1024]) {
+      await setViewport({ width, height: 800 });
+      await frames();
+      [table, wide, narrow].forEach((el) => {
+        const [first, ...rest] = widths(el);
+        rest.forEach((w) => expect(w, `at ${width}px`).to.be.closeTo(first, 0.5));
+        expect(first * (rest.length + 1), `at ${width}px`).to.be.closeTo(box(el).width - 2, 0.5);
+        expect(el.scrollWidth, `at ${width}px`).to.equal(el.clientWidth);
+        expect(scroller(el), `at ${width}px`).to.deep.equal([null, null, null]);
+      });
+    }
   });
 
   it('shows a single group without its toggle row, even when it is authored closed', () => {
