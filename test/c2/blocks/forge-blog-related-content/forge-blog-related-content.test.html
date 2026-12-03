@@ -31,6 +31,25 @@
         },
       });
 
+      // Resolves with whether the target is in view, once an observer made now has had its first
+      // report. Observers made earlier, like the block's, report before it in the same task.
+      const observed = (target) => new Promise((resolve) => {
+        const io = new IntersectionObserver(([entry]) => {
+          io.disconnect();
+          resolve(entry.isIntersecting);
+        });
+        io.observe(target);
+      });
+
+      // A collection link without no-lazy, in a navigation far below the fold.
+      function buildLazyArticle() {
+        const article = buildArticle();
+        article.block.querySelector('a').textContent = 'Collection';
+        article.navigation.append(article.block);
+        article.navigation.style.marginBlockStart = '5000px';
+        return article;
+      }
+
       function buildArticle({ headings = true, title = '' } = {}) {
         const main = document.createElement('main');
         main.innerHTML = '<div class="section"><div class="forge-blog-header"><h1>Article</h1></div>'
@@ -101,8 +120,8 @@
             await waitFor(() => !block.hidden);
             expect(block.parentElement).to.equal(navigation.querySelector('.blog-side-navigation-panel'));
             expect(block.previousElementSibling.tagName).to.equal('NAV');
-            expect(block.querySelector('h3').textContent).to.equal('Related Content');
-            expect(block.querySelector('h3').classList.contains('heading-6')).to.equal(true);
+            expect(block.querySelector('h2').textContent).to.equal('Related Content');
+            expect(block.querySelector('h2').classList.contains('heading-6')).to.equal(true);
             expect(loadCaas.calledOnce).to.equal(true);
             expect(loadCaas.firstCall.args[0].href).to.equal('https://milo.adobe.com/tools/caas#encoded');
             expect(loadCaas.firstCall.args.length).to.equal(1);
@@ -116,13 +135,13 @@
             const { block, navigation } = buildArticle({ title: 'Recommended reading' });
             navigation.append(block);
             await init(block);
-            expect(block.querySelector('h3').textContent).to.equal('Recommended reading');
+            expect(block.querySelector('h2').textContent).to.equal('Recommended reading');
           });
 
           [
-            { variants: [], tag: 'H3', look: 'heading-6' },
-            { variants: ['h2'], tag: 'H2', look: 'heading-6' },
-            { variants: ['heading-4'], tag: 'H3', look: 'heading-4' },
+            { variants: [], tag: 'H2', look: 'heading-6' },
+            { variants: ['h3'], tag: 'H3', look: 'heading-6' },
+            { variants: ['heading-4'], tag: 'H2', look: 'heading-4' },
             { variants: ['h4', 'heading-3'], tag: 'H4', look: 'heading-3' },
           ].forEach(({ variants, tag, look }) => {
             it(`renders an ${tag.toLowerCase()} with ${look} for variants (${variants.join(', ')})`, async () => {
@@ -143,7 +162,7 @@
             expect(block.querySelector('img')).not.to.exist;
             navigation.append(block);
             await init(block);
-            const heading = block.querySelector('h3');
+            const heading = block.querySelector('h2');
             expect(heading.textContent).to.equal(title);
             expect(heading.childElementCount).to.equal(0);
             expect(block.hidden).to.equal(false);
@@ -167,6 +186,42 @@
             expect(block.hidden).to.equal(true);
             expect(log.calledOnce).to.equal(true);
             expect(loadCaas.called).to.equal(false);
+          });
+
+          it('waits for the block to near the viewport before loading CaaS', async () => {
+            const { block } = buildLazyArticle();
+            await init(block);
+            const collection = block.querySelector('.blog-related-content-collection');
+            expect(await observed(block)).to.equal(false);
+            expect(loadCaas.called).to.equal(false);
+            expect([block.hidden, collection.hidden]).to.deep.equal([false, true]);
+            block.scrollIntoView();
+            await waitFor(() => loadCaas.calledOnce && !collection.hidden);
+            expect(loadCaas.firstCall.args[0].href).to.equal('https://milo.adobe.com/tools/caas#encoded');
+          });
+
+          it('loads CaaS once a closed list around the block opens', async () => {
+            const { block, navigation } = buildLazyArticle();
+            navigation.style.marginBlockStart = '';
+            navigation.hidden = true;
+            await init(block);
+            expect(await observed(block)).to.equal(false);
+            expect(loadCaas.called).to.equal(false);
+            navigation.hidden = false;
+            await waitFor(() => loadCaas.calledOnce);
+          });
+
+          it('loads CaaS at once for a crawler', async () => {
+            const { block } = buildLazyArticle();
+            Object.defineProperty(navigator, 'userAgent', { value: 'Googlebot/2.1', configurable: true });
+            try {
+              await init(block);
+              expect(loadCaas.calledOnce).to.equal(true);
+              expect(block.querySelector('.blog-related-content-collection').hidden).to.equal(false);
+            } finally {
+              delete navigator.userAgent;
+            }
+            expect(navigator.userAgent).not.to.contain('Googlebot');
           });
 
           it('reports loading failures instead of showing a successful empty collection', async () => {

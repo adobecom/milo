@@ -1,8 +1,11 @@
-import { createTag, getConfig } from '../../../utils/utils.js';
+import { createIntersectionObserver, createTag, getConfig, isBot } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { loadCaas } from '../../../blocks/caas/caas.js';
 import { decorateBlockText, decorateTextOverrides } from '../../../utils/decorate.js';
 import { getHeadingLevel } from '../forge-blog-header/forge-blog-utils.js';
+
+// The margin milo's CaaS block loads at.
+const ROOT_MARGIN = 1000;
 
 export default async function init(el) {
   // The side navigation moves this block into its panel and loads it again; until then, and on
@@ -26,22 +29,37 @@ export default async function init(el) {
   }
   const title = rows.find(([key]) => key?.textContent.trim().toLowerCase() === 'caas-heading')
     ?.[1]?.textContent.trim() || await replaceKey('related-content', getConfig());
-  // An h1-h6 variant sets the heading level (default h3); a heading-N variant sets its look.
-  const heading = createTag(`h${getHeadingLevel(el)}`);
+  // An h1-h6 variant sets the heading level (default h2: it follows the article's h1); a heading-N
+  // variant sets its look.
+  const heading = createTag(`h${getHeadingLevel(el, '2')}`);
   heading.textContent = title;
   const content = createTag('div', { class: 'blog-related-content-collection' }, collection);
+  // The collection shows once CaaS has drawn it; until then only the heading shows.
+  content.hidden = true;
   el.replaceChildren(heading);
   decorateBlockText(el, { heading: '6' });
   decorateTextOverrides(el);
   el.append(content);
   el.dataset.relatedContentInitialized = 'true';
-  try {
-    await loadCaas(collection);
-    el.hidden = false;
-  } catch (error) {
-    window.lana?.log(`Blog related content failed to load: ${error.message}`, {
-      tags: 'forge-blog-related-content',
-      severity: 'error',
-    });
+  el.hidden = false;
+  const load = async () => {
+    try {
+      await loadCaas(collection);
+      content.hidden = false;
+    } catch (error) {
+      el.hidden = true;
+      window.lana?.log(`Blog related content failed to load: ${error.message}`, {
+        tags: 'forge-blog-related-content',
+        severity: 'error',
+      });
+    }
+  };
+  // Like milo's CaaS block: a crawler or a no-lazy link loads at once, anything else when the
+  // block nears the viewport. A hidden element never intersects, so the block shows while it
+  // waits; below 1024px it stays out of view until the jump list opens.
+  if (collection.textContent.includes('no-lazy') || isBot()) {
+    await load();
+    return;
   }
+  createIntersectionObserver({ el, options: { rootMargin: `${ROOT_MARGIN}px` }, callback: load });
 }
