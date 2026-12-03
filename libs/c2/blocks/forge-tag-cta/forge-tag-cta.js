@@ -22,10 +22,8 @@ async function loadTagUrls(url) {
 function getCardMetadataTags() {
   const row = [...document.querySelectorAll('.card-metadata > div')]
     .find((element) => element.children[0]?.textContent.trim().toLowerCase() === 'tags');
-  const ids = [...new Set((row?.children[1]?.textContent || '').split(',')
+  return [...new Set((row?.children[1]?.textContent || '').split(',')
     .map((id) => id.trim()).filter(Boolean))];
-  if (!ids.length) return [];
-  return ids;
 }
 
 async function getAutomaticTags() {
