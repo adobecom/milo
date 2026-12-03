@@ -773,8 +773,12 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   }
 }
 
+/* From 900 the block gives the table auto side margins, which in the article's grid section shrink
+   a table narrower than the column to its content and centre it. It fills the column instead. */
 @media (width >= 900px) {
   main .comparison-table-c2 {
+    width: auto;
+    margin-inline: 0;
     column-gap: 0;
   }
 

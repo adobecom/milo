@@ -156,6 +156,21 @@ describe('forge-blog-article template: blocks in the article', () => {
     }
   });
 
+  it('fills the article column from 900, even when its columns would fit in less', async () => {
+    // On pages the article section is a grid (section metadata's grid-width-10), where the block's
+    // auto margins would shrink a table to its content and centre it.
+    const sections = [...new Set([table, wide, narrow].map((el) => el.parentElement))];
+    sections.forEach((section) => { section.style.display = 'grid'; });
+    for (const width of [900, 1023, 1024, 1440]) {
+      await setViewport({ width, height: 800 });
+      [table, wide, narrow].forEach((el) => {
+        expect(box(el).width, `at ${width}px`).to.equal(parseFloat(css(el.parentElement).width));
+        expect(box(el).left, `at ${width}px`).to.equal(box(el.parentElement).left);
+      });
+    }
+    sections.forEach((section) => section.style.removeProperty('display'));
+  });
+
   it('shows a single group without its toggle row, even when it is authored closed', () => {
     expect(css(table.querySelector('.table-column-header')).display).to.equal('none');
     expect(css(table.querySelector('.table-body')).display).to.equal('block');
