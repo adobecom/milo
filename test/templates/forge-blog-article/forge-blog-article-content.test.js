@@ -317,13 +317,48 @@ describe('forge-blog-article template: blocks in the article', () => {
     }
   });
 
-  it('keeps the FAQ answer in the question\'s column on phones', async () => {
+  it('keeps the FAQ answer in the question\'s column on phones, up to the block\'s 548px', async () => {
     const item = document.querySelector('main .faq-item');
     const panel = item.querySelector('.faq-panel');
     await setViewport({ width: 375, height: 800 });
     expect(box(panel).width).to.be.closeTo(box(item).width - 52, 0.5);
+    // 768 to 1023 is the phone layout on a wider column: the answer stops at 548, as from 1024.
+    await setViewport({ width: 1023, height: 800 });
+    expect(box(item).width - 52).to.be.above(548);
+    expect(box(panel).width).to.be.closeTo(548, 0.5);
     await setViewport({ width: 1440, height: 900 });
     expect(css(panel).maxInlineSize).to.equal('548px');
+  });
+
+  it('keeps the text, the takeaways and the quote to 708px on the phone layout\'s wider column', async () => {
+    const line = 'Body copy long enough to fill the widest phone column, at 1023px, and wrap. '.repeat(3);
+    const section = document.createElement('div');
+    section.className = 'section blog-article-section';
+    section.innerHTML = `<div class="forge-ai-summary"><div class="ai-summary-content"><div><ul><li>${line}</li></ul></div></div></div>
+      <div class="content"><h2>A heading runs the column</h2><p>${line}</p><ul><li>${line}</li></ul><ol><li>${line}</li></ol></div>`;
+    document.querySelector('main > .blog-divider-frame').after(section);
+    const quote = document.querySelector('main .quote');
+    const copy = quote.querySelector('.quote-copy p');
+    const said = copy.textContent;
+    copy.textContent = line;
+    const prose = [...section.querySelectorAll('.content > :not(h2)')];
+    const text = [section.querySelector('.ai-summary-content ul'), ...prose, quote.querySelector('.quote-copy')];
+    const widths = (els = text) => els.map((el) => Math.round(box(el).width));
+    const heading = () => Math.round(box(section.querySelector('h2')).width);
+    try {
+      await setViewport({ width: 375, height: 800 });
+      expect(widths()).to.deep.equal(text.map(heading));
+      await setViewport({ width: 1023, height: 800 });
+      expect(heading()).to.be.above(708);
+      expect(box(quote).width).to.be.above(708);
+      expect(widths()).to.deep.equal(text.map(() => 708));
+      // From 1024 the column's slack caps the column, headings too (the frame test measures it).
+      await setViewport({ width: 1024, height: 800 });
+      expect(widths(prose)).to.deep.equal(prose.map(heading));
+    } finally {
+      section.remove();
+      copy.textContent = said;
+    }
   });
 
   it('adds no space above whatever opens the article, and keeps the section space for later headings', async () => {

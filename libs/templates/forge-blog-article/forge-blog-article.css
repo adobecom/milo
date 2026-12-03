@@ -44,10 +44,11 @@ main {
   --forge-blog-hairline-color: var(--s2a-color-transparent-black-08);
   --forge-blog-toggle-fill: var(--s2a-color-transparent-black-04);
 
-  /* The design's frame: its widest container (the XL frame's 1600 plus its margins) and the
-     rail's narrowest track; no size tokens. */
+  /* The design's frame: its widest container (the XL frame's 1600 plus its margins), the rail's
+     narrowest track and the article text's width; no size tokens. */
   --forge-blog-container-width: 1920px;
   --forge-blog-rail-width: 192px;
+  --forge-blog-text-width: 708px;
   --color-gray-100: var(--s2a-color-gray-50);
   --color-gray-200: var(--s2a-color-gray-100);
   --color-gray-300: var(--s2a-color-gray-300);
@@ -115,6 +116,16 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   color: var(--s2a-color-content-subtle);
   font-size: var(--forge-blog-body-size);
   line-height: var(--forge-blog-body-leading);
+}
+
+/* Below 1024px the article column runs the page's width (975px at 1023px); its text still stops at
+   the article text's width, a list's indent included. From 1024px the column's slack does it. */
+@media (width < 1024px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+  main .forge-ai-summary .ai-summary-content :is(p, ul, ol) {
+    box-sizing: border-box;
+    max-inline-size: var(--forge-blog-text-width);
+  }
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content li + li {
@@ -249,7 +260,6 @@ main .dark {
     --forge-blog-frame-space: var(--s2a-spacing-3xl);
     --forge-blog-column-pad: var(--s2a-spacing-3xl);
     --forge-blog-title-tracking: var(--s2a-font-letter-spacing-xl);
-    --forge-blog-text-width: 708px; /* Figma's article text width; no size token */
     --forge-blog-frame-span: calc(100vw - 2 * max(8.333vw, calc((100vw - var(--forge-blog-container-width)) / 2)));
     --forge-blog-text-slack: max(0px, calc(
       var(--forge-blog-frame-span)
@@ -615,6 +625,13 @@ main .quote .quote-copy {
   text-align: start;
 }
 
+/* Below 1024px the quote stops at the article text's width, as the text does. */
+@media (width < 1024px) {
+  main .quote .quote-copy {
+    max-inline-size: var(--forge-blog-text-width);
+  }
+}
+
 main .quote .quote-copy > *,
 main .quote .quote-copy :is(em, i, strong, b) {
   max-width: none;
@@ -911,10 +928,11 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   text-align: start;
 }
 
-/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon. */
+/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon,
+   and stops at the block's own 548px (faq.css) once that column is wider. */
 @media (width < 1024px) {
   main .faq-item > .faq-panel {
-    max-inline-size: calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm));
+    max-inline-size: min(calc(548 / 16 * 1rem), calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm)));
   }
 }
 
