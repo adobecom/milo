@@ -61,13 +61,18 @@ const listTaxonomy = ({ items = [] }) => items.map((item) => {
 });
 
 function getTaxonomyResults() {
-  taxonomyResults.value = runTaxonomyChecks({ area: document }).map((res) => ({
-    // Advisory only: a failing taxonomy check is a warning, never a red error.
-    icon: res.status === 'fail' ? 'orange' : STATUS_TO_ICON_MAP[res.status],
-    title: res.title,
-    description: res.description,
-    list: listTaxonomy(res.details ?? {}),
-  }));
+  try {
+    taxonomyResults.value = runTaxonomyChecks({ area: document }).map((res) => ({
+      // Advisory only: a failing taxonomy check is a warning, never a red error.
+      icon: res.status === 'fail' ? 'orange' : STATUS_TO_ICON_MAP[res.status],
+      title: res.title,
+      description: res.description,
+      list: listTaxonomy(res.details ?? {}),
+    }));
+  } catch (error) {
+    window.lana?.log?.(`Preflight taxonomy checks failed: ${error.message}`, { tags: 'preflight', severity: 'error' });
+    taxonomyResults.value = [];
+  }
 }
 
 async function getContentResults() {

@@ -27,10 +27,17 @@ const safeDecode = (value) => {
   }
 };
 
+const SPECIAL_PREFIXES = ['langstore', 'target-preview'];
+const FOLDER_PATH = /(?:\/|\/index(?:\.(?:plain\.)?html)?)$/;
+
 // Pages and fragments can come from any locale (MEP, lingo), so drop a leading locale key.
 export function toSegments(pathname = '', localeKeys = []) {
   const segments = safeDecode(pathname).replace(/\.(plain\.)?html$/, '').split('/').filter(Boolean);
-  if (localeKeys.includes(segments[0])) segments.shift();
+  if (SPECIAL_PREFIXES.includes(segments[0])) {
+    segments.splice(0, 2);
+  } else if (localeKeys.includes(segments[0])) {
+    segments.shift();
+  }
   if (segments[segments.length - 1] === 'index') segments.pop();
   return segments;
 }
@@ -77,8 +84,8 @@ export function checkFragmentPlacement(fragments = [], localeKeys = []) {
   const items = fragments
     .map(({ path, pathname }) => {
       const segments = toSegments(pathname, localeKeys);
-      // A trailing slash means every segment is a folder.
-      const folders = pathname.endsWith('/') ? segments : segments.slice(0, -1);
+      // A trailing slash or index page means every remaining segment is a folder.
+      const folders = FOLDER_PATH.test(pathname) ? segments : segments.slice(0, -1);
       const reasons = [
         !folders.includes('fragments') && 'not in a fragments folder',
         segments.some((segment) => getSegmentIssues(segment).length) && 'naming',
@@ -96,7 +103,11 @@ export function checkFragmentPlacement(fragments = [], localeKeys = []) {
 }
 
 export function runChecks({ area = document, pathname = window.location.pathname } = {}) {
-  const localeKeys = Object.keys(getConfig().locales ?? {}).filter(Boolean);
+  const { locales, languages } = getConfig();
+  const localeKeys = [
+    ...Object.keys(locales ?? {}),
+    ...Object.keys(languages ?? {}),
+  ].filter(Boolean);
   const segments = toSegments(pathname, localeKeys);
   // Drafts are scratch space by design, so warnings there are noise.
   if (segments.includes('drafts')) {

@@ -9,9 +9,11 @@ const locales = (...keys) => Object.fromEntries(['', ...keys].map((key) => [key,
 
 describe('preflight taxonomy checks', () => {
   describe('toSegments', () => {
-    it('drops a leading locale key, the extension and a trailing index', () => {
+    it('drops a leading locale key, special prefixes, the extension and a trailing index', () => {
       expect(toSegments('/de/products/photoshop.html', ['de'])).to.deep.equal(['products', 'photoshop']);
       expect(toSegments('/ae_ar/fragments/a.plain.html', ['ae_ar'])).to.deep.equal(['fragments', 'a']);
+      expect(toSegments('/langstore/en_US/products/photoshop')).to.deep.equal(['products', 'photoshop']);
+      expect(toSegments('/target-preview/de_DE/fragments/promo')).to.deep.equal(['fragments', 'promo']);
       expect(toSegments('/products/index')).to.deep.equal(['products']);
       expect(toSegments('/devices/x', ['de'])).to.deep.equal(['devices', 'x']);
     });
@@ -74,13 +76,16 @@ describe('preflight taxonomy checks', () => {
         '/fragments/products/acrobat/cta-banner',
         '/cc-shared/fragments/promos/black-friday',
         '/foo/fragments/',
+        '/fragments/index',
+        '/fragments/index.html',
+        '/cc-shared/fragments/index.plain.html',
       ));
       expect(res).to.include({ status: 'pass', description: 'Fragments are stored in a fragments folder.' });
     });
 
     it('flags misplaced and badly named fragments, showing the display path', () => {
       const res = checkFragmentPlacement([
-        ...frags('/misc/cta-banner', '/fragments/CTA_Banner', '/fragments'),
+        ...frags('/misc/cta-banner', '/fragments/CTA_Banner', '/fragments', '/misc/index'),
         { path: 'https://other.site/misc/a', pathname: '/misc/a' },
       ]);
       expect(res.status).to.equal('fail');
@@ -88,9 +93,10 @@ describe('preflight taxonomy checks', () => {
         { path: '/misc/cta-banner', reasons: ['not in a fragments folder'] },
         { path: '/fragments/CTA_Banner', reasons: ['naming'] },
         { path: '/fragments', reasons: ['not in a fragments folder'] },
+        { path: '/misc/index', reasons: ['not in a fragments folder'] },
         { path: 'https://other.site/misc/a', reasons: ['not in a fragments folder'] },
       ]);
-      expect(res.description).to.equal('4 fragments outside a fragments folder or not following the naming rules.');
+      expect(res.description).to.equal('5 fragments outside a fragments folder or not following the naming rules.');
     });
   });
 
@@ -132,6 +138,14 @@ describe('preflight taxonomy checks', () => {
         { path: 'https://main--federal--adobecom.aem.page/federal/promo', reasons: ['not in a fragments folder'] },
         { path: '/fragments/Not_Loaded', reasons: ['naming'] },
       ]);
+    });
+
+    it('drops language keys configured under config.languages and langstore prefixes', () => {
+      setConfig({ languages: { fr_CA: { ietf: 'fr-CA' } } });
+      const [langNaming] = runChecks({ area, pathname: '/fr_CA/products/photoshop' });
+      expect(langNaming.status).to.equal('pass');
+      const [storeNaming] = runChecks({ area, pathname: '/langstore/en_US/products/photoshop' });
+      expect(storeNaming.status).to.equal('pass');
     });
   });
 });
