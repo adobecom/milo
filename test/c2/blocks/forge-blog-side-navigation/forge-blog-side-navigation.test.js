@@ -1497,6 +1497,23 @@ describe('forge-blog-side-navigation section list', () => {
       .to.deep.equal(['s1', 's2', 's3', 's4']);
   });
 
+  it('labels every jump link for analytics, though the section pass skips the block once it holds related content', async () => {
+    const { main, block } = buildArticle('<h2>Key <em>takeaways</em></h2><h2>Pros &amp; cons</h2><h2>Next-gen CRM</h2>');
+    main.querySelectorAll('.forge-blog-header, .forge-blog-side-navigation')
+      .forEach((element) => { element.dataset.block = ''; });
+    block.insertAdjacentHTML('beforeend', '<div class="forge-blog-related-content" data-block=""></div>');
+    await init(block);
+    const links = [...block.querySelectorAll('nav > ul > li > a')];
+    await waitFor(() => links.every((link) => link.hasAttribute('daa-ll')));
+    main.querySelectorAll(':scope > div')
+      .forEach((section, idx) => decorateSectionAnalytics(section, idx, getConfig()));
+    // Why milo's pass misses them: the block holding the related content block loses its own.
+    expect(block.hasAttribute('data-block')).to.equal(false);
+    expect(block.hasAttribute('daa-lh')).to.equal(false);
+    expect(links.map((link) => link.getAttribute('daa-ll')))
+      .to.deep.equal(['Key_takeaways-1', 'Pros_and_cons-2', 'Next_gen_CRM-3']);
+  });
+
   it('ends the track at the article whether or not the header draws dividers', async () => {
     const style = document.createElement('style');
     style.textContent = SIDE_NAV_CSS;

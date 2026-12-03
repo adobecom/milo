@@ -451,6 +451,16 @@ export default async function init(el) {
   });
 
   const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'), nav);
+  // Section analytics skips a block that holds another block, as this one holds the related
+  // content, so the jump links carry their own labels, in the format milo's lists use.
+  import('../../../martech/attributes.js')
+    .then(({ analyticsDecorateList }) => [...list.children].forEach(analyticsDecorateList))
+    .catch((error) => {
+      window.lana?.log(`Blog side navigation analytics failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
+      });
+    });
   // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.forge-blog-related-content')
     || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
