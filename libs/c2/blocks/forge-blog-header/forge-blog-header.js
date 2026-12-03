@@ -3,9 +3,11 @@ import {
   MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
-import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText, parseDate } from './forge-blog-utils.js';
+import {
+  copyMedia, getBlogSections, getReadingTime, groupHeader, parseDate, readingTimePlaceholder,
+  setPlaceholderText,
+} from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
   'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
@@ -316,47 +318,46 @@ function decorateAuthor(data, authorLinkEnabled) {
   return author;
 }
 
-function formatDate(value, config) {
-  if (!value) return '';
+// Dates show month first, MM/DD/YYYY, on every page locale. The parts are the UTC day parseDate
+// read, so neither the browser's locale nor its time zone moves them. A value parseDate can't read
+// shows as authored, as text.
+function buildDate(value) {
   const date = parseDate(value);
-  if (!date) return value;
-  const options = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' };
-  return new Intl.DateTimeFormat(config.locale?.ietf || 'en-US', options).format(date);
+  if (!date) return document.createTextNode(value);
+  const year = String(date.getUTCFullYear()).padStart(4, '0');
+  const [month, day] = [date.getUTCMonth() + 1, date.getUTCDate()]
+    .map((part) => String(part).padStart(2, '0'));
+  const time = createTag('time', { datetime: `${year}-${month}-${day}` });
+  time.textContent = `${month}/${day}/${year}`;
+  return time;
 }
 
-// replaceKey returns the key with spaces for dashes when no placeholder sheet has the row.
-async function getUpdatedLabel(config) {
-  const key = 'blog-updated';
-  const label = await replaceKey(key, config);
-  return label === key.replaceAll('-', ' ') ? 'Updated:' : label;
-}
-
-async function buildEyebrow(config, readingTime) {
+function buildEyebrow(config, readingTime) {
   const eyebrow = createTag('p', { class: 'blog-header-eyebrow eyebrow' });
+  const addPart = (name) => eyebrow.appendChild(createTag('span', { class: `blog-header-eyebrow-${name}` }));
+  const localize = (node, placeholder) => setPlaceholderText(node, placeholder, config)
+    .catch((error) => logError(`placeholder ${placeholder.key} failed: ${error.message}`));
 
-  let startText = getMetadata('eyebrow-start');
-  if (!startText) {
-    const published = formatDate(getMetadata('publication-date'), config);
-    const updated = formatDate(getMetadata('updated-date'), config);
-    // Only an updated date carries a label. The placeholder value carries its own punctuation
-    // (for example "Updated:"), so each locale places its colon.
-    const updatedText = updated ? `[${await getUpdatedLabel(config)} ${updated}]` : '';
-    startText = [published, updatedText].filter(Boolean).join(' ');
+  const authoredStart = getMetadata('eyebrow-start');
+  const published = getMetadata('publication-date');
+  const updated = getMetadata('updated-date');
+  if (authoredStart) {
+    addPart('start').textContent = authoredStart;
+  } else if (published || updated) {
+    const start = addPart('start');
+    if (published) start.append(buildDate(published));
+    if (updated) {
+      // Only an updated date carries a label. The placeholder value carries its own punctuation
+      // (for example "Updated:"), so each locale places its colon.
+      const label = document.createTextNode('');
+      start.append(published ? ' [' : '[', label, ' ', buildDate(updated), ']');
+      localize(label, { key: 'blog-updated', english: 'Updated:' });
+    }
   }
 
-  let endText = getMetadata('eyebrow-end');
-  if (!endText && readingTime > 0) endText = await getReadingTimeText(readingTime, config);
-
-  if (startText) {
-    const start = createTag('span', { class: 'blog-header-eyebrow-start' });
-    start.textContent = startText;
-    eyebrow.append(start);
-  }
-  if (endText) {
-    const end = createTag('span', { class: 'blog-header-eyebrow-end' });
-    end.textContent = endText;
-    eyebrow.append(end);
-  }
+  const authoredEnd = getMetadata('eyebrow-end');
+  if (authoredEnd) addPart('end').textContent = authoredEnd;
+  else if (readingTime > 0) localize(addPart('end'), readingTimePlaceholder(readingTime));
   return eyebrow;
 }
 
@@ -425,24 +426,33 @@ function decorateContent(container) {
   container.replaceChildren(...[titleRow, summaryRow, media].filter(Boolean));
 }
 
-async function buildByline(authorsData, config) {
+function buildByline(authorsData, config) {
   const authorLinkEnabled = getMetadata('article-author-link') !== 'off';
   const authors = createTag('div', { class: 'blog-header-authors' });
   authorsData.forEach((data) => authors.append(decorateAuthor(data, authorLinkEnabled)));
-  const shareButton = await buildShareButton(config);
-  return createTag('div', { class: 'blog-header-byline' }, [authors, shareButton]);
+  return createTag('div', { class: 'blog-header-byline' }, [authors, buildShareButton(config)]);
 }
 
 async function decorateArticleSchema(el, authorsData) {
   const url = getSchemaUrl();
   if (!url) return;
-  const profiles = await Promise.all(authorsData.slice(0, 2).map(({ href }) => (
+  const bylineAuthors = authorsData.slice(0, 2);
+  const profiles = await Promise.all(bylineAuthors.map(({ href }) => (
     href ? fetchAuthorProfile(resolveUrl(href, window.location.href)) : null
   )));
   if (!el.isConnected) return;
   const authors = [];
-  profiles.forEach((profile) => {
-    if (!profile?.schema) return;
+  profiles.forEach((profile, index) => {
+    if (!profile?.schema) {
+      // No page, or one that can't describe one person (a combined page): name them as the
+      // byline shows them, unsplit. A byline still showing its link's URL names nobody.
+      const { name, needsName } = bylineAuthors[index];
+      const shown = needsName ? profile?.name : name;
+      if (shown && !authors.some((person) => person.name === shown)) {
+        authors.push({ '@type': 'Person', name: shown });
+      }
+      return;
+    }
     if (authors.some((person) => person['@id'] === profile.schema['@id'])) {
       logError(`duplicate author profile omitted from schema: ${profile.schema.url}`);
       return;
@@ -602,6 +612,7 @@ function decorateProgressBar(el, main) {
 }
 
 export default async function init(el) {
+  groupHeader(el);
   const main = el.closest('main');
   const readingTime = main ? getReadingTime(main) : 0;
   window.sessionStorage.setItem('blog-reading-time', readingTime);
@@ -618,29 +629,28 @@ export default async function init(el) {
   el.append(content);
   decorateViewportContent(content, decorateContent);
 
-  const [eyebrow, byline] = await Promise.all([
-    buildEyebrow(config, readingTime),
-    buildByline(authorsData, config),
-  ]);
-
-  el.prepend(eyebrow);
-  el.append(byline);
+  // Placeholder text swaps in when the sheet answers, so the header paints without waiting for it.
+  el.prepend(buildEyebrow(config, readingTime));
+  el.append(buildByline(authorsData, config));
   decorateDividers(el);
   decorateProgressBar(el, main);
   decorateArticleSchema(el, authorsData).catch((error) => logError(`schema failed: ${error.message}`));
 
   const loadNavigation = () => {
-    if (el.classList.contains('no-side-nav')) return;
-    if (!el.isConnected || main?.querySelector('.forge-blog-side-navigation')) return;
+    if (el.classList.contains('no-side-nav')) return undefined;
+    if (!el.isConnected || main?.querySelector('.forge-blog-side-navigation')) return undefined;
     const navigation = createTag('div', { class: 'forge-blog-side-navigation' });
     el.after(navigation);
-    loadBlock(navigation).catch((error) => logError(`side navigation failed: ${error.message}`));
+    return loadBlock(navigation)
+      .catch((error) => logError(`side navigation failed: ${error.message}`));
   };
 
-  if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
-    loadNavigation();
-  }
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
+  if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
+    // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
+    // its first pass, which place the article and reserve the jump section, so it never moves.
+    await loadNavigation();
+  }
 
   return readingTime;
 }

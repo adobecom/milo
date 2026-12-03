@@ -40,6 +40,33 @@ describe('quote', () => {
     expect(quote.textContent).to.equal('A bold claim.');
   });
 
+  it('keeps an emphasised sentence and the links inside it', () => {
+    const el = makeBlock('<em>Want a deeper look? Get the <a href="https://example.com/checker">checker</a>. Or <a href="#talk-to-our-team">talk to our team</a> for more.</em>');
+    init(el);
+
+    const quote = el.querySelector('blockquote.quote-copy > p');
+    expect(quote.textContent).to.equal('Want a deeper look? Get the checker. Or talk to our team for more.');
+    expect([...quote.querySelectorAll(':scope > em > a')].map((a) => a.getAttribute('href')))
+      .to.deep.equal(['https://example.com/checker', '#talk-to-our-team']);
+    expect(el.querySelector('.con-button')).to.not.exist;
+  });
+
+  it('keeps links that share an attribution line with text', () => {
+    const el = makeBlock('<p>Quote.</p><p><strong>Ana Lee, <a href="https://example.com/co">Example Co</a></strong></p><p>Lead at <a href="https://example.com/team"><strong>Example</strong></a></p>');
+    init(el);
+
+    expect(el.querySelector('.quote-name').textContent).to.equal('Ana Lee, Example Co');
+    expect(el.querySelector('.quote-role').textContent).to.equal('Lead at Example');
+    expect(el.querySelector('.con-button')).to.not.exist;
+  });
+
+  it('still makes a button of a line that is only an emphasised link', () => {
+    const el = makeBlock('<p>Quote.</p><p><em><a href="https://example.com/story">Read the story</a></em></p>');
+    init(el);
+
+    expect(el.querySelector('.quote-name > a.con-button').textContent).to.equal('Read the story');
+  });
+
   it('decorates a wrapped quote and its attribution as before', () => {
     const el = makeBlock('<p>Wrapped quote.</p><p>Name</p><p>Role</p>');
     init(el);

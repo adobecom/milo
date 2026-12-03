@@ -85,6 +85,54 @@ describe('forge-blog-article rail and page end', () => {
     }
   });
 
+  it('floats the phone bar as a glass card 8px in from the sides, 66px tall closed, its rows 8px apart open', async () => {
+    const block = document.querySelector('.forge-blog-side-navigation');
+    const nav = block.querySelector('nav');
+    const toggle = nav.querySelector('.blog-side-navigation-toggle');
+    const rows = [...nav.querySelectorAll(':scope > ul > li')];
+    const offset = (element) => element.getBoundingClientRect().top
+      - nav.getBoundingClientRect().top;
+    const height = (element) => element.getBoundingClientRect().height;
+    const weights = () => rows.filter((row) => !row.hidden)
+      .map((row) => getComputedStyle(row.querySelector('a')).fontWeight);
+    const shadow = 'rgba(0, 0, 0, 0.08) 0px 3px 6px 0px, rgba(0, 0, 0, 0.07) 0px 11px 11px 0px, '
+      + 'rgba(0, 0, 0, 0.04) 0px 24px 14px 0px, rgba(0, 0, 0, 0.01) 0px 43px 17px 0px, rgba(0, 0, 0, 0) 0px 67px 19px 0px';
+    const actual = {};
+    const expected = {};
+    nav.classList.add('is-floating');
+    try {
+      for (const width of [375, 1023]) {
+        await setViewport({ width, height: 800 });
+        const track = block.getBoundingClientRect();
+        const card = nav.getBoundingClientRect();
+        toggle.setAttribute('aria-expanded', 'false');
+        rows.slice(1).forEach((row) => { row.hidden = true; });
+        const closed = [height(nav), offset(toggle), ...weights()];
+        toggle.setAttribute('aria-expanded', 'true');
+        rows.forEach((row) => { row.hidden = false; });
+        actual[width] = {
+          inset: [card.left - track.left, track.right - card.right],
+          look: pick(nav, ['padding', 'borderTopLeftRadius', 'borderBottomRightRadius', 'backgroundColor', 'backdropFilter', 'boxShadow', 'borderBottomStyle']),
+          closed,
+          open: [height(nav), getComputedStyle(nav.querySelector('ul')).rowGap, ...rows.map(height),
+            offset(toggle) - offset(rows[0]), ...weights()],
+        };
+        // Open: 12 + 48 + 2 x (8 + 32) + 12.
+        expected[width] = {
+          inset: [8, 8],
+          look: ['12px', '16px', '16px', tokenColor('--s2a-color-transparent-white-64'), 'blur(128px)', shadow, 'none'],
+          closed: [66, 17, '700'],
+          open: [152, '8px', 48, 32, 32, 8, '700', '400', '400'],
+        };
+      }
+    } finally {
+      nav.classList.remove('is-floating');
+      toggle.setAttribute('aria-expanded', 'true');
+      rows.forEach((row) => { row.hidden = false; });
+    }
+    expect(actual).to.deep.equal(expected);
+  });
+
   it('sets the related cards 68px tall with a 60px image and two 14/18 title lines, 40px below the jump box', async () => {
     await setViewport({ width: 1440, height: 800 });
     const related = document.querySelector('.forge-blog-related-content');
@@ -122,25 +170,31 @@ describe('forge-blog-article rail and page end', () => {
   it('runs the closing Aside edge to edge in black on the page grid', async () => {
     const inner = document.querySelector('[data-footer-promo] .aside-c2 .inner');
     const black = 'rgb(0, 0, 0)';
+    const actual = {};
+    const expected = {};
     for (const [width, padding, start, end] of [
       [375, '64px 24px 0px', 'auto', 'auto'],
-      [800, '80px 106px 0px', '1', 'span 5'],
+      [1023, '64px 24px 0px', 'auto', 'auto'],
+      [1024, '80px 106px 0px', '1', 'span 5'],
       [1440, '128px 128px 0px', '2', 'span 4'],
+      [1441, '128px 160px 0px', '2', 'span 4'],
       [1920, '128px 160px 0px', '2', 'span 4'],
     ]) {
       await setViewport({ width, height: 800 });
-      expect([
+      actual[width] = [
         ...pick(inner, ['padding', 'borderTopLeftRadius', 'backgroundColor']),
         getComputedStyle(inner.querySelector('.background')).borderTopLeftRadius,
-        ...(width < 768 ? ['auto', 'auto'] : pick(inner.querySelector('.foreground'), ['gridColumnStart', 'gridColumnEnd'])),
-      ], `at ${width}px`).to.deep.equal([padding, '0px', black, '0px', start, end]);
+        ...(width < 1024 ? ['auto', 'auto'] : pick(inner.querySelector('.foreground'), ['gridColumnStart', 'gridColumnEnd'])),
+      ];
+      expected[width] = [padding, '0px', black, '0px', start, end];
     }
+    expect(actual).to.deep.equal(expected);
   });
 
-  it('leaves 24px under the last block on phones, 48px from 768 and 80px from 1920', async () => {
+  it('leaves 24px under the last block on phones, 48px from 1024 and 80px from 1441', async () => {
     const end = document.querySelector('main > .blog-article-end');
     const [text, last] = end.querySelectorAll('.content > p');
-    for (const [width, space] of [[375, '24px'], [800, '48px'], [1440, '48px'], [1920, '80px']]) {
+    for (const [width, space] of [[375, '24px'], [1023, '24px'], [1024, '48px'], [1440, '48px'], [1441, '80px'], [1920, '80px']]) {
       await setViewport({ width, height: 800 });
       expect(getComputedStyle(end).paddingBottom, `at ${width}px`).to.equal(space);
       expect(end.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom, `at ${width}px`).to.equal(parseFloat(space));

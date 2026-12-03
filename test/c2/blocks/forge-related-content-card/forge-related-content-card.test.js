@@ -186,7 +186,7 @@ describe('forge-related-content-card', () => {
       });
     });
 
-    it('draws the card on the subtle fill with a 1px gray-400 stroke inside its 12px corners', async () => {
+    it('draws the card on the subtle fill with a 1px disabled-border stroke inside its 12px corners', async () => {
       const block = document.querySelector('#card-link');
       await init(block);
       const link = block.querySelector('.related-content-card-link');
@@ -200,7 +200,7 @@ describe('forge-related-content-card', () => {
       expect(card.maxWidth).to.equal('none');
     });
 
-    it('lays the card out at the Figma sizes on phones and from 768px', async () => {
+    it('lays the card out at the Figma sizes below 1024px and from 1024px', async () => {
       const { innerWidth: width, innerHeight: height } = window;
       const block = document.querySelector('#card-link');
       block.style.width = '327px';
@@ -215,7 +215,10 @@ describe('forge-related-content-card', () => {
         const cardWidth = card.getBoundingClientRect().width;
         expect(image.getBoundingClientRect().width).to.equal(cardWidth - 202);
         expect(getComputedStyle(copy).padding).to.equal('16px');
-        await setViewport({ width: 1000, height });
+        await setViewport({ width: 1023, height });
+        expect(copy.getBoundingClientRect().width).to.equal(202);
+        expect(getComputedStyle(copy).padding).to.equal('16px');
+        await setViewport({ width: 1024, height });
         block.style.width = '621px';
         expect(image.getBoundingClientRect().width).to.equal(116);
         const cardHeight = card.getBoundingClientRect().height;
@@ -242,7 +245,9 @@ describe('forge-related-content-card', () => {
         await setViewport({ width: 375, height });
         expect([label.fontSize, label.lineHeight, label.marginBottom])
           .to.deep.equal(['16px', '20px', '24px']);
-        await setViewport({ width: 1000, height });
+        await setViewport({ width: 1023, height });
+        expect([label.fontSize, label.lineHeight]).to.deep.equal(['16px', '20px']);
+        await setViewport({ width: 1024, height });
         expect([label.fontSize, label.lineHeight]).to.deep.equal(['18px', '24px']);
         await setViewport({ width: 1440, height });
         expect([label.fontSize, label.lineHeight]).to.deep.equal(['20px', '24px']);
@@ -270,6 +275,8 @@ describe('forge-related-content-card', () => {
 
     ['ja', 'ja-JP', 'ko', 'ko-KR', 'ar', 'en-US'].forEach((language) => {
       it(`uses the card title type and a two-line title clamp (${language})`, async () => {
+        const { innerWidth: width, innerHeight: height } = window;
+        await setViewport({ width: 1024, height });
         const block = document.querySelector('#card-data');
         block.lang = language;
         block.style.width = '320px';
@@ -290,6 +297,9 @@ describe('forge-related-content-card', () => {
           .to.be.closeTo(parseFloat(style.lineHeight) * 2, 0.05);
         expect(title.scrollHeight).to.be.greaterThan(title.clientHeight);
         expect(title.textContent).to.equal(titleText);
+        await setViewport({ width: 1023, height });
+        expect([getComputedStyle(title).fontSize, getComputedStyle(title).lineHeight]).to.deep.equal(['16px', '16px']);
+        await setViewport({ width, height });
       });
     });
   });
@@ -493,7 +503,8 @@ describe('forge-related-content-card', () => {
     expect(fetchStub.called).to.be.false;
   });
 
-  // A C2 article: its own header block, section metadata and card metadata are not copy.
+  // A C2 article: its own header block, section metadata and card metadata are not copy, and
+  // neither is the blog-layout-end section, the first one past the article.
   [[200, 1], [201, 2]].forEach(([copyWords, minutes]) => {
     it(`agrees with the header on a Japanese article of ${copyWords} words`, async () => {
       config.locale = { ...config.locale, ietf: 'ja-JP' };
@@ -506,9 +517,12 @@ describe('forge-related-content-card', () => {
         + '<div><div><h1>\u732b\u306e\u8a18\u4e8b</h1></div></div>'
         + '<div><div>\u732b\u306b\u3064\u3044\u3066\u3002</div></div></div></div>'
         + `<div class="section"><p>${word.repeat(copyWords - 80)}</p><ul><li>${word.repeat(80)}</li></ul>`
-        + '<div class="section-metadata"><div><div>style</div><div>blog-layout-end</div></div></div></div>'
+        + '<div class="section-metadata"><div><div>style</div><div>xl spacing</div></div></div></div>'
         + '<div class="section"><div class="card-metadata"><div><div>Title</div>'
-        + '<div>\u732b\u306e\u8a18\u4e8b</div></div></div></div></main></body></html>';
+        + '<div>\u732b\u306e\u8a18\u4e8b</div></div></div></div>'
+        + `<div class="section"><p>${word.repeat(50)}</p>`
+        + '<div class="section-metadata"><div><div>style</div><div>blog-layout-end</div></div></div></div>'
+        + '</main></body></html>';
       fetchStub.restore();
       stubFetch({ '/mock/full-article': article });
       const block = document.querySelector('#card-link');

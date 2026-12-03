@@ -23,6 +23,8 @@ const type = (el) => {
 
 describe('forge-blog-article template: blocks in the article', () => {
   let table;
+  let wide;
+  let narrow;
 
   before(async () => {
     setConfig({ miloLibs: '/libs', codeRoot: '/test/templates/forge-blog-article/mocks' });
@@ -30,11 +32,14 @@ describe('forge-blog-article template: blocks in the article', () => {
     document.body.innerHTML = await readFile({ path: './mocks/content-blocks.html' });
     await loadTemplate();
     await Promise.all(['comparison-table-c2', 'quote', 'forge-tag-cta', 'rich-content', 'faq'].map(loadBlockStyle));
-    table = document.querySelector('main .comparison-table-c2');
+    [table, wide, narrow] = document.querySelectorAll('main .comparison-table-c2');
+    // The block decorates the authored 4- and 2-column tables after the template has loaded.
+    const { default: initTable } = await import('../../../libs/c2/blocks/comparison-table-c2/comparison-table-c2.js');
+    [wide, narrow].forEach(initTable);
   });
 
   afterEach(async () => {
-    await setViewport({ width: 800, height: 600 });
+    await setViewport({ width: 1024, height: 600 });
   });
 
   it('draws the comparison table as one card of hairline cells with a tinted label column', async () => {
@@ -86,22 +91,84 @@ describe('forge-blog-article template: blocks in the article', () => {
     expect(css(cell.querySelector('p')).color).to.equal('rgb(0, 0, 0)');
     expect(css(heading).color).to.equal('rgb(0, 0, 0)');
 
-    await setViewport({ width: 800, height: 600 });
+    await setViewport({ width: 1024, height: 600 });
     expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '18px']);
+    await setViewport({ width: 1023, height: 600 });
+    expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '16px']);
     await setViewport({ width: 375, height: 800 });
     expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '16px']);
     expect(css(heading).textAlign).to.equal('center');
   });
 
-  it('stacks each row label over its values on phones, at the start of a full-width band', async () => {
+  it('keeps every column on phones, each at least 140 wide, scrolling inside the table only when they do not fit', async () => {
+    const frames = () => new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+    const columns = (el) => [el.querySelector('.header-content'), ...el.querySelectorAll('.ct-header-item-card')];
+    const widths = (el) => columns(el).map((cell) => box(cell).width);
+    const scroller = (el) => ['tabindex', 'role', 'aria-label'].map((name) => el.getAttribute(name));
+
     await setViewport({ width: 375, height: 800 });
-    const row = table.querySelector('.table-row:not(.accessibility-header-row)');
-    const label = row.querySelector('.table-row-header');
-    const [first, second] = row.querySelectorAll('.table-cell');
-    expect(box(label).width).to.be.closeTo(box(row).width, 0.5);
-    expect(css(label).textAlign).to.equal('start');
-    expect(box(first).top).to.be.at.least(box(label).bottom - 0.5);
-    expect(box(first).top).to.equal(box(second).top);
+    await frames();
+    // Every table spans the article column (the mock's is 359 wide; a page's is 327).
+    const column = box(table.closest('.section')).width;
+    expect([table, wide, narrow].map((el) => box(el).width)).to.deep.equal(Array(3).fill(column));
+    // Two columns fit the column: they share it, and nothing scrolls.
+    expect(widths(narrow)).to.deep.equal([(column - 2) / 2, (column - 2) / 2]);
+    expect(narrow.scrollWidth).to.equal(narrow.clientWidth);
+    expect(scroller(narrow)).to.deep.equal([null, null, null]);
+    // Three and four do not: each keeps 140, and the table scrolls in its own box, never the page.
+    expect(widths(table)).to.deep.equal([140, 140, 140]);
+    expect(widths(wide)).to.deep.equal([140, 140, 140, 140]);
+    expect([table.scrollWidth, wide.scrollWidth]).to.deep.equal([420, 560]);
+    expect(css(wide).overflowX).to.equal('auto');
+    expect(document.documentElement.scrollWidth).to.equal(375);
+    // A table that scrolls takes focus, named by the heading before it when there is one.
+    expect(scroller(wide)).to.deep.equal(['0', 'region', 'CDP vs. CRM vs. DMP']);
+    expect(scroller(table)).to.deep.equal(['0', null, null]);
+    // Each row reads across: the label in the first column, each value under its header.
+    const row = [...wide.querySelector('.table-row:not(.accessibility-header-row)').children];
+    expect(row.map((cell) => box(cell).top)).to.deep.equal(Array(4).fill(box(row[0]).top));
+    columns(wide).forEach((head, index) => {
+      expect(box(row[index]).left).to.be.closeTo(box(head).left, 0.5);
+      expect(box(row[index]).width).to.be.closeTo(box(head).width, 0.5);
+    });
+    expect(css(row[0]).textAlign).to.equal('start');
+    // The block hides columns past the second on phones and adds pickers; the blog shows them all.
+    expect(wide.querySelectorAll('.hidden').length).to.be.above(0);
+    [...wide.querySelectorAll('.ct-header-item-card, .table-cell')].forEach((cell) => expect(css(cell).display).to.not.equal('none'));
+    expect(wide.querySelectorAll('.accessibility-header-cell[role="columnheader"]').length).to.equal(3);
+    [...wide.querySelectorAll('.accessibility-header-cell')].forEach((cell) => expect(css(cell).display).to.equal('block'));
+    [...wide.querySelectorAll('.mobile-filter-select')].forEach((select) => expect(css(select).display).to.equal('none'));
+    expect(getComputedStyle(wide.querySelector('.mobile-title-row'), '::after').display).to.equal('none');
+
+    // Wider windows fit every column, so nothing scrolls and no table is a stop for the keyboard.
+    for (const width of [899, 900, 1023, 1024]) {
+      await setViewport({ width, height: 800 });
+      await frames();
+      [table, wide, narrow].forEach((el) => {
+        const [first, ...rest] = widths(el);
+        rest.forEach((w) => expect(w, `at ${width}px`).to.be.closeTo(first, 0.5));
+        expect(first * (rest.length + 1), `at ${width}px`).to.be.closeTo(box(el).width - 2, 0.5);
+        expect(el.scrollWidth, `at ${width}px`).to.equal(el.clientWidth);
+        expect(scroller(el), `at ${width}px`).to.deep.equal([null, null, null]);
+      });
+    }
+  });
+
+  it('fills the article column from 900, even when its columns would fit in less', async () => {
+    // On pages the article section is a grid (section metadata's grid-width-10), where the block's
+    // auto margins would shrink a table to its content and centre it.
+    const sections = [...new Set([table, wide, narrow].map((el) => el.parentElement))];
+    sections.forEach((section) => { section.style.display = 'grid'; });
+    for (const width of [900, 1023, 1024, 1440]) {
+      await setViewport({ width, height: 800 });
+      [table, wide, narrow].forEach((el) => {
+        expect(box(el).width, `at ${width}px`).to.equal(parseFloat(css(el.parentElement).width));
+        expect(box(el).left, `at ${width}px`).to.equal(box(el.parentElement).left);
+      });
+    }
+    sections.forEach((section) => section.style.removeProperty('display'));
   });
 
   it('shows a single group without its toggle row, even when it is authored closed', () => {
@@ -211,18 +278,26 @@ describe('forge-blog-article template: blocks in the article', () => {
     }
   });
 
-  it('sets the FAQ with hairlines over the list and under every item, and answers in the default colour', () => {
+  it('sets the FAQ with a hairline over the list, a subtle one under every item but the last, and answers in the default colour', async () => {
     const faq = document.querySelector('main .faq');
     const items = [...faq.querySelectorAll('.faq-item')];
-    expect([css(faq).borderTopWidth, css(faq).borderTopStyle, css(faq).borderTopColor]).to.deep.equal(['1px', 'solid', 'rgba(0, 0, 0, 0.12)']);
-    items.forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(0, 0, 0, 0.12)'));
+    const edge = (item) => ['Width', 'Style', 'Color'].map((part) => css(item)[`borderBottom${part}`]);
+    expect(items.length).to.be.at.least(2);
+    for (const width of [375, 1023, 1024, 1440]) {
+      await setViewport({ width, height: 800 });
+      expect([css(faq).borderTopWidth, css(faq).borderTopStyle, css(faq).borderTopColor]).to.deep.equal(['1px', 'solid', 'rgba(0, 0, 0, 0.12)']);
+      // The first item gets the line too, open or closed; the list ends without one.
+      items.slice(0, -1).forEach((item) => expect(edge(item), `at ${width}px`).to.deep.equal(['1px', 'solid', 'rgb(218, 218, 218)']));
+      expect(edge(items.at(-1)).slice(0, 2), `at ${width}px`).to.deep.equal(['0px', 'none']);
+    }
     expect(css(faq.querySelector('.faq-panel')).color).to.equal('rgb(0, 0, 0)');
 
     const section = faq.closest('.section');
     section.classList.add('dark');
     try {
       expect(css(faq).borderTopColor).to.equal('rgba(255, 255, 255, 0.12)');
-      items.forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(255, 255, 255, 0.12)'));
+      items.slice(0, -1).forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(255, 255, 255, 0.12)'));
+      expect(css(items.at(-1)).borderBottomStyle).to.equal('none');
     } finally {
       section.classList.remove('dark');
     }
@@ -257,13 +332,48 @@ describe('forge-blog-article template: blocks in the article', () => {
     }
   });
 
-  it('keeps the FAQ answer in the question\'s column on phones', async () => {
+  it('keeps the FAQ answer in the question\'s column on phones, up to the block\'s 548px', async () => {
     const item = document.querySelector('main .faq-item');
     const panel = item.querySelector('.faq-panel');
     await setViewport({ width: 375, height: 800 });
     expect(box(panel).width).to.be.closeTo(box(item).width - 52, 0.5);
+    // 768 to 1023 is the phone layout on a wider column: the answer stops at 548, as from 1024.
+    await setViewport({ width: 1023, height: 800 });
+    expect(box(item).width - 52).to.be.above(548);
+    expect(box(panel).width).to.be.closeTo(548, 0.5);
     await setViewport({ width: 1440, height: 900 });
     expect(css(panel).maxInlineSize).to.equal('548px');
+  });
+
+  it('keeps the text, the takeaways and the quote to 708px on the phone layout\'s wider column', async () => {
+    const line = 'Body copy long enough to fill the widest phone column, at 1023px, and wrap. '.repeat(3);
+    const section = document.createElement('div');
+    section.className = 'section blog-article-section';
+    section.innerHTML = `<div class="forge-ai-summary"><div class="ai-summary-content"><div><ul><li>${line}</li></ul></div></div></div>
+      <div class="content"><h2>A heading runs the column</h2><p>${line}</p><ul><li>${line}</li></ul><ol><li>${line}</li></ol></div>`;
+    document.querySelector('main > .blog-divider-frame').after(section);
+    const quote = document.querySelector('main .quote');
+    const copy = quote.querySelector('.quote-copy p');
+    const said = copy.textContent;
+    copy.textContent = line;
+    const prose = [...section.querySelectorAll('.content > :not(h2)')];
+    const text = [section.querySelector('.ai-summary-content ul'), ...prose, quote.querySelector('.quote-copy')];
+    const widths = (els = text) => els.map((el) => Math.round(box(el).width));
+    const heading = () => Math.round(box(section.querySelector('h2')).width);
+    try {
+      await setViewport({ width: 375, height: 800 });
+      expect(widths()).to.deep.equal(text.map(heading));
+      await setViewport({ width: 1023, height: 800 });
+      expect(heading()).to.be.above(708);
+      expect(box(quote).width).to.be.above(708);
+      expect(widths()).to.deep.equal(text.map(() => 708));
+      // From 1024 the column's slack caps the column, headings too (the frame test measures it).
+      await setViewport({ width: 1024, height: 800 });
+      expect(widths(prose)).to.deep.equal(prose.map(heading));
+    } finally {
+      section.remove();
+      copy.textContent = said;
+    }
   });
 
   it('adds no space above whatever opens the article, and keeps the section space for later headings', async () => {

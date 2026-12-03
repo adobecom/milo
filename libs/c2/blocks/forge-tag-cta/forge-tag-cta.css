@@ -72,7 +72,7 @@
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   .forge-tag-cta .tag-cta-heading {
     font-size: var(--s2a-font-size-3xl);
   }

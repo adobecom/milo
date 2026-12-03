@@ -1,15 +1,28 @@
-import { createTag, getConfig, loadBlock, MILO_EVENTS, scrollToHashedElement } from '../../../utils/utils.js';
+import { createTag, getConfig, loadBlock, MILO_EVENTS } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
-import { getBlogSections } from '../forge-blog-header/forge-blog-utils.js';
+import { getBlogSections, groupHeader } from '../forge-blog-header/forge-blog-utils.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
 const pendingInitializations = new WeakMap();
+const pendingMeasures = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
 // Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
 const SCROLL_GAP = 24;
+// A jump has landed once the page holds still this many frames (where there is no scrollend, or
+// the page never moved), or after this many milliseconds at most.
+const STILL_FRAMES = 10;
+const LANDING_LIMIT = 3000;
+// Pixels the page may sit off a jump's path and still count as on it, and a heading from its place.
+const LANDING_SLACK = 2;
+const HEADING_SLACK = 1;
+let latestJump = 0;
 // Section headings: the article's own copy, and the copy blocks that hold article sections.
 const SECTION_HEADINGS = ':scope > .content h2, :scope > .rich-content h2, :scope > .aside-c2 h2';
+// Authored jump labels name the article text's H2s in order, as on C1 pages, so a list written
+// there lands on the same headings. Headings in the copy blocks keep their own text. A section
+// still waiting to load has its text unwrapped.
+const LABELLED_HEADINGS = ':scope > h2, :scope > .content h2';
 
 function getAuthoredConfig(block) {
   if (!authoredConfigs.has(block)) {
@@ -45,22 +58,119 @@ function isUniqueId(id, heading) {
     && document.querySelectorAll(`#${CSS.escape(id)}`).length === 1;
 }
 
+const closedBarHeights = new WeakMap();
+
 // The space the sticking navigation takes from the page: the bar's height while it floats,
 // else the bar's least height, as the open section in flow becomes that bar once it sticks.
+// The floating list opens over the page, so while it is open the bar keeps its closed height:
+// opening it moves no heading's margin and keeps the current section.
 function getBarHeight(nav) {
   const style = getComputedStyle(nav);
   if (style.position !== 'sticky') return 0;
   const { height } = nav.getBoundingClientRect();
-  return nav.classList.contains('is-floating') ? height : parseFloat(style.minBlockSize) || height;
+  const least = parseFloat(style.minBlockSize) || height;
+  if (!nav.classList.contains('is-floating')) return least;
+  if (nav.querySelector('.blog-side-navigation-toggle')?.getAttribute('aria-expanded') !== 'true') {
+    closedBarHeights.set(nav, height);
+    return height;
+  }
+  return closedBarHeights.get(nav) ?? least;
 }
 
-function scrollToSection(heading, block) {
-  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? 'instant' : 'smooth';
-  const offset = getBarHeight(block.querySelector('nav')) + SCROLL_GAP;
-  // Kept author ids need not be valid selectors (e.g. "2024-trends"); escape before the lookup.
-  const hash = `#${encodeURIComponent(CSS.escape(heading.id))}`;
-  return scrollToHashedElement(hash, document, behavior, offset);
+// Lenis, milo's smooth scroll on C2 pages, takes every wheel on the window and scrolls the page,
+// so a rail or an open list taller than the viewport never scrolled with the wheel. A wheel that
+// a scroller in the block can still take stays with it; at the scroller's end it reaches the page.
+function keepWheelInScrollers(block) {
+  block.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || !event.deltaY) return;
+    for (let node = event.target; node instanceof Element; node = node.parentElement) {
+      const room = event.deltaY > 0
+        ? node.scrollHeight - node.clientHeight - node.scrollTop >= 1
+        : node.scrollTop >= 1;
+      if (room && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+        event.stopPropagation();
+        return;
+      }
+      if (node === block) return;
+    }
+  }, { passive: true });
+}
+
+// Resolves when the page stops scrolling: at scrollend, or once it holds still for a few frames.
+// Resolves true if a person scrolled, tapped or pressed a key meanwhile.
+function scrollSettled() {
+  return new Promise((resolve) => {
+    const inputs = ['wheel', 'touchstart', 'mousedown', 'keydown'];
+    const started = performance.now();
+    const start = window.scrollY;
+    // Where the browser fires scrollend, a page that moved has landed only at scrollend.
+    const ends = 'onscrollend' in window;
+    let moved = false;
+    let last = start;
+    let still = 0;
+    let frame = 0;
+    let interrupted = false;
+    const interrupt = () => { interrupted = true; };
+    const done = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scrollend', done);
+      inputs.forEach((type) => window.removeEventListener(type, interrupt, true));
+      resolve(interrupted);
+    };
+    const check = () => {
+      if (window.scrollY !== start) moved = true;
+      still = window.scrollY === last ? still + 1 : 0;
+      last = window.scrollY;
+      const landed = still >= STILL_FRAMES && !(ends && moved);
+      if (landed || performance.now() - started > LANDING_LIMIT) done();
+      else frame = requestAnimationFrame(check);
+    };
+    window.addEventListener('scrollend', done);
+    inputs.forEach((type) => {
+      window.addEventListener(type, interrupt, { capture: true, passive: true });
+    });
+    frame = requestAnimationFrame(check);
+  });
+}
+
+// Scrolls a heading to its place under the global navigation, the floating bar below 1024px and
+// the gap, and resolves true once it is there. Two things can stop a smooth scroll short of that
+// place: content above the heading that grows on the way (images and videos as they load), and
+// another script's instant scroll (milo's keyboard focus helper centres a focused heading that is
+// still off screen). So once the page stops, one instant scroll covers what is left, unless a
+// person scrolled meanwhile or the page went somewhere off the jump's path.
+async function scrollToSection(heading, block) {
+  latestJump += 1;
+  const jump = latestJump;
+  const nav = block.querySelector('nav');
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The global navigation's height, measured as milo's scrollToHashedElement measures it.
+  let navigationHeight = document.querySelector('.global-navigation')?.offsetHeight || 0;
+  const federal = getConfig().federal?.fedsGlobalNavigation;
+  if (federal) navigationHeight = (await federal)?.getGnavHeight?.() ?? navigationHeight;
+  const pageTop = () => heading.getBoundingClientRect().top + window.scrollY;
+  const target = () => pageTop() - navigationHeight - (getBarHeight(nav) + SCROLL_GAP);
+  // Where the page can go: no higher than its top, no lower than its end.
+  const reachable = () => {
+    const { scrollHeight, clientHeight } = document.scrollingElement || document.documentElement;
+    return Math.max(0, Math.min(target(), scrollHeight - clientHeight));
+  };
+  const from = window.scrollY;
+  const headingTop = pageTop();
+  const sent = reachable();
+  window.scrollTo({ top: target(), behavior: smooth ? 'smooth' : 'instant' });
+  if (!smooth) return true;
+  const interrupted = await scrollSettled();
+  if (interrupted || jump !== latestJump || !heading.isConnected) return false;
+  // Scroll anchoring moves the page by what grew above it, so the path stretches by that much.
+  const grown = pageTop() - headingTop;
+  const low = Math.min(from, sent) + Math.min(0, grown) - LANDING_SLACK;
+  const high = Math.max(from, sent) + Math.max(0, grown) + LANDING_SLACK;
+  if (window.scrollY < low || window.scrollY > high) return false;
+  if (Math.abs(reachable() - window.scrollY) > HEADING_SLACK) {
+    window.scrollTo({ top: target(), behavior: 'instant' });
+  }
+  return true;
 }
 
 // A navigation authored in its own section is not part of the article.
@@ -97,21 +207,116 @@ function unmarkArticle(main, block) {
     '--forge-blog-side-navigation-summary-offset', '--forge-blog-side-navigation-pending-rows'].forEach((name) => main.style.removeProperty(name));
 }
 
-// The rows the jump section opens with below 768px: one per section heading, or one when the
-// block is authored collapsed.
-function countPendingRows(block, sections) {
-  if (block.classList.contains('collapsed')) return 1;
-  const headings = sections.flatMap((section) => (
+// The section headings of sections still loading, whose text may not be wrapped yet.
+function getPendingHeadings(sections) {
+  return sections.flatMap((section) => (
     [...section.querySelectorAll(`:scope > h2, ${SECTION_HEADINGS}`)]
   )).filter((heading) => (
     heading.textContent.trim() && !heading.closest('nav, .fragment, [hidden], [aria-hidden="true"]')
   ));
+}
+
+// The rows the jump section opens with below 1024px: one per section heading, or one when the
+// block is authored collapsed.
+function countPendingRows(block, headings) {
+  if (block.classList.contains('collapsed')) return 1;
   return Math.max(1, headings.length);
+}
+
+// The headings the authored labels name, in order.
+function getLabelledHeadings(headings, sections) {
+  const labelled = new Set(sections.flatMap((section) => (
+    [...section.querySelectorAll(LABELLED_HEADINGS)]
+  )));
+  return headings.filter((heading) => labelled.has(heading));
+}
+
+// Each heading's title in the list: its authored label, else its own text.
+function getTitles(headings, labelledHeadings, labels) {
+  return headings.map((heading) => {
+    const labelIndex = labelledHeadings.indexOf(heading);
+    return (labelIndex >= 0 && labels[labelIndex]) || heading.textContent.trim();
+  });
 }
 
 function setSize(element, name, size) {
   const value = `${size}px`;
   if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+}
+
+// The height the panel takes above the article below 1024px, where its parts stack in flow.
+function getStackedSize(panel) {
+  return [...panel.children].reduce((total, child) => {
+    if (child.hidden || getComputedStyle(child).display === 'none') return total;
+    const style = getComputedStyle(child);
+    return total + child.offsetHeight
+      + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
+  }, 0);
+}
+
+// The jump section the list opens with, to measure while its sections load: the same label,
+// titles and toggle, without links or ids. At the top of the page the first section is current.
+function buildPendingPanel(block, label, titles) {
+  const collapsed = block.classList.contains('collapsed');
+  const items = titles.map((title, index) => {
+    const text = createTag('span', { class: 'blog-side-navigation-label' });
+    text.textContent = title;
+    const link = createTag('a', index ? null : { 'aria-current': 'location' }, text);
+    const item = createTag('li', null, link);
+    item.hidden = collapsed && index > 0;
+    return item;
+  });
+  if (items.length > 1) {
+    const icon = createTag('span', { class: 'blog-side-navigation-toggle-icon' });
+    items[0].append(createTag('button', {
+      class: 'blog-side-navigation-toggle',
+      type: 'button',
+      'aria-expanded': String(!collapsed),
+    }, icon));
+  }
+  const title = createTag('strong');
+  title.textContent = label;
+  return createTag('div', { class: 'blog-side-navigation-panel' }, [
+    createTag('p', null, title),
+    createTag('nav', null, createTag('ul', null, items)),
+  ]);
+}
+
+// Below 1024px the article keeps the jump section's measured height while its sections load,
+// so titles that wrap and authored labels do not move it. Until then it keeps the pending rows.
+function reservePending(block, headings, sections) {
+  if (!headings.length) return;
+  const main = block.closest('main');
+  const { heading, labels } = getAuthoredConfig(block);
+  const titles = getTitles(headings, getLabelledHeadings(headings, sections), labels);
+  const measure = () => {
+    pendingMeasures.delete(block);
+    if (!block.isConnected) return;
+    // The label placeholder loads with the list; its fallback takes the same one line.
+    const panel = buildPendingPanel(block, heading || 'jump to section', titles);
+    const { hidden } = block;
+    // Shown and removed in the same task, so the panel is never painted.
+    block.hidden = false;
+    block.append(panel);
+    if (getComputedStyle(panel).display === 'contents' && block.getClientRects().length) {
+      setSize(main, '--forge-blog-side-navigation-block-size', getStackedSize(panel));
+    }
+    panel.remove();
+    block.hidden = hidden;
+  };
+  const section = block.closest('.section');
+  if (!section?.dataset.status) {
+    measure();
+    return;
+  }
+  // The header's section is hidden while it loads; measure as it shows, before the article.
+  const observer = new MutationObserver(() => {
+    if (section.dataset.status) return;
+    observer.disconnect();
+    measure();
+  });
+  observer.observe(section, { attributes: true, attributeFilter: ['data-status'] });
+  pendingMeasures.set(block, () => observer.disconnect());
 }
 
 function trackActiveSection(block, headings, collapseControls, relatedContent) {
@@ -168,7 +373,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     measure = true;
     schedule();
   };
-  // Below 768px the navigation is above the article but out of flow, so the article reserves
+  // Below 1024px the navigation is above the article but out of flow, so the article reserves
   // its height. Set it from the observer, before paint, so the article never shifts.
   // The track spans from the header section to the end of the article, so the panel can
   // stick for the whole article whether or not the header draws dividers. A panel taller than
@@ -177,23 +382,18 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
   const navSection = block.closest('.section');
   const reserve = () => {
     const stacked = getComputedStyle(panel).display === 'contents';
-    // Below 768px the related cards open and close with the jump links, inside the dropdown.
+    // Below 1024px the related cards open and close with the jump links, inside the dropdown.
     const relatedParent = stacked && collapseControls ? jumpNavigation : panel;
     if (relatedContent && relatedContent.parentElement !== relatedParent) {
       relatedParent.append(relatedContent);
     }
     // The floating bar shows one row, but the jump section keeps its place in the article.
     const floating = stacked && jumpNavigation.classList.contains('is-floating');
-    const measured = stacked && !floating ? [...panel.children].reduce((total, child) => {
-      if (child.hidden || getComputedStyle(child).display === 'none') return total;
-      const style = getComputedStyle(child);
-      return total + child.offsetHeight
-        + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
-    }, 0) : 0;
+    const measured = stacked && !floating ? getStackedSize(panel) : 0;
     const size = floating ? inFlowSize : measured;
     inFlowSize = size;
     setSize(main, '--forge-blog-side-navigation-block-size', size);
-    // A key takeaways summary that opens the article stays first below 768px: the stacked
+    // A key takeaways summary that opens the article stays first below 1024px: the stacked
     // panel starts under it, and the summary reserves the panel's height below itself.
     const summary = stacked
       && main.querySelector(':scope > .blog-article-start > .forge-ai-summary:first-child');
@@ -267,8 +467,8 @@ function addCollapseControl(list, label, collapsed, nav) {
   }, icon);
   const items = [...list.children];
   items[0].append(button);
-  const tablet = window.matchMedia('(width >= 768px)');
-  // Open on load. Below 768px the bar the links float in has its own state, closed each time
+  const tablet = window.matchMedia('(width >= 1024px)');
+  // Open on load. Below 1024px the bar the links float in has its own state, closed each time
   // it starts floating; back in flow, the section is as it was.
   const expanded = { tablet: !collapsed, mobile: !collapsed, floating: false };
   let floating = false;
@@ -313,7 +513,7 @@ function addCollapseControl(list, label, collapsed, nav) {
   tablet.addEventListener('change', render);
   render();
   return {
-    // Closes the floating bar's list; the list in flow and from 768px stays as it is.
+    // Closes the floating bar's list; the list in flow and from 1024px stays as it is.
     collapse() {
       if (getState() !== 'floating') return;
       expanded.floating = false;
@@ -338,17 +538,27 @@ function addCollapseControl(list, label, collapsed, nav) {
 // A navigation authored in its own section (the C1 layout) moves next to the header, where the
 // header places the one it builds and draws the rule beside it. Related content authored beside
 // it moves too. Both stay hidden until the navigation is built, as their loading section hid them.
+// One authored in the header's section stays where it stands, inside the header's element.
 function moveToHeaderSection(block, header) {
   const section = block.closest('.section');
-  if (section === header.closest('.section')) return;
+  if (section === header.closest('.section')) {
+    if (block.parentElement !== section) return;
+    const first = [...section.children].find((child) => child === block || child.contains(header));
+    groupHeader(header);
+    if (first === block) header.before(block);
+    else header.after(block);
+    return;
+  }
   const related = section?.querySelector(':scope > .forge-blog-related-content');
   if (related) related.hidden = true;
   block.hidden = true;
+  groupHeader(header);
   header.after(block, ...(related ? [related] : []));
 }
 
 export default async function init(el) {
   sectionTrackers.get(el)?.();
+  pendingMeasures.get(el)?.();
   const main = el.closest('main');
   const header = main?.querySelector('.forge-blog-header');
   if (!header) {
@@ -371,7 +581,9 @@ export default async function init(el) {
     // Size the headings before the sections reveal, not after the navigation initializes.
     addHeadingClasses(pendingSections);
     // Reserve the open jump section, so the article stays put when the navigation renders.
-    main.style.setProperty('--forge-blog-side-navigation-pending-rows', countPendingRows(el, pendingSections));
+    const pendingHeadings = getPendingHeadings(pendingSections);
+    main.style.setProperty('--forge-blog-side-navigation-pending-rows', countPendingRows(el, pendingHeadings));
+    reservePending(el, pendingHeadings, pendingSections);
     if (pendingInitializations.has(el)) return;
     const retry = () => {
       pendingInitializations.delete(el);
@@ -403,11 +615,12 @@ export default async function init(el) {
     && !heading.closest('.forge-blog-header, nav, .fragment, [hidden], [aria-hidden="true"]')
     && el.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
   ));
+  const labelledHeadings = getLabelledHeadings(headings, articleSections);
   const { heading: authoredHeading, labels } = getAuthoredConfig(el);
   delete el.dataset.failed;
   delete el.dataset.reason;
-  if (labels.some(Boolean) && labels.length > headings.length) {
-    const message = `Blog side navigation: ${labels.length} list items for ${headings.length} headings. `
+  if (labels.some(Boolean) && labels.length > labelledHeadings.length) {
+    const message = `Blog side navigation: ${labels.length} list items for ${labelledHeadings.length} headings. `
       + 'Extra items have no destination heading and are ignored. Remove the extra items.';
     window.lana?.log(message, { tags: 'forge-blog-side-navigation', severity: 'warning' });
     if (getConfig().env?.name !== 'prod') {
@@ -428,8 +641,9 @@ export default async function init(el) {
   const nav = createTag('nav', { 'aria-label': label });
   const list = createTag('ul');
 
+  const titles = getTitles(headings, labelledHeadings, labels);
   headings.forEach((heading, index) => {
-    const title = labels[index] || heading.textContent.trim();
+    const title = titles[index];
     let { id } = heading;
     // Keep an existing anchor so deep links survive, even when the author chose a jump label.
     if (!id || !isUniqueId(id, heading)) {
@@ -451,21 +665,32 @@ export default async function init(el) {
   });
 
   const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'), nav);
+  // Section analytics skips a block that holds another block, as this one holds the related
+  // content, so the jump links carry their own labels, in the format milo's lists use.
+  import('../../../martech/attributes.js')
+    .then(({ analyticsDecorateList }) => [...list.children].forEach(analyticsDecorateList))
+    .catch((error) => {
+      window.lana?.log(`Blog side navigation analytics failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
+      });
+    });
   // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.forge-blog-related-content')
-    || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
+    || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content, :scope > .blog-header-group > .forge-blog-related-content')
     || articleSections.map((section) => section.querySelector('.forge-blog-related-content')).find(Boolean);
   nav.append(list);
   const title = createTag('strong');
   title.textContent = label;
   const panel = createTag('div', { class: 'blog-side-navigation-panel' }, [createTag('p', null, title), nav]);
   el.replaceChildren(panel);
+  keepWheelInScrollers(el);
   el.hidden = false;
   el.classList.remove('is-pending');
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
   const sectionTracker = trackActiveSection(el, headings, collapseControls, relatedContent);
-  // Below 768px the related cards sit inside the nav; their links are not in this list, so
+  // Below 1024px the related cards sit inside the nav; their links are not in this list, so
   // they keep their own navigation.
   const links = [...list.querySelectorAll(':scope > li > a')];
   nav.addEventListener('click', (event) => {
@@ -475,16 +700,18 @@ export default async function init(el) {
       || event.shiftKey || event.altKey) return;
     event.preventDefault();
     const heading = headings[index];
-    if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
+    if (collapseControls && !window.matchMedia('(width >= 1024px)').matches) {
       sectionTracker.setActiveIndex(index);
       collapseControls.collapse();
       // Settle the space the jump section reserves before measuring the scroll target.
       sectionTracker.reserve();
     }
     if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
-    scrollToSection(heading, el).then(() => {
-      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    scrollToSection(heading, el).then((landed) => {
+      // The section scrolled to is the current one, whatever the scroll position suggests.
+      if (landed) sectionTracker.setActiveIndex(index);
     }).catch((error) => {
       window.lana?.log(`Blog section scroll failed: ${error.message}`, {
         tags: 'forge-blog-side-navigation',
@@ -507,5 +734,12 @@ export default async function init(el) {
     // A malformed fragment links to no heading.
   }
   const linkedHeading = linkedId && headings.find((heading) => heading.id === linkedId);
-  if (linkedHeading) await scrollToSection(linkedHeading, el);
+  if (linkedHeading) {
+    scrollToSection(linkedHeading, el).catch((error) => {
+      window.lana?.log(`Blog section scroll failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
+      });
+    });
+  }
 }
