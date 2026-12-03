@@ -224,9 +224,10 @@ main .dark {
 }
 
 @media (width >= 1024px) {
-  /* The divider gap puts the article's and the rail's first lines a frame space under the sheet's top. */
+  /* The divider gap puts the article's and the rail's first lines a frame space under the sheet's top.
+     From here the guides take the disabled border colour; below 1024 they keep the subtle one. */
   main {
-    --forge-blog-guide-color: #b6b6b6; /* Figma's guide grey; no token */
+    --forge-blog-guide-color: var(--s2a-color-border-disabled);
     --forge-blog-header-divider-gap: calc(var(--forge-blog-frame-space) - var(--forge-blog-sheet-overlap));
   }
 
@@ -770,14 +771,18 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   }
 }
 
-/* The FAQ: a hairline over the list and under every item, the questions in the article's
-   heading type, and the answers in the body's default colour. */
+/* The FAQ: a hairline over the list and a subtle one between items (none under the last), the
+   questions in the article's heading type, and the answers in the body's default colour. */
 main .faq {
   border-block-start: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-12);
 }
 
 main .faq-item {
-  border-block-end-color: var(--s2a-color-transparent-black-12);
+  border-block-end: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+}
+
+main .faq-item:last-child {
+  border-block-end: 0;
 }
 
 .dark main .faq,

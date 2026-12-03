@@ -186,7 +186,7 @@ describe('forge-related-content-card', () => {
       });
     });
 
-    it('draws the card on the subtle fill with a 1px gray-400 stroke inside its 12px corners', async () => {
+    it('draws the card on the subtle fill with a 1px disabled-border stroke inside its 12px corners', async () => {
       const block = document.querySelector('#card-link');
       await init(block);
       const link = block.querySelector('.related-content-card-link');
@@ -200,7 +200,7 @@ describe('forge-related-content-card', () => {
       expect(card.maxWidth).to.equal('none');
     });
 
-    it('lays the card out at the Figma sizes on phones and from 768px', async () => {
+    it('lays the card out at the Figma sizes below 1024px and from 1024px', async () => {
       const { innerWidth: width, innerHeight: height } = window;
       const block = document.querySelector('#card-link');
       block.style.width = '327px';
@@ -215,7 +215,10 @@ describe('forge-related-content-card', () => {
         const cardWidth = card.getBoundingClientRect().width;
         expect(image.getBoundingClientRect().width).to.equal(cardWidth - 202);
         expect(getComputedStyle(copy).padding).to.equal('16px');
-        await setViewport({ width: 1000, height });
+        await setViewport({ width: 1023, height });
+        expect(copy.getBoundingClientRect().width).to.equal(202);
+        expect(getComputedStyle(copy).padding).to.equal('16px');
+        await setViewport({ width: 1024, height });
         block.style.width = '621px';
         expect(image.getBoundingClientRect().width).to.equal(116);
         const cardHeight = card.getBoundingClientRect().height;
@@ -242,7 +245,9 @@ describe('forge-related-content-card', () => {
         await setViewport({ width: 375, height });
         expect([label.fontSize, label.lineHeight, label.marginBottom])
           .to.deep.equal(['16px', '20px', '24px']);
-        await setViewport({ width: 1000, height });
+        await setViewport({ width: 1023, height });
+        expect([label.fontSize, label.lineHeight]).to.deep.equal(['16px', '20px']);
+        await setViewport({ width: 1024, height });
         expect([label.fontSize, label.lineHeight]).to.deep.equal(['18px', '24px']);
         await setViewport({ width: 1440, height });
         expect([label.fontSize, label.lineHeight]).to.deep.equal(['20px', '24px']);
@@ -270,6 +275,8 @@ describe('forge-related-content-card', () => {
 
     ['ja', 'ja-JP', 'ko', 'ko-KR', 'ar', 'en-US'].forEach((language) => {
       it(`uses the card title type and a two-line title clamp (${language})`, async () => {
+        const { innerWidth: width, innerHeight: height } = window;
+        await setViewport({ width: 1024, height });
         const block = document.querySelector('#card-data');
         block.lang = language;
         block.style.width = '320px';
@@ -290,6 +297,9 @@ describe('forge-related-content-card', () => {
           .to.be.closeTo(parseFloat(style.lineHeight) * 2, 0.05);
         expect(title.scrollHeight).to.be.greaterThan(title.clientHeight);
         expect(title.textContent).to.equal(titleText);
+        await setViewport({ width: 1023, height });
+        expect([getComputedStyle(title).fontSize, getComputedStyle(title).lineHeight]).to.deep.equal(['16px', '16px']);
+        await setViewport({ width, height });
       });
     });
   });

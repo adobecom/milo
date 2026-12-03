@@ -4,6 +4,8 @@ import sinon from 'sinon';
 import { setConfig, loadTemplate } from '../../../libs/utils/utils.js';
 
 const NAME = 'forge-blog-article';
+// The article's desktop layout starts at 1024px; the suite rests there.
+const REST = { width: 1024, height: 600 };
 
 describe('forge-blog-article template', () => {
   before(async () => {
@@ -12,6 +14,7 @@ describe('forge-blog-article template', () => {
     document.body.innerHTML = await readFile({ path: './mocks/body.html' });
     sinon.spy(console, 'log');
     await loadTemplate();
+    await setViewport(REST);
     // On a page the blocks' stylesheets load after the template; the template must beat these.
     const blockRules = document.createElement('style');
     blockRules.textContent = `
@@ -24,7 +27,7 @@ describe('forge-blog-article template', () => {
       }
       :where(main) { --forge-blog-header-divider-gap: 16px; }
       .forge-ai-summary { margin: 24px auto; }
-      @media (width >= 768px) {
+      @media (width >= 1024px) {
         main > .section:has(> .forge-blog-header) { margin-block-end: var(--forge-blog-header-divider-gap); }
       }
       .forge-blog-related-content > [class*="heading-"] { font-weight: 700; }
@@ -37,9 +40,10 @@ describe('forge-blog-article template', () => {
     document.head.append(blockRules);
   });
 
-  after(() => {
+  after(async () => {
     // eslint-disable-next-line no-console
     console.log.restore();
+    await setViewport(REST);
   });
 
   it('loads its stylesheet and module from milo, not from the site', () => {
@@ -65,7 +69,7 @@ describe('forge-blog-article template', () => {
     }
   });
 
-  it('opens every section with the 48px section space, and 80px from 1920', async () => {
+  it('opens every section with the 48px section space, and 80px from 1441', async () => {
     const main = document.querySelector('main');
     main.style.setProperty('--s2a-spacing-3xl', '48px');
     const headings = [
@@ -77,11 +81,11 @@ describe('forge-blog-article template', () => {
       expect(space()).to.deep.equal(Array(3).fill('48px'));
       await setViewport({ width: 1440, height: 600 });
       expect(space()).to.deep.equal(Array(3).fill('48px'));
-      await setViewport({ width: 1920, height: 600 });
+      await setViewport({ width: 1441, height: 600 });
       expect(space()).to.deep.equal(Array(3).fill('80px'));
     } finally {
       main.style.removeProperty('--s2a-spacing-3xl');
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
@@ -117,22 +121,25 @@ describe('forge-blog-article template', () => {
     const type = (el) => keys.map((key) => getComputedStyle(el)[key]);
     const heading = document.querySelector('.blog-article-start .content > h2');
     const takeaways = document.querySelector('.forge-ai-summary h2');
+    const phone = [['Verdana', '900', '24px', '24px', '-0.48px'], ['Verdana', '900', '18px', '20px', '-0.48px']];
+    const sizes = [
+      [375, phone],
+      [1023, phone],
+      [1024, [['Verdana', '900', '32px', '32px', '-0.48px'], ['Verdana', '900', '20px', '20px', '-0.48px']]],
+      [1440, [['Verdana', '900', '48px', '48px', '-1.44px'], ['Verdana', '900', '24px', '24px', '-0.48px']]],
+    ];
     try {
-      expect(type(heading)).to.deep.equal(['Verdana', '900', '32px', '32px', '-0.48px']);
-      expect(type(takeaways)).to.deep.equal(['Verdana', '900', '20px', '20px', '-0.48px']);
-      await setViewport({ width: 375, height: 600 });
-      expect(type(heading)).to.deep.equal(['Verdana', '900', '24px', '24px', '-0.48px']);
-      expect(type(takeaways)).to.deep.equal(['Verdana', '900', '18px', '20px', '-0.48px']);
-      await setViewport({ width: 1440, height: 600 });
-      expect(type(heading)).to.deep.equal(['Verdana', '900', '48px', '48px', '-1.44px']);
-      expect(type(takeaways)).to.deep.equal(['Verdana', '900', '24px', '24px', '-0.48px']);
+      for (const [width, expected] of sizes) {
+        await setViewport({ width, height: 600 });
+        expect([type(heading), type(takeaways)], `at ${width}px`).to.deep.equal(expected);
+      }
     } finally {
       Object.keys(tokens).forEach((name) => main.style.removeProperty(name));
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
-  it('sets the article title in the display face at 48/48 on tablets, 56/56 from 1280 and 32/32 on phones', async () => {
+  it('sets the article title in the display face at 32/32 below 1024, 48/48 from 1024 and 56/56 from 1280', async () => {
     const main = document.querySelector('main');
     const tokens = {
       '--heading-font-family': 'Courier',
@@ -154,15 +161,17 @@ describe('forge-blog-article template', () => {
       expect(type()).to.deep.equal(['Courier', '900', '48px', '48px', '-1.44px']);
       await setViewport({ width: 1280, height: 600 });
       expect(type()).to.deep.equal(['Courier', '900', '56px', '56px', '-1.68px']);
+      await setViewport({ width: 1023, height: 600 });
+      expect(type()).to.deep.equal(['Courier', '900', '32px', '32px', '-0.96px']);
       await setViewport({ width: 375, height: 600 });
       expect(type()).to.deep.equal(['Courier', '900', '32px', '32px', '-0.96px']);
     } finally {
       Object.keys(tokens).forEach((name) => main.style.removeProperty(name));
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
-  it('starts the article a frame space under the sheet top: 16px under the band, 48px from 1920', async () => {
+  it('starts the article a frame space under the sheet top: 16px under the band from 1024, 48px from 1441', async () => {
     const main = document.querySelector('main');
     main.style.setProperty('--s2a-spacing-3xl', '48px');
     main.style.setProperty('--s2a-spacing-xl', '32px');
@@ -174,26 +183,36 @@ describe('forge-blog-article template', () => {
     try {
       expect(getComputedStyle(summary).marginBlockStart).to.equal('0px');
       expect(gap()).to.equal('16px');
-      await setViewport({ width: 1920, height: 600 });
+      await setViewport({ width: 1440, height: 600 });
+      expect(gap()).to.equal('16px');
+      await setViewport({ width: 1441, height: 600 });
       expect(gap()).to.equal('48px');
     } finally {
       probe.remove();
       main.style.removeProperty('--s2a-spacing-3xl');
       main.style.removeProperty('--s2a-spacing-xl');
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
-  it('draws the frame in 2px dots every 5px, in the guide grey from 768px', async () => {
+  it('draws the frame in 2px dots every 5px, in the disabled border colour from 1024px and the subtle one below', async () => {
     const main = document.querySelector('main');
     const dots = () => getComputedStyle(main).getPropertyValue('--forge-blog-header-divider-dots').trim();
-    expect(dots()).to.equal('#b6b6b6 0 2px, transparent 2px 5px');
-    await setViewport({ width: 375, height: 600 });
-    expect(dots()).to.equal('#dadada 0 2px, transparent 2px 5px');
-    await setViewport({ width: 800, height: 600 });
+    const seen = [];
+    for (const width of [375, 1023, 1024, 1920]) {
+      await setViewport({ width, height: 600 });
+      seen.push(dots());
+    }
+    await setViewport(REST);
+    expect(seen).to.deep.equal([
+      '#dadada 0 2px, transparent 2px 5px',
+      '#dadada 0 2px, transparent 2px 5px',
+      '#c6c6c6 0 2px, transparent 2px 5px',
+      '#c6c6c6 0 2px, transparent 2px 5px',
+    ]);
   });
 
-  it('sets the body at 16/20, 18/24 from 768 and 20/24 from 1280, in the subtle colour', async () => {
+  it('sets the body at 16/20, 18/24 from 1024 and 20/24 from 1280, in the subtle colour', async () => {
     const main = document.querySelector('main');
     const tokens = {
       '--s2a-font-line-height-20': '20px',
@@ -206,13 +225,15 @@ describe('forge-blog-article template', () => {
     try {
       expect(size()).to.deep.equal(['18px', '24px']);
       expect(getComputedStyle(text).color).to.equal('rgb(1, 2, 3)');
+      await setViewport({ width: 1023, height: 600 });
+      expect(size()).to.deep.equal(['16px', '20px']);
       await setViewport({ width: 375, height: 600 });
       expect(size()).to.deep.equal(['16px', '20px']);
       await setViewport({ width: 1440, height: 600 });
       expect(size()).to.deep.equal(['20px', '24px']);
     } finally {
       Object.keys(tokens).forEach((name) => main.style.removeProperty(name));
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
@@ -231,7 +252,7 @@ describe('forge-blog-article template', () => {
       expect(margin()).to.be.closeTo(main.clientWidth * 0.08333, 0.1);
     } finally {
       probe.remove();
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
@@ -250,18 +271,23 @@ describe('forge-blog-article template', () => {
       });
     const sizes = () => probes.map((probe) => getComputedStyle(probe).inlineSize);
     try {
-      expect(sizes()).to.deep.equal(['192px', '72px', '23px']);
+      expect(sizes()).to.deep.equal(['192px', '144px', '47px']);
       await setViewport({ width: 1440, height: 800 });
       expect(sizes()).to.deep.equal(['300px', '144px', '47px']);
+      await setViewport({ width: 1920, height: 800 });
+      expect(sizes()).to.deep.equal(['368px', '240px', '79px']);
+      // Below 1024px there is no rail column: the properties are unset.
+      await setViewport({ width: 1023, height: 800 });
+      expect(sizes()).to.deep.equal(['0px', '0px', '0px']);
     } finally {
       probes.forEach((probe) => probe.remove());
       main.style.removeProperty('--s2a-spacing-3xl');
       main.style.removeProperty('--s2a-border-width-sm');
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
-  it('sets both rail labels in the heading face, 16/16 on phones, 16/18 on tablets and 18/18 from 1280', async () => {
+  it('sets both rail labels in the heading face, 16/16 below 1024, 16/18 from 1024 and 18/18 from 1280', async () => {
     const tokens = document.createElement('link');
     tokens.rel = 'stylesheet';
     // The C2 stylesheet defines the heading stack, with the web font behind the local names.
@@ -279,13 +305,13 @@ describe('forge-blog-article template', () => {
       return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, style.letterSpacing, style.textTransform].join(' ');
     });
     try {
-      for (const [width, size] of [[375, '16px 16px'], [800, '16px 18px'], [1280, '18px 18px']]) {
+      for (const [width, size] of [[375, '16px 16px'], [1023, '16px 16px'], [1024, '16px 18px'], [1280, '18px 18px']]) {
         await setViewport({ width, height: 600 });
         expect(type(), `at ${width}px`).to.deep.equal(Array(2).fill(`"Adobe Clean Display Black", "Adobe Clean Display", adobe-clean-display, "Arial Bold Adjusted", sans-serif 900 ${size} -0.2px none`));
       }
     } finally {
       tokens.remove();
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
@@ -295,7 +321,7 @@ describe('forge-blog-article template', () => {
     expect([getComputedStyle(link).padding, getComputedStyle(list).padding]).to.deep.equal(['0px', '16px']);
     await setViewport({ width: 375, height: 600 });
     expect([getComputedStyle(link).padding, getComputedStyle(list).padding]).to.deep.equal(['0px', '16px']);
-    await setViewport({ width: 800, height: 600 });
+    await setViewport(REST);
   });
 
   it('leaves the collapsed jump link to the side navigation block clamp', async () => {
@@ -303,7 +329,7 @@ describe('forge-blog-article template', () => {
     const label = document.querySelector('.forge-blog-side-navigation .blog-side-navigation-label');
     expect(getComputedStyle(label).webkitLineClamp).to.equal('2');
     expect(getComputedStyle(label).overflow).to.equal('hidden');
-    await setViewport({ width: 800, height: 600 });
+    await setViewport(REST);
   });
 
   it('keeps the related cards at the block height and title lines, its copy centered between 16px sides', () => {
@@ -314,15 +340,17 @@ describe('forge-blog-article template', () => {
     expect([content.padding, content.justifyContent]).to.deep.equal(['0px 16px', 'center']);
   });
 
-  it('draws the takeaways as a card from 768 only', async () => {
+  it('draws the takeaways as a card from 1024 only', async () => {
     const summary = document.querySelector('.forge-ai-summary');
     expect(getComputedStyle(summary).borderTopLeftRadius).to.equal('16px');
-    await setViewport({ width: 375, height: 600 });
     try {
-      const { borderTopLeftRadius, borderTopStyle } = getComputedStyle(summary);
-      expect([borderTopLeftRadius, borderTopStyle]).to.deep.equal(['0px', 'none']);
+      for (const width of [1023, 375]) {
+        await setViewport({ width, height: 600 });
+        const { borderTopLeftRadius, borderTopStyle } = getComputedStyle(summary);
+        expect([borderTopLeftRadius, borderTopStyle], `at ${width}px`).to.deep.equal(['0px', 'none']);
+      }
     } finally {
-      await setViewport({ width: 800, height: 600 });
+      await setViewport(REST);
     }
   });
 
@@ -351,6 +379,6 @@ describe('forge-blog-article template', () => {
     await setViewport({ width: 375, height: 600 });
     const summary = document.querySelector('.forge-ai-summary');
     expect(summary.getBoundingClientRect().width).to.equal(summary.parentElement.clientWidth);
-    await setViewport({ width: 800, height: 600 });
+    await setViewport(REST);
   });
 });

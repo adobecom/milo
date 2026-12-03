@@ -34,7 +34,7 @@ describe('forge-blog-article template: blocks in the article', () => {
   });
 
   afterEach(async () => {
-    await setViewport({ width: 800, height: 600 });
+    await setViewport({ width: 1024, height: 600 });
   });
 
   it('draws the comparison table as one card of hairline cells with a tinted label column', async () => {
@@ -86,8 +86,10 @@ describe('forge-blog-article template: blocks in the article', () => {
     expect(css(cell.querySelector('p')).color).to.equal('rgb(0, 0, 0)');
     expect(css(heading).color).to.equal('rgb(0, 0, 0)');
 
-    await setViewport({ width: 800, height: 600 });
+    await setViewport({ width: 1024, height: 600 });
     expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '18px']);
+    await setViewport({ width: 1023, height: 600 });
+    expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '16px']);
     await setViewport({ width: 375, height: 800 });
     expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '16px']);
     expect(css(heading).textAlign).to.equal('center');
@@ -211,18 +213,26 @@ describe('forge-blog-article template: blocks in the article', () => {
     }
   });
 
-  it('sets the FAQ with hairlines over the list and under every item, and answers in the default colour', () => {
+  it('sets the FAQ with a hairline over the list, a subtle one under every item but the last, and answers in the default colour', async () => {
     const faq = document.querySelector('main .faq');
     const items = [...faq.querySelectorAll('.faq-item')];
-    expect([css(faq).borderTopWidth, css(faq).borderTopStyle, css(faq).borderTopColor]).to.deep.equal(['1px', 'solid', 'rgba(0, 0, 0, 0.12)']);
-    items.forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(0, 0, 0, 0.12)'));
+    const edge = (item) => ['Width', 'Style', 'Color'].map((part) => css(item)[`borderBottom${part}`]);
+    expect(items.length).to.be.at.least(2);
+    for (const width of [375, 1023, 1024, 1440]) {
+      await setViewport({ width, height: 800 });
+      expect([css(faq).borderTopWidth, css(faq).borderTopStyle, css(faq).borderTopColor]).to.deep.equal(['1px', 'solid', 'rgba(0, 0, 0, 0.12)']);
+      // The first item gets the line too, open or closed; the list ends without one.
+      items.slice(0, -1).forEach((item) => expect(edge(item), `at ${width}px`).to.deep.equal(['1px', 'solid', 'rgb(218, 218, 218)']));
+      expect(edge(items.at(-1)).slice(0, 2), `at ${width}px`).to.deep.equal(['0px', 'none']);
+    }
     expect(css(faq.querySelector('.faq-panel')).color).to.equal('rgb(0, 0, 0)');
 
     const section = faq.closest('.section');
     section.classList.add('dark');
     try {
       expect(css(faq).borderTopColor).to.equal('rgba(255, 255, 255, 0.12)');
-      items.forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(255, 255, 255, 0.12)'));
+      items.slice(0, -1).forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(255, 255, 255, 0.12)'));
+      expect(css(items.at(-1)).borderBottomStyle).to.equal('none');
     } finally {
       section.classList.remove('dark');
     }

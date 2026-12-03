@@ -39,26 +39,27 @@ describe('forge-blog-article template frame', () => {
     return values;
   };
 
-  it('reaches the article with the dots and the dotted rule, #dadada on phones and the guide grey from 768px', async () => {
+  it('reaches the article with the dots and the dotted rule, the subtle border colour below 1024px and the disabled one from 1024px', async () => {
     const rule = (color) => `repeating-linear-gradient(to right, ${color} 0 2px, transparent 2px 5px)`;
-    const values = await at([375, 800], () => [
+    const values = await at([375, 1023, 1024], () => [
       read('--forge-blog-header-divider-dots'),
       read('--forge-blog-header-divider-rule-image'),
     ]);
     expect(values).to.deep.equal([
       ['#dadada 0 2px, transparent 2px 5px', rule('#dadada')],
-      ['#b6b6b6 0 2px, transparent 2px 5px', rule('#b6b6b6')],
+      ['#dadada 0 2px, transparent 2px 5px', rule('#dadada')],
+      ['#c6c6c6 0 2px, transparent 2px 5px', rule('#c6c6c6')],
     ]);
   });
 
-  it('pads the columns 24px to 1023px, 48px to 1919px and 80px from 1920px, and leaves phones unset', async () => {
-    await setViewport({ width: 375, height: 600 });
-    expect([read('--forge-blog-column-pad'), read('--forge-blog-text-slack')]).to.deep.equal(['', '']);
-    expect(await at([800, 1024, 1440, 1920], () => size('--forge-blog-column-pad'))).to.deep.equal([24, 48, 48, 80]);
+  it('pads the columns 48px from 1024px and 80px from 1441px, and leaves them unset below 1024px', async () => {
+    const unset = await at([375, 1023], () => [read('--forge-blog-column-pad'), read('--forge-blog-text-slack')]);
+    expect(unset).to.deep.equal([['', ''], ['', '']]);
+    expect(await at([1024, 1440, 1441, 1920], () => size('--forge-blog-column-pad'))).to.deep.equal([48, 48, 80, 80]);
   });
 
   it('caps the text at 708px and gives the rest of a wider article column to the slack', async () => {
-    const slack = await at([800, 1440, 1600, 1920, 2560], () => Math.round(size('--forge-blog-text-slack')));
-    expect(slack).to.deep.equal([0, 0, 89, 204, 418]);
+    const slack = await at([1024, 1440, 1441, 1600, 1920, 2560], () => Math.round(size('--forge-blog-text-slack')));
+    expect(slack).to.deep.equal([0, 0, 0, 25, 204, 418]);
   });
 });
