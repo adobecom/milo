@@ -4,6 +4,8 @@ import { spy, stub } from 'sinon';
 import { getConfig, loadBlock, MILO_EVENTS, setConfig } from '../../../../libs/utils/utils.js';
 import init from '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.js';
 import { decorateSectionAnalytics } from '../../../../libs/martech/attributes.js';
+import { checkSingleBlock } from '../../../../libs/blocks/preflight/checks/performance.js';
+import { STATUS } from '../../../../libs/blocks/preflight/checks/constants.js';
 import { waitFor } from '../../../helpers/waitfor.js';
 
 // C2 pages load the C2 core stylesheet, which defines the S2A tokens and grid margins.
@@ -919,7 +921,7 @@ describe('forge-blog-side-navigation section list', () => {
       const { main, block, headerSection, navigationSection, articleSection } = buildOwnSection();
       const related = main.querySelector('.forge-blog-related-content');
       await init(block);
-      expect(block.parentElement).to.equal(headerSection);
+      expect(block.closest('.section')).to.equal(headerSection);
       expect(block.previousElementSibling).to.equal(main.querySelector('.forge-blog-header'));
       expect(block.hidden).to.equal(false);
       expect(block.querySelector('.blog-side-navigation-panel > p').textContent).to.equal('On this page');
@@ -928,6 +930,20 @@ describe('forge-blog-side-navigation section list', () => {
       expect(navigationSection.classList.contains('blog-article-section')).to.equal(false);
       expect(articleSection.classList.contains('blog-article-start')).to.equal(true);
       expect(block.querySelectorAll('nav a').length).to.equal(1);
+    });
+
+    it('keeps one block in the header section, as milo\'s preflight asks, with analytics unchanged', async () => {
+      const { main, block, headerSection } = buildOwnSection();
+      const header = main.querySelector('.forge-blog-header');
+      header.dataset.block = '';
+      block.dataset.block = '';
+      await init(block);
+      expect(headerSection.children.length).to.equal(1);
+      expect([...headerSection.firstElementChild.children]).to.deep.equal([header, block]);
+      expect(checkSingleBlock(document).status).to.equal(STATUS.PASS);
+      decorateSectionAnalytics(headerSection, 0, getConfig());
+      expect(header.getAttribute('daa-lh')).to.equal('b1|forge-blog-head');
+      expect(block.getAttribute('daa-lh')).to.equal('b2|forge-blog-side');
     });
 
     it('stays where it is in the header section', async () => {

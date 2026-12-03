@@ -5,7 +5,9 @@ import {
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
-import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText, parseDate } from './forge-blog-utils.js';
+import {
+  copyMedia, getBlogSections, getReadingTime, getReadingTimeText, groupHeader, parseDate,
+} from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
   'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
@@ -602,6 +604,7 @@ function decorateProgressBar(el, main) {
 }
 
 export default async function init(el) {
+  groupHeader(el);
   const main = el.closest('main');
   const readingTime = main ? getReadingTime(main) : 0;
   window.sessionStorage.setItem('blog-reading-time', readingTime);

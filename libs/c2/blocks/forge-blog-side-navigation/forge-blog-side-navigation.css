@@ -24,7 +24,7 @@ main > .blog-article-section {
 }
 
 /* The track is placed against the section that holds it. */
-main > .section:has(> .forge-blog-side-navigation) {
+main > .section:has(.forge-blog-side-navigation) {
   position: relative;
 }
 
@@ -364,7 +364,7 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
 
   /* Without a summary first, the jump section opens the article under the header's sheet: its
      label starts a page margin below the sheet's top edge, with no rule above it. */
-  main:has(> .blog-divider-frame > .forge-blog-side-navigation):not(:has(
+  main:has(> .blog-divider-frame .forge-blog-side-navigation):not(:has(
     > .blog-article-start > .forge-ai-summary:first-child,
     > .blog-article-start > .forge-blog-related-content:first-child + .forge-ai-summary
   )) {
