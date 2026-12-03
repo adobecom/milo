@@ -36,6 +36,9 @@ main .forge-blog-side-navigation {
   box-sizing: border-box;
   block-size: var(--forge-blog-side-navigation-track-size, 0);
   margin: 0;
+
+  /* The sticky panel stops the article's end spacing above the footer, as the article does. */
+  padding-block-end: var(--forge-blog-end-spacing, var(--s2a-spacing-3xl));
   color: var(--s2a-color-content-default);
   font-size: var(--s2a-font-size-md);
   line-height: 1.5;

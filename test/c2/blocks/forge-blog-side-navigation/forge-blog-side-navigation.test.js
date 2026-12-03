@@ -1076,8 +1076,12 @@ describe('forge-blog-side-navigation section list', () => {
       expect(block.getBoundingClientRect().bottom).to.be.closeTo(contentEnd, 1);
       window.scrollTo({ top: contentEnd + window.scrollY - 60, behavior: 'instant' });
       await frame();
-      expect(panel.getBoundingClientRect().bottom)
-        .to.be.closeTo(block.getBoundingClientRect().bottom, 1);
+      // The panel stops the article's end spacing above the end of the track.
+      expect(panel.getBoundingClientRect().bottom).to.be.closeTo(
+        block.getBoundingClientRect().bottom - parseFloat(getComputedStyle(block).paddingBlockEnd),
+        1,
+      );
+      expect(parseFloat(getComputedStyle(block).paddingBlockEnd)).to.be.greaterThan(0);
       window.scrollTo({ top: 0, behavior: 'instant' });
       await frame();
       for (const width of [1279, 1024, 768, 767, 390, 458, 1440, 390]) {

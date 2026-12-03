@@ -483,6 +483,7 @@ describe('forge-blog-header decoration', () => {
   });
 
   [['07-17-2023', 'July 17, 2023'], ['2023/07/17', 'July 17, 2023'], ['July 17, 2023', 'July 17, 2023'],
+    ['7/22/2022', 'July 22, 2022'], ['2026', '2026'], ['13-01-2024', '13-01-2024'],
     ['someday', 'someday']].forEach(([authored, shown]) => {
     it(`reads the authored date ${authored} as that calendar day`, async () => {
       fetchStub = mockFetch();

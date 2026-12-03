@@ -208,7 +208,8 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     if (!stacked) {
       // Count the gap above the panel and its top margin, not just its height.
       const trackTop = block.getBoundingClientRect().top - navBottom;
-      panelBottom = trackTop + panel.offsetTop + panel.offsetHeight;
+      panelBottom = trackTop + panel.offsetTop + panel.offsetHeight
+        + parseFloat(getComputedStyle(block).paddingBlockEnd);
     }
     const extra = Math.max(0, panelBottom - articleHeight);
     setSize(main, '--forge-blog-side-navigation-overflow-size', extra);
