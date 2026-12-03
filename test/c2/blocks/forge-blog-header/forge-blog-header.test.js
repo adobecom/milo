@@ -482,6 +482,17 @@ describe('forge-blog-header decoration', () => {
       .to.equal('October 1, 2026');
   });
 
+  [['07-17-2023', 'July 17, 2023'], ['2023/07/17', 'July 17, 2023'], ['July 17, 2023', 'July 17, 2023'],
+    ['someday', 'someday']].forEach(([authored, shown]) => {
+    it(`reads the authored date ${authored} as that calendar day`, async () => {
+      fetchStub = mockFetch();
+      setMetadata('publication-date', authored);
+      const { block } = buildBlock();
+      await init(block);
+      expect(block.querySelector('.blog-header-eyebrow-start').textContent).to.equal(shown);
+    });
+  });
+
   it('labels the updated date in brackets after the publication date', async () => {
     fetchStub = mockFetch();
     setMetadata('publication-date', '2026-10-01');
@@ -713,6 +724,8 @@ describe('forge-blog-header decoration', () => {
     expect(img.getAttribute('src')).to.contain(`${window.location.origin}/blog/authors/media_rachel.png`);
     const source = block.querySelector('.blog-header-author-avatar source');
     expect(source.getAttribute('srcset')).to.contain(`${window.location.origin}/blog/authors/media_rachel.png`);
+    // Shown at 64px: a 2x rendition, not the authored width.
+    expect(source.getAttribute('srcset')).to.contain('media_rachel.png?width=128 ');
     expect(block.querySelector('.blog-header-author-name').textContent).to.equal('Rachel Thornton');
     expect(block.querySelector('.blog-header-author-meta').textContent).to.equal('Author Title | Company');
     expect(block.querySelector('.blog-header-author-name').classList.contains('label')).to.be.true;
@@ -822,6 +835,15 @@ describe('forge-blog-header decoration', () => {
     expect(block.querySelector('.blog-header-author-name').textContent).to.equal('Rachel Thornton');
     expect(block.querySelector('.blog-header-author-meta').textContent)
       .to.equal('Profile Title | Profile Company');
+  });
+
+  it('lowercases the path of an author URL', async () => {
+    fetchStub = mockFetch();
+    const { block } = buildBlock({ picture: true });
+    block.querySelector('a').setAttribute('href', 'https://example.com/blog/authors/Rachel-Thornton?x=A');
+    await init(block);
+    expect(block.querySelector('a.blog-header-author-name').getAttribute('href'))
+      .to.equal('https://example.com/blog/authors/rachel-thornton?x=A');
   });
 
   it('resolves a direct-link author beside a fully authored author, matching DA markup', async () => {
@@ -2246,6 +2268,16 @@ describe('forge-blog-header share modal', () => {
     setMetadata('og:image', './media_share.png?width=1200');
     expect(getShareData().image)
       .to.equal(new URL('./media_share.png?width=1200', window.location.href).href);
+  });
+
+  it('keeps a share image hosted elsewhere as authored', () => {
+    setMetadata('og:image', 'https://images.example.com/share.png?w=1200');
+    expect(getShareData().image).to.equal('https://images.example.com/share.png?w=1200');
+  });
+
+  it('drops a share image hosted elsewhere over plain HTTP', () => {
+    setMetadata('og:image', 'http://images.example.com/share.png');
+    expect(getShareData().image).to.equal('');
   });
 
   it('omits the share image when no image metadata is authored', () => {

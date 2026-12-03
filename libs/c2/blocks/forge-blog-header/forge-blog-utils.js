@@ -38,6 +38,21 @@ export function copyMedia(media, baseUrl) {
   return copy;
 }
 
+// Authored blog dates are YYYY-MM-DD or MM-DD-YYYY (any separator). Read as a UTC day, so the
+// day shown does not move with the reader's time zone; Date() reads MM-DD-YYYY as local time,
+// and WebKit not at all.
+export function parseDate(value) {
+  const parts = value?.trim().match(/^(\d{1,4})\D(\d{1,2})\D(\d{1,4})/);
+  if (!parts) return null;
+  const nums = parts.slice(1).map(Number);
+  const [year, month, day] = parts[1].length === 4
+    ? [nums[0], nums[1], nums[2]]
+    : [nums[2], nums[0], nums[1]];
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCDate() === day ? date : null;
+}
+
 // Japanese, Chinese and Thai are written without spaces between words.
 const UNSPACED_LANGUAGES = /^(?:ja|th|zh)(?:-|$)/i;
 
@@ -49,17 +64,31 @@ function getWordCounter(locale) {
   return (text) => [...segmenter.segment(text)].filter((segment) => segment.isWordLike).length;
 }
 
-export function getReadingTime(main) {
-  const content = main.cloneNode(true);
+const READING_TIME_EXCLUDE = '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
+  + 'script, style, template, nav, [hidden], [aria-hidden="true"]';
+const WORD_BREAKS = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TD', 'TH', 'BR']);
 
-  content.querySelectorAll(
-    '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
-    + 'script, style, template, nav, [hidden], [aria-hidden="true"]',
-  ).forEach((element) => element.remove());
-  content.querySelectorAll('div, p, h1, h2, h3, h4, h5, h6, li, td, th, br')
-    .forEach((element) => element.after(' '));
+// Walks the text in place: cloning a whole article to count it costs a second DOM.
+export function getReadingTime(main, exclude) {
+  const skip = exclude ? `${READING_TIME_EXCLUDE}, ${exclude}` : READING_TIME_EXCLUDE;
+  const walker = main.ownerDocument.createTreeWalker(
+    main,
+    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
+    {
+      acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && node.matches(skip)
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    },
+  );
+  const parts = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // A block element ends a word where it starts and where it ends.
+    if (WORD_BREAKS.has(node.tagName) || WORD_BREAKS.has(node.previousSibling?.tagName)) {
+      parts.push(' ');
+    }
+    if (node.nodeType === Node.TEXT_NODE) parts.push(node.data);
+  }
 
-  const wordCount = getWordCounter(getConfig().locale?.ietf)(content.textContent);
+  const wordCount = getWordCounter(getConfig().locale?.ietf)(parts.join(''));
 
   // Match Milo's reading-time block: 200 words/minute
   return Math.ceil(wordCount / 200);

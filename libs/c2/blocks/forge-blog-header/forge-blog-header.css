@@ -145,6 +145,12 @@
     text-decoration: none;
     overflow-wrap: anywhere;
 
+    /* A 24px tall target (WCAG 2.5.8) on the 20px line, without moving the details below it. */
+    &:is(a) {
+      padding-block: 2px;
+      margin-block: -2px;
+    }
+
     &:is(a):hover {
       text-decoration: underline;
     }

@@ -5,7 +5,7 @@ import {
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
-import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText } from './forge-blog-utils.js';
+import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText, parseDate } from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
   'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
@@ -194,6 +194,21 @@ function fetchAuthorProfile(profileUrl) {
   return profileCache.get(profileUrl);
 }
 
+// The avatar shows at 64px; ask the media bus for a 2x rendition, not the authored 2000px one.
+const AVATAR_WIDTH = 128;
+
+function sizeAvatar(media) {
+  if (!media) return media;
+  const elements = media.tagName === 'IMG' ? [media] : media.querySelectorAll('source, img');
+  elements.forEach((element) => ['src', 'srcset'].forEach((name) => {
+    const value = element.getAttribute(name);
+    if (value?.includes('width=')) {
+      element.setAttribute(name, value.replace(/([?&])width=\d+/g, `$1width=${AVATAR_WIDTH}`));
+    }
+  }));
+  return media;
+}
+
 function defaultAvatar() {
   return createTag('img', {
     class: 'blog-header-avatar',
@@ -226,8 +241,14 @@ function createNameEl(name, href) {
 function getAuthorHref(href) {
   if (!href) return null;
   try {
-    const { protocol } = new URL(href, window.location.href);
-    if (protocol === 'https:' || protocol === 'http:') return href;
+    const url = new URL(href, window.location.href);
+    if (url.protocol === 'https:' || url.protocol === 'http:') {
+      // Author pages are published lowercase; an authored "/authors/Jane-Doe" would 404.
+      const { pathname } = url;
+      if (pathname === pathname.toLowerCase()) return href;
+      url.pathname = pathname.toLowerCase();
+      return url.href;
+    }
   } catch (e) {
     logError(`invalid author profile URL: ${e.message}`);
     return null;
@@ -251,7 +272,7 @@ async function loadAuthorProfile(profileUrl, data, avatar, info, linkEnabled) {
       logError(`author profile image is invalid for ${profileUrl}`);
     } else {
       img?.classList.add('blog-header-avatar');
-      avatar.replaceChildren(clone);
+      avatar.replaceChildren(sizeAvatar(clone));
     }
   }
   if (data.needsName && profile.name) {
@@ -304,7 +325,7 @@ function decorateAuthor(data, authorLinkEnabled) {
 
   setAuthorMeta(info, details);
 
-  avatar.append(picture || defaultAvatar());
+  avatar.append(sizeAvatar(picture) || defaultAvatar());
   const enrichDetails = authorLinkEnabled && (!details[0] || !details[1]);
   if (href && (!picture || needsName || enrichDetails)) {
     const profileUrl = resolveUrl(href, window.location.href);
@@ -317,8 +338,13 @@ function decorateAuthor(data, authorLinkEnabled) {
 
 function formatDate(value, config) {
   if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  let date = parseDate(value);
+  if (!date) {
+    // Other spellings ("July 17, 2023") parse as local midnight; keep that calendar day.
+    const local = new Date(value);
+    if (Number.isNaN(local.getTime())) return value;
+    date = new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()));
+  }
   const options = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' };
   return new Intl.DateTimeFormat(config.locale?.ietf || 'en-US', options).format(date);
 }

@@ -83,7 +83,15 @@ export function getShareData() {
   if (authoredImage) {
     try {
       const imageUrl = new URL(authoredImage, window.location.href);
-      image = `${window.location.origin}${imageUrl.pathname}${imageUrl.search}${imageUrl.hash}`;
+      // The page's own media (EDS media_*) points at the production host, where a preview's
+      // image is not published yet; read it from this origin. Other images stay as authored.
+      if (/\/media_[^/]*$/.test(imageUrl.pathname)) {
+        image = `${window.location.origin}${imageUrl.pathname}${imageUrl.search}${imageUrl.hash}`;
+      } else if (imageUrl.protocol === 'https:') {
+        image = imageUrl.href;
+      } else {
+        logError(`Rejected non-HTTPS share image URL: ${authoredImage}`);
+      }
     } catch (e) {
       logError(`Invalid share image URL: ${authoredImage}`);
     }
