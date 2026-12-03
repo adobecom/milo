@@ -637,17 +637,20 @@ export default async function init(el) {
   decorateArticleSchema(el, authorsData).catch((error) => logError(`schema failed: ${error.message}`));
 
   const loadNavigation = () => {
-    if (el.classList.contains('no-side-nav')) return;
-    if (!el.isConnected || main?.querySelector('.forge-blog-side-navigation')) return;
+    if (el.classList.contains('no-side-nav')) return undefined;
+    if (!el.isConnected || main?.querySelector('.forge-blog-side-navigation')) return undefined;
     const navigation = createTag('div', { class: 'forge-blog-side-navigation' });
     el.after(navigation);
-    loadBlock(navigation).catch((error) => logError(`side navigation failed: ${error.message}`));
+    return loadBlock(navigation)
+      .catch((error) => logError(`side navigation failed: ${error.message}`));
   };
 
-  if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
-    loadNavigation();
-  }
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
+  if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
+    // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
+    // its first pass, which place the article and reserve the jump section, so it never moves.
+    await loadNavigation();
+  }
 
   return readingTime;
 }

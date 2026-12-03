@@ -1,11 +1,11 @@
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { stub, useFakeTimers } from 'sinon';
-import { getConfig, setConfig, loadBlock, MILO_EVENTS } from '../../../../libs/utils/utils.js';
+import { getConfig, setConfig, loadArea, loadBlock, MILO_EVENTS } from '../../../../libs/utils/utils.js';
 import { closeModal } from '../../../../libs/c2/blocks/modal/modal.js';
 import initAuthor from '../../../../libs/blocks/blog-author/blog-author.js';
 import initSideNavigation from '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.js';
-import { waitFor } from '../../../helpers/waitfor.js';
+import { delay, waitFor } from '../../../helpers/waitfor.js';
 import init from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.js';
 import { replaceKey } from '../../../../libs/features/placeholders.js';
 import { getReadingTime } from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
@@ -2855,6 +2855,110 @@ describe('forge-blog-header C2 routing', () => {
       foundation.remove();
       document.querySelector(`link[href="${cssHref}"]`)?.remove();
     }
+  });
+});
+
+describe('forge-blog-header generated navigation on a slow network', () => {
+  const fixtures = '/test/c2/blocks/forge-blog-header/mocks/slow-navigation';
+  const headerCssHref = '/libs/c2/blocks/forge-blog-header/forge-blog-header.css';
+  let fetchStub;
+  let stylesheet;
+  let originalMep;
+  let originalViewport;
+
+  beforeEach(() => {
+    originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    originalMep = getConfig().mep;
+    stylesheet = document.createElement('style');
+    stylesheet.textContent = c2StylesCss;
+    document.head.append(stylesheet);
+    fetchStub = mockFetch();
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    getConfig().mep = originalMep;
+    delete window.slowNavigation;
+    document.head.querySelectorAll(`link[href^="${fixtures}/"], link[href="${headerCssHref}"]`)
+      .forEach((link) => link.remove());
+    stylesheet.remove();
+    fetchStub.restore();
+    await setViewport(originalViewport);
+  });
+
+  // A page as milo loads it: the header alone in its section, then the article, no navigation.
+  function buildPage() {
+    const main = document.createElement('main');
+    const words = `<p>${'word '.repeat(80)}</p>`;
+    main.innerHTML = '<div><div class="forge-blog-header">'
+      + '<div><div><h1>Title of the article</h1></div></div>'
+      + '<div><div>Summary of the article</div></div></div></div>'
+      + `<div>${words}<h2>First section</h2>${words}<h2>Second section</h2>${words}</div>`;
+    document.body.append(main);
+    return main;
+  }
+
+  [
+    { device: 'phone', width: 390 },
+    { device: 'desktop', width: 1280 },
+  ].forEach(({ device, width }) => {
+    it(`reveals the article in its place while the navigation module loads at ${width}px`, async () => {
+      await setViewport({ width, height: 800 });
+      let started;
+      let release;
+      const moduleStarted = new Promise((resolve) => { started = resolve; });
+      window.slowNavigation = { started, loaded: new Promise((resolve) => { release = resolve; }) };
+      getConfig().mep = {
+        ...originalMep,
+        blocks: { 'forge-blog-side-navigation': `${fixtures}/${device}` },
+      };
+      const main = buildPage();
+      const [headerSection, article] = main.children;
+      const place = () => {
+        const { top, left, width: articleWidth } = article.getBoundingClientRect();
+        const gap = top - headerSection.getBoundingClientRect().bottom;
+        return { left, width: articleWidth, gap };
+      };
+      let atReveal;
+      let revealed;
+      const articleRevealed = new Promise((resolve) => { revealed = resolve; });
+      // What the reader first sees: the article the moment milo removes its loading status.
+      const observer = new MutationObserver(() => {
+        if (atReveal || article.hasAttribute('data-status')) return;
+        const navigation = main.querySelector('.forge-blog-side-navigation');
+        atReveal = {
+          ...place(),
+          classes: [...article.classList],
+          rows: main.style.getPropertyValue('--forge-blog-side-navigation-pending-rows'),
+          position: navigation && getComputedStyle(navigation).position,
+        };
+        revealed();
+      });
+      observer.observe(article, { attributes: true, attributeFilter: ['data-status'] });
+
+      const loading = loadArea(main);
+      await moduleStarted;
+      // The navigation module only finishes once released, so what the article shows when it
+      // reveals does not depend on this wait. The wait only gives an article that does not wait
+      // for the navigation the time to reveal first.
+      await Promise.race([articleRevealed, delay(500)]);
+      release();
+      await loading;
+      observer.disconnect();
+      document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
+      await waitFor(() => main.querySelector('.forge-blog-side-navigation nav a'));
+      const built = place();
+
+      if (width < 1024) {
+        expect(atReveal.gap).to.be.closeTo(built.gap, 1);
+      } else {
+        expect(atReveal.left).to.be.closeTo(built.left, 1);
+        expect(atReveal.width).to.be.closeTo(built.width, 1);
+      }
+      expect(atReveal.classes).to.include.members(['blog-article-section', 'blog-article-start']);
+      expect(atReveal.rows).to.equal('2');
+      expect(atReveal.position).to.equal('absolute');
+    });
   });
 });
 
