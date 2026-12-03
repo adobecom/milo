@@ -280,15 +280,15 @@ function addCollapseControl(list, label, collapsed) {
   };
 }
 
-export default async function init(block) {
-  sectionTrackers.get(block)?.();
-  const main = block.closest('main');
+export default async function init(el) {
+  sectionTrackers.get(el)?.();
+  const main = el.closest('main');
   if (!main?.querySelector('.forge-blog-header')) {
     window.lana?.log('Blog side navigation requires a blog header.', {
       tags: 'forge-blog-side-navigation',
       severity: 'warning',
     });
-    block.hidden = true;
+    el.hidden = true;
     return;
   }
 
@@ -296,60 +296,60 @@ export default async function init(block) {
   if (main.querySelector(':scope > .section[data-status="pending"]')) {
     // Place the article sections now, while they are still hidden, so they reveal in their
     // final column instead of jumping once the navigation is ready.
-    block.classList.add('is-pending');
-    const pendingSections = getArticleSections(headerSection, block);
+    el.classList.add('is-pending');
+    const pendingSections = getArticleSections(headerSection, el);
     markArticle(main, pendingSections);
     // Size the headings before the sections reveal, not after the navigation initializes.
     addHeadingClasses(pendingSections);
-    if (pendingInitializations.has(block)) return;
+    if (pendingInitializations.has(el)) return;
     const retry = () => {
-      pendingInitializations.delete(block);
-      if (!block.isConnected) return;
-      init(block).catch((error) => {
+      pendingInitializations.delete(el);
+      if (!el.isConnected) return;
+      init(el).catch((error) => {
         window.lana?.log(`Blog side navigation failed to initialize: ${error.message}`, {
           tags: 'forge-blog-side-navigation',
           severity: 'error',
         });
       });
     };
-    pendingInitializations.set(block, retry);
+    pendingInitializations.set(el, retry);
     document.addEventListener(MILO_EVENTS.DEFERRED, retry, { once: true });
     return;
   }
 
-  const pendingRetry = pendingInitializations.get(block);
+  const pendingRetry = pendingInitializations.get(el);
   if (pendingRetry) {
     document.removeEventListener(MILO_EVENTS.DEFERRED, pendingRetry);
-    pendingInitializations.delete(block);
+    pendingInitializations.delete(el);
   }
 
-  const articleSections = getArticleSections(headerSection, block);
+  const articleSections = getArticleSections(headerSection, el);
   addHeadingClasses(articleSections);
   const headings = articleSections.flatMap((section) => (
     [...section.querySelectorAll(':scope > .content h2')]
   )).filter((heading) => (
     heading.textContent.trim()
     && !heading.closest('.forge-blog-header, nav, .fragment, [hidden], [aria-hidden="true"]')
-    && block.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
+    && el.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
   ));
-  const { heading: authoredHeading, labels } = getAuthoredConfig(block);
-  delete block.dataset.failed;
-  delete block.dataset.reason;
+  const { heading: authoredHeading, labels } = getAuthoredConfig(el);
+  delete el.dataset.failed;
+  delete el.dataset.reason;
   if (labels.some(Boolean) && labels.length > headings.length) {
     const message = `Blog side navigation: ${labels.length} list items for ${headings.length} headings. `
       + 'Extra items have no destination heading and are ignored. Remove the extra items.';
     window.lana?.log(message, { tags: 'forge-blog-side-navigation', severity: 'warning' });
     if (getConfig().env?.name !== 'prod') {
-      block.dataset.failed = 'true';
-      block.dataset.reason = message;
+      el.dataset.failed = 'true';
+      el.dataset.reason = message;
     }
   }
 
   if (!headings.length) {
-    block.classList.remove('is-pending');
-    unmarkArticle(main, block);
-    block.hidden = block.dataset.failed !== 'true';
-    if (!block.hidden) block.replaceChildren();
+    el.classList.remove('is-pending');
+    unmarkArticle(main, el);
+    el.hidden = el.dataset.failed !== 'true';
+    if (!el.hidden) el.replaceChildren();
     return;
   }
 
@@ -379,21 +379,21 @@ export default async function init(block) {
     list.append(createTag('li', null, link));
   });
 
-  const collapseControls = addCollapseControl(list, label, block.classList.contains('collapsed'));
+  const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'));
   // Related content can sit beside the navigation in its own section, as the C1 block finds it.
-  const relatedContent = block.querySelector('.forge-blog-related-content')
-    || block.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
+  const relatedContent = el.querySelector('.forge-blog-related-content')
+    || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
     || articleSections.map((section) => section.querySelector('.forge-blog-related-content')).find(Boolean);
   nav.append(list);
   const title = createTag('strong');
   title.textContent = label;
   const panel = createTag('div', { class: 'blog-side-navigation-panel' }, [createTag('p', null, title), nav]);
-  block.replaceChildren(panel);
-  block.hidden = false;
-  block.classList.remove('is-pending');
+  el.replaceChildren(panel);
+  el.hidden = false;
+  el.classList.remove('is-pending');
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
-  const sectionTracker = trackActiveSection(block, headings, collapseControls);
+  const sectionTracker = trackActiveSection(el, headings, collapseControls);
   const links = [...list.querySelectorAll(':scope > li > a')];
   nav.addEventListener('click', (event) => {
     const link = event.target.closest('a');
@@ -409,7 +409,7 @@ export default async function init(block) {
       sectionTracker.reserve();
     }
     if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
-    scrollToSection(heading, block).then(() => {
+    scrollToSection(heading, el).then(() => {
       if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }).catch((error) => {
@@ -434,5 +434,5 @@ export default async function init(block) {
     // A malformed fragment links to no heading.
   }
   const linkedHeading = linkedId && headings.find((heading) => heading.id === linkedId);
-  if (linkedHeading) await scrollToSection(linkedHeading, block);
+  if (linkedHeading) await scrollToSection(linkedHeading, el);
 }
