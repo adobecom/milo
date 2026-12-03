@@ -149,6 +149,7 @@ const C2_BLOCKS = [
   'pill-group',
   'plans-hero',
   'product-marquee-grid',
+  'promo',
   'quick-actions',
   'quote',
   'region-nav',
