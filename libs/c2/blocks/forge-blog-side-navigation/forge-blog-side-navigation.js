@@ -72,6 +72,25 @@ function getBarHeight(nav) {
   return closedBarHeights.get(nav) ?? least;
 }
 
+// Lenis, milo's smooth scroll on C2 pages, takes every wheel on the window and scrolls the page,
+// so a rail or an open list taller than the viewport never scrolled with the wheel. A wheel that
+// a scroller in the block can still take stays with it; at the scroller's end it reaches the page.
+function keepWheelInScrollers(block) {
+  block.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || !event.deltaY) return;
+    for (let node = event.target; node instanceof Element; node = node.parentElement) {
+      const room = event.deltaY > 0
+        ? node.scrollHeight - node.clientHeight - node.scrollTop >= 1
+        : node.scrollTop >= 1;
+      if (room && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+        event.stopPropagation();
+        return;
+      }
+      if (node === block) return;
+    }
+  }, { passive: true });
+}
+
 // Resolves when the page stops scrolling: at scrollend, or once it holds still for a few frames.
 // Resolves true if a person scrolled, tapped or pressed a key meanwhile.
 function scrollSettled() {
@@ -556,6 +575,7 @@ export default async function init(el) {
   title.textContent = label;
   const panel = createTag('div', { class: 'blog-side-navigation-panel' }, [createTag('p', null, title), nav]);
   el.replaceChildren(panel);
+  keepWheelInScrollers(el);
   el.hidden = false;
   el.classList.remove('is-pending');
   markArticle(main, articleSections);

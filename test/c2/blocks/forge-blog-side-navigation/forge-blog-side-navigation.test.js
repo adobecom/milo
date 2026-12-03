@@ -1469,6 +1469,36 @@ describe('forge-blog-side-navigation section list', () => {
     }
   });
 
+  it('keeps a wheel the rail can still scroll away from the page smooth scroll, and passes it on at the end', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    await setViewport({ width: 1440, height: 800 });
+    const { main, block } = buildArticle('<h2>First</h2><h2>Second</h2><h2>Third</h2><h2>Fourth</h2>');
+    await init(block);
+    const panel = block.querySelector('.blog-side-navigation-panel');
+    panel.style.cssText = 'display: block; overflow-y: auto; max-height: 40px;';
+    // Stands in for Lenis, which listens on the window and scrolls the page itself.
+    const reached = [];
+    const onWindowWheel = (event) => reached.push(event.deltaY);
+    window.addEventListener('wheel', onWindowWheel);
+    const wheel = (deltaY) => block.querySelector('nav a').dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+    try {
+      expect(panel.scrollHeight).to.be.greaterThan(panel.clientHeight + 20);
+      wheel(100);
+      wheel(-100);
+      panel.scrollTop = panel.scrollHeight;
+      wheel(100);
+      wheel(-100);
+      panel.style.maxHeight = 'none';
+      panel.scrollTop = 0;
+      wheel(100);
+      expect(reached).to.deep.equal([-100, 100, 100]);
+    } finally {
+      window.removeEventListener('wheel', onWindowWheel);
+      main.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
   it('smoothly scrolls on every click, including repeated clicks on the same fragment', async () => {
     mediaStub = stub(window, 'matchMedia').returns({ matches: false });
     const { main, block } = buildArticle('<h2>Section</h2>');
