@@ -19,13 +19,13 @@ const getStageToMainPR = () =>
     .then((pr) => pr && addLabels({ pr, github, owner, repo }));
 
 const workingHours = () => {
-  const now = new Date();
+  const now = new Date(Date.now() - 8 * 60 * 60 * 1000); // UTC-8 (PST)
   const day = now.getUTCDay();
   const hour = now.getUTCHours();
   const isSunday = day === 0;
   const isSaturday = day === 6;
   const isFriday = day === 5;
-  return hour >= 8 && hour <= 20 && !isFriday && !isSaturday && !isSunday;
+  return hour >= 0 && hour <= 16 && !isFriday && !isSaturday && !isSunday;
 };
 
 const main = async (params) => {
