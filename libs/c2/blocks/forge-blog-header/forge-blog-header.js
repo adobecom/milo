@@ -131,7 +131,18 @@ function resolveUrl(value, base) {
 
 function getProfileData(doc, profileUrl) {
   const author = doc.querySelector('.blog-author');
-  if (!author) return null;
+  if (!author) {
+    // Older profile pages have no blog-author block, just a photo and an h1 (as C1 reads them).
+    const picture = doc.querySelector('picture') || doc.querySelector('img');
+    if (!picture) return null;
+    return {
+      picture,
+      name: doc.querySelector('h1')?.textContent.trim() || '',
+      title: '',
+      company: '',
+      schema: null,
+    };
+  }
   const rows = [...author.querySelectorAll(':scope > div > div')].filter((row) => (
     !row.querySelector('picture, img')
     && !/^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/.test(row.textContent.trim())
@@ -172,7 +183,7 @@ function fetchAuthorProfile(profileUrl) {
         }
         const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
         const profile = getProfileData(doc, profileUrl);
-        if (!profile) logError(`author profile has no blog-author block: ${profileUrl}`);
+        if (!profile) logError(`author profile has no blog-author block or photo: ${profileUrl}`);
         return profile;
       } catch (e) {
         logError(`author profile request failed for ${profileUrl}: ${e.message}`);
@@ -225,7 +236,7 @@ function getAuthorHref(href) {
   return null;
 }
 
-async function loadAuthorProfile(profileUrl, data, avatar, info) {
+async function loadAuthorProfile(profileUrl, data, avatar, info, linkEnabled) {
   const profile = await fetchAuthorProfile(profileUrl);
   if (!profile) return;
   if (!data.picture && profile.picture) {
@@ -244,8 +255,12 @@ async function loadAuthorProfile(profileUrl, data, avatar, info) {
     }
   }
   if (data.needsName && profile.name) {
-    info.querySelector('.blog-header-author-name').replaceWith(createNameEl(profile.name, data.href));
+    info.querySelector('.blog-header-author-name')
+      .replaceWith(createNameEl(profile.name, linkEnabled ? data.href : null));
   }
+  // With author links off the byline keeps its authored details;
+  // only the photo and a missing name are filled.
+  if (!linkEnabled) return;
   setAuthorMeta(info, [
     data.details[0] || profile.title,
     data.details[1] || profile.company,
@@ -290,8 +305,10 @@ function decorateAuthor(data, authorLinkEnabled) {
   setAuthorMeta(info, details);
 
   avatar.append(picture || defaultAvatar());
-  if (authorLinkEnabled && href && (!picture || !details[0] || !details[1] || needsName)) {
-    loadAuthorProfile(resolveUrl(href, window.location.href), data, avatar, info);
+  const enrichDetails = authorLinkEnabled && (!details[0] || !details[1]);
+  if (href && (!picture || needsName || enrichDetails)) {
+    const profileUrl = resolveUrl(href, window.location.href);
+    loadAuthorProfile(profileUrl, data, avatar, info, authorLinkEnabled);
   }
 
   author.append(avatar, info);

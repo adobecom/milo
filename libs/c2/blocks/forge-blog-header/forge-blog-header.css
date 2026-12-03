@@ -46,7 +46,7 @@
 
   .blog-header-title [class*="heading-"] {
     margin: 0;
-    font-family: var(--s2a-font-family-heading);
+    font-family: var(--heading-font-family);
     font-weight: var(--s2a-font-weight-heading);
     color: var(--s2a-color-content-default);
   }
@@ -262,7 +262,7 @@ main > .section:has(> .forge-blog-header) {
   .blog-share-heading {
     margin: 0;
     padding-inline-end: var(--s2a-spacing-lg);
-    font-family: var(--s2a-font-family-heading);
+    font-family: var(--heading-font-family);
     font-size: var(--s2a-font-size-lg);
     font-weight: var(--s2a-font-weight-heading);
     line-height: var(--s2a-font-line-height-20);
