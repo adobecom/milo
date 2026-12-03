@@ -62,13 +62,34 @@ function getWordCounter(locale) {
   return (text) => [...segmenter.segment(text)].filter((segment) => segment.isWordLike).length;
 }
 
+// What a blog page holds beside the article: the header, the jump list, related content and the
+// tag CTA, authoring metadata, and anything not read.
+const NOT_THE_ARTICLE = [
+  '.forge-blog-header', '.forge-blog-side-navigation', '.forge-blog-related-content',
+  '.forge-related-content-card', '.forge-tag-cta',
+  '.section-metadata', '.card-metadata', '.reading-time',
+  'script', 'style', 'template', 'nav', '[hidden]', '[aria-hidden="true"]',
+].join(', ');
+
+// The section the article ends at: the footer promo or a blog-layout-end section. Its style row is
+// read too, since section metadata may not be decorated yet.
+function isArticleEnd(section) {
+  const styleRow = [...(section.querySelector(':scope > .section-metadata')?.children || [])]
+    .find((row) => row.firstElementChild?.textContent.trim().toLowerCase() === 'style');
+  const styles = styleRow?.lastElementChild?.textContent.toLowerCase()
+    .split(',').map((style) => style.trim().replace(/\s+/g, '-'));
+  return section.matches('footer, [data-footer-promo], .footer-promo, .blog-layout-end')
+    || !!styles?.includes('blog-layout-end');
+}
+
+// Counts the article only: the sections before its end, without the blocks beside it.
 export function getReadingTime(main) {
   const content = main.cloneNode(true);
 
-  content.querySelectorAll(
-    '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
-    + 'script, style, template, nav, [hidden], [aria-hidden="true"]',
-  ).forEach((element) => element.remove());
+  const end = [...content.children].find(isArticleEnd);
+  while (end?.nextElementSibling) end.nextElementSibling.remove();
+  end?.remove();
+  content.querySelectorAll(NOT_THE_ARTICLE).forEach((element) => element.remove());
   content.querySelectorAll('div, p, h1, h2, h3, h4, h5, h6, li, td, th, br')
     .forEach((element) => element.after(' '));
 
@@ -107,13 +128,7 @@ export function getBlogSections(headerSection) {
   const sections = [];
   let section = headerSection?.nextElementSibling;
   while (section) {
-    // Header initialization can precede section-metadata decoration.
-    const styleRow = [...(section.querySelector(':scope > .section-metadata')?.children || [])]
-      .find((row) => row.firstElementChild?.textContent.trim().toLowerCase() === 'style');
-    const styles = styleRow?.lastElementChild?.textContent.toLowerCase()
-      .split(',').map((style) => style.trim().replace(/\s+/g, '-'));
-    if (section.matches('footer, [data-footer-promo], .footer-promo, .blog-layout-end')
-      || styles?.includes('blog-layout-end')) break;
+    if (isArticleEnd(section)) break;
     if (section.matches('.section:not([hidden])') && [...section.children].some((child) => (
       !child.matches('.metadata, .section-metadata, .card-metadata')
     ))) sections.push(section);

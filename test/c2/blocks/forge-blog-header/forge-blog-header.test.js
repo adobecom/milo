@@ -397,6 +397,31 @@ describe('forge-blog-header reading time', () => {
     expect(main.innerHTML).to.equal(original);
   });
 
+  it('counts the article only, not the jump list, related content, cards or tag CTA beside it', () => {
+    const article = `<div><h2>Article</h2><p>${'word '.repeat(150)}</p></div>`;
+    main.innerHTML = article;
+    expect(getReadingTime(main)).to.equal(1);
+    const block = (name) => `<div class="${name}"><div><div>${'beside '.repeat(300)}</div></div></div>`;
+    main.innerHTML = `<div>${block('forge-blog-header')}${block('forge-blog-side-navigation')}`
+      + `${block('forge-blog-related-content')}</div>${article}`
+      + `<div><p>More</p>${block('forge-related-content-card')}${block('forge-tag-cta')}</div>`;
+    expect(getReadingTime(main)).to.equal(1);
+  });
+
+  [
+    ['a blog-layout-end section', '<div class="section blog-layout-end"><p>{after}</p></div>'],
+    ['an undecorated "Blog layout end" style row', '<div><div class="section-metadata"><div>'
+      + '<div>Style</div><div>Blog layout end</div></div></div><p>{after}</p></div>'],
+    ['the footer promo', '<div class="section" data-footer-promo><p>{after}</p></div>'],
+  ].forEach(([name, end]) => {
+    it(`stops counting at ${name}`, () => {
+      const after = 'after '.repeat(300);
+      main.innerHTML = `<div><p>${'word '.repeat(150)}</p></div>${end.replace('{after}', after)}`
+        + `<div><p>${after}</p></div>`;
+      expect(getReadingTime(main)).to.equal(1);
+    });
+  });
+
   [
     ['ja-JP', '\u732b\u3002'],
     ['zh-CN', '\u732b\u3002'],
