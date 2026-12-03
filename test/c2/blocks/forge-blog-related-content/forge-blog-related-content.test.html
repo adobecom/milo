@@ -229,10 +229,10 @@
             const viewport = { width: window.innerWidth, height: window.innerHeight };
             try {
               for (const [width, height, image, type, above] of [
-                [1440, 80, 80, '800 14px/17.5px', '56px'],
-                [1279, 66, 58, '800 12px/15px', '56px'],
-                [768, 66, 58, '800 12px/15px', '56px'],
-                [375, 80, 80, '800 12px/15px', '40px'],
+                [1440, 68, 60, '400 14px/18px', '40px'],
+                [1279, 68, 60, '400 14px/18px', '40px'],
+                [768, 68, 60, '400 14px/18px', '40px'],
+                [375, 68, 60, '400 14px/18px', '40px'],
               ]) {
                 await setViewport({ width, height: 800 });
                 const [first, second] = main.querySelectorAll('.consonant-Card');
@@ -246,7 +246,7 @@
                   second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
                   getComputedStyle(main.querySelector('.forge-blog-related-content')).marginBlockStart,
                   getComputedStyle(main.querySelector('h3')).marginBlockEnd,
-                ], `at ${width}px`).to.deep.equal([height, image, type, '3', '8px 16px', 8, above, '16px']);
+                ], `at ${width}px`).to.deep.equal([height, image, type, '2', '8px 16px', 8, above, '16px']);
               }
             } finally {
               await setViewport(viewport);

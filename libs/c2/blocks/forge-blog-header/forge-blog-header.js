@@ -505,12 +505,17 @@ function findArticleCopy(headerSection) {
   return { first: contents[0], last: contents.at(-1) };
 }
 
+let stopProgressBar;
+
 function decorateProgressBar(el, main) {
   const headerSection = el.closest('.section');
   if (el.classList.contains('no-progress-bar') || !main || !headerSection) return;
 
+  // One bar per page, in the body: a stacking context around the header would otherwise
+  // let the article's images and videos paint over it.
+  stopProgressBar?.();
   const bar = createTag('div', { class: 'blog-progress-bar', 'aria-hidden': 'true' });
-  el.append(bar);
+  document.body.append(bar);
   let frame = 0;
   let discover = true;
   let articleCopy;
@@ -550,8 +555,7 @@ function decorateProgressBar(el, main) {
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update);
   };
-  const invalidate = (records) => {
-    if (records.every((record) => record.target === bar)) return;
+  const invalidate = () => {
     discover = true;
     schedule();
   };
@@ -563,7 +567,10 @@ function decorateProgressBar(el, main) {
     observer.disconnect();
     mutations.disconnect();
     cancelAnimationFrame(frame);
+    bar.remove();
+    if (stopProgressBar === cleanup) stopProgressBar = undefined;
   };
+  stopProgressBar = cleanup;
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule);
   observer.observe(main);

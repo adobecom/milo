@@ -157,7 +157,7 @@ async function cleanup() {
   await Promise.all(
     [...document.querySelectorAll('.dialog-modal')].map((dialog) => closeModal(dialog, false)),
   );
-  document.querySelectorAll('main, .blog-header-test-trigger, .blog-header-test-metadata')
+  document.querySelectorAll('main, .blog-header-test-trigger, .blog-header-test-metadata, .blog-progress-bar')
     .forEach((el) => el.remove());
   document.head.querySelectorAll('script[data-blog-schema]').forEach((el) => el.remove());
   window.lana.log.resetHistory();
@@ -1172,6 +1172,9 @@ describe('forge-blog-header author layout', () => {
         const { block } = buildBlock({ authors: 2, link: false });
         await init(block);
         const authors = block.querySelectorAll('.blog-header-author');
+        // Each author's text gets about 108px at 768px. Tests fall back to the machine's sans serif
+        // instead of Adobe Clean, so the short name has to fit that in the widest fallback too.
+        authors[0].querySelector('.blog-header-author-name').textContent = 'Ana Ruiz';
         authors[1].querySelector('.blog-header-author-name').textContent = 'Alex Erickson';
         authors[1].querySelector('.blog-header-author-meta').textContent = title;
         const first = authors[0].getBoundingClientRect();
@@ -1183,10 +1186,12 @@ describe('forge-blog-header author layout', () => {
         const firstInfo = authors[0].querySelector('.blog-header-author-info').getBoundingClientRect();
         const columnGap = parseFloat(getComputedStyle(authorGroup).columnGap);
 
-        // Authors sit in a row from tablet up, with Share right-aligned on the same row.
+        // Authors sit in a row from tablet up, 16px apart until 1280 and 80px from there.
+        // Share sits at the row's end.
         expect(columnGap).to.equal(width < 1280 ? 16 : 80);
         expect(first.top).to.be.closeTo(second.top, 0.5);
-        expect(first.width).to.be.lessThan(second.width);
+        // The short name keeps its one line beside the long title, which wraps instead.
+        expect(authors[0].querySelector('.blog-header-author-name').getBoundingClientRect().height).to.equal(20);
         expect(first.right).to.be.closeTo(firstInfo.right, 0.5);
         expect(second.left - first.right).to.be.closeTo(columnGap, 0.5);
         expect(group.right).to.be.lessThan(share.left);
@@ -1196,12 +1201,12 @@ describe('forge-blog-header author layout', () => {
         authors.forEach((author) => {
           expect(getComputedStyle(author).maxWidth).to.equal('none');
           expect(author.querySelector('.blog-header-author-avatar').getBoundingClientRect().width)
-            .to.equal(width < 1280 ? 44 : 64);
+            .to.equal(64);
           expect(author.scrollWidth).to.be.at.most(author.clientWidth);
         });
         // The span reserves the icon's box before the svg arrives (no layout shift).
         expect(block.querySelector('.blog-header-share .icon').getBoundingClientRect().width)
-          .to.equal(28);
+          .to.equal(20);
       });
     });
   });
@@ -1233,7 +1238,7 @@ describe('forge-blog-header author layout', () => {
   });
 
   [375, 767, 768, 1279].forEach((width) => {
-    it(`keeps the share button right-aligned on the author row at ${width}px`, async () => {
+    it(`puts Share under the stacked authors on phones and at the row's end from 768px at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const { block } = buildBlock({ authors: 2, link: false });
       await init(block);
@@ -1243,44 +1248,41 @@ describe('forge-blog-header author layout', () => {
       const group = block.querySelector('.blog-header-authors').getBoundingClientRect();
       const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
       const share = block.querySelector('.blog-header-share').getBoundingClientRect();
-      expect(share.right).to.be.closeTo(byline.right, 0.5);
-      expect(share.left).to.be.greaterThan(group.right);
       if (width < 768) {
-        // Stacked authors, with Share top-aligned beside them.
+        // Stacked 64px author rows, 8px apart, and Share 24px under them at the start.
         expect(second.top - first.bottom).to.be.closeTo(8, 0.5);
+        expect(first.height).to.be.closeTo(64, 0.5);
         expect(first.left).to.be.closeTo(second.left, 0.5);
-        expect(share.top).to.be.closeTo(byline.top, 0.5);
+        expect(share.top - group.bottom).to.be.closeTo(24, 0.5);
+        expect(share.left).to.be.closeTo(byline.left, 0.5);
       } else {
+        expect(share.right).to.be.closeTo(byline.right, 0.5);
+        expect(share.left).to.be.greaterThan(group.right);
         expect(first.top).to.be.closeTo(second.top, 0.5);
-        expect(second.left - first.right).to.be.closeTo(16, 0.5);
+        expect(second.left - first.right).to.be.closeTo(width < 1280 ? 16 : 80, 0.5);
         expect(share.top + share.height / 2).to.be.closeTo(byline.top + byline.height / 2, 0.5);
       }
       expect(authors[0].querySelector('.blog-header-author-avatar').getBoundingClientRect().width)
-        .to.equal(width < 768 ? 32 : 44);
+        .to.equal(width < 768 ? 40 : 64);
     });
   });
 
-  [[375, 18, 30, 'rgb(41, 41, 41)'], [767, 18, 30, 'rgb(41, 41, 41)'], [768, 28, 44, 'rgb(113, 113, 113)'],
-    [1280, 28, 44, 'rgb(113, 113, 113)']].forEach(([width, iconSize, height, borderColor]) => {
+  [375, 767, 768, 1280].forEach((width) => {
     it(`sizes the share button to the design at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const { block } = buildBlock({ link: false });
       await init(block);
       const share = block.querySelector('.blog-header-share');
       const icon = share.querySelector('.icon').getBoundingClientRect();
-      expect([icon.width, icon.height]).to.deep.equal([iconSize, iconSize]);
-      expect(share.getBoundingClientRect().height).to.be.closeTo(height, 0.5);
+      // One 48px button with a 20px icon and a #292929 stroke at every width.
+      expect([icon.width, icon.height]).to.deep.equal([20, 20]);
+      expect(share.getBoundingClientRect().height).to.be.closeTo(48, 0.5);
       expect(getComputedStyle(share).borderTopWidth).to.equal('2px');
-      expect(getComputedStyle(share).borderTopColor).to.equal(borderColor);
+      expect(getComputedStyle(share).borderTopColor).to.equal('rgb(41, 41, 41)');
     });
   });
 
-  [
-    [375, ['14px', '21px'], ['12px', '18px']],
-    [768, ['14px', '21px'], ['14px', '21px']],
-    [1279, ['14px', '21px'], ['14px', '21px']],
-    [1280, ['16px', '24px'], ['16px', '24px']],
-  ].forEach(([width, nameType, metaType]) => {
+  [375, 768, 1279, 1280].forEach((width) => {
     it(`sizes the author name and title over the C2 type classes at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const { block } = buildBlock({ link: false });
@@ -1291,16 +1293,17 @@ describe('forge-blog-header author layout', () => {
       expect(meta.classList.contains('body-md')).to.be.true;
       const nameStyle = getComputedStyle(name);
       const metaStyle = getComputedStyle(meta);
-      expect([nameStyle.fontSize, nameStyle.lineHeight]).to.deep.equal(nameType);
-      expect([metaStyle.fontSize, metaStyle.lineHeight]).to.deep.equal(metaType);
+      expect([nameStyle.fontSize, nameStyle.lineHeight]).to.deep.equal(['16px', '20px']);
+      expect([metaStyle.fontSize, metaStyle.lineHeight]).to.deep.equal(['16px', '20px']);
+      expect(metaStyle.color).to.equal('rgba(0, 0, 0, 0.64)');
       expect(Number(nameStyle.fontWeight)).to.be.greaterThan(Number(metaStyle.fontWeight));
     });
   });
 
   [
-    [375, 24],
-    [768, 56],
-    [1440, 56],
+    [375, 32],
+    [768, 32],
+    [1440, 64],
   ].forEach(([width, aboveAuthors]) => {
     it(`keeps ${aboveAuthors}px above the authors with or without a summary at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
@@ -1323,7 +1326,7 @@ describe('forge-blog-header author layout', () => {
   });
 
   [
-    [375, ['14px', '17.5px']],
+    [375, ['16px', '20px']],
     [768, ['16px', '20px']],
   ].forEach(([width, eyebrowType]) => {
     it(`colours the meta row and sizes it over the C2 eyebrow class at ${width}px`, async () => {
@@ -1336,8 +1339,9 @@ describe('forge-blog-header author layout', () => {
       const end = block.querySelector('.blog-header-eyebrow-end');
       const startStyle = getComputedStyle(start);
       const endStyle = getComputedStyle(end);
-      expect(startStyle.color).to.equal('rgb(0, 0, 0)');
-      expect(getComputedStyle(end, '::before').color).to.equal('rgb(0, 0, 0)');
+      // The whole line is 64% black, the bar between the parts included.
+      expect(startStyle.color).to.equal('rgba(0, 0, 0, 0.64)');
+      expect(getComputedStyle(end, '::before').color).to.equal('rgba(0, 0, 0, 0.64)');
       expect(endStyle.color).to.equal('rgba(0, 0, 0, 0.64)');
       expect([startStyle.fontSize, startStyle.lineHeight]).to.deep.equal(eyebrowType);
       expect([endStyle.fontSize, endStyle.lineHeight]).to.deep.equal(eyebrowType);
@@ -1555,190 +1559,145 @@ describe('forge-blog-header section dividers', () => {
       style.sheet.insertRule(`${selector} { content: none !important; }`, style.sheet.cssRules.length);
     }
 
-    const headerSpacing = [[375, 56, 40], [768, 80, 24], [1279, 80, 24], [1280, 80, 56]];
-    headerSpacing.forEach(([width, above, below]) => {
-      it(`spaces the header ${above}px under the nav and ${below}px above its rule at ${width}px`, async () => {
+    const gridMargin = (section) => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position: absolute; inline-size: var(--grid-margin-width);';
+      section.append(probe);
+      const size = probe.getBoundingClientRect().width;
+      probe.remove();
+      return size;
+    };
+
+    [[375, 24, 56], [768, 48, 80], [1440, 48, 80]].forEach(([width, above, below]) => {
+      it(`sets the header on a grey band ${above}px under the nav, with the sheet's lip ${below}px under the byline at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         const { headerSection, block } = buildSections();
         await init(block);
         const nav = parseFloat(getComputedStyle(block).getPropertyValue('--global-height-nav'));
-        const ruleSize = parseFloat(
-          getComputedStyle(headerSection).getPropertyValue('--forge-blog-header-divider-rule-size'),
-        );
         const header = block.getBoundingClientRect();
         const content = block.querySelector('.blog-header-eyebrow').getBoundingClientRect();
         const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
-        const sectionBottom = headerSection.getBoundingClientRect().bottom;
-        expect(getComputedStyle(headerSection, '::after').content).to.equal('""');
+        const section = headerSection.getBoundingClientRect();
         expect(content.top - header.top - nav).to.be.closeTo(above, 0.5);
-        expect(sectionBottom - ruleSize - byline.bottom).to.be.closeTo(below, 0.5);
+        expect(section.bottom - byline.bottom).to.be.closeTo(below, 0.5);
+        expect(getComputedStyle(headerSection).backgroundColor).to.equal('rgb(248, 248, 248)');
+        const lip = getComputedStyle(headerSection, '::after');
+        expect(lip.content).to.equal('""');
+        expect(lip.pointerEvents).to.equal('none');
+        expect(lip.backgroundColor).to.equal('rgb(255, 255, 255)');
+        expect([lip.borderStartStartRadius, lip.borderStartEndRadius]).to.deep.equal(['32px', '32px']);
+        expect([lip.borderEndStartRadius, lip.borderEndEndRadius]).to.deep.equal(['0px', '0px']);
+        expect(lip.height).to.equal('32px');
+        expect(parseFloat(lip.top) + 32).to.be.closeTo(section.height, 0.5);
+        expect(parseFloat(lip.width)).to.be.closeTo(section.width, 0.5);
       });
     });
 
-    it('reserves the header gap before the sidenav loads and keeps it after', async () => {
+    it('reserves the header gap before the sidenav loads and starts the rail with the article', async () => {
       await setViewport({ width: 1440, height: 900 });
       const fixture = buildSections();
       const { main, headerSection, block } = fixture;
       await init(block);
       const firstArticle = main.children[1];
       const headerBottom = () => headerSection.getBoundingClientRect().bottom;
-      expect(firstArticle.getBoundingClientRect().top - headerBottom()).to.equal(48);
+      // Without the template, the gap falls back to 16px (the md space).
+      expect(firstArticle.getBoundingClientRect().top - headerBottom()).to.equal(16);
       const articleTop = firstArticle.getBoundingClientRect().top;
 
       const { article, navigation, panel } = await addSideNavigation(fixture);
       expect(article).to.equal(firstArticle);
       expect(article.getBoundingClientRect().top).to.equal(articleTop);
-      expect(navigation.getBoundingClientRect().top - headerBottom()).to.equal(48);
-      expect(panel.getBoundingClientRect().top - headerBottom()).to.equal(76);
+      expect(navigation.getBoundingClientRect().top).to.equal(articleTop);
+      expect(panel.getBoundingClientRect().top).to.equal(articleTop);
     });
 
-    it('draws the sidenav rule midway through the gap from the header rule to the article end', async () => {
+    it('draws the rail line a column pad past the navigation, from the sheet top to the article end', async () => {
       await setViewport({ width: 1440, height: 900 });
       const fixture = buildSections();
       await init(fixture.block);
-      const { article, end, navigation } = await addSideNavigation(fixture);
-      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--forge-blog-side-navigation-column-gap'));
-      const frame = getComputedStyle(navigation, '::before');
+      const { end, navigation } = await addSideNavigation(fixture);
+      const line = getComputedStyle(navigation, '::before');
       const navRect = navigation.getBoundingClientRect();
-      expect(frame.content).to.equal('""');
-      expect(frame.pointerEvents).to.equal('none');
-      expect(frame.backgroundImage).to.include('rgb(218, 218, 218)');
-      expect(gap).to.equal(112);
-      expect(navRect.width).to.equal(280);
-      const ruleLeft = navRect.left + parseFloat(frame.left);
-      expect(ruleLeft - navRect.right).to.be.closeTo(56, 0.5);
-      expect(ruleLeft + gap / 2).to.be.closeTo(article.getBoundingClientRect().left, 0.5);
-      expect(navRect.top + parseFloat(frame.top))
-        .to.equal(fixture.headerSection.getBoundingClientRect().bottom);
-      // The rule ends with the article.
-      const contentEnd = end.getBoundingClientRect().bottom;
-      expect(navRect.top + parseFloat(frame.top) + parseFloat(frame.height))
-        .to.be.closeTo(contentEnd, 0.5);
+      const lineTop = navRect.top + parseFloat(line.top);
+      expect(line.content).to.equal('""');
+      expect(line.pointerEvents).to.equal('none');
+      expect(line.width).to.equal('2px');
+      expect(line.backgroundImage).to.include('radial-gradient');
+      expect(line.backgroundImage).to.include('rgb(218, 218, 218)');
+      // The line's centre sits 48px (the column pad's fallback) past the navigation.
+      expect(navRect.left + parseFloat(line.left) + 1 - navRect.right).to.be.closeTo(48, 0.5);
+      expect(lineTop).to.be.closeTo(fixture.headerSection.getBoundingClientRect().bottom - 32, 0.5);
+      const lineEnd = lineTop + parseFloat(line.height);
+      expect(lineEnd).to.be.closeTo(end.getBoundingClientRect().bottom, 0.5);
 
-      const elements = [navigation, ...fixture.main.children, ...article.children];
+      const elements = [navigation, ...fixture.main.children];
       const before = rects(elements);
       disableRule('.blog-divider-frame > .forge-blog-side-navigation::before');
       expect(rects(elements)).to.deep.equal(before);
     });
 
-    it('mirrors the sidenav rule in right-to-left layouts', async () => {
+    it('mirrors the rail line in right-to-left layouts', async () => {
       await setViewport({ width: 1440, height: 900 });
       const fixture = buildSections();
       fixture.main.dir = 'rtl';
       await init(fixture.block);
-      const { article, navigation } = await addSideNavigation(fixture);
-      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--forge-blog-side-navigation-column-gap'));
-      const frame = getComputedStyle(navigation, '::before');
-      expect(gap).to.equal(112);
-      expect(navigation.getBoundingClientRect().right - parseFloat(frame.right) - gap / 2)
-        .to.be.closeTo(article.getBoundingClientRect().right, 0.5);
+      const { navigation } = await addSideNavigation(fixture);
+      const line = getComputedStyle(navigation, '::before');
+      const navRect = navigation.getBoundingClientRect();
+      const lineCentre = navRect.right - parseFloat(line.right) - 1;
+      expect(navRect.left - lineCentre).to.be.closeTo(48, 0.5);
     });
 
-    it('leaves the sidenav layout unchanged when no-dividers is set', async () => {
+    it('drops the guides and the rail line, and keeps the band and its lip, when no-dividers is set', async () => {
       await setViewport({ width: 1440, height: 900 });
       const fixture = buildSections({ noDividers: true });
       await init(fixture.block);
       const { article, navigation, panel } = await addSideNavigation(fixture);
-      const top = fixture.headerSection.getBoundingClientRect().bottom;
+      const top = fixture.headerSection.getBoundingClientRect().bottom + 16;
       expect(article.getBoundingClientRect().top).to.equal(top);
       expect(navigation.getBoundingClientRect().top).to.equal(top);
       expect(panel.getBoundingClientRect().top).to.equal(top);
-      expect(article.getBoundingClientRect().left - navigation.getBoundingClientRect().right)
-        .to.be.closeTo(56, 0.5);
       expect(getComputedStyle(navigation, '::before').content).to.equal('none');
-      expect(getComputedStyle(fixture.headerSection, '::after').content).to.equal('none');
+      expect(getComputedStyle(fixture.headerSection, '::before').content).to.equal('none');
+      expect(getComputedStyle(fixture.headerSection, '::after').content).to.equal('""');
+      expect(getComputedStyle(fixture.headerSection).backgroundColor).to.equal('rgb(248, 248, 248)');
     });
 
     [767, 375].forEach((width) => {
-      it(`moves the header rule below the sidenav in the stacked layout at ${width}px`, async () => {
+      it(`draws no guides or rules on phones, only the band and its lip, at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         const fixture = buildSections();
         await init(fixture.block);
-        expect(getComputedStyle(fixture.headerSection, '::after').content).to.equal('""');
         const { article, navigation } = await addSideNavigation(fixture);
+        expect(getComputedStyle(fixture.headerSection, '::before').content).to.equal('none');
         expect(getComputedStyle(navigation, '::before').content).to.equal('none');
-        expect(getComputedStyle(fixture.headerSection).marginBlockEnd).to.equal('0px');
-        expect(getComputedStyle(navigation).marginBlockStart).to.equal('0px');
-        expect(getComputedStyle(fixture.headerSection, '::after').content).to.equal('none');
-
-        const rule = getComputedStyle(article, '::before');
-        const navRect = navigation.querySelector('nav').getBoundingClientRect();
-        const ruleTop = article.getBoundingClientRect().top + parseFloat(rule.top);
-        expect(rule.content).to.equal('""');
-        expect(rule.pointerEvents).to.equal('none');
-        expect(rule.blockSize).to.equal('2px');
-        expect(rule.borderImageSource).to.include('repeating-linear-gradient');
-        expect(rule.borderImageSource).to.include('rgb(218, 218, 218)');
-        expect(rule.borderImageOutset).to.equal(`0 ${width}px`);
-        expect(ruleTop - navRect.bottom).to.equal(56);
-        expect(article.getBoundingClientRect().top - (ruleTop + parseFloat(rule.height)))
-          .to.equal(56);
-      });
-    });
-
-    [768, 1024, 1279].forEach((width) => {
-      it(`keeps header and vertical sidenav rules in the tablet rail layout at ${width}px`, async () => {
-        await setViewport({ width, height: 900 });
-        const fixture = buildSections();
-        await init(fixture.block);
-        const { article, navigation, panel } = await addSideNavigation(fixture);
-        const rule = getComputedStyle(navigation, '::before');
-        const navRect = navigation.getBoundingClientRect();
-        const gap = article.getBoundingClientRect().left - navRect.right;
-        expect(getComputedStyle(fixture.headerSection, '::after').content).to.equal('""');
-        expect(rule.content).to.equal('""');
         expect(getComputedStyle(article, '::before').borderImageSource).to.equal('none');
-        expect(getComputedStyle(panel).position).to.equal('sticky');
-        expect(gap).to.equal(64);
-        const ruleLeft = navRect.left + parseFloat(rule.left);
-        expect(ruleLeft - navRect.right).to.be.closeTo(32, 0.5);
-        expect(ruleLeft + gap / 2).to.be.closeTo(article.getBoundingClientRect().left, 0.5);
-        expect(navRect.top + parseFloat(rule.top))
-          .to.equal(fixture.headerSection.getBoundingClientRect().bottom);
-        const headerBottom = fixture.headerSection.getBoundingClientRect().bottom;
-        // The Figma's tablet frame puts the label 44px under the rule, 4px below the article start.
-        expect(panel.getBoundingClientRect().top - headerBottom).to.be.closeTo(44, 0.5);
+        expect(getComputedStyle(fixture.headerSection).marginBlockEnd).to.equal('0px');
+        expect(getComputedStyle(fixture.headerSection, '::after').content).to.equal('""');
       });
     });
 
-    it('positions the frame 56px into the gutters, below the header, without changing layout', async () => {
-      await setViewport({ width: 1440, height: 900 });
-      const { main, headerSection, block } = buildSections();
-      const tableSection = main.children[1];
-      tableSection.style.cssText = 'position: relative; display: grid; background: white';
-      await init(block);
-
-      const frame = getComputedStyle(headerSection, '::before');
-      // --grid-margin-width is 8.333% (~120px at 1440px), so the frame sits ~64px in.
-      const gutter = parseFloat(getComputedStyle(block).paddingInlineStart);
-      expect(frame.content).to.equal('""');
-      expect(gutter).to.be.closeTo(120, 0.5);
-      expect(parseFloat(frame.insetInlineStart)).to.be.closeTo(gutter - 56, 0.01);
-      expect(parseFloat(frame.insetInlineEnd)).to.be.closeTo(gutter - 56, 0.01);
-      expect(frame.zIndex).to.equal('1');
-      expect(frame.pointerEvents).to.equal('none');
-      expect(frame.backgroundImage).to.include('rgb(218, 218, 218)');
-      // The guides start at the rule under the header and end with the frame.
-      const headerHeight = headerSection.getBoundingClientRect().height;
-      expect(parseFloat(frame.insetBlockStart)).to.be.closeTo(headerHeight, 0.01);
-      expect(parseFloat(frame.blockSize))
-        .to.be.closeTo(frameHeight(headerSection) - headerHeight, 0.01);
-      expect(getComputedStyle(tableSection).display).to.equal('grid');
-
-      const before = rects([...main.children]);
-      disableRule('.blog-divider-frame::before');
-      expect(rects([...main.children])).to.deep.equal(before);
-    });
-
-    [768, 1024, 1279].forEach((width) => {
-      it(`insets both outer dividers 40px without changing tablet layout at ${width}px`, async () => {
+    [768, 1024, 1440].forEach((width) => {
+      it(`centres the guides on the grid margins from the sheet top, without changing layout, at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         const { main, headerSection, block } = buildSections();
+        const tableSection = main.children[1];
+        tableSection.style.cssText = 'position: relative; display: grid; background: white';
         await init(block);
-        const frame = getComputedStyle(headerSection, '::before');
-        expect(frame.content).to.equal('""');
-        expect(frame.insetInlineStart).to.equal('40px');
-        expect(frame.insetInlineEnd).to.equal('40px');
+        const guides = getComputedStyle(headerSection, '::before');
+        const margin = gridMargin(headerSection);
+        expect(guides.content).to.equal('""');
+        expect(guides.zIndex).to.equal('1');
+        expect(guides.pointerEvents).to.equal('none');
+        expect(parseFloat(guides.insetInlineStart)).to.be.closeTo(margin - 1, 0.1);
+        expect(parseFloat(guides.insetInlineEnd)).to.be.closeTo(margin - 1, 0.1);
+        expect(guides.backgroundPosition).to.equal('0% 0%, 100% 0%');
+        // They start at the sheet's top edge, 32px up the band, and end with the frame.
+        const headerHeight = headerSection.getBoundingClientRect().height;
+        expect(parseFloat(guides.insetBlockStart)).to.be.closeTo(headerHeight - 32, 0.01);
+        expect(parseFloat(guides.blockSize))
+          .to.be.closeTo(frameHeight(headerSection) - headerHeight + 32, 0.01);
+        expect(getComputedStyle(tableSection).display).to.equal('grid');
 
         const before = rects([...main.children]);
         disableRule('.blog-divider-frame::before');
@@ -1746,46 +1705,17 @@ describe('forge-blog-header section dividers', () => {
       });
     });
 
-    it('clamps desktop frame offsets at the viewport edge when the gutters are narrower than 56px', async () => {
-      await setViewport({ width: 1280, height: 900 });
-      const { main, headerSection, block } = buildSections();
-      main.style.setProperty('--grid-margin-width', '40px');
-      await init(block);
-      const frame = getComputedStyle(headerSection, '::before');
-      expect(frame.insetInlineStart).to.equal('0px');
-      expect(frame.insetInlineEnd).to.equal('0px');
-    });
-
-    it('hides vertical framing on mobile while retaining the full-width header rule', async () => {
-      await setViewport({ width: 375, height: 900 });
-      const { headerSection, block } = buildSections();
-      await init(block);
-      expect(getComputedStyle(headerSection, '::before').content).to.equal('none');
-      const bottom = getComputedStyle(headerSection, '::after');
-      expect(bottom.content).to.equal('""');
-      expect(parseFloat(bottom.width))
-        .to.be.closeTo(headerSection.getBoundingClientRect().width, 0.01);
-      expect(bottom.blockSize).to.equal('2px');
-      expect(bottom.backgroundImage).to.include('repeating-linear-gradient');
-      expect(bottom.backgroundImage).to.include('rgb(218, 218, 218)');
-    });
-
-    it('draws every rule with one pattern of 2px dots every 5px', async () => {
+    it('draws the guides and the rail line with one pattern of 2px round dots every 5px', async () => {
       await setViewport({ width: 1440, height: 900 });
       const fixture = buildSections();
       await init(fixture.block);
       const { navigation } = await addSideNavigation(fixture);
-      const images = [
-        getComputedStyle(fixture.headerSection, '::before').backgroundImage,
-        getComputedStyle(fixture.headerSection, '::after').backgroundImage,
-        getComputedStyle(navigation, '::before').backgroundImage,
-      ];
-      images.forEach((image) => {
-        const stops = image.match(/\d+px/g);
-        expect(image).to.include('rgb(218, 218, 218)');
-        expect(stops.at(-1)).to.equal('5px');
-        expect(stops).to.include('2px');
-        expect(stops).not.to.include('7px');
+      const guides = getComputedStyle(fixture.headerSection, '::before');
+      const line = getComputedStyle(navigation, '::before');
+      [guides, line].forEach((rule) => {
+        expect(rule.backgroundImage).to.include('radial-gradient(circle at 1px 1px, rgb(218, 218, 218) 1px');
+        expect(rule.backgroundRepeat).to.include('repeat-y');
+        expect(rule.backgroundSize.split(', ').every((size) => size === '2px 5px')).to.equal(true);
       });
     });
   });
@@ -1867,7 +1797,7 @@ describe('forge-blog-header reading progress', () => {
   it('fills between the article boundaries, clamps, and reverses without counting related cards', async () => {
     const { block } = buildArticle();
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     expect(bar.hidden).to.equal(false);
     expect(bar.getAttribute('aria-hidden')).to.equal('true');
     expect(block.closest('.section').classList.contains('blog-divider-frame')).to.equal(false);
@@ -1890,7 +1820,7 @@ describe('forge-blog-header reading progress', () => {
     related.prepend(last);
     lastSection.remove();
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     expect(progress(bar)).to.be.closeTo((1000 - 536) / (1800 - 536), 0.000001);
     await scrollTo(1800);
     expect(progress(bar)).to.equal(1);
@@ -1906,7 +1836,7 @@ describe('forge-blog-header reading progress', () => {
         related.remove();
       }
       await init(block);
-      const bar = block.querySelector('.blog-progress-bar');
+      const bar = document.querySelector('.blog-progress-bar');
       expect(progress(bar)).to.be.closeTo((1000 - 536) / (1800 - 536), 0.000001);
       const summary = document.createElement('div');
       summary.className = 'forge-ai-summary';
@@ -1941,7 +1871,7 @@ describe('forge-blog-header reading progress', () => {
     const { block } = buildArticle();
     viewportHeight = 2200;
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     expect(bar.hidden).to.equal(true);
     viewportHeight = 2064;
     window.dispatchEvent(new Event('resize'));
@@ -1962,14 +1892,14 @@ describe('forge-blog-header reading progress', () => {
     const { block } = buildArticle();
     block.classList.add('no-progress-bar');
     await init(block);
-    expect(block.querySelector('.blog-progress-bar')).not.to.exist;
+    expect(document.querySelector('.blog-progress-bar')).not.to.exist;
   });
 
   it('paints above the global navigation and its menus, and under the modal curtain', async () => {
     await setViewport({ width: 1440, height: 900 });
     const { block } = buildArticle();
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     // The bar ignores the pointer; hit testing stands in for what paints on top here.
     bar.style.pointerEvents = 'auto';
     const onTop = () => {
@@ -2002,12 +1932,42 @@ describe('forge-blog-header reading progress', () => {
     }
   });
 
+  it('stays above the article media when the header or its section is a stacking context', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const { block, headerSection, first } = buildArticle();
+    // Milo's preflight outline isolates the block it marks; article sections isolate themselves.
+    block.style.isolation = 'isolate';
+    headerSection.style.isolation = 'isolate';
+    first.parentElement.style.isolation = 'isolate';
+    first.insertAdjacentHTML('beforeend', '<div style="position: fixed; inset: auto 0 0; height: 100px; z-index: 1;"></div>');
+    await init(block);
+    const bar = document.querySelector('.blog-progress-bar');
+    expect(bar.parentElement).to.equal(document.body);
+    // The bar ignores the pointer; hit testing stands in for what paints on top here.
+    bar.style.pointerEvents = 'auto';
+    const { left, right, bottom } = bar.getBoundingClientRect();
+    expect(document.elementsFromPoint((left + right) / 2, bottom - 2)[0]).to.equal(bar);
+  });
+
+  it('keeps one bar on the page and removes it with the header', async () => {
+    const { block } = buildArticle();
+    await init(block);
+    const { main, block: again } = buildArticle();
+    await init(again);
+    const bars = document.querySelectorAll('.blog-progress-bar');
+    expect(bars.length).to.equal(1);
+    expect(bars[0].parentElement).to.equal(document.body);
+    main.remove();
+    await scrollTo(1200);
+    expect(bars[0].isConnected).to.equal(false);
+  });
+
   it('discovers article copy added after initialization', async () => {
     const { main, block, first, last, related } = buildArticle();
     const sections = [first.parentElement, last.parentElement];
     sections.forEach((section) => section.remove());
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     expect(bar.hidden).to.equal(true);
     related.before(...sections);
     await nextFrame();
@@ -2020,7 +1980,7 @@ describe('forge-blog-header reading progress', () => {
     const { block, last } = buildArticle();
     last.classList.remove('content');
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     expect(progress(bar)).to.equal(1);
     last.classList.add('content');
     await nextFrame();
@@ -2035,7 +1995,7 @@ describe('forge-blog-header reading progress', () => {
   it('remeasures cached copy when its height changes without replacing the element', async () => {
     const { block, last } = buildArticle();
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     last.getBoundingClientRect.callsFake(
       () => new DOMRect(0, 1800 - scrollTop, 600, 1600),
     );
@@ -2047,7 +2007,7 @@ describe('forge-blog-header reading progress', () => {
   it('preserves progress after deferred side navigation marks the article', async () => {
     const { main, block, headerSection } = buildArticle();
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     const before = progress(bar);
     const navigation = document.createElement('div');
     navigation.className = 'forge-blog-side-navigation';
@@ -2061,7 +2021,7 @@ describe('forge-blog-header reading progress', () => {
   });
 
   [false, true].forEach((noDividers) => {
-    it(`keeps progress at the viewport bottom from tablet up and hides it on mobile with no-dividers=${noDividers}`, async () => {
+    it(`keeps progress 8px tall at the viewport bottom at every width with no-dividers=${noDividers}`, async () => {
       scrollTop = 0;
       style.textContent += sideNavigationCss;
       const { block, headerSection } = buildArticle();
@@ -2072,25 +2032,20 @@ describe('forge-blog-header reading progress', () => {
       headerSection.append(navigation);
       await initSideNavigation(navigation);
       await nextFrame();
-      const bar = block.querySelector('.blog-progress-bar');
+      const bar = document.querySelector('.blog-progress-bar');
       for (const width of [375, 767, 768, 1024, 1279, 1280, 1440]) {
         const viewport = { width, height: 900 };
         await setViewport(viewport);
         for (const top of [0, 1000, 1800]) {
           await scrollTo(top);
           const bounds = bar.getBoundingClientRect();
-          if (width < 768) {
-            expect(getComputedStyle(bar).display).to.equal('none');
-            expect(bounds.height).to.equal(0);
-          } else {
-            expect(getComputedStyle(bar).position).to.equal('fixed');
-            expect(getComputedStyle(bar).bottom).to.equal('0px');
-            expect(bounds.height).to.equal(8);
-            expect(bounds.bottom).to.be.closeTo(viewport.height, 1);
-            expect(bar.style.top).to.equal('');
-            const expected = Math.min(1, Math.max(0, (top - 536) / (1800 - 536)));
-            expect(progress(bar)).to.be.closeTo(expected, 0.000001);
-          }
+          expect(getComputedStyle(bar).position).to.equal('fixed');
+          expect(getComputedStyle(bar).bottom).to.equal('0px');
+          expect(bounds.height).to.equal(8);
+          expect(bounds.bottom).to.be.closeTo(viewport.height, 1);
+          expect(bar.style.top).to.equal('');
+          const expected = Math.min(1, Math.max(0, (top - 536) / (1800 - 536)));
+          expect(progress(bar)).to.be.closeTo(expected, 0.000001);
         }
       }
     });
@@ -2116,7 +2071,7 @@ describe('forge-blog-header reading progress', () => {
       );
       mockRect(main.lastElementChild.firstElementChild, 3000, 5000);
       await init(block);
-      const bar = block.querySelector('.blog-progress-bar');
+      const bar = document.querySelector('.blog-progress-bar');
       const expected = (1000 - 536) / (1800 - 536);
       expect(progress(bar)).to.be.closeTo(expected, 0.000001);
       const navigation = document.createElement('div');
@@ -2133,7 +2088,7 @@ describe('forge-blog-header reading progress', () => {
   it('reuses article discovery and avoids unchanged style writes after completion', async () => {
     const { block, last } = buildArticle();
     await init(block);
-    const bar = block.querySelector('.blog-progress-bar');
+    const bar = document.querySelector('.blog-progress-bar');
     await scrollTo(2000);
     const queries = stub(last.parentElement, 'querySelectorAll').callThrough();
     const changes = [];
@@ -2309,7 +2264,7 @@ describe('forge-blog-header share modal', () => {
       const dialog = await openShareModal();
       const curtain = dialog.nextElementSibling;
       expect(curtain.matches('.modal-curtain.is-open')).to.equal(true);
-      expect(getComputedStyle(curtain).backgroundColor).to.equal('rgba(0, 0, 0, 0.32)');
+      expect(getComputedStyle(curtain).backgroundColor).to.equal('rgba(0, 0, 0, 0.48)');
       document.body.append(other, otherCurtain);
       expect(getComputedStyle(otherCurtain).backgroundColor).to.equal('rgba(50, 50, 50, 0.8)');
     } finally {
@@ -2354,9 +2309,9 @@ describe('forge-blog-header share modal', () => {
   });
 
   [
-    [375, ['16px', '20px'], 16],
-    [768, ['24px', '30px'], 24],
-  ].forEach(([width, headingType, cardToIcons]) => {
+    [375, ['18px', '20px', '-0.2px'], 16, ['14px', '18px', 'rgba(0, 0, 0, 0.64)']],
+    [768, ['24px', '24px', '-0.48px'], 24, ['16px', '20px', 'rgb(0, 0, 0)']],
+  ].forEach(([width, headingType, cardToIcons, cardType]) => {
     it(`sets the share dialog's heading and spacing to the design at ${width}px`, async () => {
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const style = document.createElement('style');
@@ -2367,10 +2322,12 @@ describe('forge-blog-header share modal', () => {
         const dialog = await openShareModal();
         const heading = dialog.querySelector('.blog-share-heading');
         const s = getComputedStyle(heading);
-        expect([s.fontSize, s.lineHeight]).to.deep.equal(headingType);
-        expect(s.fontWeight).to.equal('800');
-        expect(['normal', '0px']).to.include(s.letterSpacing);
-        expect(s.fontFamily).to.not.contain('Display');
+        // The heading is set in the display face at its heaviest weight.
+        expect([s.fontSize, s.lineHeight, s.letterSpacing]).to.deep.equal(headingType);
+        expect(s.fontWeight).to.equal('900');
+        expect(s.fontFamily).to.contain('Adobe Clean Display');
+        const text = getComputedStyle(dialog.querySelector('.blog-share-card-text'));
+        expect([text.fontSize, text.lineHeight, text.color]).to.deep.equal(cardType);
         const card = dialog.querySelector('.blog-share-card').getBoundingClientRect();
         const actions = dialog.querySelector('.blog-share-actions').getBoundingClientRect();
         expect(card.top - heading.getBoundingClientRect().bottom).to.equal(16);

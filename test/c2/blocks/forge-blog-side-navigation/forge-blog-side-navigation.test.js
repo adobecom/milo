@@ -392,14 +392,16 @@ describe('forge-blog-side-navigation section list', () => {
       const links = [...block.querySelectorAll('nav a')];
       const button = block.querySelector('button');
       expect(links[0].textContent).to.equal('Overview');
+      expect(button.getAttribute('aria-expanded')).to.equal('false');
       button.click();
       links[3].focus();
       links[3].click();
       await Promise.resolve();
       expect(window.location.hash).to.equal('#next-steps');
-      expect(document.activeElement).to.equal(main.querySelectorAll('h2')[3]);
-      expect(button.getAttribute('aria-expanded')).to.equal('false');
-      expect(button.parentElement).to.equal(links[3].parentElement);
+      expect(document.activeElement === main.querySelectorAll('h2')[3]).to.equal(true);
+      // In flow an opened list stays open; only the floating bar closes on a selection.
+      expect(button.getAttribute('aria-expanded')).to.equal('true');
+      expect(button.parentElement === links[0].parentElement).to.equal(true);
       expect(links[3].textContent).to.equal('Next steps');
       expect(links[3].getAttribute('aria-current')).to.equal('location');
     });
@@ -614,19 +616,20 @@ describe('forge-blog-side-navigation section list', () => {
           const links = [...list.querySelectorAll('a')];
           expect(block.querySelector('nav').children.length).to.equal(1);
           expect(block.querySelector('.blog-side-navigation-current')).not.to.exist;
+          // Open on load: the jump section lists every section in flow.
+          expect(button.getAttribute('aria-expanded')).to.equal('true');
           button.focus();
-          button.click();
-          expect(button.parentElement).to.equal(links[0].parentElement);
+          expect(button.parentElement === links[0].parentElement).to.equal(true);
           expect(links.map((link) => link.textContent)).to.deep.equal(titles);
           expect(links.every((link) => !link.parentElement.hidden)).to.equal(true);
+          // The current row is bold only: no fill and no bar.
           expect(getComputedStyle(links[0]).fontWeight).to.equal('700');
           expect(getComputedStyle(links[0].parentElement).backgroundColor)
-            .to.equal('rgb(243, 243, 243)');
-          expect(getComputedStyle(links[0].parentElement).boxShadow)
-            .to.equal('rgb(75, 117, 255) 4px 0px 0px 0px inset');
+            .to.equal('rgba(0, 0, 0, 0)');
+          expect(getComputedStyle(links[0].parentElement).boxShadow).to.equal('none');
           expect(getComputedStyle(links[1].parentElement).boxShadow).to.equal('none');
           expect(getComputedStyle(links[1]).fontWeight).to.equal('400');
-          expect(document.activeElement).to.equal(button);
+          expect(document.activeElement === button).to.equal(true);
           await setViewport({ width: 768, height: 1000 });
           await new Promise(requestAnimationFrame);
           expect(button.parentElement).to.equal(links[0].parentElement);
@@ -675,35 +678,76 @@ describe('forge-blog-side-navigation section list', () => {
         const button = block.querySelector('button');
         expect(getComputedStyle(article, '::before').content).to.equal('none');
         expect(getComputedStyle(nav).borderBottom).to.equal('2px dotted rgb(218, 218, 218)');
-        // With one section there is nothing to open, so the cards stay under the bar.
+        // With one section there is nothing to open, so the cards stay under the bar. Otherwise
+        // they wait in the jump section, hidden until its floating bar opens.
         for (const expanded of count > 1 ? ['false', 'true', 'false'] : [null]) {
           if (expanded && button.getAttribute('aria-expanded') !== expanded) button.click();
           await frame();
-          expect(related.parentElement).to.equal(expanded ? nav : panel);
-          expect(getComputedStyle(related).display === 'none').to.equal(expanded === 'false');
-          expect(top(label)).to.be.closeTo(bottom(summary) + 56, 1);
+          expect(related.parentElement === (expanded ? nav : panel)).to.equal(true);
+          expect(getComputedStyle(related).display === 'none').to.equal(!!expanded);
+          expect(top(label)).to.be.closeTo(bottom(summary) + 48, 1);
           const last = panel.lastElementChild;
           const panelEnd = bottom(last) + parseFloat(getComputedStyle(last).marginBlockEnd);
-          expect(top(article.querySelector('.content'))).to.be.closeTo(panelEnd + 56, 1);
-        }
-        if (count > 1) {
-          button.click();
-          await frame();
-          related.insertAdjacentHTML('beforeend', '<a href="#card">Card</a>');
-          const card = related.querySelector('a');
-          card.focus();
-          card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          expect(button.getAttribute('aria-expanded')).to.equal('false');
-          expect(document.activeElement).to.equal(button);
+          expect(top(article.querySelector('.content'))).to.be.closeTo(panelEnd + 24, 1);
         }
         await setViewport({ width: 1024, height: 1000 });
         await frame();
-        expect(related.parentElement).to.equal(panel);
+        expect(related.parentElement === panel).to.equal(true);
         expect(getComputedStyle(related).display).to.equal('block');
         expect(top(summary)).to.be.closeTo(top(label), 1);
         await setViewport({ width: 390, height: 1000 });
         main.remove();
       }
+    } finally {
+      style.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('opens a summary-less article with the jump label a page margin under the sheet on mobile, with no rule above it', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const style = document.createElement('style');
+    style.textContent = `.forge-blog-header { min-height: 400px; }${SIDE_NAV_CSS}`;
+    document.head.append(style);
+    const frame = () => new Promise(requestAnimationFrame);
+    const top = (el) => el.getBoundingClientRect().top;
+    const bottom = (el) => el.getBoundingClientRect().bottom;
+    try {
+      await setViewport({ width: 390, height: 1000 });
+      const { main, block } = buildArticle('<h2>First</h2><p>Copy</p><h2>Second</h2><p>Copy</p>');
+      const header = main.firstElementChild;
+      const article = main.lastElementChild;
+      header.classList.add('blog-divider-frame');
+      await init(block);
+      await frame();
+      const panel = block.querySelector('.blog-side-navigation-panel');
+      const label = panel.querySelector(':scope > p');
+      // The sheet's top edge is the default overlap above the header section's end.
+      expect(top(label) - (bottom(header) - 32)).to.be.closeTo(24, 1);
+      expect([getComputedStyle(label).borderTopStyle, getComputedStyle(label).paddingTop]).to.deep.equal(['none', '0px']);
+      const last = panel.lastElementChild;
+      expect(top(article.querySelector('.content')))
+        .to.be.closeTo(bottom(last) + parseFloat(getComputedStyle(last).marginBlockEnd) + 24, 1);
+      // Before the panel measures itself, the reserve drops what the label drops: its rule, its
+      // top padding and the 8px it moves up.
+      const textTop = () => {
+        const { borderTopWidth, paddingTop } = getComputedStyle(label);
+        return top(label) + parseFloat(borderTopWidth) + parseFloat(paddingTop);
+      };
+      const measured = main.style.getPropertyValue('--forge-blog-side-navigation-block-size');
+      main.style.removeProperty('--forge-blog-side-navigation-block-size');
+      const pending = parseFloat(getComputedStyle(article).marginBlockStart);
+      const framedText = textTop();
+      header.classList.remove('blog-divider-frame');
+      expect(getComputedStyle(label).borderTopStyle).to.equal('dotted');
+      expect(parseFloat(getComputedStyle(article).marginBlockStart) - pending)
+        .to.be.closeTo(textTop() - framedText, 0.5);
+      header.classList.add('blog-divider-frame');
+      main.style.setProperty('--forge-blog-side-navigation-block-size', measured);
+      // A summary that opens the article keeps the label's rule.
+      article.insertAdjacentHTML('afterbegin', '<div class="forge-ai-summary" style="height: 300px"></div>');
+      expect(getComputedStyle(label).borderTopStyle).to.equal('dotted');
+      main.remove();
     } finally {
       style.remove();
       await setViewport(originalViewport);
@@ -1037,8 +1081,9 @@ describe('forge-blog-side-navigation section list', () => {
           expect(nav.getBoundingClientRect().width).to.be.closeTo(width, 1);
           expect(nav.getBoundingClientRect().left).to.be.closeTo(0, 1);
           expect(nav.getBoundingClientRect().right).to.be.closeTo(width, 1);
+          // The rows are inset so their text lines up with the label's.
           expect(nav.querySelector('ul').getBoundingClientRect().width)
-            .to.be.closeTo(nav.getBoundingClientRect().width, 1);
+            .to.be.closeTo(nav.getBoundingClientRect().width - 32, 1);
           expect(main.querySelector('.content').getBoundingClientRect().width)
             .to.be.closeTo(width - 48, 1);
           const button = block.querySelector('button');
@@ -1116,7 +1161,7 @@ describe('forge-blog-side-navigation section list', () => {
         expect(pendingTop).to.be.greaterThan(0);
         document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
         await waitFor(() => block.querySelectorAll('nav a').length === count);
-        expect(block.querySelector('button').getAttribute('aria-expanded')).to.equal('false');
+        expect(block.querySelector('button').getAttribute('aria-expanded')).to.equal('true');
         expect(article.getBoundingClientRect().top).to.be.closeTo(pendingTop, 1);
         main.remove();
       }
@@ -1240,40 +1285,50 @@ describe('forge-blog-side-navigation section list', () => {
         main.insertAdjacentHTML('beforeend', '<div class="section" style="height: 1000px"></div>');
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
-        const relatedTop = related.getBoundingClientRect().top;
+        // Page positions: the scroll may not be exactly at the top.
+        const pageTop = (element) => element.getBoundingClientRect().top + window.scrollY;
+        const relatedTop = pageTop(related);
         const title = block.querySelector('.blog-side-navigation-panel > p');
-        const titleTop = title.getBoundingClientRect().top;
-        const articleTop = article.getBoundingClientRect().top;
+        const titleTop = pageTop(title);
+        const articleTop = pageTop(article);
         expect(title.textContent).to.equal('JUMP TO SECTION');
         expect(nav.getBoundingClientRect().top).to.be.greaterThan(80);
         expect(nav.classList.contains('is-floating')).to.equal(false);
         expect(getComputedStyle(nav).borderRadius).to.equal('0px');
-        expect(getComputedStyle(nav).borderBottomColor).to.equal('rgba(0, 0, 0, 0)');
+        expect(getComputedStyle(nav).borderBottom).to.equal('2px dotted rgb(218, 218, 218)');
+        const button = block.querySelector('button');
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
+        const openHeight = nav.getBoundingClientRect().height;
         for (const top of [600, 900]) {
           window.scrollTo({ top, behavior: 'instant' });
           await new Promise(requestAnimationFrame);
           await new Promise(requestAnimationFrame);
           expect(nav.getBoundingClientRect().top).to.be.closeTo(80, 1);
-          expect(nav.querySelector('ul').getBoundingClientRect().top).to.be.closeTo(80, 1);
+          // The bar shows the current section alone, inside its padding.
+          expect(button.getAttribute('aria-expanded')).to.equal('false');
+          expect(nav.querySelectorAll('nav > ul > li:not([hidden])').length).to.equal(1);
+          expect(nav.querySelector('ul').getBoundingClientRect().top).to.be.closeTo(92, 1);
           expect(nav.classList.contains('is-floating')).to.equal(true);
           expect(nav.getBoundingClientRect().left).to.be.closeTo(0, 1);
           expect(nav.getBoundingClientRect().right).to.be.closeTo(width, 1);
-          expect(nav.getBoundingClientRect().height).to.equal(68);
+          expect(nav.getBoundingClientRect().height).to.equal(92);
           expect(getComputedStyle(nav).borderRadius).to.equal('0px');
           expect(getComputedStyle(nav).backgroundColor).to.equal('rgb(255, 255, 255)');
           expect(getComputedStyle(nav).backdropFilter).to.equal('none');
           expect(getComputedStyle(nav).boxShadow).to.equal('none');
           expect(getComputedStyle(nav).borderBottom).to.equal('2px dotted rgb(218, 218, 218)');
-          expect(article.getBoundingClientRect().top + window.scrollY)
-            .to.be.closeTo(articleTop, 1);
-          expect(title.getBoundingClientRect().top).to.be.closeTo(titleTop - top, 1);
+          // The bar shrinking moves no content and does not move the scroll.
+          expect(window.scrollY).to.equal(top);
+          expect(pageTop(article)).to.be.closeTo(articleTop, 1);
+          expect(pageTop(title)).to.be.closeTo(titleTop, 1);
           expect(title.getBoundingClientRect().bottom).to.be.at.most(80);
-          expect(related.getBoundingClientRect().top).to.be.closeTo(relatedTop - top, 1);
+          // The jump section's box shrinks to the bar, so what follows it in flow moves up.
+          expect(pageTop(related))
+            .to.be.closeTo(relatedTop - (openHeight - nav.getBoundingClientRect().height), 1);
           expect(getComputedStyle(related).position).to.equal('static');
           expect(nav.getBoundingClientRect().height).to.be.at.most(736);
           expect(document.documentElement.scrollWidth).to.be.at.most(width);
         }
-        const button = block.querySelector('button');
         if (button.getAttribute('aria-expanded') === 'false') button.click();
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
@@ -1299,10 +1354,20 @@ describe('forge-blog-side-navigation section list', () => {
         await new Promise(requestAnimationFrame);
         expect(nav.getBoundingClientRect().bottom).to.be.at.most(80);
         expect(nav.classList.contains('is-floating')).to.equal(false);
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
         window.scrollTo({ top: 600, behavior: 'instant' });
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
         expect(nav.classList.contains('is-floating')).to.equal(true);
+        expect(button.getAttribute('aria-expanded')).to.equal('false');
+        // Escape closes the bar's open list and returns focus to its toggle.
+        button.click();
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
+        const third = block.querySelector('nav > ul > li:nth-child(3) > a');
+        third.focus({ preventScroll: true });
+        third.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(button.getAttribute('aria-expanded')).to.equal('false');
+        expect(document.activeElement === button).to.equal(true);
         await setViewport({ width: 768, height: 800 });
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
@@ -1314,6 +1379,7 @@ describe('forge-blog-side-navigation section list', () => {
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
         expect(nav.classList.contains('is-floating')).to.equal(false);
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
         main.remove();
       }
     } finally {
@@ -1442,7 +1508,7 @@ describe('forge-blog-side-navigation section list', () => {
       const settle = () => new Promise((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(resolve));
       });
-      for (const expanded of ['true', 'false']) {
+      for (const expanded of ['false', 'true']) {
         button.click();
         expect(button.getAttribute('aria-expanded')).to.equal(expanded);
         await settle();
@@ -1485,7 +1551,7 @@ describe('forge-blog-side-navigation section list', () => {
       expect(reserved()).to.equal(before + 300);
       await settle();
       const button = block.querySelector('button');
-      for (const expanded of ['true', 'false']) {
+      for (const expanded of ['false', 'true']) {
         button.click();
         expect(button.getAttribute('aria-expanded')).to.equal(expanded);
         await settle();
@@ -1529,7 +1595,9 @@ describe('forge-blog-side-navigation section list', () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     const style = document.createElement('style');
     const headerCss = await readFile({ path: '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.css' });
-    style.textContent = `${SIDE_NAV_CSS}\n${headerCss}`;
+    // The panel's own top margin, so the count does not depend on what the header sets.
+    const panelMargin = '.blog-divider-frame > .forge-blog-side-navigation > .blog-side-navigation-panel { margin-block-start: 40px; }';
+    style.textContent = `${SIDE_NAV_CSS}\n${headerCss}\n${panelMargin}`;
     document.head.append(style);
     try {
       await setViewport({ width: 1280, height: 900 });
@@ -1555,17 +1623,16 @@ describe('forge-blog-side-navigation section list', () => {
     }
   });
 
-  it('closes the open mobile list on Escape and returns focus to its toggle', async () => {
+  it('keeps the mobile list in flow open on Escape', async () => {
     mockTablet(false);
     const { block } = buildArticle('<h2>One</h2><h2>Two</h2><h2>Three</h2><h2>Four</h2>');
     await init(block);
     const button = block.querySelector('button');
-    button.click();
     const link = block.querySelectorAll('a')[2];
     link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(button.getAttribute('aria-expanded')).to.equal('false');
-    expect(document.activeElement).to.equal(button);
+    expect(button.getAttribute('aria-expanded')).to.equal('true');
+    expect(document.activeElement === link).to.equal(true);
   });
 
   it('scrolls to an existing id with reserved characters on initial load', async () => {
@@ -1580,7 +1647,6 @@ describe('forge-blog-side-navigation section list', () => {
     const { block } = buildArticle('<h2>First</h2><h2>Second</h2><h2>Third</h2><h2>Fourth</h2>');
     await init(block);
     const button = block.querySelector('button');
-    button.click();
     const link = block.querySelectorAll('a')[1];
     link.addEventListener('click', (event) => event.preventDefault());
     link.dispatchEvent(new MouseEvent('click', { ctrlKey: true, cancelable: true }));
@@ -1590,7 +1656,7 @@ describe('forge-blog-side-navigation section list', () => {
     expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
   });
 
-  it('closes only mobile dropdowns on selection and preserves open tablet and desktop rails', async () => {
+  it('keeps lists in flow open on selection and scrolls below the bar the jump section becomes', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     const style = document.createElement('style');
     style.textContent = `${SIDE_NAV_CSS}`;
@@ -1613,21 +1679,20 @@ describe('forge-blog-side-navigation section list', () => {
         links[3].click();
         await Promise.resolve();
         const desktop = width >= 768;
-        expect(button.getAttribute('aria-expanded')).to.equal(String(desktop));
-        expect(block.querySelectorAll('li[hidden]').length).to.equal(desktop ? 0 : 3);
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
+        expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
         expect(document.activeElement === heading).to.equal(true);
         expect(window.location.hash).to.equal(links[3].hash);
-        if (!desktop) {
-          expect(links[3].parentElement.hidden).to.equal(false);
-          expect(button.parentElement === links[3].parentElement).to.equal(true);
-          expect(links[3].getAttribute('aria-current')).to.equal('location');
-        }
+        if (!desktop) expect(links[3].getAttribute('aria-current')).to.equal('location');
+        // Below 768px the section sticks as a one-row bar once the page scrolls.
         const nav = block.querySelector('nav');
-        const extra = (desktop ? 0 : nav.getBoundingClientRect().height) + 24;
+        const bar = parseFloat(getComputedStyle(nav).minBlockSize);
+        if (!desktop) expect(bar).to.be.above(0);
+        const extra = (desktop ? 0 : bar) + 24;
         const expectedTop = heading.getBoundingClientRect().top + window.scrollY - 80 - extra;
         expect(scrollStub.firstCall.args[0].top).to.be.closeTo(expectedTop, 1);
         button.click();
-        expect(button.getAttribute('aria-expanded')).to.equal(String(!desktop));
+        expect(button.getAttribute('aria-expanded')).to.equal('false');
         main.remove();
         window.history.replaceState(null, '', originalUrl);
       }
@@ -1664,14 +1729,14 @@ describe('forge-blog-side-navigation section list', () => {
         media.matches = false;
         media.dispatchEvent(new Event('change'));
         expect(button.hidden).to.equal(false);
-        expect(button.getAttribute('aria-expanded')).to.equal('false');
-        expect(items.filter((item) => !item.hidden).length).to.equal(1);
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
+        expect(items.every((item) => !item.hidden)).to.equal(true);
       }
       main.remove();
     }
   });
 
-  it('defaults desktop and tablet navigation open while keeping collapsible mobile lists closed', async () => {
+  it('defaults navigation open at every width', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     try {
       for (const width of [390, 767, 768, 1279, 1280, 1440]) {
@@ -1684,7 +1749,7 @@ describe('forge-blog-side-navigation section list', () => {
           const button = block.querySelector('button');
           const items = [...block.querySelectorAll('li')];
           const collapsible = width < 768 || count > 3;
-          const open = !collapsible || width >= 768;
+          const open = true;
           expect(button.hidden).to.equal(!collapsible);
           expect(button.getAttribute('aria-expanded')).to.equal(String(open));
           expect(items.filter((item) => !item.hidden).length).to.equal(open ? count : 1);
@@ -1725,7 +1790,7 @@ describe('forge-blog-side-navigation section list', () => {
   });
 
   [true, false].forEach((collapsed) => {
-    it(`supports the collapsed variant ${collapsed} without changing short lists or mobile defaults`, async () => {
+    it(`supports the collapsed variant ${collapsed} without changing short lists`, async () => {
       const originalViewport = { width: window.innerWidth, height: window.innerHeight };
       try {
         for (const width of [390, 768, 1440]) {
@@ -1739,7 +1804,7 @@ describe('forge-blog-side-navigation section list', () => {
             const button = block.querySelector('button');
             const items = [...block.querySelectorAll('li')];
             const collapsible = width < 768 || count > 3;
-            const open = !collapsible || (width >= 768 && !collapsed);
+            const open = !collapsible || !collapsed;
             expect(button.hidden).to.equal(!collapsible);
             expect(button.getAttribute('aria-expanded')).to.equal(String(open));
             expect(items.filter((item) => !item.hidden).length).to.equal(open ? count : 1);
@@ -1750,7 +1815,7 @@ describe('forge-blog-side-navigation section list', () => {
               button.click();
               expect(button.getAttribute('aria-expanded')).to.equal(String(!open));
               expect(items.filter((item) => !item.hidden).length).to.equal(open ? 1 : count);
-              expect(document.activeElement).to.equal(button);
+              expect(document.activeElement === button).to.equal(true);
             }
             main.remove();
           }
@@ -1925,7 +1990,7 @@ describe('forge-blog-side-navigation section list', () => {
     expect(block.querySelectorAll('nav a').length).to.equal(2);
   });
 
-  it('starts mobile lists with two or more links collapsed', async () => {
+  it('starts mobile lists with two or more links open', async () => {
     mockTablet(false);
     for (const count of [1, 2, 3, 4, 5]) {
       const content = Array.from({ length: count }, (_, index) => `<h2>Section ${index}</h2>`)
@@ -1939,16 +2004,16 @@ describe('forge-blog-side-navigation section list', () => {
         expect(items[0].hidden).to.equal(false);
       } else {
         expect(button.hidden).to.equal(false);
-        expect(button.getAttribute('aria-expanded')).to.equal('false');
-        expect(items.filter((item) => !item.hidden).length).to.equal(1);
-        button.click();
         expect(button.getAttribute('aria-expanded')).to.equal('true');
         expect(items.every((item) => !item.hidden)).to.equal(true);
         items[1].querySelector('a').focus({ preventScroll: true });
         button.click();
         expect(button.getAttribute('aria-expanded')).to.equal('false');
         expect(items.filter((item) => !item.hidden).length).to.equal(1);
-        expect(document.activeElement).to.equal(button);
+        expect(document.activeElement === button).to.equal(true);
+        button.click();
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
+        expect(items.every((item) => !item.hidden)).to.equal(true);
       }
       main.remove();
     }
@@ -2032,34 +2097,33 @@ describe('forge-blog-side-navigation section list', () => {
     const button = block.querySelector('button');
     const links = [...block.querySelectorAll('a')];
     links[1].focus({ preventScroll: true });
+    button.click();
+    expect(button.getAttribute('aria-expanded')).to.equal('false');
+    expect(block.querySelectorAll('li[hidden]').length).to.equal(3);
+    expect(document.activeElement === button).to.equal(true);
     media.matches = false;
     media.dispatchEvent(new Event('change'));
     expect(button.hidden).to.equal(false);
+    expect(button.getAttribute('aria-expanded')).to.equal('true');
+    expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
+    links[1].focus({ preventScroll: true });
+    button.click();
+    expect(block.querySelectorAll('li[hidden]').length).to.equal(3);
+    expect(document.activeElement === button).to.equal(true);
+    media.matches = true;
+    media.dispatchEvent(new Event('change'));
     expect(button.getAttribute('aria-expanded')).to.equal('false');
     expect(block.querySelectorAll('li[hidden]').length).to.equal(3);
-    expect(document.activeElement).to.equal(button);
     button.click();
     links[1].focus({ preventScroll: true });
-    media.matches = true;
-    media.dispatchEvent(new Event('change'));
-    expect(button.hidden).to.equal(false);
-    expect(button.getAttribute('aria-expanded')).to.equal('true');
-    expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
-    expect(document.activeElement).to.equal(links[1]);
-    button.click();
-    expect(block.querySelectorAll('li[hidden]').length).to.equal(3);
-    expect(document.activeElement).to.equal(button);
     media.matches = false;
-    media.dispatchEvent(new Event('change'));
-    expect(button.getAttribute('aria-expanded')).to.equal('true');
-    expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
-    media.matches = true;
     media.dispatchEvent(new Event('change'));
     expect(button.getAttribute('aria-expanded')).to.equal('false');
     expect(block.querySelectorAll('li[hidden]').length).to.equal(3);
+    expect(document.activeElement === button).to.equal(true);
   });
 
-  it('keeps short tablet lists open, collapses them on mobile and keeps focus in the list', async () => {
+  it('keeps short lists open at every width, lets them close on mobile and keeps focus in the list', async () => {
     const media = mockTablet();
     for (const count of [2, 3]) {
       const { main, block } = buildArticle(
@@ -2075,21 +2139,24 @@ describe('forge-blog-side-navigation section list', () => {
       media.matches = false;
       media.dispatchEvent(new Event('change'));
       expect(button.hidden).to.equal(false);
-      expect(button.getAttribute('aria-expanded')).to.equal('false');
+      expect(button.getAttribute('aria-expanded')).to.equal('true');
+      expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
+      expect(document.activeElement === links[1]).to.equal(true);
+      button.click();
       expect(block.querySelectorAll('li[hidden]').length).to.equal(count - 1);
-      expect(document.activeElement).to.equal(button);
+      expect(document.activeElement === button).to.equal(true);
       media.matches = true;
       media.dispatchEvent(new Event('change'));
       expect(button.hidden).to.equal(true);
       expect(button.getAttribute('aria-expanded')).to.equal('true');
       expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
-      expect(document.activeElement).to.equal(links[0]);
+      expect(document.activeElement === links[0]).to.equal(true);
       links[1].click();
       await Promise.resolve();
       expect(button.hidden).to.equal(true);
       expect(button.getAttribute('aria-expanded')).to.equal('true');
       expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
-      expect(document.activeElement).to.equal(main.querySelectorAll('h2')[1]);
+      expect(document.activeElement === main.querySelectorAll('h2')[1]).to.equal(true);
       main.remove();
     }
   });
@@ -2168,7 +2235,7 @@ describe('forge-blog-side-navigation section list', () => {
         const button = block.querySelector('button');
         const items = [...block.querySelectorAll('nav > ul > li')];
         const links = items.map((item) => item.querySelector('a'));
-        if (tablet) button.click();
+        button.click();
         button.focus({ preventScroll: true });
         const url = window.location.href;
         for (const activeIndex of [count - 1, 0, 1]) {
@@ -2210,7 +2277,7 @@ describe('forge-blog-side-navigation section list', () => {
             .to.equal(titles[0]);
           expect(links[2].getAttribute('aria-current')).to.equal('location');
           expect(getComputedStyle(links[2]).fontWeight).to.equal('700');
-          expect(getComputedStyle(items[2]).backgroundColor).to.equal('rgb(243, 243, 243)');
+          expect(getComputedStyle(items[2]).backgroundColor).to.equal('rgba(0, 0, 0, 0)');
           expect(getComputedStyle(links[1]).fontWeight).to.equal('400');
           scrollTop = positions[1] + 10;
           window.dispatchEvent(new Event('scroll'));

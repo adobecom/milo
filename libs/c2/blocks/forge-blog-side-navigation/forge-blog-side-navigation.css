@@ -11,9 +11,15 @@ main > .blog-article-section {
   /* Figma's mobile card height has no exact size token. */
   --forge-blog-side-navigation-row-size: 66px;
 
-  /* The stacked panel before it measures itself: the label and one row with its rule. */
-  --forge-blog-side-navigation-collapsed-size: calc(
-    1.5 * var(--s2a-font-size-md) + var(--forge-blog-side-navigation-row-size) + var(--s2a-border-width-md)
+  /* The stacked panel before it measures itself: the jump section's label and the rows it
+     opens with (the script counts them), with its padding and its rules. */
+  --forge-blog-side-navigation-pending-size: calc(
+    var(--forge-blog-side-navigation-label-size, 1.5 * var(--s2a-font-size-md))
+    + var(--forge-blog-side-navigation-pending-rows, 1) * var(--forge-blog-side-navigation-row-size)
+    + (var(--forge-blog-side-navigation-pending-rows, 1) - 1) * var(--forge-blog-side-navigation-row-gap, 0px)
+    + var(--forge-blog-side-navigation-list-chrome, 0px) + var(--s2a-border-width-md)
+    + var(--forge-blog-side-navigation-label-top, var(--s2a-border-width-md) + var(--s2a-spacing-3xl))
+    + var(--s2a-spacing-md) + var(--s2a-spacing-lg)
   );
 }
 
@@ -37,16 +43,23 @@ main .forge-blog-side-navigation {
   /* The track spans the article; only the panel takes pointer input. */
   pointer-events: none;
 
+  /* The bar closes its list when it floats. Anchor the scroll on the article, which keeps its
+     place, so the page does not jump. */
+  overflow-anchor: none;
+
   &.is-pending {
     visibility: hidden;
   }
 
+  /* Below 768px the jump section: a white band between two dotted rules, its label on top. */
   .blog-side-navigation-panel > p {
     position: relative;
     z-index: 1;
     box-sizing: border-box;
     margin: 0;
-    padding-inline: var(--grid-margin-width);
+    padding: var(--s2a-spacing-3xl) var(--grid-margin-width) var(--s2a-spacing-md);
+    border-block-start: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
+    background: var(--s2a-color-background-default);
     color: var(--s2a-color-gray-700);
     font-weight: var(--s2a-font-weight-body);
     text-transform: uppercase;
@@ -56,16 +69,20 @@ main .forge-blog-side-navigation {
     }
   }
 
-  /* Below 768px a full-width bar. Its rule shows once it sticks, or when a summary opens the
-     article; otherwise the rule drawn above the article divides them. */
+  /* Below 768px the rest of the jump section, which sticks as a full-width bar. Its least
+     height is the bar's, which the script reads as the space the bar takes from the page. */
   .blog-side-navigation-panel > nav {
     position: sticky;
     inset-block-start: var(--global-height-nav);
     z-index: 1;
     box-sizing: border-box;
+    min-block-size: calc(2 * var(--s2a-spacing-sm) + var(--forge-blog-side-navigation-row-size) + var(--s2a-border-width-md));
     max-height: calc(100dvh - var(--global-height-nav) - var(--s2a-spacing-xs));
     overflow-y: auto;
-    border-block-end: var(--s2a-border-width-md) dotted var(--forge-blog-side-navigation-rule-color, transparent);
+
+    /* With the link padding, lines the rows up with the label. */
+    padding: 0 calc(var(--grid-margin-width) - var(--s2a-spacing-xs)) var(--s2a-spacing-lg);
+    border-block-end: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
     background: var(--s2a-color-background-default);
     scrollbar-width: none;
 
@@ -74,11 +91,11 @@ main .forge-blog-side-navigation {
     }
   }
 
-  /* Below 768px the related cards sit in the dropdown, under the list, while it is open. */
+  /* Below 768px the related cards open with the floating bar's list, under it. In flow the jump
+     section shows its list alone, so the article can reserve its space before the cards load. */
   nav > .forge-blog-related-content {
-    margin: 0;
-    padding: var(--s2a-spacing-lg) var(--grid-margin-width) var(--s2a-spacing-2xl);
-    border-block-start: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
+    margin: var(--s2a-spacing-2xl) 0 0;
+    padding: 0;
   }
 
   .blog-side-navigation-panel > .forge-blog-related-content {
@@ -87,6 +104,7 @@ main .forge-blog-side-navigation {
     padding-inline: var(--grid-margin-width);
   }
 
+  nav:not(.is-floating) > .forge-blog-related-content,
   nav:has(.blog-side-navigation-toggle[aria-expanded="false"]) > .forge-blog-related-content {
     display: none;
   }
@@ -142,16 +160,10 @@ main .forge-blog-side-navigation {
     }
   }
 
+  /* The current row is told by its weight alone. */
   nav li {
     margin: 0;
-
-    /* With the link padding, lines the text up with the page gutter. */
-    padding-inline: calc(var(--grid-margin-width) - var(--s2a-spacing-xs));
-
-    &:has(> a[aria-current="location"]) {
-      background: var(--s2a-color-gray-75);
-      box-shadow: inset var(--s2a-spacing-2xs) 0 0 var(--s2a-color-blue-800);
-    }
+    padding-inline: 0;
   }
 
   .blog-side-navigation-toggle {
@@ -182,9 +194,15 @@ main .forge-blog-side-navigation {
   }
 }
 
-/* Set by the script only while the nav sticks, which is below 768px: the bar draws its rule. */
+/* Set by the script only while the nav sticks, which is below 768px: a bar with the current
+   section, closed, in the small type. */
 main .forge-blog-side-navigation .blog-side-navigation-panel > nav.is-floating {
-  --forge-blog-side-navigation-rule-color: var(--s2a-color-border-subtle);
+  padding: var(--s2a-spacing-sm) var(--s2a-spacing-md);
+
+  a {
+    font-size: var(--s2a-font-size-sm);
+    line-height: var(--s2a-font-line-height-18);
+  }
 }
 
 /* A row with a toggle: the link takes the free space. */
@@ -301,19 +319,15 @@ main > .blog-article-section {
   > .forge-related-content-card {
     margin-block-end: var(--s2a-spacing-xl);
   }
-
-  > .forge-tag-cta {
-    margin-block: var(--s2a-spacing-2xl);
-  }
 }
 
 /* Below 768px the article starts under the out-of-flow navigation, whose height the
-   navigation sets once rendered; the fallback is its collapsed height (heading + one link). */
+   navigation sets once rendered; the fallback is its height while it waits for the article. */
 main > .blog-article-start {
   --forge-blog-side-navigation-offset: var(--s2a-spacing-xl);
 
   margin-block-start: calc(
-    var(--forge-blog-side-navigation-block-size, var(--forge-blog-side-navigation-collapsed-size))
+    var(--forge-blog-side-navigation-block-size, var(--forge-blog-side-navigation-pending-size))
     + var(--forge-blog-side-navigation-offset)
   );
 }
@@ -342,26 +356,53 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
     > .blog-article-start > .forge-ai-summary:first-child,
     > .blog-article-start > .forge-blog-related-content:first-child + .forge-ai-summary
   ) {
-    /* Figma's 56px gap has no size token. */
-    --forge-blog-side-navigation-summary-gap: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
-    --forge-blog-side-navigation-rule-color: var(--s2a-color-border-subtle);
+    --forge-blog-side-navigation-summary-gap: var(--s2a-spacing-3xl);
   }
 
-  /* The navigation's bar draws the rule, so the rule above the article is not drawn. Related
-     content authored before the summary waits there, hidden, until the navigation takes it. */
-  main > .blog-article-start:has(> .forge-ai-summary:first-child, > .forge-blog-related-content:first-child + .forge-ai-summary) {
-    margin-block-start: var(--forge-blog-side-navigation-summary-gap);
+  /* Without a summary first, the jump section opens the article under the header's sheet: its
+     label starts a page margin below the sheet's top edge, with no rule above it. */
+  main:has(> .blog-divider-frame > .forge-blog-side-navigation):not(:has(
+    > .blog-article-start > .forge-ai-summary:first-child,
+    > .blog-article-start > .forge-blog-related-content:first-child + .forge-ai-summary
+  )) {
+    --forge-blog-side-navigation-label-top: calc(var(--s2a-spacing-lg) - var(--forge-blog-sheet-overlap, var(--s2a-spacing-xl)));
+
+    .forge-blog-side-navigation .blog-side-navigation-panel > p {
+      margin-block-start: var(--forge-blog-side-navigation-label-top);
+      padding-block-start: 0;
+      border-block-start: 0;
+    }
+  }
+
+  /* The jump section draws its own rules, so the rule above the article is not drawn, and the
+     article starts a page margin under it. */
+  main > .blog-article-start,
+  main > .blog-divider-frame ~ .blog-article-start {
+    --forge-blog-side-navigation-offset: var(--s2a-spacing-lg);
 
     &::before {
       content: none;
     }
+  }
+
+  /* Related content authored before the summary waits there, hidden, until the navigation
+     takes it. */
+  main > .blog-article-start:has(> .forge-ai-summary:first-child, > .forge-blog-related-content:first-child + .forge-ai-summary) {
+    /* Figma's 56px gap has no size token. */
+    margin-block-start: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
 
     > .forge-ai-summary:is(:first-child, .forge-blog-related-content:first-child + *) {
       margin-block-end: calc(
-        var(--forge-blog-side-navigation-block-size, var(--forge-blog-side-navigation-collapsed-size))
-        + 2 * var(--forge-blog-side-navigation-summary-gap)
+        var(--forge-blog-side-navigation-block-size, var(--forge-blog-side-navigation-pending-size))
+        + var(--forge-blog-side-navigation-summary-gap) + var(--forge-blog-side-navigation-offset)
       );
     }
+  }
+
+  /* Under the header's sheet the summary starts a page margin below the sheet's top edge. Its
+     own top margin collapses with this one. */
+  main > .blog-divider-frame ~ .blog-article-start:has(> .forge-ai-summary:first-child, > .forge-blog-related-content:first-child + .forge-ai-summary) {
+    margin-block-start: calc(-1 * var(--forge-blog-sheet-overlap, var(--s2a-spacing-xl)));
   }
 }
 
@@ -372,7 +413,9 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
 
     .blog-side-navigation-panel > p {
       margin-block-end: var(--s2a-spacing-lg);
-      padding-inline: 0;
+      padding: 0;
+      border-block-start: 0;
+      background: none;
       color: inherit;
       font-weight: var(--s2a-font-weight-label);
     }
@@ -380,8 +423,10 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
     .blog-side-navigation-panel > nav {
       position: relative;
       inset-block-start: auto;
+      min-block-size: 0;
       max-height: none;
       overflow-y: visible;
+      padding: 0;
       border-block-end: 0;
       background: none;
     }
@@ -407,15 +452,6 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
 
       &[aria-current="location"] {
         font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
-      }
-    }
-
-    nav li {
-      padding-inline: 0;
-
-      &:has(> a[aria-current="location"]) {
-        background: transparent;
-        box-shadow: none;
       }
     }
 

@@ -48,7 +48,7 @@
   min-width: 0;
 
   /* Figma's card height; no size token. */
-  height: 80px;
+  height: 68px;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -58,8 +58,8 @@
 
   .consonant-Card-header {
     /* Figma's thumbnail width; no size token. */
-    width: 80px;
-    min-width: 80px;
+    width: 60px;
+    min-width: 60px;
     height: 100%;
     padding: 0;
     border-radius: 0;
@@ -78,35 +78,10 @@
     margin: 0;
     overflow: hidden;
     color: var(--s2a-color-content-default);
-    font-size: var(--s2a-font-size-xs);
-    font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
-    line-height: 1.25;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-  }
-}
-
-@media (width >= 768px) {
-  .forge-blog-related-content {
-    /* Figma's 56px gap has no spacing token. */
-    margin-block-start: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
-  }
-}
-
-/* The narrow tablet rail takes a shorter card with a narrower image; no size tokens. */
-@media (768px <= width < 1280px) {
-  .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card {
-    height: 66px;
-
-    .consonant-Card-header {
-      width: 58px;
-      min-width: 58px;
-    }
-  }
-}
-
-@media (width >= 1280px) {
-  .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card .consonant-Card-title {
     font-size: var(--s2a-font-size-sm);
+    font-weight: var(--s2a-font-weight-body);
+    line-height: var(--s2a-font-line-height-18);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 }

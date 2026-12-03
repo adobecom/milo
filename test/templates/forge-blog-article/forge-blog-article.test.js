@@ -22,9 +22,11 @@ describe('forge-blog-article template', () => {
         -webkit-line-clamp: 2;
         overflow: hidden;
       }
-      .blog-divider-frame { --forge-blog-header-divider-gap: 48px; --forge-blog-header-divider-dots: block-dots; }
+      :where(main) { --forge-blog-header-divider-gap: 16px; }
       .forge-ai-summary { margin: 24px auto; }
-      @media (width >= 768px) { .blog-divider-frame { margin-block-end: var(--forge-blog-header-divider-gap); } }
+      @media (width >= 768px) {
+        main > .section:has(> .forge-blog-header) { margin-block-end: var(--forge-blog-header-divider-gap); }
+      }
       .forge-blog-related-content > [class*="heading-"] { font-weight: 700; }
       .heading-6 { font: 700 14px/14px serif; }
       .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card { height: 80px; }
@@ -48,126 +50,250 @@ describe('forge-blog-article template', () => {
     expect(console.log.calledWithMatch(`failed to load module for ${NAME}`)).to.be.false;
   });
 
-  it('spaces the article text after the header, and not the closing promo', () => {
+  it('spaces the article text 16px apart after the header, and not the closing promo', () => {
+    const main = document.querySelector('main');
     const [first, second] = document.querySelectorAll('main > .section:nth-child(2) .content > p');
     const promo = document.querySelector('main > [data-footer-promo] .content > p');
-    expect(getComputedStyle(first).marginBlockEnd).to.equal('24px');
-    expect(getComputedStyle(second).marginBlockEnd).to.equal('24px');
-    expect(getComputedStyle(promo).marginBlockEnd).to.not.equal('24px');
+    expect(getComputedStyle(first).marginBlockEnd).to.equal('16px');
+    expect(getComputedStyle(second).marginBlockEnd).to.equal('16px');
+    main.style.setProperty('--s2a-spacing-md', '17px');
+    try {
+      expect(getComputedStyle(first).marginBlockEnd).to.equal('17px');
+      expect(getComputedStyle(promo).marginBlockEnd).to.not.equal('17px');
+    } finally {
+      main.style.setProperty('--s2a-spacing-md', '16px');
+    }
   });
 
-  it('opens each later section with the section space and the first section closer', () => {
-    const [first, later] = document.querySelectorAll('.blog-article-start .content > h2');
-    const alone = document.querySelector('.blog-article-section:not(.blog-article-start) .content > h2');
-    expect(getComputedStyle(first).marginBlockStart).to.equal('40px');
-    expect(getComputedStyle(later).marginBlockStart).to.equal('56px');
-    expect(getComputedStyle(alone).marginBlockStart).to.equal('56px');
+  it('opens every section with the 48px section space, and 80px from 1920', async () => {
+    const main = document.querySelector('main');
+    main.style.setProperty('--s2a-spacing-3xl', '48px');
+    const headings = [
+      ...document.querySelectorAll('.blog-article-start .content > h2'),
+      document.querySelector('.blog-article-section:not(.blog-article-start) .content > h2'),
+    ];
+    const space = () => headings.map((heading) => getComputedStyle(heading).marginBlockStart);
+    try {
+      expect(space()).to.deep.equal(Array(3).fill('48px'));
+      await setViewport({ width: 1440, height: 600 });
+      expect(space()).to.deep.equal(Array(3).fill('48px'));
+      await setViewport({ width: 1920, height: 600 });
+      expect(space()).to.deep.equal(Array(3).fill('80px'));
+    } finally {
+      main.style.removeProperty('--s2a-spacing-3xl');
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('gives the first section the closer space when its heading sits alone in its section', () => {
+  it('gives the first section heading the same space when it sits alone in its section', () => {
+    const main = document.querySelector('main');
+    main.style.setProperty('--s2a-spacing-3xl', '48px');
     const intro = document.querySelector('.blog-article-start .content');
     const moved = [...intro.querySelectorAll(':scope > h2')].map((heading) => [heading, heading.nextSibling]);
     moved.forEach(([heading]) => heading.remove());
-    const alone = document.querySelector('.blog-article-section:not(.blog-article-start) .content > h2');
-    expect(getComputedStyle(alone).marginBlockStart).to.equal('40px');
-    moved.forEach(([heading, next]) => intro.insertBefore(heading, next));
+    try {
+      const alone = document.querySelector('.blog-article-section:not(.blog-article-start) .content > h2');
+      expect(getComputedStyle(alone).marginBlockStart).to.equal('48px');
+    } finally {
+      moved.forEach(([heading, next]) => intro.insertBefore(heading, next));
+      main.style.removeProperty('--s2a-spacing-3xl');
+    }
   });
 
-  it('sets the article and takeaways headings in the body font at the blog sizes', async () => {
-    const type = (el) => {
-      const style = getComputedStyle(el);
-      return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight];
+  it('sets the article and takeaways headings in the display face at the Figma sizes', async () => {
+    const main = document.querySelector('main');
+    const tokens = {
+      '--heading-font-family': 'Verdana',
+      '--s2a-font-weight-heading': '900',
+      '--s2a-font-size-3xl': '32px',
+      '--s2a-font-size-6xl': '48px',
+      '--s2a-font-letter-spacing-4xl': '-0.48px',
+      '--s2a-font-letter-spacing-xl': '-1.44px',
+      '--s2a-font-line-height-20': '20px',
+      '--s2a-font-line-height-24': '24px',
     };
+    Object.entries(tokens).forEach(([name, value]) => main.style.setProperty(name, value));
+    const keys = ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'];
+    const type = (el) => keys.map((key) => getComputedStyle(el)[key]);
     const heading = document.querySelector('.blog-article-start .content > h2');
     const takeaways = document.querySelector('.forge-ai-summary h2');
-    expect(type(heading)).to.deep.equal(['Georgia', '800', '36px', '45px']);
-    expect(type(takeaways)).to.deep.equal(['Georgia', '800', '20px', '25px']);
-    await setViewport({ width: 375, height: 600 });
-    expect(type(heading)).to.deep.equal(['Georgia', '800', '24px', '30px']);
-    expect(type(takeaways)).to.deep.equal(['Georgia', '800', '20px', '25px']);
-    await setViewport({ width: 800, height: 600 });
+    try {
+      expect(type(heading)).to.deep.equal(['Verdana', '900', '32px', '32px', '-0.48px']);
+      expect(type(takeaways)).to.deep.equal(['Verdana', '900', '20px', '20px', '-0.48px']);
+      await setViewport({ width: 375, height: 600 });
+      expect(type(heading)).to.deep.equal(['Verdana', '900', '24px', '24px', '-0.48px']);
+      expect(type(takeaways)).to.deep.equal(['Verdana', '900', '18px', '20px', '-0.48px']);
+      await setViewport({ width: 1440, height: 600 });
+      expect(type(heading)).to.deep.equal(['Verdana', '900', '48px', '48px', '-1.44px']);
+      expect(type(takeaways)).to.deep.equal(['Verdana', '900', '24px', '24px', '-0.48px']);
+    } finally {
+      Object.keys(tokens).forEach((name) => main.style.removeProperty(name));
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('sets the article title in the body font at 64/80, and at 28/32 on phones', async () => {
+  it('sets the article title in the display face at 48/48 on tablets, 56/56 from 1280 and 32/32 on phones', async () => {
+    const main = document.querySelector('main');
+    const tokens = {
+      '--s2a-font-family-heading': 'Courier',
+      '--s2a-font-weight-heading': '900',
+      '--s2a-font-size-3xl': '32px',
+      '--s2a-font-size-6xl': '48px',
+      '--s2a-font-size-7xl': '56px',
+      '--s2a-font-line-height-48': '48px',
+      '--s2a-font-line-height-56': '56px',
+      '--s2a-font-letter-spacing-3xl': '-0.96px',
+      '--s2a-font-letter-spacing-xl': '-1.44px',
+      '--s2a-font-letter-spacing-lg': '-1.68px',
+    };
+    Object.entries(tokens).forEach(([name, value]) => main.style.setProperty(name, value));
     const title = document.querySelector('.blog-header-title h1');
     const keys = ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'];
     const type = () => keys.map((key) => getComputedStyle(title)[key]);
-    expect(type()).to.deep.equal(['Georgia', '800', '64px', '80px', 'normal']);
-    await setViewport({ width: 375, height: 600 });
-    expect(type()).to.deep.equal(['Georgia', '800', '28px', '32px', 'normal']);
-    await setViewport({ width: 800, height: 600 });
+    try {
+      expect(type()).to.deep.equal(['Courier', '900', '48px', '48px', '-1.44px']);
+      await setViewport({ width: 1280, height: 600 });
+      expect(type()).to.deep.equal(['Courier', '900', '56px', '56px', '-1.68px']);
+      await setViewport({ width: 375, height: 600 });
+      expect(type()).to.deep.equal(['Courier', '900', '32px', '32px', '-0.96px']);
+    } finally {
+      Object.keys(tokens).forEach((name) => main.style.removeProperty(name));
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('spaces the article 40px below the header rule on tablets and 56px from 1280', async () => {
-    const frame = document.querySelector('.blog-divider-frame');
+  it('starts the article a frame space under the sheet top: 16px under the band, 48px from 1920', async () => {
+    const main = document.querySelector('main');
+    main.style.setProperty('--s2a-spacing-3xl', '48px');
+    main.style.setProperty('--s2a-spacing-xl', '32px');
     const summary = document.querySelector('.blog-article-start > .forge-ai-summary');
-    expect(getComputedStyle(summary).marginBlockStart).to.equal('0px');
-    expect(getComputedStyle(frame).marginBlockEnd).to.equal('40px');
-    await setViewport({ width: 1280, height: 600 });
-    expect(getComputedStyle(frame).marginBlockEnd).to.equal('56px');
+    const probe = document.createElement('div');
+    probe.style.inlineSize = 'var(--forge-blog-header-divider-gap)';
+    main.append(probe);
+    const gap = () => getComputedStyle(probe).inlineSize;
+    try {
+      expect(getComputedStyle(summary).marginBlockStart).to.equal('0px');
+      expect(gap()).to.equal('16px');
+      await setViewport({ width: 1920, height: 600 });
+      expect(gap()).to.equal('48px');
+    } finally {
+      probe.remove();
+      main.style.removeProperty('--s2a-spacing-3xl');
+      main.style.removeProperty('--s2a-spacing-xl');
+      await setViewport({ width: 800, height: 600 });
+    }
+  });
+
+  it('draws the frame in 2px dots every 5px, in the guide grey from 768px', async () => {
+    const main = document.querySelector('main');
+    const dots = () => getComputedStyle(main).getPropertyValue('--forge-blog-header-divider-dots').trim();
+    expect(dots()).to.equal('#b6b6b6 0 2px, transparent 2px 5px');
+    await setViewport({ width: 375, height: 600 });
+    expect(dots()).to.equal('#dadada 0 2px, transparent 2px 5px');
     await setViewport({ width: 800, height: 600 });
   });
 
-  it('draws the frame rules as 2px dots every 5px', () => {
-    const frame = document.querySelector('.blog-divider-frame');
-    const dots = getComputedStyle(frame).getPropertyValue('--forge-blog-header-divider-dots').trim();
-    expect(dots).to.equal('#dadada 0 2px, transparent 2px 5px');
-  });
-
-  it('keeps the desktop body size on tablets and steps it down on phones', async () => {
+  it('sets the body at 16/20, 18/24 from 768 and 20/24 from 1280, in the subtle colour', async () => {
+    const main = document.querySelector('main');
+    const tokens = {
+      '--s2a-font-line-height-20': '20px',
+      '--s2a-font-line-height-24': '24px',
+      '--s2a-color-content-subtle': 'rgb(1, 2, 3)',
+    };
+    Object.entries(tokens).forEach(([name, value]) => main.style.setProperty(name, value));
     const text = document.querySelector('.blog-article-start .content > p');
     const size = () => [getComputedStyle(text).fontSize, getComputedStyle(text).lineHeight];
-    expect(size()).to.deep.equal(['20px', '30px']);
-    await setViewport({ width: 375, height: 600 });
-    expect(size()).to.deep.equal(['16px', '24px']);
-    await setViewport({ width: 800, height: 600 });
+    try {
+      expect(size()).to.deep.equal(['18px', '24px']);
+      expect(getComputedStyle(text).color).to.equal('rgb(1, 2, 3)');
+      await setViewport({ width: 375, height: 600 });
+      expect(size()).to.deep.equal(['16px', '20px']);
+      await setViewport({ width: 1440, height: 600 });
+      expect(size()).to.deep.equal(['20px', '24px']);
+    } finally {
+      Object.keys(tokens).forEach((name) => main.style.removeProperty(name));
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('centres the page grid in the container on wide screens and keeps the C2 margins below it', async () => {
+  it('centres a 1600px frame at 1920 and a 1920px frame at 2560, and keeps the C2 margins below', async () => {
     const main = document.querySelector('main');
     const probe = document.createElement('div');
     probe.style.width = 'var(--grid-margin-width)';
     main.append(probe);
     const margin = () => parseFloat(getComputedStyle(probe).width);
-    await setViewport({ width: 1920, height: 800 });
-    expect(main.clientWidth - 2 * margin()).to.equal(1200);
-    await setViewport({ width: 1200, height: 800 });
-    expect(margin()).to.be.closeTo(main.clientWidth * 0.08333, 0.1);
-    probe.remove();
-    await setViewport({ width: 800, height: 600 });
+    try {
+      await setViewport({ width: 2560, height: 800 });
+      expect(main.clientWidth - 2 * margin()).to.be.closeTo(1920, 0.1);
+      await setViewport({ width: 1920, height: 800 });
+      expect(margin()).to.be.closeTo(main.clientWidth * 0.08333, 0.1);
+      await setViewport({ width: 1200, height: 800 });
+      expect(margin()).to.be.closeTo(main.clientWidth * 0.08333, 0.1);
+    } finally {
+      probe.remove();
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('opens a 44px gap beside the rail on tablets, so the article starts at x 300 at 768', () => {
-    const probe = document.createElement('div');
-    probe.style.width = 'var(--forge-blog-side-navigation-column-gap)';
-    document.querySelector('main > .blog-article-section').append(probe);
-    expect(getComputedStyle(probe).width).to.equal('44px');
-    probe.remove();
+  it('gives the rail a third of the frame, never under 192px, three column pads of gap and a centred line', async () => {
+    const main = document.querySelector('main');
+    main.style.setProperty('--s2a-spacing-3xl', '48px');
+    main.style.setProperty('--s2a-border-width-sm', '1px');
+    // Fixed, so the percentages resolve against the viewport, as they do against main on the page.
+    const probes = ['column', 'column-gap'].map((name) => `--forge-blog-side-navigation-${name}`)
+      .concat('--forge-blog-header-divider-inline-space')
+      .map((name) => {
+        const probe = document.createElement('div');
+        probe.style.cssText = `position: fixed; inline-size: var(${name});`;
+        document.querySelector('main > .blog-article-section').append(probe);
+        return probe;
+      });
+    const sizes = () => probes.map((probe) => getComputedStyle(probe).inlineSize);
+    try {
+      expect(sizes()).to.deep.equal(['192px', '72px', '23px']);
+      await setViewport({ width: 1440, height: 800 });
+      expect(sizes()).to.deep.equal(['300px', '144px', '47px']);
+    } finally {
+      probes.forEach((probe) => probe.remove());
+      main.style.removeProperty('--s2a-spacing-3xl');
+      main.style.removeProperty('--s2a-border-width-sm');
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('sets both rail labels in the body font at the rail label size', async () => {
+  it('sets both rail labels in the heading face, 16/16 on phones, 16/18 on tablets and 18/18 from 1280', async () => {
+    const tokens = document.createElement('link');
+    tokens.rel = 'stylesheet';
+    tokens.href = '/libs/c2/styles/s2a-tokens.css';
+    await new Promise((resolve) => {
+      tokens.onload = resolve;
+      document.head.append(tokens);
+    });
     const labels = [
       document.querySelector('.blog-side-navigation-panel > p'),
       document.querySelector('.forge-blog-related-content > h3'),
     ];
     const type = () => labels.map((label) => {
       const style = getComputedStyle(label);
-      return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, style.textTransform].join(' ');
+      return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, style.letterSpacing, style.textTransform].join(' ');
     });
-    expect(type()).to.deep.equal(Array(2).fill('Georgia 800 16px 20px uppercase'));
-    await setViewport({ width: 1280, height: 600 });
-    expect(type()).to.deep.equal(Array(2).fill('Georgia 800 18px 22.5px uppercase'));
-    await setViewport({ width: 800, height: 600 });
+    try {
+      for (const [width, size] of [[375, '16px 16px'], [800, '16px 18px'], [1280, '18px 18px']]) {
+        await setViewport({ width, height: 600 });
+        expect(type(), `at ${width}px`).to.deep.equal(Array(2).fill(`"Adobe Clean Display" 900 ${size} -0.2px none`));
+      }
+    } finally {
+      tokens.remove();
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
-  it('packs the jump links 8px apart beside the article and keeps the roomy rows on phones', async () => {
+  it('sets the jump links flush in a 16px box at every width', async () => {
     const list = document.querySelector('.forge-blog-side-navigation nav > ul');
     const link = list.querySelector('a');
-    expect(getComputedStyle(link).padding).to.equal('4px 16px');
-    expect(getComputedStyle(list).paddingBlock).to.equal('8px');
+    expect([getComputedStyle(link).padding, getComputedStyle(list).padding]).to.deep.equal(['0px', '16px']);
     await setViewport({ width: 375, height: 600 });
-    expect(getComputedStyle(link).padding).to.equal('12px');
-    expect(getComputedStyle(list).paddingBlock).to.equal('0px');
+    expect([getComputedStyle(link).padding, getComputedStyle(list).padding]).to.deep.equal(['0px', '16px']);
     await setViewport({ width: 800, height: 600 });
   });
 
@@ -179,16 +305,24 @@ describe('forge-blog-article template', () => {
     await setViewport({ width: 800, height: 600 });
   });
 
-  it('keeps the related cards at the block height and three title lines, with roomier copy', () => {
+  it('keeps the related cards at the block height and title lines, its copy centered between 16px sides', () => {
     const card = document.querySelector('.forge-blog-related-content .consonant-Card');
     expect(getComputedStyle(card).height).to.equal('80px');
     expect(getComputedStyle(card.querySelector('.consonant-Card-title')).webkitLineClamp).to.equal('3');
-    expect(getComputedStyle(card.querySelector('.consonant-Card-content')).padding).to.equal('8px 16px');
+    const content = getComputedStyle(card.querySelector('.consonant-Card-content'));
+    expect([content.padding, content.justifyContent]).to.deep.equal(['0px 16px', 'center']);
   });
 
-  it('styles the forge-* blog blocks', () => {
+  it('draws the takeaways as a card from 768 only', async () => {
     const summary = document.querySelector('.forge-ai-summary');
     expect(getComputedStyle(summary).borderTopLeftRadius).to.equal('16px');
+    await setViewport({ width: 375, height: 600 });
+    try {
+      const { borderTopLeftRadius, borderTopStyle } = getComputedStyle(summary);
+      expect([borderTopLeftRadius, borderTopStyle]).to.deep.equal(['0px', 'none']);
+    } finally {
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 
   it('lets an authored heading-N class size a block heading and the title', () => {
