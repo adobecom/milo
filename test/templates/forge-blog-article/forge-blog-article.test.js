@@ -446,4 +446,39 @@ describe('forge-blog-article template', () => {
       await setViewport(REST);
     }
   });
+
+  it('keeps the dark Aside 160 in from 1441 and its columns in the centred 1920 frame at 2560', async () => {
+    const tokens = document.createElement('link');
+    tokens.rel = 'stylesheet';
+    tokens.href = '/libs/c2/styles/styles.css';
+    await new Promise((resolve) => {
+      tokens.onload = resolve;
+      document.head.append(tokens);
+    });
+    const end = document.querySelector('main > .blog-article-end');
+    end.insertAdjacentHTML('afterend', '<div class="section"><div class="aside-c2 dark content-boxed"><div class="inner"></div></div></div>');
+    const section = end.nextElementSibling;
+    const inner = section.querySelector('.inner');
+    const pads = () => {
+      const style = getComputedStyle(inner);
+      return [style.paddingInlineStart, style.paddingInlineEnd];
+    };
+    try {
+      const measured = {};
+      for (const width of [1441, 1920]) {
+        await setViewport({ width, height: 600 });
+        measured[width] = pads();
+      }
+      await setViewport({ width: 2560, height: 600 });
+      const [start, endPad] = pads().map(parseFloat);
+      // At 2560 the Figma's Aside grid is the centred 1920 container (SPEC B), with or
+      // without a scrollbar.
+      measured[2560] = [Math.round(inner.clientWidth - start - endPad), start === endPad];
+      expect(measured).to.deep.equal({ 1441: ['160px', '160px'], 1920: ['160px', '160px'], 2560: [1920, true] });
+    } finally {
+      section.remove();
+      tokens.remove();
+      await setViewport(REST);
+    }
+  });
 });
