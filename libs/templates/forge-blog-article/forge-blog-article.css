@@ -499,8 +499,8 @@ main > .blog-article-end + .section:is(
     :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
   ) {
     /* 160 in, or the page grid's margin once that is wider, so at 2560 the Aside's columns sit in
-       the centred 1920 frame (SPEC B). */
-    --forge-blog-aside-margin: max(var(--s2a-spacing-160), var(--grid-margin-width));
+       the centred 1920 frame (SPEC B). Without the grid's margin it stays 160 in. */
+    --forge-blog-aside-margin: max(var(--s2a-spacing-160), var(--grid-margin-width, 0px));
   }
 }
 
