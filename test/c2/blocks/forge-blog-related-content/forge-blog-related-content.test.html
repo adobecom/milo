@@ -12,6 +12,7 @@
   <body>
     <script type="module">
       import { runTests } from '@web/test-runner-mocha';
+      import { readFile, setViewport } from '@web/test-runner-commands';
       import { expect } from '@esm-bundle/chai';
       import { stub } from 'sinon';
       import { decorateLinksAsync, loadBlock, setConfig } from '../../../../libs/utils/utils.js';
@@ -175,6 +176,83 @@
             await init(block);
             expect(block.hidden).to.equal(true);
             expect(log.firstCall.args[0]).to.contain('Collection unavailable');
+          });
+        });
+
+        describe('forge-blog-related-content cards', () => {
+          it('draws 2px dotted subtle borders and 12px corners on the page colour, light and dark', async () => {
+            const style = document.createElement('style');
+            style.textContent = (await Promise.all([
+              '../../../../libs/c2/styles/styles.css',
+              '../../../../libs/c2/blocks/forge-blog-related-content/forge-blog-related-content.css',
+            ].map((path) => readFile({ path })))).join('\n');
+            document.head.append(style);
+            const main = document.createElement('main');
+            main.innerHTML = '<div class="forge-blog-related-content"><div class="consonant-CardsGrid">'
+              + '<div class="consonant-Card horizontal-card"><p class="consonant-Card-title">Title</p></div>'
+              + '</div></div>';
+            document.body.append(main);
+            try {
+              const card = main.querySelector('.consonant-Card');
+              const look = () => {
+                const box = getComputedStyle(card);
+                return [box.borderTopWidth, box.borderTopStyle, box.borderTopColor, box.borderTopLeftRadius,
+                  box.backgroundColor, getComputedStyle(card.firstElementChild).color];
+              };
+              expect(look()).to.deep.equal(['2px', 'dotted', 'rgb(218, 218, 218)', '12px',
+                'rgb(255, 255, 255)', 'rgb(0, 0, 0)']);
+              main.classList.add('dark');
+              expect(look()).to.deep.equal(['2px', 'dotted', 'rgb(218, 218, 218)', '12px',
+                'rgb(19, 19, 19)', 'rgb(255, 255, 255)']);
+            } finally {
+              style.remove();
+              main.remove();
+            }
+          });
+        });
+
+        describe('forge-blog-related-content card sizes', () => {
+          it('sizes and spaces cards, images and titles for the desktop, tablet and mobile rails', async () => {
+            const style = document.createElement('style');
+            style.textContent = (await Promise.all([
+              '../../../../libs/c2/styles/styles.css',
+              '../../../../libs/c2/blocks/forge-blog-related-content/forge-blog-related-content.css',
+            ].map((path) => readFile({ path })))).join('\n');
+            document.head.append(style);
+            const card = '<div class="consonant-Card horizontal-card"><div class="consonant-Card-header"></div>'
+              + '<div class="consonant-Card-content"><p class="consonant-Card-title">Title</p></div></div>';
+            const main = document.createElement('main');
+            main.innerHTML = '<div class="section"><div class="forge-blog-related-content">'
+              + '<h3 class="heading-xs">Related Content</h3>'
+              + `<div class="consonant-CardsGrid">${card}${card}</div></div></div>`;
+            document.body.append(main);
+            const viewport = { width: window.innerWidth, height: window.innerHeight };
+            try {
+              for (const [width, height, image, type, above] of [
+                [1440, 80, 80, '800 14px/17.5px', '56px'],
+                [1279, 66, 58, '800 12px/15px', '56px'],
+                [768, 66, 58, '800 12px/15px', '56px'],
+                [375, 80, 80, '800 12px/15px', '40px'],
+              ]) {
+                await setViewport({ width, height: 800 });
+                const [first, second] = main.querySelectorAll('.consonant-Card');
+                const title = getComputedStyle(first.querySelector('.consonant-Card-title'));
+                expect([
+                  first.getBoundingClientRect().height,
+                  first.querySelector('.consonant-Card-header').getBoundingClientRect().width,
+                  `${title.fontWeight} ${title.fontSize}/${title.lineHeight}`,
+                  title.webkitLineClamp,
+                  getComputedStyle(first.querySelector('.consonant-Card-content')).padding,
+                  second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
+                  getComputedStyle(main.querySelector('.forge-blog-related-content')).marginBlockStart,
+                  getComputedStyle(main.querySelector('h3')).marginBlockEnd,
+                ], `at ${width}px`).to.deep.equal([height, image, type, '3', '8px 16px', 8, above, '16px']);
+              }
+            } finally {
+              await setViewport(viewport);
+              style.remove();
+              main.remove();
+            }
           });
         });
 

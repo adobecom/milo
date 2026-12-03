@@ -1,4 +1,4 @@
-import { createTag } from '../../../utils/utils.js';
+import { createTag, getConfig } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 
 // Helpers shared by the forge-* blog blocks. Blocks only export init.
@@ -38,6 +38,17 @@ export function copyMedia(media, baseUrl) {
   return copy;
 }
 
+// Japanese, Chinese and Thai are written without spaces between words.
+const UNSPACED_LANGUAGES = /^(?:ja|th|zh)(?:-|$)/i;
+
+// One word counter for every blog reading time (the header's and the card's).
+function getWordCounter(locale) {
+  if (!UNSPACED_LANGUAGES.test(locale || '')) return (text) => (text.match(/\S+/g) || []).length;
+  // Count word-like segments only, so punctuation is not a word.
+  const segmenter = new Intl.Segmenter(locale, { granularity: 'word' });
+  return (text) => [...segmenter.segment(text)].filter((segment) => segment.isWordLike).length;
+}
+
 export function getReadingTime(main) {
   const content = main.cloneNode(true);
 
@@ -48,7 +59,7 @@ export function getReadingTime(main) {
   content.querySelectorAll('div, p, h1, h2, h3, h4, h5, h6, li, td, th, br')
     .forEach((element) => element.after(' '));
 
-  const wordCount = (content.textContent.match(/\S+/g) || []).length;
+  const wordCount = getWordCounter(getConfig().locale?.ietf)(content.textContent);
 
   // Match Milo's reading-time block: 200 words/minute
   return Math.ceil(wordCount / 200);

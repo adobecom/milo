@@ -4,11 +4,11 @@
   flex-direction: column;
   gap: var(--s2a-spacing-md);
   margin: var(--s2a-spacing-lg) auto;
-  padding: var(--s2a-spacing-lg);
-
-  /* Figma's 3px frame; border-width tokens are 1, 2 and 4px. */
-  border: 3px solid var(--s2a-color-border-subtle);
-  border-radius: var(--s2a-border-radius-sm);
+  padding-block: var(--s2a-spacing-lg) var(--s2a-spacing-xl);
+  padding-inline: var(--s2a-spacing-lg);
+  border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+  border-radius: var(--s2a-border-radius-md);
+  background: var(--s2a-color-background-subtle);
   color: var(--s2a-color-content-default);
   overflow-wrap: anywhere;
 
@@ -22,7 +22,7 @@
   }
 
   li + li {
-    margin-block-start: var(--s2a-spacing-sm);
+    margin-block-start: var(--s2a-spacing-xs);
   }
 
   [class*="heading-"] {
@@ -31,6 +31,11 @@
     color: var(--s2a-color-content-default);
     font-style: normal;
     font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+  }
+
+  .ai-summary-content :is(p, ul, ol) {
+    font-size: var(--s2a-font-size-14);
+    line-height: 1.5;
   }
 
   .ai-summary-image {
@@ -47,8 +52,9 @@
     img {
       display: block;
       width: 100%;
-      height: auto;
+      height: 300px; /* no token for the 300px band */
       max-height: none;
+      object-fit: cover;
       border-radius: var(--s2a-border-radius-sm);
     }
   }
@@ -61,6 +67,11 @@
 @media (width >= 768px) {
   .forge-ai-summary {
     width: 100%;
+    padding: var(--s2a-spacing-lg);
+
+    .ai-summary-content :is(p, ul, ol) {
+      font-size: var(--s2a-font-size-lg);
+    }
 
     .ai-summary-image {
       display: block;

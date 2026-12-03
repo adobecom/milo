@@ -1,29 +1,13 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
-import { copyMedia, getHeadingLevel, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
+import { copyMedia, getHeadingLevel, getReadingTime, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
 
-// Elements excluded from the fetched article's reading-time word count.
-const READING_TIME_EXCLUDE = [
-  '.article-header', '.card-metadata', '.recommended-articles',
+// Parts of a fetched article that are not its copy, beyond what the header's count skips.
+const LINKED_READING_TIME_EXCLUDE = [
+  '.article-header', '.recommended-articles',
   '.related-content-card', '.forge-related-content-card',
-  'nav', 'header', 'footer', 'script', 'style',
-  '.article-feed', '.featured-article',
+  'header', 'footer', '.article-feed', '.featured-article',
 ].join(', ');
-
-function getTextLength(node, segmenter) {
-  let textLength = 0;
-  for (const childNode of node.childNodes) {
-    if (childNode.nodeType === Node.TEXT_NODE) {
-      textLength += segmenter
-        ? [...segmenter.segment(childNode.textContent)]
-          .filter((segment) => segment.isWordLike).length
-        : (childNode.textContent.match(/\S+/g) || []).length;
-    } else {
-      textLength += getTextLength(childNode, segmenter);
-    }
-  }
-  return textLength;
-}
 
 function logError(message) {
   window.lana?.log(`forge-related-content-card: ${message}`, { tags: 'forge-related-content-card', severity: 'info' });
@@ -85,16 +69,11 @@ function getLinkedPicture(meta, doc, articleUrl) {
   }
 }
 
-async function getReadingTime(doc, config) {
-  const main = doc.querySelector('main') || doc.body;
-  const clone = main.cloneNode(true);
-  clone.querySelectorAll(READING_TIME_EXCLUDE).forEach((el) => el.remove());
-  // Japanese words are not separated by spaces; ignore punctuation-only segments.
-  const segmenter = /^ja(?:-|$)/i.test(config.locale?.ietf)
-    ? new Intl.Segmenter(config.locale.ietf, { granularity: 'word' }) : null;
-  const words = Math.max(getTextLength(clone, segmenter), 1);
-  // 200 words per minute, as in the header.
-  return getReadingTimeText(Math.ceil(words / 200), config);
+// Counted as the linked article's own header counts it, so the two agree; at least one minute.
+async function getLinkedReadingTime(doc, config) {
+  const main = (doc.querySelector('main') || doc.body).cloneNode(true);
+  main.querySelectorAll(LINKED_READING_TIME_EXCLUDE).forEach((el) => el.remove());
+  return getReadingTimeText(Math.max(getReadingTime(main), 1), config);
 }
 
 async function fetchLinkedData(link, config) {
@@ -122,7 +101,7 @@ async function fetchLinkedData(link, config) {
       picture: getLinkedPicture(meta, doc, articleUrl),
       date: meta.carddate?.textContent.trim() || getMetadata('publication-date', doc) || '',
       category: getLinkedCategory(meta),
-      readingTime: await getReadingTime(doc, config),
+      readingTime: await getLinkedReadingTime(doc, config),
     };
   } catch (err) {
     logError(`failed to fetch linked article ${articleUrl.href}: ${err.message}`);

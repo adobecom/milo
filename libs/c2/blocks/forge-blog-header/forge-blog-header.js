@@ -3,6 +3,7 @@ import {
   MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
+import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
 import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText } from './forge-blog-utils.js';
 
@@ -260,9 +261,10 @@ function getAuthorData(row) {
   const nameIndex = directLink ? -1 : paragraphs.findIndex((p) => (
     p.querySelector('a') || p.textContent.trim()
   ));
-  const nameP = paragraphs[nameIndex];
-  const link = directLink || nameP?.querySelector('a');
-  const name = (link || nameP)?.textContent.trim() || '';
+  // A one-line cell has no paragraph: its text sits directly in the cell.
+  const nameEl = paragraphs[nameIndex] || (paragraphs.length ? null : inner);
+  const link = directLink || nameEl?.querySelector('a');
+  const name = (link || nameEl)?.textContent.trim() || '';
   const href = getAuthorHref(link?.getAttribute('href'));
   const details = directLink ? paragraphs : paragraphs.slice(nameIndex + 1);
   const needsName = !!href
@@ -304,6 +306,13 @@ function formatDate(value, config) {
   return new Intl.DateTimeFormat(config.locale?.ietf || 'en-US', options).format(date);
 }
 
+// replaceKey returns the key with spaces for dashes when no placeholder sheet has the row.
+async function getUpdatedLabel(config) {
+  const key = 'blog-updated';
+  const label = await replaceKey(key, config);
+  return label === key.replaceAll('-', ' ') ? 'Updated:' : label;
+}
+
 async function buildEyebrow(config, readingTime) {
   const eyebrow = createTag('p', { class: 'blog-header-eyebrow eyebrow' });
 
@@ -311,7 +320,10 @@ async function buildEyebrow(config, readingTime) {
   if (!startText) {
     const published = formatDate(getMetadata('publication-date'), config);
     const updated = formatDate(getMetadata('updated-date'), config);
-    startText = updated ? `${published} [${updated}]` : published;
+    // Only an updated date carries a label. The placeholder value carries its own punctuation
+    // (for example "Updated:"), so each locale places its colon.
+    const updatedText = updated ? `[${await getUpdatedLabel(config)} ${updated}]` : '';
+    startText = [published, updatedText].filter(Boolean).join(' ');
   }
 
   let endText = getMetadata('eyebrow-end');
@@ -319,7 +331,7 @@ async function buildEyebrow(config, readingTime) {
 
   if (startText) {
     const start = createTag('span', { class: 'blog-header-eyebrow-start' });
-    start.textContent = `Updated: ${startText}`;
+    start.textContent = startText;
     eyebrow.append(start);
   }
   if (endText) {
@@ -330,14 +342,20 @@ async function buildEyebrow(config, readingTime) {
   return eyebrow;
 }
 
+// Returns the summary row, or null when it is empty and dropped.
 function decorateSummary(row) {
   const cell = row?.querySelector(':scope > div');
-  if (!cell) return;
+  if (!cell) return row;
+  if (!cell.textContent.trim() && !cell.querySelector('img, picture')) {
+    row.remove();
+    return null;
+  }
   if (cell.querySelector(':scope > p')) {
     cell.replaceWith(...cell.childNodes);
   } else {
     cell.replaceWith(createTag('p', null, [...cell.childNodes]));
   }
+  return row;
 }
 
 /* Authored shapes
@@ -379,12 +397,12 @@ function splitContentRow(row) {
 
 function decorateContent(container) {
   const [first, second] = container.children;
-  const [titleRow, summaryRow, media] = first && isContentRow(first)
+  const [titleRow, authoredSummary, media] = first && isContentRow(first)
     ? splitContentRow(first) : [first, second, null];
   titleRow?.classList.add('blog-header-title');
   if (titleRow) decorateBlockText(titleRow, { heading: '2' });
-  summaryRow?.classList.add('blog-header-summary');
-  decorateSummary(summaryRow);
+  authoredSummary?.classList.add('blog-header-summary');
+  const summaryRow = decorateSummary(authoredSummary);
   if (summaryRow) decorateBlockText(summaryRow, { body: 'lg' });
   container.replaceChildren(...[titleRow, summaryRow, media].filter(Boolean));
 }
@@ -587,6 +605,7 @@ export default async function init(el) {
   decorateArticleSchema(el, authorsData).catch((error) => logError(`schema failed: ${error.message}`));
 
   const loadNavigation = () => {
+    if (el.classList.contains('no-side-nav')) return;
     if (!el.isConnected || main?.querySelector('.forge-blog-side-navigation')) return;
     const navigation = createTag('div', { class: 'forge-blog-side-navigation' });
     el.after(navigation);
