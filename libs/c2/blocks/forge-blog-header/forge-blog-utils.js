@@ -78,3 +78,8 @@ export function getBlogSections(headerSection) {
   }
   return sections;
 }
+
+// The heading level an (h1)-(h6) block variant sets, else the block's default level.
+export function getHeadingLevel(block, fallback = '3') {
+  return [...block.classList].map((name) => name.match(/^h([1-6])$/)?.[1]).find(Boolean) || fallback;
+}

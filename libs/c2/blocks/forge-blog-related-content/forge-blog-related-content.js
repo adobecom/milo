@@ -2,6 +2,7 @@ import { createTag, getConfig } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { loadCaas } from '../../../blocks/caas/caas.js';
 import { decorateBlockText, decorateTextOverrides } from '../../../utils/decorate.js';
+import { getHeadingLevel } from '../forge-blog-header/forge-blog-utils.js';
 
 export default async function init(block) {
   if (!block.closest('.forge-blog-side-navigation')) {
@@ -24,8 +25,7 @@ export default async function init(block) {
   const title = rows.find(([key]) => key?.textContent.trim().toLowerCase() === 'caas-heading')
     ?.[1]?.textContent.trim() || await replaceKey('related-content', getConfig());
   // An h1-h6 variant sets the heading level (default h3); a heading-N variant sets its look.
-  const level = [...block.classList].map((name) => name.match(/^h([1-6])$/)?.[1]).find(Boolean) || '3';
-  const heading = createTag(`h${level}`);
+  const heading = createTag(`h${getHeadingLevel(block)}`);
   heading.textContent = title;
   const content = createTag('div', { class: 'blog-related-content-collection' }, collection);
   block.replaceChildren(heading);

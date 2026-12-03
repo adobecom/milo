@@ -49,6 +49,14 @@
             expect(heading.tagName).to.equal('H3');
             expect(headingClasses(heading)).to.deep.equal(['heading-4']);
           });
+
+          it('sets the title level from an h2 variant and keeps its look', async () => {
+            const block = buildBlock('h2');
+            await init(block);
+            const heading = block.querySelector('h1, h2, h3, h4, h5, h6');
+            expect(heading.tagName).to.equal('H2');
+            expect(headingClasses(heading)).to.deep.equal(['heading-6']);
+          });
         });
       });
     </script>
