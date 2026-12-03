@@ -44,10 +44,11 @@ main {
   --forge-blog-hairline-color: var(--s2a-color-transparent-black-08);
   --forge-blog-toggle-fill: var(--s2a-color-transparent-black-04);
 
-  /* The design's frame: its widest container (the XL frame's 1600 plus its margins) and the
-     rail's narrowest track; no size tokens. */
+  /* The design's frame: its widest container (the XL frame's 1600 plus its margins), the rail's
+     narrowest track and the article text's width; no size tokens. */
   --forge-blog-container-width: 1920px;
   --forge-blog-rail-width: 192px;
+  --forge-blog-text-width: 708px;
   --color-gray-100: var(--s2a-color-gray-50);
   --color-gray-200: var(--s2a-color-gray-100);
   --color-gray-300: var(--s2a-color-gray-300);
@@ -115,6 +116,16 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   color: var(--s2a-color-content-subtle);
   font-size: var(--forge-blog-body-size);
   line-height: var(--forge-blog-body-leading);
+}
+
+/* Below 1024px the article column runs the page's width (975px at 1023px); its text still stops at
+   the article text's width, a list's indent included. From 1024px the column's slack does it. */
+@media (width < 1024px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+  main .forge-ai-summary .ai-summary-content :is(p, ul, ol) {
+    box-sizing: border-box;
+    max-inline-size: var(--forge-blog-text-width);
+  }
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content li + li {
@@ -224,9 +235,10 @@ main .dark {
 }
 
 @media (width >= 1024px) {
-  /* The divider gap puts the article's and the rail's first lines a frame space under the sheet's top. */
+  /* The divider gap puts the article's and the rail's first lines a frame space under the sheet's top.
+     From here the guides take the disabled border colour; below 1024 they keep the subtle one. */
   main {
-    --forge-blog-guide-color: #b6b6b6; /* Figma's guide grey; no token */
+    --forge-blog-guide-color: var(--s2a-color-border-disabled);
     --forge-blog-header-divider-gap: calc(var(--forge-blog-frame-space) - var(--forge-blog-sheet-overlap));
   }
 
@@ -248,7 +260,6 @@ main .dark {
     --forge-blog-frame-space: var(--s2a-spacing-3xl);
     --forge-blog-column-pad: var(--s2a-spacing-3xl);
     --forge-blog-title-tracking: var(--s2a-font-letter-spacing-xl);
-    --forge-blog-text-width: 708px; /* Figma's article text width; no size token */
     --forge-blog-frame-span: calc(100vw - 2 * max(8.333vw, calc((100vw - var(--forge-blog-container-width)) / 2)));
     --forge-blog-text-slack: max(0px, calc(
       var(--forge-blog-frame-span)
@@ -487,8 +498,39 @@ main > .blog-article-end + .section:is(
     :has(> .aside-c2.dark:first-child),
     :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
   ) {
-    --forge-blog-aside-margin: var(--s2a-spacing-160);
+    /* 160 in, or the page grid's margin once that is wider, so at 2560 the Aside's columns sit in
+       the centred 1920 frame (SPEC B). */
+    --forge-blog-aside-margin: max(var(--s2a-spacing-160), var(--grid-margin-width));
   }
+}
+
+/* With no dark Aside after the article, the sheet ends where main does and the C2 footer's black
+   follows: the same corners round into that black, painted over main's last pixels outside each
+   arc, so nothing moves. */
+main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
+  > .blog-article-end + .section > .aside-c2.dark:first-child,
+  > .blog-article-end + .section > div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child
+))::after {
+  --forge-blog-footer-ground: var(--s2a-color-gray-1000);
+
+  content: "";
+  display: block;
+  position: relative;
+  z-index: 1;
+  margin-block-start: calc(-1 * var(--s2a-border-radius-xl));
+  block-size: var(--s2a-border-radius-xl);
+  background:
+    radial-gradient(
+      circle var(--s2a-border-radius-xl) at 100% 0,
+      transparent calc(var(--s2a-border-radius-xl) - 1px),
+      var(--forge-blog-footer-ground) var(--s2a-border-radius-xl)
+    ) left bottom / var(--s2a-border-radius-xl) 100% no-repeat,
+    radial-gradient(
+      circle var(--s2a-border-radius-xl) at 0 0,
+      transparent calc(var(--s2a-border-radius-xl) - 1px),
+      var(--forge-blog-footer-ground) var(--s2a-border-radius-xl)
+    ) right bottom / var(--s2a-border-radius-xl) 100% no-repeat;
+  pointer-events: none;
 }
 
 /* The end spacing is all the space under the last block, so the block's own trailing margin goes.
@@ -583,6 +625,13 @@ main .quote .quote-copy {
   line-height: 1;
   letter-spacing: var(--forge-blog-heading-tracking-h2);
   text-align: start;
+}
+
+/* Below 1024px the quote stops at the article text's width, as the text does. */
+@media (width < 1024px) {
+  main .quote .quote-copy {
+    max-inline-size: var(--forge-blog-text-width);
+  }
 }
 
 main .quote .quote-copy > *,
@@ -726,14 +775,75 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   }
 }
 
+/* From 900 the block gives the table auto side margins, which in the article's grid section shrink
+   a table narrower than the column to its content and centre it. It fills the column instead. */
 @media (width >= 900px) {
   main .comparison-table-c2 {
+    width: auto;
+    margin-inline: 0;
     column-gap: 0;
   }
 
   main .comparison-table-c2 .header-cards-container {
     align-self: stretch;
   }
+}
+
+/* Below 900 the block stacks each row and trades columns through selects. The blog keeps the
+   grid: every column at least 140 wide, scrolling sideways inside the table's own box when they
+   don't fit, never the page. The module gives a table that scrolls focus and a name. */
+@media (width < 900px) {
+  main .comparison-table-c2 {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) repeat(var(--ct-card-count, 2), minmax(140px, 1fr));
+    overflow-x: auto;
+  }
+
+  main .comparison-table-c2 .header-content {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  main .comparison-table-c2 .header-cards-container {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    grid-template-columns: repeat(var(--ct-card-count, 2), minmax(0, 1fr));
+    align-self: stretch;
+  }
+
+  main .comparison-table-c2 .header-content-wrapper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  main .comparison-table-c2 .table-container {
+    grid-column: 1 / -1;
+  }
+
+  main .comparison-table-c2 .table-row {
+    grid-template-columns: minmax(0, 1fr) repeat(var(--ct-card-count, 2), minmax(0, 1fr));
+  }
+
+  main .comparison-table-c2 .table-row .table-row-header {
+    grid-column: auto;
+  }
+
+  main .comparison-table-c2 .mobile-filter-select,
+  main .comparison-table-c2 .mobile-title-row::after {
+    display: none;
+  }
+}
+
+/* Every column shows at every size, so the block's column picker has nothing to do. */
+main .comparison-table-c2 :is(.ct-header-item-card, .accessibility-header-cell).hidden {
+  display: block;
+}
+
+main .comparison-table-c2 .table-cell.hidden {
+  display: flex;
+}
+
+main .comparison-table-c2 .mobile-title-row {
+  margin-block-start: 0;
 }
 
 @media (width >= 1280px) {
@@ -770,14 +880,18 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   }
 }
 
-/* The FAQ: a hairline over the list and under every item, the questions in the article's
-   heading type, and the answers in the body's default colour. */
+/* The FAQ: a hairline over the list and a subtle one between items (none under the last), the
+   questions in the article's heading type, and the answers in the body's default colour. */
 main .faq {
   border-block-start: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-12);
 }
 
 main .faq-item {
-  border-block-end-color: var(--s2a-color-transparent-black-12);
+  border-block-end: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+}
+
+main .faq-item:last-child {
+  border-block-end: 0;
 }
 
 .dark main .faq,
@@ -820,10 +934,11 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   text-align: start;
 }
 
-/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon. */
+/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon,
+   and stops at the block's own 548px (faq.css) once that column is wider. */
 @media (width < 1024px) {
   main .faq-item > .faq-panel {
-    max-inline-size: calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm));
+    max-inline-size: min(calc(548 / 16 * 1rem), calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm)));
   }
 }
 

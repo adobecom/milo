@@ -34,7 +34,7 @@
       content: '';
       position: absolute;
       inset: 0;
-      border: var(--s2a-border-width-sm) solid var(--s2a-color-gray-400);
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-border-disabled);
       border-radius: inherit;
       pointer-events: none;
     }

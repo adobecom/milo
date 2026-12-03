@@ -73,7 +73,7 @@ describe('Tag CTA', () => {
 
   // Viewport width, heading size and tracking: the heading scale of the article's section titles.
   const headingScale = [
-    [375, 24, -0.48], [768, 32, -0.48], [1024, 32, -0.48], [1280, 48, -1.44], [1440, 48, -1.44],
+    [375, 24, -0.48], [1023, 24, -0.48], [1024, 32, -0.48], [1280, 48, -1.44], [1440, 48, -1.44],
   ];
   headingScale.forEach(([width, headingSize, tracking]) => {
     it(`aligns with the article column without adding an inset at ${width}px`, async () => {
