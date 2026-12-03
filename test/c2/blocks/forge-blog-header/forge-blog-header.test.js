@@ -481,11 +481,11 @@ describe('forge-blog-header decoration', () => {
     const { block } = buildBlock();
     await init(block);
     expect(block.querySelector('.blog-header-eyebrow-start').textContent)
-      .to.equal('October 1, 2026');
+      .to.equal('10/01/2026');
   });
 
-  [['07-17-2023', 'July 17, 2023'], ['2023/07/17', 'July 17, 2023'], ['July 17, 2023', 'July 17, 2023'],
-    ['7/22/2022', 'July 22, 2022'], ['2026', '2026'], ['13-01-2024', '13-01-2024'],
+  [['07-17-2023', '07/17/2023'], ['2023/07/17', '07/17/2023'], ['July 17, 2023', 'July 17, 2023'],
+    ['7/22/2022', '07/22/2022'], ['2026', '2026'], ['13-01-2024', '13-01-2024'],
     ['someday', 'someday']].forEach(([authored, shown]) => {
     it(`reads the authored date ${authored} as that calendar day`, async () => {
       fetchStub = mockFetch();
@@ -503,7 +503,35 @@ describe('forge-blog-header decoration', () => {
     const { block } = buildBlock();
     await init(block);
     expect(block.querySelector('.blog-header-eyebrow-start').textContent)
-      .to.equal('October 1, 2026 [Updated: October 28, 2026]');
+      .to.equal('10/01/2026 [Updated: 10/28/2026]');
+  });
+
+  it('puts each date in a time element that carries the ISO day', async () => {
+    fetchStub = mockFetch();
+    setMetadata('publication-date', '07-17-2023');
+    setMetadata('updated-date', '2026-11-02');
+    const { block } = buildBlock();
+    await init(block);
+    const start = block.querySelector('.blog-header-eyebrow-start');
+    const times = [...start.querySelectorAll('time')];
+    expect(times.map((time) => [time.getAttribute('datetime'), time.textContent]))
+      .to.deep.equal([['2023-07-17', '07/17/2023'], ['2026-11-02', '11/02/2026']]);
+    expect(start.textContent).to.equal('07/17/2023 [Updated: 11/02/2026]');
+  });
+
+  it('shows the dates month first on a page in another locale', async () => {
+    fetchStub = mockFetch();
+    const ietf = stub(getConfig().locale, 'ietf').value('de-DE');
+    try {
+      setMetadata('publication-date', '07-17-2023');
+      setMetadata('updated-date', '2026-11-02');
+      const { block } = buildBlock();
+      await init(block);
+      expect(block.querySelector('.blog-header-eyebrow-start').textContent)
+        .to.equal('07/17/2023 [Updated: 11/02/2026]');
+    } finally {
+      ietf.restore();
+    }
   });
 
   it('replaces only the number in a multi-digit reading time placeholder', async () => {
@@ -528,7 +556,7 @@ describe('forge-blog-header decoration', () => {
       const { block } = buildBlock();
       await init(block);
       const start = block.querySelector('.blog-header-eyebrow-start');
-      await waitFor(() => start.textContent === 'October 1, 2026 [Mis a jour : October 28, 2026]');
+      await waitFor(() => start.textContent === '10/01/2026 [Mis a jour : 10/28/2026]');
     } finally {
       updatedLabel.restore();
     }
@@ -565,14 +593,14 @@ describe('forge-blog-header decoration', () => {
     const { text, raw, sheetFetched } = await initWithPlaceholderSheet(rows, 'missing');
     expect(sheetFetched).to.be.true;
     expect(raw).to.equal('blog updated');
-    expect(text).to.equal('October 1, 2026 [Updated: October 28, 2026]');
+    expect(text).to.equal('10/01/2026 [Updated: 10/28/2026]');
   });
 
   it('uses the placeholder sheet value for the updated label once the row exists', async () => {
     const rows = [{ key: 'blog-updated', value: 'Last updated:' }];
     const { text, sheetFetched } = await initWithPlaceholderSheet(rows, 'present');
     expect(sheetFetched).to.be.true;
-    expect(text).to.equal('October 1, 2026 [Last updated: October 28, 2026]');
+    expect(text).to.equal('10/01/2026 [Last updated: 10/28/2026]');
   });
 
   it('paints in English before the placeholder sheet answers, then swaps its text into the same nodes', async () => {
@@ -599,8 +627,9 @@ describe('forge-blog-header decoration', () => {
       const share = byline.querySelector('.blog-header-share');
       const label = share.firstChild;
       expect([start.textContent, end.textContent, label.textContent])
-        .to.deep.equal(['October 1, 2026 [Updated: October 28, 2026]', '2 min read', 'Share']);
+        .to.deep.equal(['10/01/2026 [Updated: 10/28/2026]', '2 min read', 'Share']);
       expect(share.querySelector('.icon')).to.exist;
+      const startNodes = [...start.childNodes];
 
       answer([
         { key: 'blog-updated', value: 'Aktualisiert:' },
@@ -608,9 +637,10 @@ describe('forge-blog-header decoration', () => {
         { key: 'blog-share', value: 'Teilen' },
       ]);
       await waitFor(() => label.textContent === 'Teilen' && end.textContent === '2 Min. Lesezeit'
-        && start.textContent === 'October 1, 2026 [Aktualisiert: October 28, 2026]');
+        && start.textContent === '10/01/2026 [Aktualisiert: 10/28/2026]');
       expect(block.querySelector('.blog-header-eyebrow')).to.equal(eyebrow);
       expect([...eyebrow.children]).to.deep.equal([start, end]);
+      expect([...start.childNodes]).to.deep.equal(startNodes);
       expect(block.querySelector('.blog-header-byline')).to.equal(byline);
       expect(share.firstChild).to.equal(label);
       expect(share.querySelector('.icon')).to.exist;
@@ -632,7 +662,7 @@ describe('forge-blog-header decoration', () => {
       await init(block);
       expect(await replaceKey('blog-share', getConfig())).to.equal('blog share');
       expect(block.querySelector('.blog-header-eyebrow').textContent)
-        .to.equal('[Updated: October 28, 2026]2 min read');
+        .to.equal('[Updated: 10/28/2026]2 min read');
       expect(block.querySelector('.blog-header-share').textContent).to.equal('Share');
     } finally {
       stubs.forEach((s) => s.restore());

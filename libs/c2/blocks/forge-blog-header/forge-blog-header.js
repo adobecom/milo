@@ -317,12 +317,18 @@ function decorateAuthor(data, authorLinkEnabled) {
   return author;
 }
 
-function formatDate(value, config) {
-  if (!value) return '';
+// Dates show month first, MM/DD/YYYY, on every page locale. The parts are the UTC day parseDate
+// read, so neither the browser's locale nor its time zone moves them. A value parseDate can't read
+// shows as authored, as text.
+function buildDate(value) {
   const date = parseDate(value);
-  if (!date) return value;
-  const options = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' };
-  return new Intl.DateTimeFormat(config.locale?.ietf || 'en-US', options).format(date);
+  if (!date) return document.createTextNode(value);
+  const year = String(date.getUTCFullYear()).padStart(4, '0');
+  const [month, day] = [date.getUTCMonth() + 1, date.getUTCDate()]
+    .map((part) => String(part).padStart(2, '0'));
+  const time = createTag('time', { datetime: `${year}-${month}-${day}` });
+  time.textContent = `${month}/${day}/${year}`;
+  return time;
 }
 
 function buildEyebrow(config, readingTime) {
@@ -332,20 +338,20 @@ function buildEyebrow(config, readingTime) {
     .catch((error) => logError(`placeholder ${placeholder.key} failed: ${error.message}`));
 
   const authoredStart = getMetadata('eyebrow-start');
-  const published = formatDate(getMetadata('publication-date'), config);
-  const updated = formatDate(getMetadata('updated-date'), config);
+  const published = getMetadata('publication-date');
+  const updated = getMetadata('updated-date');
   if (authoredStart) {
     addPart('start').textContent = authoredStart;
-  } else if (updated) {
-    // Only an updated date carries a label. The placeholder value carries its own punctuation
-    // (for example "Updated:"), so each locale places its colon.
-    localize(addPart('start'), {
-      key: 'blog-updated',
-      english: 'Updated:',
-      format: (label) => [published, `[${label} ${updated}]`].filter(Boolean).join(' '),
-    });
-  } else if (published) {
-    addPart('start').textContent = published;
+  } else if (published || updated) {
+    const start = addPart('start');
+    if (published) start.append(buildDate(published));
+    if (updated) {
+      // Only an updated date carries a label. The placeholder value carries its own punctuation
+      // (for example "Updated:"), so each locale places its colon.
+      const label = document.createTextNode('');
+      start.append(published ? ' [' : '[', label, ' ', buildDate(updated), ']');
+      localize(label, { key: 'blog-updated', english: 'Updated:' });
+    }
   }
 
   const authoredEnd = getMetadata('eyebrow-end');
