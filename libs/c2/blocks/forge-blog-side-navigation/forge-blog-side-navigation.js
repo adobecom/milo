@@ -18,6 +18,9 @@ const HEADING_SLACK = 1;
 let latestJump = 0;
 // Section headings: the article's own copy, and the copy blocks that hold article sections.
 const SECTION_HEADINGS = ':scope > .content h2, :scope > .rich-content h2, :scope > .aside-c2 h2';
+// Authored jump labels name the article text's H2s in order, as on C1 pages, so a list written
+// there lands on the same headings. Headings in the copy blocks keep their own text.
+const LABELLED_HEADINGS = ':scope > .content h2';
 
 function getAuthoredConfig(block) {
   if (!authoredConfigs.has(block)) {
@@ -517,11 +520,15 @@ export default async function init(el) {
     && !heading.closest('.forge-blog-header, nav, .fragment, [hidden], [aria-hidden="true"]')
     && el.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
   ));
+  const labelled = new Set(articleSections.flatMap((section) => (
+    [...section.querySelectorAll(LABELLED_HEADINGS)]
+  )));
+  const labelledHeadings = headings.filter((heading) => labelled.has(heading));
   const { heading: authoredHeading, labels } = getAuthoredConfig(el);
   delete el.dataset.failed;
   delete el.dataset.reason;
-  if (labels.some(Boolean) && labels.length > headings.length) {
-    const message = `Blog side navigation: ${labels.length} list items for ${headings.length} headings. `
+  if (labels.some(Boolean) && labels.length > labelledHeadings.length) {
+    const message = `Blog side navigation: ${labels.length} list items for ${labelledHeadings.length} headings. `
       + 'Extra items have no destination heading and are ignored. Remove the extra items.';
     window.lana?.log(message, { tags: 'forge-blog-side-navigation', severity: 'warning' });
     if (getConfig().env?.name !== 'prod') {
@@ -543,7 +550,8 @@ export default async function init(el) {
   const list = createTag('ul');
 
   headings.forEach((heading, index) => {
-    const title = labels[index] || heading.textContent.trim();
+    const labelIndex = labelledHeadings.indexOf(heading);
+    const title = (labelIndex >= 0 && labels[labelIndex]) || heading.textContent.trim();
     let { id } = heading;
     // Keep an existing anchor so deep links survive, even when the author chose a jump label.
     if (!id || !isUniqueId(id, heading)) {

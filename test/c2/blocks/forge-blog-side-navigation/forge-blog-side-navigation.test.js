@@ -350,6 +350,41 @@ describe('forge-blog-side-navigation section list', () => {
       expect(window.lana.log.called).to.equal(false);
     });
 
+    // A list authored for a C1 page names the article text's H2s in order. Headings inside the
+    // copy blocks join the list in page order, keep their own text and never take a label.
+    it('pairs authored labels with the article text headings, never with a copy block heading', async () => {
+      const { main, block } = authoredBlock(['One', 'no change', 'Three'], '<h2>First</h2>');
+      main.querySelector(':scope > .section:last-child').insertAdjacentHTML(
+        'beforeend',
+        '<div class="rich-content"><div class="content"><h2>Rich</h2></div></div>'
+          + '<div class="aside-c2"><h2>Aside</h2></div>'
+          + '<div class="content"><h2>Second</h2><h2>Third</h2></div>',
+      );
+      await init(block);
+      const links = [...block.querySelectorAll('nav a')];
+      expect(links.map((link) => link.textContent))
+        .to.deep.equal(['One', 'Rich', 'Aside', 'Second', 'Three']);
+      expect(links.map((link) => document.getElementById(link.hash.slice(1)).textContent))
+        .to.deep.equal(['First', 'Rich', 'Aside', 'Second', 'Third']);
+      expect(links.map((link) => link.getAttribute('href')))
+        .to.deep.equal(['#one', '#rich', '#aside', '#second', '#three']);
+      expect(block.dataset.failed).to.be.undefined;
+      expect(window.lana.log.called).to.equal(false);
+    });
+
+    it('counts only the article text headings for extra list items', async () => {
+      const { main, block } = authoredBlock(['One', 'Two'], '<h2>First</h2>');
+      main.querySelector(':scope > .section:last-child').insertAdjacentHTML(
+        'beforeend',
+        '<div class="rich-content"><h2>Rich</h2></div>',
+      );
+      await init(block);
+      expect([...block.querySelectorAll('nav a')].map((link) => link.textContent))
+        .to.deep.equal(['One', 'Rich']);
+      expect(block.dataset.reason).to.contain('2 list items for 1 headings');
+      expect(window.lana.log.calledOnce).to.equal(true);
+    });
+
     it('reports extra list items without breaking navigation', async () => {
       const { block } = authoredBlock(['One', 'Two', '', 'Four', 'Extra']);
       await init(block);
