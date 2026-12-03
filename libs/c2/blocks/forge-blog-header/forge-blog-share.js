@@ -21,22 +21,26 @@ const iconSpan = (name) => createTag('span', { class: `icon icon-${name}` });
 const SHARE_MODAL_ID = 'blog-share-modal';
 const PREVIEW_PARAMS = ['milolibs', 'martech', 'mep', 'georouting'];
 
+// trackingLabel stays English on every locale, so analytics counts one link as one link.
 const SHARE_PLATFORMS = {
   x: {
     icon: 'twitter',
+    trackingLabel: 'Share on X',
     href: (url, title) => `https://x.com/share?&url=${url}&text=${title}`,
     popup: true,
   },
   email: {
     icon: 'email',
+    trackingLabel: 'Share via email',
     href: (url, title) => `mailto:?subject=${title}&body=${url}`,
   },
   linkedin: {
     icon: 'linkedin',
+    trackingLabel: 'Share on LinkedIn',
     href: (url) => `https://www.linkedin.com/sharing/share-offsite/?url=${url}`,
     popup: true,
   },
-  copy: { icon: 'link' },
+  copy: { icon: 'link', trackingLabel: 'Copy link' },
 };
 const DEFAULT_PLATFORMS = Object.keys(SHARE_PLATFORMS);
 
@@ -184,7 +188,7 @@ function buildCopyButton(icon, labels, data) {
   return createTag('li', null, [button, feedback, status]);
 }
 
-async function buildShareActions(platforms, data, labels) {
+async function buildShareActions(platforms, data, labels, getTrackingLabel) {
   const available = platforms.filter((p) => p !== 'copy' || navigator.clipboard);
   const list = createTag('ul', { class: 'blog-share-actions' });
   if (!available.length) return list;
@@ -193,12 +197,12 @@ async function buildShareActions(platforms, data, labels) {
   available.forEach((platform, index) => {
     const icon = icons[index];
     if (!icon) return;
-    if (platform === 'copy') {
-      list.append(buildCopyButton(icon, labels, data));
-      return;
-    }
-    const link = buildActionLink(platform, icon, labels[platform], data);
-    list.append(createTag('li', null, link));
+    const item = platform === 'copy'
+      ? buildCopyButton(icon, labels, data)
+      : createTag('li', null, buildActionLink(platform, icon, labels[platform], data));
+    item.querySelector('.blog-share-action')
+      .setAttribute('daa-ll', getTrackingLabel(platform, list.children.length + 1));
+    list.append(item);
   });
   return list;
 }
@@ -215,8 +219,19 @@ async function getShareLabels(config) {
 
 async function createShareModal(trigger) {
   const config = getConfig();
-  const labels = await getShareLabels(config);
+  const [labels, { processTrackingLabels }] = await Promise.all([
+    getShareLabels(config),
+    import('../../../martech/attributes.js'),
+  ]);
   const data = getShareData();
+  // The dialog sits outside main, where milo's link pass never reaches, so it gets the label
+  // that pass gives C1's share links: name, position, then the article title, 20 characters each.
+  const title = document.querySelector('.forge-blog-header h1')?.textContent || data.title;
+  const header = processTrackingLabels(title, config, 20);
+  const getTrackingLabel = (platform, position) => {
+    const name = processTrackingLabels(SHARE_PLATFORMS[platform].trackingLabel, config, 20);
+    return `${name}-${position}--${header}`;
+  };
 
   const content = createTag('div', { class: 'blog-share' });
   const heading = createTag('h2', { class: 'blog-share-heading' });
@@ -224,7 +239,7 @@ async function createShareModal(trigger) {
   content.append(heading);
   decorateBlockText(content, { heading: '5' });
   content.append(buildShareCard(data));
-  content.append(await buildShareActions(getPlatforms(), data, labels));
+  content.append(await buildShareActions(getPlatforms(), data, labels, getTrackingLabel));
 
   if (trigger) {
     trigger.dataset.modalHash = `#${SHARE_MODAL_ID}`;

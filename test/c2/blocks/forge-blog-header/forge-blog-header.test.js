@@ -2495,6 +2495,44 @@ describe('forge-blog-header share modal', () => {
       .to.deep.equal(['Share on X', 'Share via email', 'Share on LinkedIn', 'Copy link']);
   });
 
+  // W15 measured C1's article header sending "X X Logo-1--Project Fizzion what" for its X link.
+  it('labels each share action for analytics in milo\'s link format, under the article title', async () => {
+    const { block } = buildBlock();
+    block.querySelector('h1').textContent = 'Project Fizzion: what happens when designers get to shape AI?';
+    const dialog = await openShareModal();
+    expect([...dialog.querySelectorAll('.blog-share-action')].map((a) => a.getAttribute('daa-ll')))
+      .to.deep.equal([
+        'Share on X-1--Project Fizzion what',
+        'Share via email-2--Project Fizzion what',
+        'Share on LinkedIn-3--Project Fizzion what',
+        'Copy link-4--Project Fizzion what',
+      ]);
+  });
+
+  it('keeps the analytics labels English when the share labels are localized', async () => {
+    const { placeholders: configured } = getConfig();
+    const german = {
+      'blog-share-x': 'Auf X teilen',
+      'blog-share-email': 'Per E-Mail teilen',
+      'blog-share-linkedin': 'Auf LinkedIn teilen',
+      'blog-share-copy-link': 'Link kopieren',
+    };
+    const stubs = Object.entries(german).map(([key, value]) => stub(configured, key).value(value));
+    try {
+      setMetadata('blog-share-platforms', 'linkedin, copy');
+      buildBlock();
+      const dialog = await openShareModal();
+      const actions = [...dialog.querySelectorAll('.blog-share-action')];
+      expect(actions.map((a) => [a.getAttribute('aria-label'), a.getAttribute('daa-ll')]))
+        .to.deep.equal([
+          ['Auf LinkedIn teilen', 'Share on LinkedIn-1--Title of the article'],
+          ['Link kopieren', 'Copy link-2--Title of the article'],
+        ]);
+    } finally {
+      stubs.forEach((s) => s.restore());
+    }
+  });
+
   it('lightens the curtain behind the share dialog and leaves other modal curtains alone', async () => {
     const style = document.createElement('style');
     style.textContent = `${c2StylesCss}\n${modalCss}\n${blogHeaderCss}`;
