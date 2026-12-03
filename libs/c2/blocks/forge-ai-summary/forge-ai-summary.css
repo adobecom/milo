@@ -57,8 +57,8 @@
   }
 }
 
-/* The takeaways sit on the page on phones; from 768px they are a card. */
-@media (width >= 768px) {
+/* The takeaways sit on the page on phones; from 1024px they are a card. */
+@media (width >= 1024px) {
   .forge-ai-summary {
     width: 100%;
     gap: var(--s2a-spacing-lg);

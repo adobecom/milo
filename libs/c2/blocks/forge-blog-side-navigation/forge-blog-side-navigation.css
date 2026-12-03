@@ -1,6 +1,6 @@
 /* The navigation stays in the header section and the article sections stay in main, so
    section analytics and MEP's section selectors keep counting them. The navigation is a track
-   placed out of flow beside the article (from 768px) or above it, and its panel sticks inside
+   placed out of flow beside the article (from 1024px) or above it, and its panel sticks inside
    that track. The article sections are inset into the column the track leaves free. */
 .forge-blog-side-navigation,
 main > .blog-article-section {
@@ -54,7 +54,7 @@ main .forge-blog-side-navigation {
     visibility: hidden;
   }
 
-  /* Below 768px the jump section: a white band between two dotted rules, its label on top. */
+  /* Below 1024px the jump section: a white band between two dotted rules, its label on top. */
   .blog-side-navigation-panel > p {
     position: relative;
     z-index: 1;
@@ -72,7 +72,7 @@ main .forge-blog-side-navigation {
     }
   }
 
-  /* Below 768px the rest of the jump section, which sticks as a full-width bar. Its least
+  /* Below 1024px the rest of the jump section, which sticks as a full-width bar. Its least
      height is the bar's, which the script reads as the space the bar takes from the page. */
   .blog-side-navigation-panel > nav {
     position: sticky;
@@ -94,7 +94,7 @@ main .forge-blog-side-navigation {
     }
   }
 
-  /* Below 768px the related cards open with the floating bar's list, under it. In flow the jump
+  /* Below 1024px the related cards open with the floating bar's list, under it. In flow the jump
      section shows its list alone, so the article can reserve its space before the cards load. */
   nav > .forge-blog-related-content {
     margin: var(--s2a-spacing-2xl) 0 0;
@@ -197,7 +197,7 @@ main .forge-blog-side-navigation {
   }
 }
 
-/* Set by the script only while the nav sticks, which is below 768px: a bar with the current
+/* Set by the script only while the nav sticks, which is below 1024px: a bar with the current
    section, closed, in the small type. */
 main .forge-blog-side-navigation .blog-side-navigation-panel > nav.is-floating {
   padding: var(--s2a-spacing-sm) var(--s2a-spacing-md);
@@ -296,7 +296,7 @@ main > .blog-article-section {
   }
 
   [id] {
-    /* The navigation height is 0 from 768px, where it no longer sticks above the article. */
+    /* The navigation height is 0 from 1024px, where it no longer sticks above the article. */
     scroll-margin-block-start: calc(var(--global-height-nav) + var(--forge-blog-side-navigation-height, 0px) + var(--s2a-spacing-lg));
   }
 
@@ -324,7 +324,7 @@ main > .blog-article-section {
   }
 }
 
-/* Below 768px the article starts under the out-of-flow navigation, whose height the
+/* Below 1024px the article starts under the out-of-flow navigation, whose height the
    navigation sets once rendered; the fallback is its height while it waits for the article. */
 main > .blog-article-start {
   --forge-blog-side-navigation-offset: var(--s2a-spacing-xl);
@@ -346,7 +346,7 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
   display: none;
 }
 
-@media (width < 768px) {
+@media (width < 1024px) {
   /* A key takeaways summary that opens the article comes first, and the navigation stacks
      under it: the track starts below the summary (the script measures it) plus the gap. */
   main .forge-blog-side-navigation {
@@ -409,7 +409,7 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main .forge-blog-side-navigation {
     inset-inline: var(--grid-margin-width) auto;
     inline-size: var(--forge-blog-side-navigation-column);

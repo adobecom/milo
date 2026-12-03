@@ -145,7 +145,7 @@
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   .forge-related-content-card {
     .related-content-card-label {
       font-size: var(--s2a-font-size-lg);

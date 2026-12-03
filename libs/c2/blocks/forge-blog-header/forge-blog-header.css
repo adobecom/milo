@@ -1,7 +1,7 @@
 /* Blog Header marquee */
 
 /* The guides' round dot: 2px every 5px (no s2a token for 5). Worked out on main, so the template's guide colour and
-   its dark value apply. The template sets the divider gap on main from 768px; this is the fallback. */
+   its dark value apply. The template sets the divider gap on main from 1024px; this is the fallback. */
 :where(main) {
   --forge-blog-guide-dot: radial-gradient(circle at 1px 1px, var(--forge-blog-guide-color, var(--s2a-color-border-subtle)) 1px, transparent 1px);
   --forge-blog-header-divider-gap: var(--s2a-spacing-md);
@@ -73,7 +73,7 @@
     display: contents;
   }
 
-  /* Optional hero. Below 768px it follows the text and byline. */
+  /* Optional hero. Below 1024px it follows the text and byline. */
   .blog-header-media {
     order: 1;
 
@@ -296,7 +296,7 @@ main > .section:has(> .forge-blog-header) {
     object-fit: cover;
   }
 
-  /* 64% black on mobile, black from 768px. The dialog stays light in dark mode, so the colours are fixed. */
+  /* 64% black on mobile, black from 1024px. The dialog stays light in dark mode, so the colours are fixed. */
   .blog-share-card-text {
     padding: var(--s2a-spacing-md);
     font-weight: var(--s2a-font-weight-body);
@@ -397,7 +397,7 @@ main > .section:has(> .forge-blog-header) {
 }
 
 /* The share dialog's shadow, and its close button: a 32px box with a 16px cross, set 8px in on mobile and 16px
-   from 768px. modal.css draws the box and the cross from these properties. */
+   from 1024px. modal.css draws the box and the cross from these properties. */
 .dialog-modal.blog-share-modal {
   --dialog-modal-close-size: var(--s2a-spacing-32);
   --dialog-modal-close-line-width: var(--s2a-spacing-md);
@@ -415,7 +415,7 @@ main > .section:has(> .forge-blog-header) {
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   /* The card's text sits a column pad in from the guides, in line with the rail's and the article's. */
   .forge-blog-header {
     padding-inline: calc(var(--grid-margin-width) + var(--forge-blog-column-pad, var(--s2a-spacing-3xl)));
@@ -546,7 +546,7 @@ main > .section:has(> .forge-blog-header) {
       letter-spacing: var(--s2a-font-letter-spacing-4xl);
     }
 
-    /* The design puts 24px between the card and the icons from 768px, 16px above the card. */
+    /* The design puts 24px between the card and the icons from 1024px, 16px above the card. */
     .blog-share-actions {
       margin-block-start: var(--s2a-spacing-xs);
     }

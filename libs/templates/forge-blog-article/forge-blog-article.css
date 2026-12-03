@@ -58,7 +58,7 @@ main {
   --color-gray-800: var(--s2a-color-gray-800);
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main {
     --forge-blog-title-size: var(--s2a-font-size-6xl);
     --forge-blog-title-leading: var(--s2a-font-line-height-48);
@@ -85,12 +85,12 @@ main {
   }
 }
 
-/* The page grid from 768px. The guides sit on the grid margins: C2's, or a centred 1920px frame
+/* The page grid from 1024px. The guides sit on the grid margins: C2's, or a centred 1920px frame
    on wider screens. The rail column takes a third of the space between them and the article
    column the rest, each holding its content a column pad in from its lines, with the rail line
    between them. The doubled classes set the track, the gap and the line on both the navigation
    and the article sections, outweighing the header's frame and the navigation's own place. */
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main {
     --grid-margin-width: max(var(--grid-margin-width-base), calc((100% - var(--forge-blog-container-width)) / 2));
   }
@@ -223,7 +223,7 @@ main .dark {
   --link-hover-color: var(--s2a-color-content-default);
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   /* The divider gap puts the article's and the rail's first lines a frame space under the sheet's top. */
   main {
     --forge-blog-guide-color: #b6b6b6; /* Figma's guide grey; no token */
@@ -239,14 +239,14 @@ main .dark {
   }
 }
 
-/* The frame's sizes from 768px: the sheet's padding (the frame space), the column pad, and the
+/* The frame's sizes from 1024px: the sheet's padding (the frame space), the column pad, and the
    article's text, which stops at 708px and leaves the rest of its column as slack at the end.
    The slack is worked out in vw, so it reads the same on every element under main (a % would
    resolve against each element's own box). */
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main {
     --forge-blog-frame-space: var(--s2a-spacing-3xl);
-    --forge-blog-column-pad: var(--s2a-spacing-lg);
+    --forge-blog-column-pad: var(--s2a-spacing-3xl);
     --forge-blog-title-tracking: var(--s2a-font-letter-spacing-xl);
     --forge-blog-text-width: 708px; /* Figma's article text width; no size token */
     --forge-blog-frame-span: calc(100vw - 2 * max(8.333vw, calc((100vw - var(--forge-blog-container-width)) / 2)));
@@ -262,12 +262,6 @@ main .dark {
   }
 }
 
-@media (width >= 1024px) {
-  main {
-    --forge-blog-column-pad: var(--s2a-spacing-3xl);
-  }
-}
-
 @media (width >= 1280px) {
   main {
     --forge-blog-title-leading: var(--s2a-font-line-height-56);
@@ -275,14 +269,14 @@ main .dark {
   }
 }
 
-@media (width >= 1920px) {
+@media (width >= 1441px) {
   main {
     --forge-blog-frame-space: var(--s2a-spacing-80);
     --forge-blog-column-pad: var(--s2a-spacing-80);
   }
 }
 
-@media (width < 768px) {
+@media (width < 1024px) {
   /* C1 grid variables, for the C1 blocks an article can hold (accordion, tabs). */
   main {
     --grid-container-width: calc(100% - 2 * var(--forge-blog-page-margin-sm));
@@ -300,7 +294,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   padding-block-end: calc(var(--forge-blog-end-spacing) + var(--forge-blog-side-navigation-overflow-size, 0px));
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main .forge-ai-summary {
     border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
     border-radius: var(--s2a-border-radius-md);
@@ -309,7 +303,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
 }
 
 /* The jump box: a subtle card with a hairline edge, its rows 12px apart and flush with its
-   padding. The doubled class outweighs the block's own box. Below 768px the bar the links
+   padding. The doubled class outweighs the block's own box. Below 1024px the bar the links
    float in shows its one row without the box. */
 main .forge-blog-side-navigation.forge-blog-side-navigation nav:not(.is-floating) > ul {
   display: flex;
@@ -384,14 +378,14 @@ main > .blog-article-section.blog-article-section {
   --forge-blog-side-navigation-list-chrome: calc(2 * var(--forge-blog-jump-box-padding) + 2 * var(--s2a-border-width-sm));
 }
 
-/* Below 768px the jump box sits a page margin in from the screen's edges. */
-@media (width < 768px) {
+/* Below 1024px the jump box sits a page margin in from the screen's edges. */
+@media (width < 1024px) {
   main .forge-blog-side-navigation.forge-blog-side-navigation .blog-side-navigation-panel > nav:not(.is-floating) {
     padding-inline: var(--grid-margin-width);
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main .forge-blog-side-navigation.forge-blog-side-navigation .blog-side-navigation-panel > p {
     margin-block-end: var(--s2a-spacing-md);
   }
@@ -402,7 +396,7 @@ main > .blog-article-section.blog-article-section {
   --forge-blog-toggle-fill: var(--s2a-color-transparent-white-04);
 }
 
-@media (width >= 1920px) {
+@media (width >= 1441px) {
   main {
     --forge-blog-end-spacing: var(--s2a-spacing-80);
   }
@@ -455,7 +449,7 @@ main > .blog-article-end + .section:is(
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main > .blog-article-end + .section:is(
     :has(> .aside-c2.dark:first-child),
     :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
@@ -484,7 +478,7 @@ main > .blog-article-end + .section:is(
   }
 }
 
-@media (width >= 1920px) {
+@media (width >= 1441px) {
   main > .blog-article-end + .section:is(
     :has(> .aside-c2.dark:first-child),
     :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
@@ -545,13 +539,13 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   margin-block: var(--forge-blog-section-space);
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main .forge-ai-summary {
     margin-block-end: var(--forge-blog-section-space);
   }
 }
 
-@media (width >= 1920px) {
+@media (width >= 1441px) {
   main {
     --forge-blog-section-space: var(--s2a-spacing-80);
     --forge-blog-heading-space-h3: var(--s2a-spacing-3xl);
@@ -722,7 +716,7 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   display: block;
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main .comparison-table-c2 {
     --forge-blog-table-head-leading: var(--s2a-font-line-height-18);
   }
@@ -745,7 +739,7 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
 }
 
 /* A rule under the tags closes the reading, a section space from the tags. Phones draw it solid
-   and edge to edge; from 768 it takes the guides' dots and spans the article column line to line. */
+   and edge to edge; from 1024 it takes the guides' dots and spans the article column line to line. */
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .forge-tag-cta {
   position: relative;
   margin-block: var(--forge-blog-section-space) 0;
@@ -761,7 +755,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   border-image: linear-gradient(var(--s2a-color-border-subtle) 0 0) fill 0 / 0 / 0 100vw;
 }
 
-@media (width >= 768px) {
+@media (width >= 1024px) {
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .forge-tag-cta::after {
     /* The column's own padding, or the guides' space outside the column where none is set. */
     --forge-blog-tag-rule-pad: var(--forge-blog-column-pad, var(--forge-blog-frame-space, 48px));
@@ -823,7 +817,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
 }
 
 /* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon. */
-@media (width < 768px) {
+@media (width < 1024px) {
   main .faq-item > .faq-panel {
     max-inline-size: calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm));
   }

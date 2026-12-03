@@ -97,7 +97,7 @@ function unmarkArticle(main, block) {
     '--forge-blog-side-navigation-summary-offset', '--forge-blog-side-navigation-pending-rows'].forEach((name) => main.style.removeProperty(name));
 }
 
-// The rows the jump section opens with below 768px: one per section heading, or one when the
+// The rows the jump section opens with below 1024px: one per section heading, or one when the
 // block is authored collapsed.
 function countPendingRows(block, sections) {
   if (block.classList.contains('collapsed')) return 1;
@@ -168,7 +168,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     measure = true;
     schedule();
   };
-  // Below 768px the navigation is above the article but out of flow, so the article reserves
+  // Below 1024px the navigation is above the article but out of flow, so the article reserves
   // its height. Set it from the observer, before paint, so the article never shifts.
   // The track spans from the header section to the end of the article, so the panel can
   // stick for the whole article whether or not the header draws dividers. A panel taller than
@@ -177,7 +177,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
   const navSection = block.closest('.section');
   const reserve = () => {
     const stacked = getComputedStyle(panel).display === 'contents';
-    // Below 768px the related cards open and close with the jump links, inside the dropdown.
+    // Below 1024px the related cards open and close with the jump links, inside the dropdown.
     const relatedParent = stacked && collapseControls ? jumpNavigation : panel;
     if (relatedContent && relatedContent.parentElement !== relatedParent) {
       relatedParent.append(relatedContent);
@@ -193,7 +193,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     const size = floating ? inFlowSize : measured;
     inFlowSize = size;
     setSize(main, '--forge-blog-side-navigation-block-size', size);
-    // A key takeaways summary that opens the article stays first below 768px: the stacked
+    // A key takeaways summary that opens the article stays first below 1024px: the stacked
     // panel starts under it, and the summary reserves the panel's height below itself.
     const summary = stacked
       && main.querySelector(':scope > .blog-article-start > .forge-ai-summary:first-child');
@@ -267,8 +267,8 @@ function addCollapseControl(list, label, collapsed, nav) {
   }, icon);
   const items = [...list.children];
   items[0].append(button);
-  const tablet = window.matchMedia('(width >= 768px)');
-  // Open on load. Below 768px the bar the links float in has its own state, closed each time
+  const tablet = window.matchMedia('(width >= 1024px)');
+  // Open on load. Below 1024px the bar the links float in has its own state, closed each time
   // it starts floating; back in flow, the section is as it was.
   const expanded = { tablet: !collapsed, mobile: !collapsed, floating: false };
   let floating = false;
@@ -313,7 +313,7 @@ function addCollapseControl(list, label, collapsed, nav) {
   tablet.addEventListener('change', render);
   render();
   return {
-    // Closes the floating bar's list; the list in flow and from 768px stays as it is.
+    // Closes the floating bar's list; the list in flow and from 1024px stays as it is.
     collapse() {
       if (getState() !== 'floating') return;
       expanded.floating = false;
@@ -465,7 +465,7 @@ export default async function init(el) {
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
   const sectionTracker = trackActiveSection(el, headings, collapseControls, relatedContent);
-  // Below 768px the related cards sit inside the nav; their links are not in this list, so
+  // Below 1024px the related cards sit inside the nav; their links are not in this list, so
   // they keep their own navigation.
   const links = [...list.querySelectorAll(':scope > li > a')];
   nav.addEventListener('click', (event) => {
@@ -475,7 +475,7 @@ export default async function init(el) {
       || event.shiftKey || event.altKey) return;
     event.preventDefault();
     const heading = headings[index];
-    if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
+    if (collapseControls && !window.matchMedia('(width >= 1024px)').matches) {
       sectionTracker.setActiveIndex(index);
       collapseControls.collapse();
       // Settle the space the jump section reserves before measuring the scroll target.
