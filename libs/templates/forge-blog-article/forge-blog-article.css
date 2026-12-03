@@ -194,7 +194,7 @@ main .blog-side-navigation-toggle {
   background: var(--s2a-color-background-subtle);
 }
 
-main .forge-blog-side-navigation.forge-blog-side-navigation nav > ul > li > a {
+main .forge-blog-side-navigation nav > ul > li > a {
   padding: var(--forge-blog-jump-link-padding);
 }
 
