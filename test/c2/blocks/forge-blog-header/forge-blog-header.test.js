@@ -289,8 +289,9 @@ describe('forge-blog-header schema', () => {
       else first.replaceWith(first.textContent);
       block.children[3].querySelector('a').href = `${profilePath}-second`;
       await init(block);
-      await waitFor(() => posting()?.author.length === 1);
-      expect(posting().author[0].url).to.equal(`${production}${profilePath}-second`);
+      await waitFor(() => posting()?.author.length === 2);
+      expect(posting().author[0]).to.deep.equal({ '@type': 'Person', name: 'Rachel Thornton' });
+      expect(posting().author[1].url).to.equal(`${production}${profilePath}-second`);
       expect(block.querySelectorAll('.blog-header-author').length).to.equal(2);
       if (response || error) expect(window.lana.log.called).to.equal(true);
     });
@@ -321,11 +322,11 @@ describe('forge-blog-header schema', () => {
       .to.equal(1);
   });
 
-  it('renders the article and its schema when no author has an individual page', async () => {
+  it('names the byline author in the schema when no author has an individual page', async () => {
     const { block } = buildBlock({ link: false });
     await init(block);
     await waitFor(() => posting() !== null);
-    expect(posting().author).to.deep.equal([]);
+    expect(posting().author).to.deep.equal([{ '@type': 'Person', name: 'Rachel Thornton' }]);
     expect(block.querySelector('h1')).to.exist;
     expect(block.querySelector('.blog-header-share')).to.exist;
   });
@@ -334,11 +335,44 @@ describe('forge-blog-header schema', () => {
     const { block, profilePath } = buildBlock({ authors: 2, picture: true });
     block.children[3].firstElementChild.innerHTML = 'Kay Sin';
     await init(block);
-    await waitFor(() => posting()?.author.length === 1);
+    await waitFor(() => posting()?.author.length === 2);
     expect(posting().author[0].url).to.equal(`${production}${profilePath}`);
+    expect(posting().author[1]).to.deep.equal({ '@type': 'Person', name: 'Kay Sin' });
     const names = block.querySelectorAll('.blog-header-author-name');
     expect([...names].map((name) => [name.tagName, name.textContent]))
       .to.deep.equal([['A', 'Rachel Thornton'], ['SPAN', 'Kay Sin']]);
+  });
+
+  it('names a combined author as the byline shows it, without splitting the names', async () => {
+    const combined = 'Kay Sin and Danial Kafeel';
+    const { block, profilePath } = buildBlock({ name: combined, picture: true });
+    fetchStub.withArgs(`${window.location.origin}${profilePath}.plain.html`).resolves({
+      ok: true,
+      text: async () => buildProfile({ name: combined }),
+    });
+    await init(block);
+    await waitFor(() => posting() !== null);
+    expect(posting().author).to.deep.equal([{ '@type': 'Person', name: combined }]);
+    expect(window.lana.log.calledWithMatch(/combined author profile/)).to.equal(true);
+  });
+
+  [
+    { label: 'the name its profile fills in', status: 200, name: 'Old Profile' },
+    { label: 'nobody while it still shows its link', status: 404, name: null },
+  ].forEach(({ label, status, name }) => {
+    it(`names a byline that shows only a link as ${label}`, async () => {
+      const { block, profilePath } = buildBlock({ name: null, picture: true });
+      const href = `${window.location.origin}${profilePath}`;
+      fetchStub.withArgs(`${href}.plain.html`).resolves({
+        ok: status === 200,
+        status,
+        text: async () => '<p><picture><img src="./old.png" alt=""></picture></p><h1>Old Profile</h1>',
+      });
+      await init(block);
+      await waitFor(() => posting() !== null);
+      expect(block.querySelector('.blog-header-author-name').textContent).to.equal(name ?? href);
+      expect(posting().author).to.deep.equal(name ? [{ '@type': 'Person', name }] : []);
+    });
   });
 });
 

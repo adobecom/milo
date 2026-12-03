@@ -435,13 +435,23 @@ function buildByline(authorsData, config) {
 async function decorateArticleSchema(el, authorsData) {
   const url = getSchemaUrl();
   if (!url) return;
-  const profiles = await Promise.all(authorsData.slice(0, 2).map(({ href }) => (
+  const bylineAuthors = authorsData.slice(0, 2);
+  const profiles = await Promise.all(bylineAuthors.map(({ href }) => (
     href ? fetchAuthorProfile(resolveUrl(href, window.location.href)) : null
   )));
   if (!el.isConnected) return;
   const authors = [];
-  profiles.forEach((profile) => {
-    if (!profile?.schema) return;
+  profiles.forEach((profile, index) => {
+    if (!profile?.schema) {
+      // No page, or one that can't describe one person (a combined page): name them as the
+      // byline shows them, unsplit. A byline still showing its link's URL names nobody.
+      const { name, needsName } = bylineAuthors[index];
+      const shown = needsName ? profile?.name : name;
+      if (shown && !authors.some((person) => person.name === shown)) {
+        authors.push({ '@type': 'Person', name: shown });
+      }
+      return;
+    }
     if (authors.some((person) => person['@id'] === profile.schema['@id'])) {
       logError(`duplicate author profile omitted from schema: ${profile.schema.url}`);
       return;
