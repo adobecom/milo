@@ -6,6 +6,8 @@ const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
 const pendingInitializations = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
+// Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
+const SCROLL_GAP = 24;
 
 function getAuthoredConfig(block) {
   if (!authoredConfigs.has(block)) {
@@ -46,7 +48,7 @@ function scrollToSection(heading, block) {
     ? 'instant' : 'smooth';
   const nav = block.querySelector('nav');
   const offset = (getComputedStyle(nav).position === 'sticky'
-    ? nav.getBoundingClientRect().height : 0) + 24;
+    ? nav.getBoundingClientRect().height : 0) + SCROLL_GAP;
   // Kept author ids need not be valid selectors (e.g. "2024-trends"); escape before the lookup.
   const hash = `#${encodeURIComponent(CSS.escape(heading.id))}`;
   return scrollToHashedElement(hash, document, behavior, offset);
@@ -392,27 +394,28 @@ export default async function init(block) {
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
   const sectionTracker = trackActiveSection(block, headings, collapseControls);
-  [...list.querySelectorAll(':scope > li > a')].forEach((link, index) => {
+  const links = [...list.querySelectorAll(':scope > li > a')];
+  nav.addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+    const index = links.indexOf(link);
+    if (index < 0 || event.button !== 0 || event.metaKey || event.ctrlKey
+      || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     const heading = headings[index];
-    link.addEventListener('click', (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey
-        || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
-        sectionTracker.setActiveIndex(index);
-        collapseControls.collapse();
-        // Release the space the open list reserved before measuring the scroll target.
-        sectionTracker.reserve();
-      }
-      if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
-      scrollToSection(heading, block).then(() => {
-        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-        heading.focus({ preventScroll: true });
-      }).catch((error) => {
-        window.lana?.log(`Blog section scroll failed: ${error.message}`, {
-          tags: 'forge-blog-side-navigation',
-          severity: 'error',
-        });
+    if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
+      sectionTracker.setActiveIndex(index);
+      collapseControls.collapse();
+      // Release the space the open list reserved before measuring the scroll target.
+      sectionTracker.reserve();
+    }
+    if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
+    scrollToSection(heading, block).then(() => {
+      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }).catch((error) => {
+      window.lana?.log(`Blog section scroll failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
       });
     });
   });
