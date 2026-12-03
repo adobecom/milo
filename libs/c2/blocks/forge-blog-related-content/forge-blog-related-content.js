@@ -1,6 +1,5 @@
 import { createIntersectionObserver, createTag, getConfig, isBot } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
-import { loadCaas } from '../../../blocks/caas/caas.js';
 import { decorateBlockText, decorateTextOverrides } from '../../../utils/decorate.js';
 import { getHeadingLevel } from '../forge-blog-header/forge-blog-utils.js';
 
@@ -42,8 +41,11 @@ export default async function init(el) {
   el.append(content);
   el.dataset.relatedContentInitialized = 'true';
   el.hidden = false;
+  // CaaS is imported only to load: the first pass (the hide above) must not wait on its modules,
+  // since milo holds this block's section, the AI summary's on most articles, until it returns.
   const load = async () => {
     try {
+      const { loadCaas } = await import('../../../blocks/caas/caas.js');
       await loadCaas(collection);
       content.hidden = false;
     } catch (error) {

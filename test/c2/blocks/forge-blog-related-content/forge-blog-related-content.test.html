@@ -92,6 +92,37 @@
             expect(loadCaas.called).to.equal(false);
           });
 
+          // The first load only hides the block, and milo holds the block's section (the AI summary's,
+          // on most articles) until its module has loaded, so the module must not pull in CaaS.
+          it('does not fetch the CaaS modules just to load the block', async () => {
+            const frame = document.createElement('iframe');
+            const probe = new Promise((resolve) => {
+              const onMessage = ({ data }) => {
+                if (typeof data !== 'string' || !data.startsWith('related-content-probe:')) return;
+                window.removeEventListener('message', onMessage);
+                resolve(data);
+              };
+              window.addEventListener('message', onMessage);
+            });
+            // A frame has its own module map and none of this page's import map, so it fetches
+            // the real modules.
+            frame.srcdoc = '<script type="module">'
+              + "import('/libs/c2/blocks/forge-blog-related-content/forge-blog-related-content.js')"
+              + ".then(() => parent.postMessage('related-content-probe:loaded', '*'),"
+              + " (e) => parent.postMessage(`related-content-probe:${e.message}`, '*'));"
+              + '<\/script>';
+            document.body.append(frame);
+            try {
+              expect(await probe).to.equal('related-content-probe:loaded');
+              const fetched = frame.contentWindow.performance.getEntriesByType('resource')
+                .map(({ name }) => new URL(name).pathname);
+              expect(fetched).to.include('/libs/c2/blocks/forge-blog-related-content/forge-blog-related-content.js');
+              expect(fetched).to.not.include('/libs/blocks/caas/caas.js');
+            } finally {
+              frame.remove();
+            }
+          });
+
           it('uses the authored #_dnb marker to defer automatic loading until the sidebar mounts', async () => {
             const { main, block, navigation } = buildArticle();
             const link = block.querySelector('a');
