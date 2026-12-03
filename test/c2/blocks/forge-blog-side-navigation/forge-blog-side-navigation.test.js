@@ -1354,12 +1354,15 @@ describe('forge-blog-side-navigation section list', () => {
           expect(nav.getBoundingClientRect().height).to.be.at.most(736);
           expect(document.documentElement.scrollWidth).to.be.at.most(width);
         }
+        const closedHeight = nav.getBoundingClientRect().height;
         if (button.getAttribute('aria-expanded') === 'false') button.click();
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
         const heading = main.querySelectorAll('h2')[1];
         const margin = parseFloat(getComputedStyle(heading).scrollMarginTop);
-        expect(margin).to.be.closeTo(80 + nav.getBoundingClientRect().height + 24, 1);
+        // The open list covers the page; the headings keep the closed bar's margin.
+        expect(nav.getBoundingClientRect().height).to.be.greaterThan(closedHeight);
+        expect(margin).to.be.closeTo(80 + closedHeight + 24, 1);
         scrollStub.resetHistory();
         scrollStub.callsFake(() => {});
         block.querySelector('nav > ul > li:nth-child(2) > a').click();
@@ -1410,6 +1413,56 @@ describe('forge-blog-side-navigation section list', () => {
     } finally {
       scrollStub.resetBehavior();
       scrollStub.callThrough();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      style.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('keeps the current section bold and the bar height when the floating list opens', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const style = document.createElement('style');
+    style.textContent = `.forge-blog-header { min-height: 200px; } main .content h2 { margin-block-end: 600px; }${SIDE_NAV_CSS}`;
+    document.head.append(style);
+    scrollStub.callThrough();
+    try {
+      for (const width of [375, 1023]) {
+        await setViewport({ width, height: 800 });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        const { main, block } = buildArticle('<h2>First</h2><h2>Second</h2><h2>Third</h2><h2>Fourth</h2>');
+        main.insertAdjacentHTML('afterbegin', '<header class="global-navigation" style="position: fixed; top: 0; height: 80px"></header>');
+        main.insertAdjacentHTML('beforeend', '<div class="section" style="height: 1000px"></div>');
+        await init(block);
+        await new Promise(requestAnimationFrame);
+        const nav = block.querySelector('nav');
+        const button = block.querySelector('button');
+        const second = main.querySelectorAll('h2')[1];
+        const links = [...block.querySelectorAll('nav > ul > li > a')];
+        const current = () => links.findIndex((link) => link.getAttribute('aria-current') === 'location');
+        // The second heading sits 230px down: under the closed bar's line (80 + 66 + 24), above
+        // the line the open list would draw.
+        window.scrollTo({ top: second.getBoundingClientRect().top + window.scrollY - 230, behavior: 'instant' });
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        expect(nav.classList.contains('is-floating')).to.equal(true);
+        expect(button.getAttribute('aria-expanded')).to.equal('false');
+        expect(current()).to.equal(0);
+        const closedHeight = nav.getBoundingClientRect().height;
+        const margin = getComputedStyle(second).scrollMarginTop;
+        expect(parseFloat(margin)).to.be.closeTo(80 + closedHeight + 24, 1);
+        button.click();
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        expect(button.getAttribute('aria-expanded')).to.equal('true');
+        expect(nav.getBoundingClientRect().height).to.be.greaterThan(closedHeight + 100);
+        expect(current()).to.equal(0);
+        expect(links.map((link) => getComputedStyle(link).fontWeight)).to.deep.equal(['700', '400', '400', '400']);
+        expect(getComputedStyle(second).scrollMarginTop).to.equal(margin);
+        expect(main.style.getPropertyValue('--forge-blog-side-navigation-height')).to.equal(`${closedHeight}px`);
+        button.click();
+        main.remove();
+      }
+    } finally {
       window.scrollTo({ top: 0, behavior: 'instant' });
       style.remove();
       await setViewport(originalViewport);

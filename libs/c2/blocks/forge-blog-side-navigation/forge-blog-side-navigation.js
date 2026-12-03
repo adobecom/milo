@@ -53,13 +53,23 @@ function isUniqueId(id, heading) {
     && document.querySelectorAll(`#${CSS.escape(id)}`).length === 1;
 }
 
+const closedBarHeights = new WeakMap();
+
 // The space the sticking navigation takes from the page: the bar's height while it floats,
 // else the bar's least height, as the open section in flow becomes that bar once it sticks.
+// The floating list opens over the page, so while it is open the bar keeps its closed height:
+// opening it moves no heading's margin and keeps the current section.
 function getBarHeight(nav) {
   const style = getComputedStyle(nav);
   if (style.position !== 'sticky') return 0;
   const { height } = nav.getBoundingClientRect();
-  return nav.classList.contains('is-floating') ? height : parseFloat(style.minBlockSize) || height;
+  const least = parseFloat(style.minBlockSize) || height;
+  if (!nav.classList.contains('is-floating')) return least;
+  if (nav.querySelector('.blog-side-navigation-toggle')?.getAttribute('aria-expanded') !== 'true') {
+    closedBarHeights.set(nav, height);
+    return height;
+  }
+  return closedBarHeights.get(nav) ?? least;
 }
 
 // Resolves when the page stops scrolling: at scrollend, or once it holds still for a few frames.
