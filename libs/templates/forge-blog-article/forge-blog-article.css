@@ -135,7 +135,7 @@ main .blog-divider-frame {
   --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
 }
 
-@media (width >= 600px) {
+@media (width >= 768px) {
   main .blog-divider-frame {
     --forge-blog-header-divider-gap: var(--forge-blog-frame-space);
   }
@@ -146,7 +146,7 @@ main .blog-divider-frame {
 
 }
 
-@media (width < 600px) {
+@media (width < 768px) {
   /* C1 grid variables, for the C1 blocks an article can hold (accordion, tabs). */
   main {
     --grid-container-width: calc(100% - 2 * var(--forge-blog-page-margin-sm));
@@ -175,7 +175,7 @@ main .forge-blog-side-navigation nav > ul {
   border-width: 0 var(--s2a-border-width-md) var(--s2a-border-width-md);
 }
 
-@media (width >= 600px) {
+@media (width >= 768px) {
   main .forge-blog-side-navigation nav > ul {
     border-width: var(--s2a-border-width-md);
     border-radius: var(--s2a-border-radius-sm);
@@ -206,7 +206,7 @@ main .forge-blog-side-navigation nav > ul > li > .blog-side-navigation-toggle {
   margin-inline-end: var(--forge-blog-jump-link-padding);
 }
 
-@media (width < 600px) {
+@media (width < 768px) {
   main .forge-blog-side-navigation nav > ul > li {
     padding-inline: calc(var(--forge-blog-page-margin-sm) - var(--forge-blog-jump-link-padding));
   }
