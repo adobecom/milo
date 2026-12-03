@@ -13,8 +13,8 @@
 
     /* Figma's card widths (404px, 700px from M); grid widths are column-relative, so none matches them. */
     max-width: 404px;
-    border: var(--s2a-border-width-sm) solid var(--s2a-color-gray-400);
-    border-radius: var(--s2a-border-radius-sm);
+    border: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
+    border-radius: var(--s2a-border-radius-md);
     background: var(--s2a-color-background-default);
     overflow: hidden;
     color: inherit;
@@ -35,9 +35,9 @@
     position: relative;
     flex: 0 0 auto;
 
-    /* Figma's thumbnail size; no size token. */
-    width: 130px;
-    min-height: 130px;
+    /* Figma's thumbnail size on mobile (130px from M); no size token. */
+    width: 80px;
+    min-height: 80px;
     height: auto;
     align-self: stretch;
     overflow: hidden;
@@ -60,13 +60,19 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: var(--s2a-spacing-2xs);
-    padding: var(--s2a-spacing-xs) var(--s2a-spacing-md);
+    gap: var(--s2a-spacing-xs);
+
+    /* The 2px border sits outside the padding, so the copy keeps the design's 8px inset from the card edge. */
+    padding: calc(var(--s2a-spacing-xs) - var(--s2a-border-width-md)) var(--s2a-spacing-md);
     min-width: 0;
   }
 
   .related-content-card-eyebrow {
     margin: 0;
+    color: var(--s2a-color-content-default);
+    font-weight: var(--s2a-font-weight-adobe-clean-medium);
+    font-size: var(--s2a-font-size-xs);
+    line-height: 1.25;
   }
 
   &.no-date .related-content-card-eyebrow {
@@ -74,8 +80,13 @@
   }
 
   .related-content-card-title {
-    margin-block: 0 var(--s2a-spacing-2xs);
-    margin-inline: 0;
+    margin: 0;
+    font-family: var(--body-font-family);
+    font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+    font-size: var(--s2a-font-size-md);
+    line-height: 1.25;
+    letter-spacing: 0;
+
     /* stylelint-disable-next-line value-no-vendor-prefix */
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -91,7 +102,9 @@
     gap: var(--s2a-spacing-xs);
     margin: 0;
     color: var(--s2a-color-gray-600);
+    font-weight: var(--s2a-font-weight-adobe-clean-medium);
     font-size: var(--s2a-font-size-xs);
+    line-height: 1.25;
   }
 
   .related-content-card-separator {
@@ -105,8 +118,22 @@
       max-width: 700px;
     }
 
+    .related-content-card-image {
+      width: 130px;
+      min-height: 130px;
+    }
+
     .related-content-card-copy {
+      gap: var(--s2a-spacing-2xs);
       padding: var(--s2a-spacing-md) var(--s2a-spacing-lg);
+    }
+
+    .related-content-card-eyebrow {
+      font-size: var(--s2a-font-size-md);
+    }
+
+    .related-content-card-title {
+      font-size: var(--s2a-font-size-xl);
     }
 
     .related-content-card-meta {

@@ -10,20 +10,33 @@
 /* stylelint-disable no-descending-specificity -- each rule outweighs the rule it answers. */
 
 main {
-  --forge-blog-side-title-size: var(--s2a-typography-font-size-heading-6);
-  --forge-blog-side-title-leading: var(--s2a-typography-line-height-heading-6);
-  --forge-blog-summary-heading-size: var(--s2a-typography-font-size-heading-5);
-  --forge-blog-summary-heading-leading: var(--s2a-typography-line-height-heading-5);
-  --forge-blog-jump-link-padding: var(--s2a-spacing-sm);
-  --forge-blog-frame-space: var(--s2a-section-spacing-lg);
+  --forge-blog-title-size: 28px; /* the phone title; no s2a size token for 28px */
+  --forge-blog-title-leading: var(--s2a-font-line-height-32);
+  --forge-blog-side-title-size: var(--s2a-font-size-md);
+  --forge-blog-side-title-leading: 1.25;
+  --forge-blog-summary-heading-size: var(--s2a-font-size-xl);
+  --forge-blog-summary-heading-leading: 1.25;
+  --forge-blog-heading-size-h2: var(--s2a-font-size-2xl);
+  --forge-blog-heading-size-h3: var(--s2a-font-size-xl);
+  --forge-blog-heading-size-minor: var(--s2a-font-size-lg);
+  --forge-blog-body-size: var(--s2a-font-size-md);
+  --forge-blog-body-leading: 1.5;
+  --forge-blog-jump-link-padding-block: var(--s2a-spacing-sm);
+  --forge-blog-jump-link-padding-inline: var(--s2a-spacing-sm);
+  --forge-blog-frame-space: var(--s2a-spacing-2xl);
   --forge-blog-page-margin-sm: var(--s2a-spacing-lg);
   --forge-blog-paragraph-space: var(--s2a-spacing-lg);
   --forge-blog-heading-space-h2: var(--s2a-spacing-2xl);
   --forge-blog-heading-space-h3: var(--s2a-spacing-xl);
   --forge-blog-heading-space-below: var(--s2a-spacing-md);
+  --forge-blog-section-space: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
   --forge-blog-end-spacing: var(--s2a-section-spacing-lg);
   --forge-blog-card-radius: var(--s2a-border-radius-sm);
-  --forge-blog-card-padding: var(--s2a-spacing-sm);
+  --forge-blog-card-padding: var(--s2a-spacing-xs) var(--s2a-spacing-md);
+
+  /* The design's frame: a centred container and its rail; no size tokens. */
+  --forge-blog-container-width: 1200px;
+  --forge-blog-rail-width: 260px;
   --color-gray-100: var(--s2a-color-gray-50);
   --color-gray-200: var(--s2a-color-gray-100);
   --color-gray-300: var(--s2a-color-gray-300);
@@ -34,15 +47,59 @@ main {
   --color-gray-800: var(--s2a-color-gray-800);
 }
 
+@media (width >= 768px) {
+  main {
+    --forge-blog-title-size: var(--s2a-font-size-8xl);
+    --forge-blog-title-leading: 1.25;
+    --forge-blog-heading-size-h2: var(--s2a-font-size-36);
+    --forge-blog-heading-size-h3: var(--s2a-font-size-2xl);
+    --forge-blog-heading-size-minor: var(--s2a-font-size-xl);
+    --forge-blog-body-size: var(--s2a-font-size-xl);
+    --forge-blog-jump-link-padding-block: var(--s2a-spacing-2xs);
+    --forge-blog-jump-link-padding-inline: var(--s2a-spacing-md);
+  }
+}
+
 @media (width >= 1280px) {
   main {
-    --forge-blog-heading-space-h2: var(--s2a-spacing-4xl);
+    --forge-blog-frame-space: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
+    --forge-blog-side-title-size: var(--s2a-font-size-lg);
     --forge-blog-heading-space-h3: var(--s2a-spacing-3xl);
+    --forge-blog-section-space: var(--s2a-spacing-80);
+  }
+}
+
+/* The page grid: a centred container that keeps the C2 margins on narrower screens. The rail,
+   the gap and the guide between them are set on both the navigation and the article sections,
+   which each work out the article's column; the doubled classes outweigh the header's frame. */
+@media (width >= 768px) {
+  main {
+    --grid-margin-width: max(var(--grid-margin-width-base), calc((100% - var(--forge-blog-container-width)) / 2));
+  }
+
+  main > .blog-article-section.blog-article-section,
+  main .forge-blog-side-navigation.forge-blog-side-navigation {
+    --forge-blog-side-navigation-column-gap: calc(var(--s2a-spacing-2xl) + var(--s2a-spacing-2xs));
+    --forge-blog-header-divider-inline-space: var(--s2a-spacing-md);
+  }
+}
+
+@media (width >= 1280px) {
+  main > .blog-article-section.blog-article-section,
+  main .forge-blog-side-navigation.forge-blog-side-navigation {
+    --forge-blog-side-navigation-column: var(--forge-blog-rail-width);
+    --forge-blog-side-navigation-column-gap: calc(var(--s2a-spacing-80) + var(--s2a-spacing-2xl));
+    --forge-blog-header-divider-inline-space: var(--s2a-spacing-4xl);
   }
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote, table) {
   margin-block: 0 var(--forge-blog-paragraph-space);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol) {
+  font-size: var(--forge-blog-body-size);
+  line-height: var(--forge-blog-body-leading);
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content li + li {
@@ -51,13 +108,15 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(h2, h3, h4, h5, h6) {
   margin-block: var(--forge-blog-heading-space-h3) var(--forge-blog-heading-space-below);
-  line-height: 1.1;
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+  line-height: 1.25;
+  letter-spacing: 0;
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h2 {
-  margin-block-start: var(--forge-blog-heading-space-h2);
-  font-size: var(--s2a-typography-font-size-heading-3);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-3);
+  margin-block-start: var(--forge-blog-section-space);
+  font-size: var(--forge-blog-heading-size-h2);
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :first-child {
@@ -74,33 +133,60 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   margin-block-start: var(--forge-blog-heading-space-h3);
 }
 
+/* Every section opens with the same space, whether its heading shares the section with its
+   paragraphs or sits alone in one. */
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h2:first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > h2:first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > h2:first-child {
+  margin-block-start: var(--forge-blog-section-space);
+}
+
+/* The first section follows the introduction more closely. */
+main > .blog-article-start > .content:not(.content:has(> h2) ~ .content) > h2:not(h2 ~ h2),
+main > .blog-article-start:not(:has(> .content > h2)) + .blog-article-section > .content > h2:first-child {
+  --forge-blog-section-space: var(--forge-blog-heading-space-h2);
+}
+
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h3 {
-  font-size: var(--s2a-typography-font-size-heading-4);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-4);
+  font-size: var(--forge-blog-heading-size-h3);
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(h4, h5, h6) {
-  font-size: var(--s2a-typography-font-size-heading-5);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+  font-size: var(--forge-blog-heading-size-minor);
 }
 
-/* :where keeps authored heading-N classes on block headings ahead of this layer. */
-main .forge-blog-side-navigation > p,
-:where(main .forge-blog-related-content > :is(h1, h2, h3, h4, h5, h6)) {
+/* A block heading with the block's default heading class (or none) takes the article's look.
+   An authored heading-N variant replaces that class, or stays on the block when the content
+   varies by viewport, so its own look wins either way. */
+main .forge-blog-related-content:not([class*="heading-"]) > :is(h1, h2, h3, h4, h5, h6):is(.heading-6, :not([class*="heading-"])) {
   color: var(--s2a-color-content-heading);
-  font-family: var(--heading-font-family);
-  font-weight: var(--s2a-font-weight-heading);
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
   font-size: var(--forge-blog-side-title-size);
   line-height: var(--forge-blog-side-title-leading);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-6);
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
-:where(main .forge-ai-summary :is(h1, h2, h3, h4, h5, h6)) {
-  font-weight: var(--s2a-font-weight-heading);
+/* The navigation's label beside the article; its mobile bar keeps the block's own style. */
+@media (width >= 768px) {
+  main .forge-blog-side-navigation.forge-blog-side-navigation .blog-side-navigation-panel > p {
+    color: var(--s2a-color-content-heading);
+    font-family: var(--body-font-family);
+    font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+    font-size: var(--forge-blog-side-title-size);
+    line-height: var(--forge-blog-side-title-leading);
+    letter-spacing: 0;
+    text-transform: uppercase;
+  }
+}
+
+main .forge-ai-summary:not([class*="heading-"]) :is(h1, h2, h3, h4, h5, h6):is(.heading-5, :not([class*="heading-"])) {
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
   font-size: var(--forge-blog-summary-heading-size);
   line-height: var(--forge-blog-summary-heading-leading);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+  letter-spacing: 0;
 }
 
 main .aside :is(h1, h2, h3, h4, h5, h6) {
@@ -113,9 +199,17 @@ main .forge-blog-header {
 
 main .blog-header-title h1 {
   color: var(--s2a-color-content-heading);
-  font-weight: var(--s2a-font-weight-heading);
-  line-height: 1.05;
-  letter-spacing: -0.03em;
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+/* The title's default heading class (or none) takes the article's size; an authored
+   heading-N variant keeps its own. */
+main .blog-header-content:not([class*="heading-"]) .blog-header-title h1:is(.heading-2, :not([class*="heading-"])) {
+  font-size: var(--forge-blog-title-size);
+  line-height: var(--forge-blog-title-leading);
 }
 
 main,
@@ -130,7 +224,8 @@ main .blog-progress-bar {
 }
 
 main .blog-divider-frame {
-  --forge-blog-header-divider-dots: var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) calc(2 * var(--s2a-border-width-md));
+  /* The header's dots: 2px every 5px; no s2a token for 5. */
+  --forge-blog-header-divider-dots: var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 5px;
   --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
   --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
 }
@@ -140,10 +235,15 @@ main .blog-divider-frame {
     --forge-blog-header-divider-gap: var(--forge-blog-frame-space);
   }
 
+  /* The guides sit a frame space outside the container, and at least a frame space in from
+     the screen's edges. */
   main .blog-divider-frame::before {
-    inset-inline: max(0px, calc(var(--grid-margin-width) - var(--forge-blog-frame-space) - var(--s2a-border-width-md)));
+    inset-inline: max(var(--forge-blog-frame-space), calc(var(--grid-margin-width) - var(--forge-blog-frame-space)));
   }
 
+  main > .blog-divider-frame ~ .blog-article-start > .forge-ai-summary:first-child {
+    margin-block-start: 0;
+  }
 }
 
 @media (width < 768px) {
@@ -182,6 +282,10 @@ main .forge-blog-side-navigation nav > ul {
     box-shadow: none;
     overflow: hidden;
   }
+
+  main .forge-blog-side-navigation.forge-blog-side-navigation nav > ul {
+    padding-block: var(--s2a-spacing-xs);
+  }
 }
 
 main .forge-blog-side-navigation nav > ul > li > a:not([aria-current="location"]) {
@@ -194,36 +298,28 @@ main .blog-side-navigation-toggle {
   background: var(--s2a-color-background-subtle);
 }
 
-main .forge-blog-side-navigation nav > ul > li > a {
-  padding: var(--forge-blog-jump-link-padding);
+main .forge-blog-side-navigation.forge-blog-side-navigation nav > ul > li > a {
+  padding: var(--forge-blog-jump-link-padding-block) var(--forge-blog-jump-link-padding-inline);
 }
 
 main .forge-blog-side-navigation nav > ul > li > .blog-side-navigation-toggle {
   align-self: flex-start;
   font-size: inherit;
   line-height: inherit;
-  margin-block-start: calc(var(--forge-blog-jump-link-padding) + (1lh - var(--s2a-spacing-32)) / 2);
-  margin-inline-end: var(--forge-blog-jump-link-padding);
+  margin-block-start: calc(var(--forge-blog-jump-link-padding-block) + (1lh - var(--s2a-spacing-32)) / 2);
+  margin-inline-end: var(--forge-blog-jump-link-padding-inline);
 }
 
 @media (width < 768px) {
   main .forge-blog-side-navigation nav > ul > li {
-    padding-inline: calc(var(--forge-blog-page-margin-sm) - var(--forge-blog-jump-link-padding));
+    padding-inline: calc(var(--forge-blog-page-margin-sm) - var(--forge-blog-jump-link-padding-inline));
   }
-}
-
-main .forge-blog-side-navigation .blog-side-navigation-label,
-main .forge-blog-side-navigation nav > ul > li:has(> .blog-side-navigation-toggle[aria-expanded="false"]) .blog-side-navigation-label {
-  -webkit-line-clamp: none;
-  overflow: visible;
 }
 
 main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card {
   border: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
   border-radius: var(--forge-blog-card-radius);
   background-color: var(--s2a-color-background-default);
-  height: auto;
-  min-height: 80px;
 }
 
 main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card .consonant-Card-content {
@@ -235,9 +331,10 @@ main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal
   align-self: stretch;
 }
 
-main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card .consonant-Card-title {
-  -webkit-line-clamp: none;
-  overflow: visible;
+/* figure-c2 caps a tall image's height but keeps its width, which stretches the picture
+   sideways; contain keeps its ratio. Covers the blog until the shared figure fix lands. */
+main .figure-c2 img {
+  object-fit: contain;
 }
 
 main .accordion .descr-term .accordion-heading {

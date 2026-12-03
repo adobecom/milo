@@ -1,4 +1,4 @@
-import { setViewport } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import init from '../../../../libs/c2/blocks/forge-ai-summary/forge-ai-summary.js';
 import { loadBlock, setConfig } from '../../../../libs/utils/utils.js';
@@ -57,6 +57,31 @@ describe('AI Summary', () => {
       expect(block.querySelector('.ai-summary-content p').classList.contains('body-lg')).to.be.true;
     } finally {
       await setViewport({ width, height });
+    }
+  });
+
+  it('draws the subtle fill inside a 1px subtle border with 16px corners, light and dark', async () => {
+    const style = document.createElement('style');
+    style.textContent = (await Promise.all([
+      '../../../../libs/c2/styles/styles.css',
+      '../../../../libs/c2/blocks/forge-ai-summary/forge-ai-summary.css',
+    ].map((path) => readFile({ path })))).join('\n');
+    document.head.append(style);
+    try {
+      document.body.innerHTML = `
+        <main><div class="forge-ai-summary"><div><div><h2>Key takeaways</h2></div></div></div></main>`;
+      const block = document.querySelector('.forge-ai-summary');
+      init(block);
+      const look = () => {
+        const box = getComputedStyle(block);
+        return [box.borderTopWidth, box.borderTopStyle, box.borderTopColor,
+          box.borderTopLeftRadius, box.backgroundColor];
+      };
+      expect(look()).to.deep.equal(['1px', 'solid', 'rgb(218, 218, 218)', '16px', 'rgb(248, 248, 248)']);
+      document.querySelector('main').classList.add('dark');
+      expect(look()).to.deep.equal(['1px', 'solid', 'rgb(218, 218, 218)', '16px', 'rgb(80, 80, 80)']);
+    } finally {
+      style.remove();
     }
   });
 

@@ -71,7 +71,7 @@ describe('Tag CTA', () => {
     expect(fetchStub.called).to.be.false;
   });
 
-  [[375, 24], [768, 24], [1024, 32], [1280, 48], [1440, 48]].forEach(([width, headingSize]) => {
+  [[375, 24], [768, 36], [1024, 36], [1280, 36], [1440, 36]].forEach(([width, headingSize]) => {
     it(`aligns with the article column without adding an inset at ${width}px`, async () => {
       const originalViewport = { width: window.innerWidth, height: window.innerHeight };
       try {
@@ -86,13 +86,27 @@ describe('Tag CTA', () => {
         expect(tags.left).to.be.closeTo(column.left, 0.01);
         expect(tags.right).to.be.closeTo(column.right, 0.01);
         expect(block.querySelector('h2').getBoundingClientRect().left).to.equal(tags.left);
-        expect(getComputedStyle(block.querySelector('h2')).fontSize).to.equal(`${headingSize}px`);
+        const headingStyle = getComputedStyle(block.querySelector('h2'));
+        expect(headingStyle.fontSize).to.equal(`${headingSize}px`);
+        expect(headingStyle.lineHeight).to.equal(`${headingSize * 1.25}px`);
+        expect(headingStyle.fontWeight).to.equal('800');
         expect(getComputedStyle(document.querySelector('.forge-tag-cta.multiple-rows')).maxWidth)
           .to.equal('800px');
       } finally {
         await setViewport(originalViewport);
       }
     });
+  });
+
+  it('keeps tag pills 40px tall with 16/20 medium text', async () => {
+    const block = document.querySelector('.forge-tag-cta');
+    await init(block);
+    const pill = block.querySelector('.tag-cta-list a');
+    const style = getComputedStyle(pill);
+    expect(pill.getBoundingClientRect().height).to.equal(40);
+    expect(style.fontSize).to.equal('16px');
+    expect(style.lineHeight).to.equal('20px');
+    expect(style.fontWeight).to.equal('500');
   });
 
   it('handles missing headings, links, and metadata', async () => {

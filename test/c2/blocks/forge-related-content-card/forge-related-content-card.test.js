@@ -10,7 +10,8 @@ const config = getConfig();
 config.placeholders = { '1-min-read': '1 min read', '5-min-read': '5 min read' };
 
 const { default: init } = await import('../../../../libs/c2/blocks/forge-related-content-card/forge-related-content-card.js');
-const { copyMedia } = await import('../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js');
+const utilsPath = '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
+const { copyMedia, getReadingTime, getReadingTimeText } = await import(utilsPath);
 
 const WORD = 'lorem';
 
@@ -167,8 +168,17 @@ describe('forge-related-content-card', () => {
       });
     });
 
+    it('draws the card in a 2px dotted subtle border with 16px corners', async () => {
+      const block = document.querySelector('#card-link');
+      await init(block);
+      const card = getComputedStyle(block.querySelector('.related-content-card-link'));
+      const { borderTopWidth, borderTopStyle, borderTopColor, borderTopLeftRadius } = card;
+      expect([borderTopWidth, borderTopStyle, borderTopColor, borderTopLeftRadius])
+        .to.deep.equal(['2px', 'dotted', 'rgb(218, 218, 218)', '16px']);
+    });
+
     ['ja', 'ja-JP', 'ko', 'ko-KR', 'ar', 'en-US'].forEach((language) => {
-      it(`uses heading-6 typography and a two-line title clamp (${language})`, async () => {
+      it(`uses the card title type and a two-line title clamp (${language})`, async () => {
         const block = document.querySelector('#card-data');
         block.lang = language;
         block.style.width = '320px';
@@ -177,11 +187,13 @@ describe('forge-related-content-card', () => {
         await init(block);
         const title = block.querySelector('h3');
         const style = getComputedStyle(title);
-        const token = getComputedStyle(document.documentElement)
-          .getPropertyValue('--s2a-typography-line-height-heading-6');
+        const weight = getComputedStyle(document.documentElement)
+          .getPropertyValue('--s2a-font-weight-adobe-clean-extrabold');
         expect(title.classList.contains('heading-6')).to.be.true;
         expect(block.querySelector('.related-content-card-eyebrow').classList.contains('eyebrow')).to.be.true;
-        if (token) expect(style.lineHeight).to.equal(token.trim());
+        if (weight) expect(style.fontWeight).to.equal(weight.trim());
+        expect(style.letterSpacing).to.be.oneOf(['0px', 'normal']);
+        expect(parseFloat(style.lineHeight)).to.be.closeTo(parseFloat(style.fontSize) * 1.25, 0.05);
         expect(style.webkitLineClamp).to.equal('2');
         expect(style.overflow).to.equal('hidden');
         expect(title.getBoundingClientRect().height)
@@ -363,6 +375,17 @@ describe('forge-related-content-card', () => {
     });
   });
 
+  [['zh-CN', '\u732b\u3002'], ['th', '\u0e41\u0e21\u0e27']].forEach(([ietf, word]) => {
+    it(`segments ${ietf} words without spaces`, async () => {
+      config.locale = { ...config.locale, ietf };
+      fetchStub.restore();
+      stubFetch({ '/mock/full-article': buildArticle({ bodyText: word.repeat(201) }) });
+      const block = document.querySelector('#card-link');
+      await init(block);
+      expect(block.querySelector('.related-content-card-readtime').textContent).to.equal('2 min read');
+    });
+  });
+
   it('counts English article words on a Japanese page', async () => {
     config.locale = { ...config.locale, ietf: 'ja-JP' };
     const block = document.querySelector('#card-link');
@@ -376,6 +399,33 @@ describe('forge-related-content-card', () => {
     await init(block);
     expect(block.querySelector('.related-content-card-readtime').textContent).to.equal('5 mins');
     expect(fetchStub.called).to.be.false;
+  });
+
+  // A C2 article: its own header block, section metadata and card metadata are not copy.
+  [[200, 1], [201, 2]].forEach(([copyWords, minutes]) => {
+    it(`agrees with the header on a Japanese article of ${copyWords} words`, async () => {
+      config.locale = { ...config.locale, ietf: 'ja-JP' };
+      config.placeholders = {
+        '1-min-read': '1\u5206\u3067\u8aad\u3081\u307e\u3059',
+        '5-min-read': '5\u5206\u3067\u8aad\u3081\u307e\u3059',
+      };
+      const word = '\u732b\u3002';
+      const article = '<html><body><main><div class="section"><div class="forge-blog-header">'
+        + '<div><div><h1>\u732b\u306e\u8a18\u4e8b</h1></div></div>'
+        + '<div><div>\u732b\u306b\u3064\u3044\u3066\u3002</div></div></div></div>'
+        + `<div class="section"><p>${word.repeat(copyWords - 80)}</p><ul><li>${word.repeat(80)}</li></ul>`
+        + '<div class="section-metadata"><div><div>style</div><div>blog-layout-end</div></div></div></div>'
+        + '<div class="section"><div class="card-metadata"><div><div>Title</div>'
+        + '<div>\u732b\u306e\u8a18\u4e8b</div></div></div></div></main></body></html>';
+      fetchStub.restore();
+      stubFetch({ '/mock/full-article': article });
+      const block = document.querySelector('#card-link');
+      await init(block);
+      const headerMinutes = getReadingTime(new DOMParser().parseFromString(article, 'text/html').querySelector('main'));
+      expect(headerMinutes).to.equal(minutes);
+      expect(block.querySelector('.related-content-card-readtime').textContent)
+        .to.equal(await getReadingTimeText(headerMinutes, config));
+    });
   });
 
   it('falls back to og:title when no card-metadata Title exists', async () => {

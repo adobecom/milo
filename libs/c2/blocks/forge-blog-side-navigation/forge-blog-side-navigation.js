@@ -84,8 +84,8 @@ function addHeadingClasses(sections) {
 function unmarkArticle(main, block) {
   markArticle(main, []);
   block.style.removeProperty('--forge-blog-side-navigation-track-size');
-  ['--forge-blog-side-navigation-height', '--forge-blog-side-navigation-block-size', '--forge-blog-side-navigation-overflow-size']
-    .forEach((name) => main.style.removeProperty(name));
+  ['--forge-blog-side-navigation-height', '--forge-blog-side-navigation-block-size', '--forge-blog-side-navigation-overflow-size',
+    '--forge-blog-side-navigation-summary-offset'].forEach((name) => main.style.removeProperty(name));
 }
 
 function setSize(element, name, size) {
@@ -93,7 +93,7 @@ function setSize(element, name, size) {
   if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
 }
 
-function trackActiveSection(block, headings, collapseControls) {
+function trackActiveSection(block, headings, collapseControls, relatedContent) {
   const links = [...block.querySelectorAll('nav > ul > li > a')];
   const navigation = document.querySelector('.global-navigation');
   const jumpNavigation = block.querySelector('nav');
@@ -155,6 +155,11 @@ function trackActiveSection(block, headings, collapseControls) {
   const navSection = block.closest('.section');
   const reserve = () => {
     const stacked = getComputedStyle(panel).display === 'contents';
+    // Below 768px the related cards open and close with the jump links, inside the dropdown.
+    const relatedParent = stacked && collapseControls ? jumpNavigation : panel;
+    if (relatedContent && relatedContent.parentElement !== relatedParent) {
+      relatedParent.append(relatedContent);
+    }
     const size = stacked ? [...panel.children].reduce((total, child) => {
       if (child.hidden || getComputedStyle(child).display === 'none') return total;
       const style = getComputedStyle(child);
@@ -162,6 +167,13 @@ function trackActiveSection(block, headings, collapseControls) {
         + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
     }, 0) : 0;
     setSize(main, '--forge-blog-side-navigation-block-size', size);
+    // A key takeaways summary that opens the article stays first below 768px: the stacked
+    // panel starts under it, and the summary reserves the panel's height below itself.
+    const summary = stacked
+      && main.querySelector(':scope > .blog-article-start > .forge-ai-summary:first-child');
+    const summaryBottom = summary
+      ? summary.getBoundingClientRect().bottom - block.getBoundingClientRect().top : 0;
+    setSize(main, '--forge-blog-side-navigation-summary-offset', Math.max(0, summaryBottom));
     const end = main.querySelector(':scope > .blog-article-end') || navSection;
     const overflow = parseFloat(main.style.getPropertyValue('--forge-blog-side-navigation-overflow-size')) || 0;
     const navBottom = navSection.getBoundingClientRect().bottom;
@@ -212,7 +224,7 @@ function trackActiveSection(block, headings, collapseControls) {
   return { setActiveIndex, reserve };
 }
 
-function addCollapseControl(list, label, collapsed) {
+function addCollapseControl(list, label, collapsed, nav) {
   if (list.children.length <= 1) return undefined;
 
   list.id = 'blog-side-navigation-sections';
@@ -257,7 +269,8 @@ function addCollapseControl(list, label, collapsed) {
     expanded[viewport] = !expanded[viewport];
     render();
   });
-  list.addEventListener('keydown', (event) => {
+  // The related cards share the open mobile list, so Escape closes it from them too.
+  nav.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || tablet.matches || !expanded.mobile) return;
     expanded.mobile = false;
     render();
@@ -280,10 +293,23 @@ function addCollapseControl(list, label, collapsed) {
   };
 }
 
+// A navigation authored in its own section (the C1 layout) moves next to the header, where the
+// header places the one it builds and draws the rule beside it. Related content authored beside
+// it moves too. Both stay hidden until the navigation is built, as their loading section hid them.
+function moveToHeaderSection(block, header) {
+  const section = block.closest('.section');
+  if (section === header.closest('.section')) return;
+  const related = section?.querySelector(':scope > .forge-blog-related-content');
+  if (related) related.hidden = true;
+  block.hidden = true;
+  header.after(block, ...(related ? [related] : []));
+}
+
 export default async function init(el) {
   sectionTrackers.get(el)?.();
   const main = el.closest('main');
-  if (!main?.querySelector('.forge-blog-header')) {
+  const header = main?.querySelector('.forge-blog-header');
+  if (!header) {
     window.lana?.log('Blog side navigation requires a blog header.', {
       tags: 'forge-blog-side-navigation',
       severity: 'warning',
@@ -292,7 +318,8 @@ export default async function init(el) {
     return;
   }
 
-  const headerSection = main.querySelector('.forge-blog-header').closest('.section');
+  moveToHeaderSection(el, header);
+  const headerSection = header.closest('.section');
   if (main.querySelector(':scope > .section[data-status="pending"]')) {
     // Place the article sections now, while they are still hidden, so they reveal in their
     // final column instead of jumping once the navigation is ready.
@@ -379,8 +406,8 @@ export default async function init(el) {
     list.append(createTag('li', null, link));
   });
 
-  const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'));
-  // Related content can sit beside the navigation in its own section, as the C1 block finds it.
+  const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'), nav);
+  // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.forge-blog-related-content')
     || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
     || articleSections.map((section) => section.querySelector('.forge-blog-related-content')).find(Boolean);
@@ -393,7 +420,9 @@ export default async function init(el) {
   el.classList.remove('is-pending');
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
-  const sectionTracker = trackActiveSection(el, headings, collapseControls);
+  const sectionTracker = trackActiveSection(el, headings, collapseControls, relatedContent);
+  // Below 768px the related cards sit inside the nav; their links are not in this list, so
+  // they keep their own navigation.
   const links = [...list.querySelectorAll(':scope > li > a')];
   nav.addEventListener('click', (event) => {
     const link = event.target.closest('a');

@@ -7,6 +7,7 @@ import initAuthor from '../../../../libs/blocks/blog-author/blog-author.js';
 import initSideNavigation from '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.js';
 import { waitFor } from '../../../helpers/waitfor.js';
 import init from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.js';
+import { replaceKey } from '../../../../libs/features/placeholders.js';
 import { getReadingTime } from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
 import {
   openShareModal,
@@ -24,6 +25,7 @@ const placeholders = {
   'blog-share-copy-link': 'Copy link',
   'blog-share-link-copied': 'Link copied',
   'blog-share-copy-error': 'Copy failed',
+  'blog-updated': 'Updated:',
   '1-min-read': '1 min read',
   '5-min-read': '5 min read',
   'jump-to-section': 'JUMP TO SECTION',
@@ -51,6 +53,7 @@ const blogHeaderCss = await readFile({ path: '../../../../libs/c2/blocks/forge-b
 const sideNavigationCss = await readFile({ path: '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.css' });
 // C2 pages load the C2 styles.css (S2A tokens, grid margins, nav height) instead of core styles.
 const c2StylesCss = await readFile({ path: '../../../../libs/c2/styles/styles.css' });
+const modalCss = await readFile({ path: '../../../../libs/c2/blocks/modal/modal.css' });
 
 function buildProfile({
   name = 'Profile Name',
@@ -84,10 +87,14 @@ function mockFetch({
   profileReject = false,
   profileBodyReject = false,
   profileMarkup = profileHtml,
+  placeholderRows = null,
 } = {}) {
   return stub(window, 'fetch').callsFake((url) => {
     const icon = typeof url === 'string' && url.match(FEDERAL_ICON);
     if (icon) return Promise.resolve({ ok: true, text: () => Promise.resolve(iconSvg(icon[1])) });
+    if (placeholderRows && String(url).endsWith('/placeholders.json')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: placeholderRows }) });
+    }
     if (isProfileRequest(url)) {
       if (profileReject) return Promise.reject(new Error('network down'));
       return Promise.resolve({
@@ -320,13 +327,30 @@ describe('forge-blog-header schema', () => {
     expect(block.querySelector('h1')).to.exist;
     expect(block.querySelector('.blog-header-share')).to.exist;
   });
+
+  it('keeps the linked author when the other author is a one-line name without a page', async () => {
+    const { block, profilePath } = buildBlock({ authors: 2, picture: true });
+    block.children[3].firstElementChild.innerHTML = 'Kay Sin';
+    await init(block);
+    await waitFor(() => posting()?.author.length === 1);
+    expect(posting().author[0].url).to.equal(`${production}${profilePath}`);
+    const names = block.querySelectorAll('.blog-header-author-name');
+    expect([...names].map((name) => [name.tagName, name.textContent]))
+      .to.deep.equal([['A', 'Rachel Thornton'], ['SPAN', 'Kay Sin']]);
+  });
 });
 
 describe('forge-blog-header reading time', () => {
   let main;
+  let originalLocale;
 
   beforeEach(() => {
     main = document.createElement('main');
+    originalLocale = getConfig().locale;
+  });
+
+  afterEach(() => {
+    getConfig().locale = originalLocale;
   });
 
   it('returns zero for empty or whitespace-only content', () => {
@@ -369,6 +393,27 @@ describe('forge-blog-header reading time', () => {
     const original = main.innerHTML;
     expect(getReadingTime(main)).to.equal(1);
     expect(main.innerHTML).to.equal(original);
+  });
+
+  [
+    ['ja-JP', '\u732b\u3002'],
+    ['zh-CN', '\u732b\u3002'],
+    ['zh-TW', '\u8c93\u3002'],
+    ['th', '\u0e41\u0e21\u0e27'],
+  ].forEach(([ietf, word]) => {
+    it(`counts ${ietf} words, which have no spaces between them`, () => {
+      getConfig().locale = { ...originalLocale, ietf };
+      main.innerHTML = `<p>${word.repeat(200)}</p>`;
+      expect(getReadingTime(main)).to.equal(1);
+      main.innerHTML = `<p>${word.repeat(201)}</p>`;
+      expect(getReadingTime(main)).to.equal(2);
+    });
+  });
+
+  it('counts English words on a Japanese page by spaces', () => {
+    getConfig().locale = { ...originalLocale, ietf: 'ja-JP' };
+    main.textContent = 'word '.repeat(201);
+    expect(getReadingTime(main)).to.equal(2);
   });
 });
 
@@ -413,28 +458,38 @@ describe('forge-blog-header decoration', () => {
       const { block } = buildBlock();
       await init(block);
       const text = block.querySelector(selector);
-      expect(text.textContent).to.equal(selector === '.blog-header-eyebrow-start' ? `Updated: ${value}` : value);
+      expect(text.textContent).to.equal(value);
       expect(text.children.length).to.equal(0);
     });
   });
 
-  it('prefixes the authored eyebrow start with Updated', async () => {
+  it('prints an authored eyebrow start exactly as authored', async () => {
     fetchStub = mockFetch();
     setMetadata('eyebrow-start', 'October 28, 2026');
+    setMetadata('updated-date', '2026-10-30');
     const { block } = buildBlock();
     await init(block);
     expect(block.querySelector('.blog-header-eyebrow-start').textContent)
-      .to.equal('Updated: October 28, 2026');
+      .to.equal('October 28, 2026');
   });
 
-  it('prefixes generated dates without changing the existing date format', async () => {
+  it('prints only the publication date when there is no updated date', async () => {
+    fetchStub = mockFetch();
+    setMetadata('publication-date', '2026-10-01');
+    const { block } = buildBlock();
+    await init(block);
+    expect(block.querySelector('.blog-header-eyebrow-start').textContent)
+      .to.equal('October 1, 2026');
+  });
+
+  it('labels the updated date in brackets after the publication date', async () => {
     fetchStub = mockFetch();
     setMetadata('publication-date', '2026-10-01');
     setMetadata('updated-date', '2026-10-28');
     const { block } = buildBlock();
     await init(block);
     expect(block.querySelector('.blog-header-eyebrow-start').textContent)
-      .to.equal('Updated: October 1, 2026 [October 28, 2026]');
+      .to.equal('October 1, 2026 [Updated: October 28, 2026]');
   });
 
   it('replaces only the number in a multi-digit reading time placeholder', async () => {
@@ -449,7 +504,61 @@ describe('forge-blog-header decoration', () => {
     }
   });
 
-  it('does not render the Updated prefix without eyebrow start text or dates', async () => {
+  it('uses the localized updated label', async () => {
+    fetchStub = mockFetch();
+    const updatedLabel = stub(getConfig().placeholders, 'blog-updated').value('Mis a jour :');
+    try {
+      setMetadata('publication-date', '2026-10-01');
+      setMetadata('updated-date', '2026-10-28');
+      const { block } = buildBlock();
+      await init(block);
+      expect(block.querySelector('.blog-header-eyebrow-start').textContent)
+        .to.equal('October 1, 2026 [Mis a jour : October 28, 2026]');
+    } finally {
+      updatedLabel.restore();
+    }
+  });
+
+  // A fresh content root per test, so the placeholders cache never serves an earlier sheet.
+  async function initWithPlaceholderSheet(rows, id) {
+    fetchStub = mockFetch({ placeholderRows: rows });
+    const { locale, placeholders: configured } = getConfig();
+    const stubs = [
+      stub(configured, 'blog-updated').value(undefined),
+      stub(locale, 'contentRoot').value(`${window.location.origin}/updated-label-${id}`),
+    ];
+    try {
+      setMetadata('publication-date', '2026-10-01');
+      setMetadata('updated-date', '2026-10-28');
+      const { block } = buildBlock();
+      await init(block);
+      return {
+        text: block.querySelector('.blog-header-eyebrow-start').textContent,
+        raw: await replaceKey('blog-updated', getConfig()),
+        sheetFetched: fetchStub.getCalls()
+          .some(({ args }) => String(args[0]).endsWith(`/updated-label-${id}/placeholders.json`)),
+      };
+    } finally {
+      stubs.forEach((s) => s.restore());
+    }
+  }
+
+  it('labels the updated date "Updated:" when no placeholder sheet has the row', async () => {
+    const rows = [{ key: 'blog-share', value: 'Share' }];
+    const { text, raw, sheetFetched } = await initWithPlaceholderSheet(rows, 'missing');
+    expect(sheetFetched).to.be.true;
+    expect(raw).to.equal('blog updated');
+    expect(text).to.equal('October 1, 2026 [Updated: October 28, 2026]');
+  });
+
+  it('uses the placeholder sheet value for the updated label once the row exists', async () => {
+    const rows = [{ key: 'blog-updated', value: 'Last updated:' }];
+    const { text, sheetFetched } = await initWithPlaceholderSheet(rows, 'present');
+    expect(sheetFetched).to.be.true;
+    expect(text).to.equal('October 1, 2026 [Last updated: October 28, 2026]');
+  });
+
+  it('does not render the eyebrow start without eyebrow start text or dates', async () => {
     fetchStub = mockFetch();
     const { block } = buildBlock();
     await init(block);
@@ -517,6 +626,24 @@ describe('forge-blog-header decoration', () => {
     expect(articleSection.classList.contains('blog-article-end')).to.equal(true);
   });
 
+  it('adds no side navigation when no-side-nav is authored', async () => {
+    fetchStub = mockFetch();
+    setMetadata('foundation', 'c2');
+    const { main, block } = buildBlock();
+    block.classList.add('no-side-nav');
+    main.insertAdjacentHTML('beforeend', '<div class="section" data-status="pending">'
+      + '<h2>First section</h2><h2>Second section</h2></div>');
+    const articleSection = main.lastElementChild;
+    await init(block);
+    expect(main.querySelectorAll('.forge-blog-side-navigation').length).to.equal(0);
+    articleSection.innerHTML = '<div class="content"><h2>First section</h2><h2>Second section</h2></div>';
+    delete articleSection.dataset.status;
+    document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(main.querySelectorAll('.forge-blog-side-navigation').length).to.equal(0);
+    expect(articleSection.classList.contains('blog-article-section')).to.equal(false);
+  });
+
   it('does not duplicate an existing side navigation or initialize a removed header', async () => {
     fetchStub = mockFetch();
     const { main, block } = buildBlock();
@@ -564,6 +691,19 @@ describe('forge-blog-header decoration', () => {
     expect(block.querySelector('.blog-header-share')).to.exist;
   });
 
+  it('drops an empty summary row and keeps the authors', async () => {
+    fetchStub = mockFetch();
+    const { block } = buildBlock({ link: false });
+    block.children[1].firstElementChild.innerHTML = '<p> </p>';
+    await init(block);
+    expect(block.querySelectorAll('.blog-header-summary').length).to.equal(0);
+    const content = block.querySelector('.blog-header-content');
+    expect([...content.children].map((row) => row.classList.contains('blog-header-title')))
+      .to.deep.equal([true]);
+    expect(content.nextElementSibling.classList.contains('blog-header-byline')).to.equal(true);
+    expect(block.querySelector('.blog-header-author-name').textContent).to.equal('Rachel Thornton');
+  });
+
   it('fetches the author profile picture and resolves relative urls', async () => {
     fetchStub = mockFetch();
     const { block } = buildBlock();
@@ -604,6 +744,26 @@ describe('forge-blog-header decoration', () => {
       expect(authorName.tagName).to.equal(tag);
       expect(authorName.textContent).to.equal(name);
       expect(authorName.children.length).to.equal(0);
+    });
+  });
+
+  [
+    { markup: 'Rachel Thornton', avatar: FEDERAL_LOGO },
+    { markup: '<strong>Rachel</strong> Thornton', avatar: FEDERAL_LOGO },
+    { markup: '<picture><img src="/authored.png" alt=""></picture>Rachel Thornton', avatar: /^\/authored\.png$/ },
+  ].forEach(({ markup, avatar }) => {
+    it(`renders a one-line author name as plain text from ${markup}`, async () => {
+      fetchStub = mockFetch();
+      const { block } = buildBlock({ link: false, metadata: false });
+      block.children[2].firstElementChild.innerHTML = markup;
+      await init(block);
+      const authorName = block.querySelector('.blog-header-author-name');
+      expect(authorName.tagName).to.equal('SPAN');
+      expect(authorName.textContent).to.equal('Rachel Thornton');
+      expect(block.querySelector('.blog-header-author-avatar img').getAttribute('src')).to.match(avatar);
+      expect(block.querySelectorAll('.blog-header-authors a, .blog-header-authors [tabindex]').length)
+        .to.equal(0);
+      expect(fetchStub.getCalls().some((c) => isProfileRequest(c.args[0]))).to.equal(false);
     });
   });
 
@@ -1020,34 +1180,28 @@ describe('forge-blog-header author layout', () => {
         const group = authorGroup.getBoundingClientRect();
         const share = block.querySelector('.blog-header-share').getBoundingClientRect();
         const byline = block.querySelector('.blog-header-byline');
+        const firstInfo = authors[0].querySelector('.blog-header-author-info').getBoundingClientRect();
+        const columnGap = parseFloat(getComputedStyle(authorGroup).columnGap);
 
-        if (width < 1280) {
-          expect(first.width).to.be.closeTo(second.width, 0.5);
-          expect(second.top).to.be.greaterThan(first.bottom);
-          expect(first.left).to.be.closeTo(second.left, 0.5);
-          expect(share.top).to.be.greaterThan(group.bottom);
-          expect(share.left).to.be.closeTo(group.left, 0.5);
-        } else {
-          const firstInfo = authors[0].querySelector('.blog-header-author-info').getBoundingClientRect();
-          expect(first.top).to.be.closeTo(second.top, 0.5);
-          expect(first.width).to.be.lessThan(second.width);
-          expect(first.right).to.be.closeTo(firstInfo.right, 0.5);
-          expect(second.left - first.right)
-            .to.be.closeTo(parseFloat(getComputedStyle(authorGroup).columnGap), 0.5);
-          expect(group.right).to.be.lessThan(share.left);
-          expect(share.right).to.be.closeTo(byline.getBoundingClientRect().right, 0.5);
-        }
+        // Authors sit in a row from tablet up, with Share right-aligned on the same row.
+        expect(columnGap).to.equal(width < 1280 ? 16 : 80);
+        expect(first.top).to.be.closeTo(second.top, 0.5);
+        expect(first.width).to.be.lessThan(second.width);
+        expect(first.right).to.be.closeTo(firstInfo.right, 0.5);
+        expect(second.left - first.right).to.be.closeTo(columnGap, 0.5);
+        expect(group.right).to.be.lessThan(share.left);
+        expect(share.right).to.be.closeTo(byline.getBoundingClientRect().right, 0.5);
         expect(second.right).to.be.closeTo(group.right, 0.5);
         expect(byline.scrollWidth).to.be.at.most(byline.clientWidth);
         authors.forEach((author) => {
           expect(getComputedStyle(author).maxWidth).to.equal('none');
           expect(author.querySelector('.blog-header-author-avatar').getBoundingClientRect().width)
-            .to.equal(width < 1280 ? 48 : 64);
+            .to.equal(width < 1280 ? 44 : 64);
           expect(author.scrollWidth).to.be.at.most(author.clientWidth);
         });
         // The span reserves the icon's box before the svg arrives (no layout shift).
         expect(block.querySelector('.blog-header-share .icon').getBoundingClientRect().width)
-          .to.equal(width < 1280 ? 16 : 22);
+          .to.equal(28);
       });
     });
   });
@@ -1079,18 +1233,114 @@ describe('forge-blog-header author layout', () => {
   });
 
   [375, 767, 768, 1279].forEach((width) => {
-    it(`preserves stacked authors and the share button at ${width}px`, async () => {
+    it(`keeps the share button right-aligned on the author row at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const { block } = buildBlock({ authors: 2, link: false });
       await init(block);
       const authors = block.querySelectorAll('.blog-header-author');
       const first = authors[0].getBoundingClientRect();
       const second = authors[1].getBoundingClientRect();
+      const group = block.querySelector('.blog-header-authors').getBoundingClientRect();
+      const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
       const share = block.querySelector('.blog-header-share').getBoundingClientRect();
-      expect(second.top).to.be.greaterThan(first.bottom);
-      expect(share.top).to.be.greaterThan(second.bottom);
+      expect(share.right).to.be.closeTo(byline.right, 0.5);
+      expect(share.left).to.be.greaterThan(group.right);
+      if (width < 768) {
+        // Stacked authors, with Share top-aligned beside them.
+        expect(second.top - first.bottom).to.be.closeTo(8, 0.5);
+        expect(first.left).to.be.closeTo(second.left, 0.5);
+        expect(share.top).to.be.closeTo(byline.top, 0.5);
+      } else {
+        expect(first.top).to.be.closeTo(second.top, 0.5);
+        expect(second.left - first.right).to.be.closeTo(16, 0.5);
+        expect(share.top + share.height / 2).to.be.closeTo(byline.top + byline.height / 2, 0.5);
+      }
       expect(authors[0].querySelector('.blog-header-author-avatar').getBoundingClientRect().width)
-        .to.equal(48);
+        .to.equal(width < 768 ? 32 : 44);
+    });
+  });
+
+  [[375, 18, 30, 'rgb(41, 41, 41)'], [767, 18, 30, 'rgb(41, 41, 41)'], [768, 28, 44, 'rgb(113, 113, 113)'],
+    [1280, 28, 44, 'rgb(113, 113, 113)']].forEach(([width, iconSize, height, borderColor]) => {
+    it(`sizes the share button to the design at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const { block } = buildBlock({ link: false });
+      await init(block);
+      const share = block.querySelector('.blog-header-share');
+      const icon = share.querySelector('.icon').getBoundingClientRect();
+      expect([icon.width, icon.height]).to.deep.equal([iconSize, iconSize]);
+      expect(share.getBoundingClientRect().height).to.be.closeTo(height, 0.5);
+      expect(getComputedStyle(share).borderTopWidth).to.equal('2px');
+      expect(getComputedStyle(share).borderTopColor).to.equal(borderColor);
+    });
+  });
+
+  [
+    [375, ['14px', '21px'], ['12px', '18px']],
+    [768, ['14px', '21px'], ['14px', '21px']],
+    [1279, ['14px', '21px'], ['14px', '21px']],
+    [1280, ['16px', '24px'], ['16px', '24px']],
+  ].forEach(([width, nameType, metaType]) => {
+    it(`sizes the author name and title over the C2 type classes at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const { block } = buildBlock({ link: false });
+      await init(block);
+      const name = block.querySelector('.blog-header-author-name');
+      const meta = block.querySelector('.blog-header-author-meta');
+      expect(name.classList.contains('label')).to.be.true;
+      expect(meta.classList.contains('body-md')).to.be.true;
+      const nameStyle = getComputedStyle(name);
+      const metaStyle = getComputedStyle(meta);
+      expect([nameStyle.fontSize, nameStyle.lineHeight]).to.deep.equal(nameType);
+      expect([metaStyle.fontSize, metaStyle.lineHeight]).to.deep.equal(metaType);
+      expect(Number(nameStyle.fontWeight)).to.be.greaterThan(Number(metaStyle.fontWeight));
+    });
+  });
+
+  [
+    [375, 24],
+    [768, 56],
+    [1440, 56],
+  ].forEach(([width, aboveAuthors]) => {
+    it(`keeps ${aboveAuthors}px above the authors with or without a summary at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const withSummary = buildBlock({ link: false }).block;
+      await init(withSummary);
+      const summary = withSummary.querySelector('.blog-header-summary');
+      const title = withSummary.querySelector('.blog-header-title');
+      const top = (block, selector) => block.querySelector(selector).getBoundingClientRect().top;
+      const bylineTop = (block) => top(block, '.blog-header-byline');
+      const titleBottom = title.getBoundingClientRect().bottom;
+      expect(summary.getBoundingClientRect().top - titleBottom).to.equal(16);
+      const summaryBottom = summary.getBoundingClientRect().bottom;
+      expect(bylineTop(withSummary) - summaryBottom).to.equal(aboveAuthors);
+      const withoutSummary = buildBlock({ link: false }).block;
+      withoutSummary.children[1].firstElementChild.textContent = '';
+      await init(withoutSummary);
+      const bare = withoutSummary.querySelector('.blog-header-title').getBoundingClientRect();
+      expect(bylineTop(withoutSummary) - bare.bottom).to.equal(aboveAuthors);
+    });
+  });
+
+  [
+    [375, ['14px', '17.5px']],
+    [768, ['16px', '20px']],
+  ].forEach(([width, eyebrowType]) => {
+    it(`colours the meta row and sizes it over the C2 eyebrow class at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      setMetadata('eyebrow-start', 'October 28, 2026');
+      setMetadata('eyebrow-end', '5 min read');
+      const { block } = buildBlock({ link: false });
+      await init(block);
+      const start = block.querySelector('.blog-header-eyebrow-start');
+      const end = block.querySelector('.blog-header-eyebrow-end');
+      const startStyle = getComputedStyle(start);
+      const endStyle = getComputedStyle(end);
+      expect(startStyle.color).to.equal('rgb(0, 0, 0)');
+      expect(getComputedStyle(end, '::before').color).to.equal('rgb(0, 0, 0)');
+      expect(endStyle.color).to.equal('rgba(0, 0, 0, 0.64)');
+      expect([startStyle.fontSize, startStyle.lineHeight]).to.deep.equal(eyebrowType);
+      expect([endStyle.fontSize, endStyle.lineHeight]).to.deep.equal(eyebrowType);
     });
   });
 });
@@ -1305,6 +1555,26 @@ describe('forge-blog-header section dividers', () => {
       style.sheet.insertRule(`${selector} { content: none !important; }`, style.sheet.cssRules.length);
     }
 
+    const headerSpacing = [[375, 56, 40], [768, 80, 24], [1279, 80, 24], [1280, 80, 56]];
+    headerSpacing.forEach(([width, above, below]) => {
+      it(`spaces the header ${above}px under the nav and ${below}px above its rule at ${width}px`, async () => {
+        await setViewport({ width, height: 900 });
+        const { headerSection, block } = buildSections();
+        await init(block);
+        const nav = parseFloat(getComputedStyle(block).getPropertyValue('--global-height-nav'));
+        const ruleSize = parseFloat(
+          getComputedStyle(headerSection).getPropertyValue('--forge-blog-header-divider-rule-size'),
+        );
+        const header = block.getBoundingClientRect();
+        const content = block.querySelector('.blog-header-eyebrow').getBoundingClientRect();
+        const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
+        const sectionBottom = headerSection.getBoundingClientRect().bottom;
+        expect(getComputedStyle(headerSection, '::after').content).to.equal('""');
+        expect(content.top - header.top - nav).to.be.closeTo(above, 0.5);
+        expect(sectionBottom - ruleSize - byline.bottom).to.be.closeTo(below, 0.5);
+      });
+    });
+
     it('reserves the header gap before the sidenav loads and keeps it after', async () => {
       await setViewport({ width: 1440, height: 900 });
       const fixture = buildSections();
@@ -1332,7 +1602,7 @@ describe('forge-blog-header section dividers', () => {
       const navRect = navigation.getBoundingClientRect();
       expect(frame.content).to.equal('""');
       expect(frame.pointerEvents).to.equal('none');
-      expect(frame.backgroundImage).to.include('rgb(198, 198, 198)');
+      expect(frame.backgroundImage).to.include('rgb(218, 218, 218)');
       expect(gap).to.equal(112);
       expect(navRect.width).to.equal(280);
       const ruleLeft = navRect.left + parseFloat(frame.left);
@@ -1397,9 +1667,8 @@ describe('forge-blog-header section dividers', () => {
         expect(rule.content).to.equal('""');
         expect(rule.pointerEvents).to.equal('none');
         expect(rule.blockSize).to.equal('2px');
-        expect(rule.borderImageSource).to.include(width < 768
-          ? 'linear-gradient(rgb(198, 198, 198), rgb(198, 198, 198))'
-          : 'repeating-linear-gradient');
+        expect(rule.borderImageSource).to.include('repeating-linear-gradient');
+        expect(rule.borderImageSource).to.include('rgb(218, 218, 218)');
         expect(rule.borderImageOutset).to.equal(`0 ${width}px`);
         expect(ruleTop - navRect.bottom).to.equal(56);
         expect(article.getBoundingClientRect().top - (ruleTop + parseFloat(rule.height)))
@@ -1426,6 +1695,9 @@ describe('forge-blog-header section dividers', () => {
         expect(ruleLeft + gap / 2).to.be.closeTo(article.getBoundingClientRect().left, 0.5);
         expect(navRect.top + parseFloat(rule.top))
           .to.equal(fixture.headerSection.getBoundingClientRect().bottom);
+        const headerBottom = fixture.headerSection.getBoundingClientRect().bottom;
+        // The Figma's tablet frame puts the label 44px under the rule, 4px below the article start.
+        expect(panel.getBoundingClientRect().top - headerBottom).to.be.closeTo(44, 0.5);
       });
     });
 
@@ -1445,7 +1717,7 @@ describe('forge-blog-header section dividers', () => {
       expect(parseFloat(frame.insetInlineEnd)).to.be.closeTo(gutter - 56, 0.01);
       expect(frame.zIndex).to.equal('1');
       expect(frame.pointerEvents).to.equal('none');
-      expect(frame.backgroundImage).to.include('rgb(198, 198, 198)');
+      expect(frame.backgroundImage).to.include('rgb(218, 218, 218)');
       // The guides start at the rule under the header and end with the frame.
       const headerHeight = headerSection.getBoundingClientRect().height;
       expect(parseFloat(frame.insetBlockStart)).to.be.closeTo(headerHeight, 0.01);
@@ -1494,8 +1766,27 @@ describe('forge-blog-header section dividers', () => {
       expect(parseFloat(bottom.width))
         .to.be.closeTo(headerSection.getBoundingClientRect().width, 0.01);
       expect(bottom.blockSize).to.equal('2px');
-      expect(bottom.backgroundImage)
-        .to.equal('linear-gradient(rgb(198, 198, 198), rgb(198, 198, 198))');
+      expect(bottom.backgroundImage).to.include('repeating-linear-gradient');
+      expect(bottom.backgroundImage).to.include('rgb(218, 218, 218)');
+    });
+
+    it('draws every rule with one pattern of 2px dots every 5px', async () => {
+      await setViewport({ width: 1440, height: 900 });
+      const fixture = buildSections();
+      await init(fixture.block);
+      const { navigation } = await addSideNavigation(fixture);
+      const images = [
+        getComputedStyle(fixture.headerSection, '::before').backgroundImage,
+        getComputedStyle(fixture.headerSection, '::after').backgroundImage,
+        getComputedStyle(navigation, '::before').backgroundImage,
+      ];
+      images.forEach((image) => {
+        const stops = image.match(/\d+px/g);
+        expect(image).to.include('rgb(218, 218, 218)');
+        expect(stops.at(-1)).to.equal('5px');
+        expect(stops).to.include('2px');
+        expect(stops).not.to.include('7px');
+      });
     });
   });
 });
@@ -1674,6 +1965,43 @@ describe('forge-blog-header reading progress', () => {
     expect(block.querySelector('.blog-progress-bar')).not.to.exist;
   });
 
+  it('paints above the global navigation and its menus, and under the modal curtain', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const { block } = buildArticle();
+    await init(block);
+    const bar = block.querySelector('.blog-progress-bar');
+    // The bar ignores the pointer; hit testing stands in for what paints on top here.
+    bar.style.pointerEvents = 'auto';
+    const onTop = () => {
+      const { left, right, top, bottom } = bar.getBoundingClientRect();
+      return document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    };
+    // The global navigation is sticky at z-index 10, with its menus and backdrop fixed inside it.
+    const navigation = document.createElement('header');
+    navigation.style.cssText = 'position: sticky; top: 0; z-index: 10;';
+    const menu = document.createElement('div');
+    menu.style.cssText = 'position: fixed; inset: 0;';
+    navigation.append(menu);
+    const curtain = document.createElement('div');
+    curtain.className = 'modal-curtain is-open';
+    try {
+      document.body.append(navigation);
+      expect(onTop()).to.equal(bar);
+      style.textContent += modalCss;
+      expect(onTop()).to.equal(bar);
+      document.body.append(curtain);
+      expect(onTop()).to.equal(curtain);
+      document.body.classList.add('branch-banner-is-active');
+      expect(onTop()).to.equal(curtain);
+      curtain.remove();
+      expect(onTop()).to.equal(bar);
+    } finally {
+      document.body.classList.remove('branch-banner-is-active');
+      navigation.remove();
+      curtain.remove();
+    }
+  });
+
   it('discovers article copy added after initialization', async () => {
     const { main, block, first, last, related } = buildArticle();
     const sections = [first.parentElement, last.parentElement];
@@ -1733,7 +2061,7 @@ describe('forge-blog-header reading progress', () => {
   });
 
   [false, true].forEach((noDividers) => {
-    it(`keeps progress at the viewport bottom across breakpoints with no-dividers=${noDividers}`, async () => {
+    it(`keeps progress at the viewport bottom from tablet up and hides it on mobile with no-dividers=${noDividers}`, async () => {
       scrollTop = 0;
       style.textContent += sideNavigationCss;
       const { block, headerSection } = buildArticle();
@@ -1751,13 +2079,18 @@ describe('forge-blog-header reading progress', () => {
         for (const top of [0, 1000, 1800]) {
           await scrollTo(top);
           const bounds = bar.getBoundingClientRect();
-          expect(getComputedStyle(bar).position).to.equal('fixed');
-          expect(getComputedStyle(bar).bottom).to.equal('0px');
-          expect(bounds.height).to.equal(8);
-          expect(bounds.bottom).to.be.closeTo(viewport.height, 1);
-          expect(bar.style.top).to.equal('');
-          const expected = Math.min(1, Math.max(0, (top - 536) / (1800 - 536)));
-          expect(progress(bar)).to.be.closeTo(expected, 0.000001);
+          if (width < 768) {
+            expect(getComputedStyle(bar).display).to.equal('none');
+            expect(bounds.height).to.equal(0);
+          } else {
+            expect(getComputedStyle(bar).position).to.equal('fixed');
+            expect(getComputedStyle(bar).bottom).to.equal('0px');
+            expect(bounds.height).to.equal(8);
+            expect(bounds.bottom).to.be.closeTo(viewport.height, 1);
+            expect(bar.style.top).to.equal('');
+            const expected = Math.min(1, Math.max(0, (top - 536) / (1800 - 536)));
+            expect(progress(bar)).to.be.closeTo(expected, 0.000001);
+          }
         }
       }
     });
@@ -1962,6 +2295,128 @@ describe('forge-blog-header share modal', () => {
     expect(actions.length).to.equal(4);
     expect([...actions].map((action) => action.getAttribute('aria-label')))
       .to.deep.equal(['Share on X', 'Share via email', 'Share on LinkedIn', 'Copy link']);
+  });
+
+  it('lightens the curtain behind the share dialog and leaves other modal curtains alone', async () => {
+    const style = document.createElement('style');
+    style.textContent = `${c2StylesCss}\n${modalCss}\n${blogHeaderCss}`;
+    document.head.append(style);
+    const other = document.createElement('div');
+    other.className = 'dialog-modal';
+    const otherCurtain = document.createElement('div');
+    otherCurtain.className = 'modal-curtain is-open';
+    try {
+      const dialog = await openShareModal();
+      const curtain = dialog.nextElementSibling;
+      expect(curtain.matches('.modal-curtain.is-open')).to.equal(true);
+      expect(getComputedStyle(curtain).backgroundColor).to.equal('rgba(0, 0, 0, 0.32)');
+      document.body.append(other, otherCurtain);
+      expect(getComputedStyle(otherCurtain).backgroundColor).to.equal('rgba(50, 50, 50, 0.8)');
+    } finally {
+      other.remove();
+      otherCurtain.remove();
+      style.remove();
+    }
+  });
+
+  [
+    [375, 'ltr', { top: '8px', right: '8px' }],
+    [768, 'ltr', { top: '16px', right: '16px' }],
+    [1440, 'rtl', { top: '16px', left: '16px' }],
+  ].forEach(([width, dir, inset]) => {
+    it(`draws the share dialog's close button to the design at ${width}px (${dir})`, async () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const originalDir = document.documentElement.getAttribute('dir');
+      const style = document.createElement('style');
+      style.textContent = `${c2StylesCss}\n${modalCss}\n${blogHeaderCss}`;
+      document.head.append(style);
+      try {
+        document.documentElement.setAttribute('dir', dir);
+        await setViewport({ width, height: 900 });
+        const dialog = await openShareModal();
+        const close = dialog.querySelector('button.dialog-close');
+        const s = getComputedStyle(close);
+        const { width: w, height: h } = close.getBoundingClientRect();
+        expect([w, h]).to.deep.equal([32, 32]);
+        expect(s.backgroundColor).to.equal('rgba(0, 0, 0, 0.04)');
+        expect(`${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`)
+          .to.equal('1px solid rgba(0, 0, 0, 0.08)');
+        expect(s.borderTopLeftRadius).to.equal('6px');
+        expect(getComputedStyle(close, '::before').width).to.equal('16px');
+        Object.entries(inset).forEach(([side, value]) => expect(s[side]).to.equal(value));
+      } finally {
+        style.remove();
+        if (originalDir === null) document.documentElement.removeAttribute('dir');
+        else document.documentElement.setAttribute('dir', originalDir);
+        await setViewport(viewport);
+      }
+    });
+  });
+
+  [
+    [375, ['16px', '20px'], 16],
+    [768, ['24px', '30px'], 24],
+  ].forEach(([width, headingType, cardToIcons]) => {
+    it(`sets the share dialog's heading and spacing to the design at ${width}px`, async () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const style = document.createElement('style');
+      style.textContent = `${c2StylesCss}\n${modalCss}\n${blogHeaderCss}`;
+      document.head.append(style);
+      try {
+        await setViewport({ width, height: 900 });
+        const dialog = await openShareModal();
+        const heading = dialog.querySelector('.blog-share-heading');
+        const s = getComputedStyle(heading);
+        expect([s.fontSize, s.lineHeight]).to.deep.equal(headingType);
+        expect(s.fontWeight).to.equal('800');
+        expect(['normal', '0px']).to.include(s.letterSpacing);
+        expect(s.fontFamily).to.not.contain('Display');
+        const card = dialog.querySelector('.blog-share-card').getBoundingClientRect();
+        const actions = dialog.querySelector('.blog-share-actions').getBoundingClientRect();
+        expect(card.top - heading.getBoundingClientRect().bottom).to.equal(16);
+        expect(actions.top - card.bottom).to.equal(cardToIcons);
+      } finally {
+        style.remove();
+        await setViewport(viewport);
+      }
+    });
+  });
+
+  it('shadows the share dialog to the design', async () => {
+    const style = document.createElement('style');
+    style.textContent = `${c2StylesCss}\n${modalCss}\n${blogHeaderCss}`;
+    document.head.append(style);
+    try {
+      const dialog = await openShareModal();
+      expect(getComputedStyle(dialog).boxShadow).to.equal('rgba(0, 0, 0, 0.08) 8px 8px 8px 0px');
+    } finally {
+      style.remove();
+    }
+  });
+
+  [
+    [375, '32px'],
+    [768, '48px'],
+  ].forEach(([width, iconSize]) => {
+    it(`sizes the share tile icons to the design at ${width}px`, async () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const style = document.createElement('style');
+      style.textContent = `${c2StylesCss}\n${modalCss}\n${blogHeaderCss}`;
+      document.head.append(style);
+      try {
+        await setViewport({ width, height: 900 });
+        const dialog = await openShareModal();
+        const icons = [...dialog.querySelectorAll('.blog-share-action svg')];
+        expect(icons.length).to.equal(4);
+        icons.forEach((icon) => {
+          const { width: w, height: h } = getComputedStyle(icon);
+          expect([w, h]).to.deep.equal([iconSize, iconSize]);
+        });
+      } finally {
+        style.remove();
+        await setViewport(viewport);
+      }
+    });
   });
 
   [

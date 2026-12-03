@@ -6,9 +6,10 @@
   box-sizing: border-box;
   padding-inline: var(--grid-margin-width);
 
-  /* C2 pulls main up by the sticky global-nav height, so clear it here. */
-  padding-block-start: var(--global-height-nav);
-  padding-block-end: var(--s2a-spacing-xl);
+  /* C2 pulls main up by the sticky global-nav height, so clear it, then add the design's space above the meta row.
+     The bottom space runs from the authors to the top of the section's rule, so it adds the rule's own size. */
+  padding-block-start: calc(var(--global-height-nav) + 56px); /* Figma 56 on mobile; no s2a token for 56 */
+  padding-block-end: calc(var(--s2a-spacing-2xl) + var(--forge-blog-header-divider-rule-size, 0px));
   color: var(--s2a-color-content-default);
 
   .blog-header-eyebrow {
@@ -18,6 +19,12 @@
     margin: 0;
     color: var(--s2a-color-content-default);
 
+    /* Nested so these beat C2's eyebrow class on the spans. The design's #2c2c2c has no token, so C2's black stays.
+       The read time keeps content-subtle: the design's #909090 is under 4.5:1 on white at this size. */
+    .blog-header-eyebrow-start {
+      color: var(--s2a-color-content-default);
+    }
+
     .blog-header-eyebrow-end {
       color: var(--s2a-color-content-subtle);
     }
@@ -25,7 +32,7 @@
     .blog-header-eyebrow-start + .blog-header-eyebrow-end::before {
       content: "|";
       margin-inline-end: var(--s2a-spacing-xs);
-      color: var(--s2a-color-gray-400);
+      color: var(--s2a-color-content-default);
     }
   }
 
@@ -41,6 +48,10 @@
     p {
       margin-block: 0 var(--s2a-spacing-lg);
       margin-inline: 0;
+    }
+
+    p:last-child {
+      margin-block-end: 0;
     }
   }
 
@@ -62,16 +73,18 @@
 
   .blog-header-byline {
     display: flex;
-    flex-direction: column;
     align-items: flex-start;
     gap: var(--s2a-spacing-lg);
     min-width: 0;
+
+    /* The space above the authors sits here, so it holds with or without a summary: 8 + the block gap = 24. */
+    margin-block-start: var(--s2a-spacing-xs);
   }
 
   .blog-header-authors {
     display: flex;
     flex-direction: column;
-    gap: var(--s2a-spacing-md);
+    gap: var(--s2a-spacing-xs);
     min-width: 0;
   }
 
@@ -85,9 +98,9 @@
   .blog-header-author-avatar {
     flex: 0 0 auto;
 
-    /* Figma's avatar size; no size token. */
-    width: 48px;
-    height: 48px;
+    /* Figma's avatar size on mobile (44px at M, 64px at L); no size token. */
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     overflow: hidden;
     background: var(--s2a-color-gray-100);
@@ -107,8 +120,11 @@
     min-width: 0;
   }
 
+  /* Scoped under the block so the sizes beat C2's .label and .body-md classes on the same elements. */
   .blog-header-author-name {
     color: var(--s2a-color-content-default);
+    font-size: var(--s2a-font-size-sm);
+    line-height: var(--s2a-font-line-height-21);
     text-decoration: none;
     overflow-wrap: anywhere;
 
@@ -119,16 +135,20 @@
 
   .blog-header-author-meta {
     color: var(--s2a-color-content-default);
+    font-size: var(--s2a-font-size-xs);
+    line-height: var(--s2a-font-line-height-18);
     overflow-wrap: anywhere;
   }
 
   .blog-header-share {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: var(--s2a-spacing-xs);
+    margin-inline-start: auto;
 
-    /* Figma's share-button padding; no 5px or 18px spacing token. */
-    padding: 5px 18px;
+    /* Figma draws the 2px stroke inside the button (98x30 on mobile), so the padding is what is left inside it. */
+    padding: var(--s2a-spacing-2xs) var(--s2a-spacing-md);
     border: var(--s2a-border-width-md) solid var(--s2a-color-border-default);
     border-radius: var(--s2a-border-radius-round);
     background: transparent;
@@ -136,7 +156,7 @@
     font-family: var(--body-font-family);
     font-weight: var(--s2a-font-weight-label);
     font-size: var(--s2a-font-size-md);
-    line-height: 1.2;
+    line-height: var(--s2a-font-line-height-18);
     cursor: pointer;
 
     /* Reserved before the icon loads, so it lands without a layout shift.
@@ -145,9 +165,9 @@
       display: flex;
       flex: none;
 
-      /* Icon size; no size token. */
-      width: 16px;
-      height: 16px;
+      /* Figma's icon size on mobile (28px from M); no size token. */
+      width: 18px;
+      height: 18px;
       margin: 0;
     }
 
@@ -180,7 +200,10 @@
     transform: scaleX(0);
     transform-origin: left;
     pointer-events: none;
-    z-index: 2;
+
+    /* Above every page layer, the global navigation and its menus included, and just under milo's dialogs and the
+       cookie banner. The modal styles define the curtain variable only once they load, hence the fallback. */
+    z-index: calc(var(--modal-z-index-curtain, 101) - 1);
 
     [dir="rtl"] & {
       transform-origin: right;
@@ -192,11 +215,11 @@
 .blog-divider-frame {
   &,
   & ~ .blog-article-section {
-    /* Dot and gap lengths of the dotted rule; no 7px token. */
-    --forge-blog-header-divider-dots: var(--s2a-color-gray-400) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 7px;
+    /* Figma 2px dots every 5px; no s2a token for 5 */
+    --forge-blog-header-divider-dots: var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 5px;
     --forge-blog-header-divider-gap: var(--s2a-spacing-3xl);
     --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
-    --forge-blog-header-divider-rule-image: linear-gradient(var(--s2a-color-gray-400), var(--s2a-color-gray-400));
+    --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
   }
 
   &::after {
@@ -230,7 +253,7 @@
 .blog-share {
   display: flex;
   flex-direction: column;
-  gap: var(--s2a-spacing-lg);
+  gap: var(--s2a-spacing-md);
 
   /* Figma's share card width at S (368px from M); no size token. */
   width: 262px;
@@ -239,7 +262,11 @@
   .blog-share-heading {
     margin: 0;
     padding-inline-end: var(--s2a-spacing-lg);
+    font-family: var(--body-font-family);
+    font-size: var(--s2a-font-size-md);
     font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+    line-height: 1.25;
+    letter-spacing: 0;
     color: var(--s2a-color-gray-1000);
   }
 
@@ -317,9 +344,9 @@
     cursor: pointer;
 
     svg {
-      /* Icon size; no size token. */
-      width: 20px;
-      height: 20px;
+      /* Figma's icon size on mobile (48px from M); no size token. */
+      width: 32px;
+      height: 32px;
     }
 
     &:hover {
@@ -356,7 +383,42 @@
   }
 }
 
+/* A lighter curtain for the share dialog only, so the article stays in view; every other modal keeps milo's.
+   Figma 30% black; 32% is the nearest token. modal.js inserts the curtain right after its dialog. */
+.dialog-modal.blog-share-modal + .modal-curtain.is-open {
+  background: var(--s2a-color-transparent-black-32);
+}
+
+/* The share dialog's shadow, and its close button: a 32px box with a 16px cross, set 8px in on mobile and 16px
+   from 768px. modal.css draws the box and the cross from these properties. */
+.dialog-modal.blog-share-modal {
+  --dialog-modal-close-size: var(--s2a-spacing-32);
+  --dialog-modal-close-line-width: var(--s2a-spacing-md);
+  --dialog-modal-close-bg: var(--s2a-color-transparent-black-04);
+
+  box-shadow: 8px 8px 8px var(--s2a-color-transparent-black-08); /* Figma 10% black; no 10% token */
+
+  /* Logical insets, so the button sits at the inline end in both directions and modal.css's physical right yields. */
+  button.dialog-close {
+    box-sizing: border-box;
+    inset-block-start: var(--s2a-spacing-xs);
+    inset-inline: auto var(--s2a-spacing-xs);
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-08);
+    border-radius: var(--s2a-border-radius-6);
+  }
+}
+
 @media (width < 768px) {
+  .forge-blog-header .blog-header-eyebrow :is(.blog-header-eyebrow-start, .blog-header-eyebrow-end) {
+    font-size: var(--s2a-font-size-sm);
+    line-height: 1.25;
+  }
+
+  /* No reading progress on mobile. Hidden here rather than shown from 768px, so the JS's hidden attribute still wins. */
+  .forge-blog-header .blog-progress-bar {
+    display: none;
+  }
+
   /* The rule sits between the navigation and the article. From 768px this pseudo-element
      is the navigation's margin guard (forge-blog-side-navigation.css), so it is mobile only. */
   .blog-divider-frame ~ .blog-article-start::before {
@@ -371,7 +433,48 @@
 }
 
 @media (width >= 768px) {
-  /* With a hero: text in the first column, the hero beside it. */
+  .forge-blog-header {
+    padding-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-80));
+  }
+
+  .forge-blog-header .blog-header-byline {
+    align-items: center;
+    gap: var(--s2a-spacing-2xl);
+    margin-block-start: var(--s2a-spacing-2xl); /* 40 + the block gap = 56 */
+  }
+
+  .forge-blog-header .blog-header-authors {
+    flex-direction: row;
+    gap: var(--s2a-spacing-md);
+  }
+
+  .forge-blog-header .blog-header-author-avatar {
+    width: 44px; /* Figma 44 on tablet; no s2a token for 44 */
+    height: 44px;
+  }
+
+  .forge-blog-header .blog-header-author-meta {
+    font-size: var(--s2a-font-size-sm);
+    line-height: var(--s2a-font-line-height-21);
+  }
+
+  /* Figma 116x44 from tablet up, again with the stroke inside, so the border comes off the padding. */
+  .forge-blog-header .blog-header-share {
+    padding-block: calc(var(--s2a-spacing-xs) - var(--s2a-border-width-md));
+    padding-inline: calc(var(--s2a-spacing-md) - var(--s2a-border-width-md));
+    gap: var(--s2a-spacing-sm);
+    border-color: var(--s2a-color-gray-600); /* Figma #757575; gray-600 is the nearest token */
+    font-size: var(--s2a-font-size-lg);
+    line-height: 1.25;
+
+    .icon {
+      width: 28px; /* Figma 28; no s2a token for 28 */
+      height: 28px;
+    }
+  }
+
+  /* With a hero: text in the first column, the hero beside it. That column is half as wide, so the byline stays
+     stacked. */
   .forge-blog-header:has(.blog-header-media) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -389,20 +492,25 @@
       align-self: center;
       order: 0;
     }
-  }
 
-  .forge-blog-header .blog-header-byline {
-    gap: var(--s2a-spacing-2xl);
+    .blog-header-byline,
+    .blog-header-authors {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .blog-header-authors {
+      gap: var(--s2a-spacing-md);
+    }
+
+    .blog-header-share {
+      margin-inline-start: 0;
+    }
   }
 
   .blog-divider-frame {
     /* Reserved on the header so the article doesn't shift when the deferred sidenav layout loads. */
     margin-block-end: var(--forge-blog-header-divider-gap);
-
-    &,
-    & ~ .blog-article-section {
-      --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
-    }
 
     /* The vertical guides run from the rule under the header to the end of the article. */
     &::before {
@@ -460,6 +568,15 @@
     /* Figma's share card at M and up; no size tokens. */
     width: 368px;
 
+    .blog-share-heading {
+      font-size: var(--s2a-font-size-2xl);
+    }
+
+    /* The design puts 24px between the card and the icons from 768px, 16px above the card. */
+    .blog-share-actions {
+      margin-block-start: var(--s2a-spacing-xs);
+    }
+
     .blog-share-card-image {
       height: 184px;
     }
@@ -469,29 +586,40 @@
     }
 
     .blog-share-action svg {
-      /* Icon size; no size token. */
-      width: 32px;
-      height: 32px;
+      /* Figma's icon size at M and up; no size token. */
+      width: 48px;
+      height: 48px;
     }
+  }
+
+  .dialog-modal.blog-share-modal button.dialog-close {
+    inset-block-start: var(--s2a-spacing-md);
+    inset-inline-end: var(--s2a-spacing-md);
   }
 }
 
 @media (768px <= width < 1280px) {
+  .forge-blog-header {
+    padding-block-end: calc(var(--s2a-spacing-lg) + var(--forge-blog-header-divider-rule-size, 0px));
+  }
+
   .blog-divider-frame::before {
     inset-inline: var(--s2a-spacing-2xl);
+  }
+
+  /* 44px: Figma's label offset below the header rule at M, 4px under the article start; no spacing token.
+     The navigation starts a divider gap below the rule. */
+  .blog-divider-frame > .forge-blog-side-navigation > .blog-side-navigation-panel {
+    margin-block-start: calc(44px - var(--forge-blog-header-divider-gap));
   }
 }
 
 @media (width >= 1280px) {
   .forge-blog-header {
-    .blog-header-byline {
-      flex-direction: row;
-      align-items: center;
-    }
+    padding-block-end: calc(56px + var(--forge-blog-header-divider-rule-size, 0px)); /* Figma 56; no s2a token for 56 */
 
     .blog-header-authors {
-      flex-direction: row;
-      gap: var(--s2a-spacing-xl);
+      gap: var(--s2a-spacing-80);
     }
 
     .blog-header-author-avatar {
@@ -500,35 +628,9 @@
       height: 64px;
     }
 
-    .blog-header-share {
-      flex: none;
-      font-size: var(--s2a-font-size-lg);
-      margin-inline-start: auto;
-      padding: var(--s2a-spacing-xs) var(--s2a-spacing-sm);
-      gap: var(--s2a-spacing-sm);
-
-      .icon {
-        /* Icon size at L; no size token. */
-        width: 22px;
-        height: 22px;
-      }
-    }
-  }
-
-  /* Beside a hero the text column is half as wide, so the byline stays stacked. */
-  .forge-blog-header:has(.blog-header-media) {
-    .blog-header-byline,
-    .blog-header-authors {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .blog-header-authors {
-      gap: var(--s2a-spacing-md);
-    }
-
-    .blog-header-share {
-      margin-inline-start: 0;
+    :is(.blog-header-author-name, .blog-header-author-meta) {
+      font-size: var(--s2a-font-size-md);
+      line-height: var(--s2a-font-line-height-24);
     }
   }
 
