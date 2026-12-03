@@ -37,6 +37,13 @@ export async function localizeGnavLinks(body) {
   }));
 }
 
+// C1 parity (decorateLinksAsync): authors write hash-only links as
+// `https://#hash` (e.g. HelpX `https://#commerce-buy-now@buy-now`).
+export function decorateGnavLink(a) {
+  if (a.href.startsWith('https://#')) a.href = a.href.replace('https://', '');
+  appendHtmlToLink(a);
+}
+
 function getModalUrl(a) {
   let url;
   try {
@@ -286,6 +293,8 @@ export default async function init(el) {
     return (await getValidatedMarket())?.toUpperCase();
   })().catch(() => undefined);
 
+  let onRendered;
+  const rendered = new Promise((resolve) => { onRendered = resolve; });
   const gnavPromise = main({
     localizeLink,
     // Lingo href transformation only; skip when lingo is off.
@@ -294,6 +303,7 @@ export default async function init(el) {
     asideSource: null,
     isLocalNav: false,
     mountpoint: el,
+    onRendered,
     unavEnabled,
     imsReady,
     fetchAUPSDKInstance,
@@ -314,7 +324,7 @@ export default async function init(el) {
     decorateModalLinks,
     shouldBlockLink: shouldBlockGnavLink,
     loadBrandConcierge,
-    appendHtmlToLink,
+    appendHtmlToLink: decorateGnavLink,
     convertStageLinks: ({ anchors, hostname, href }) => {
       convertStageLinks({ anchors, config, hostname, href });
     },
@@ -351,4 +361,8 @@ export default async function init(el) {
     }
   });
   config.federal = { fedsGlobalNavigation: gnavPromise };
+  // Standalone gnavRendered: resolve after rendering, not UNAV or other post-render work.
+  // Settlement also releases consumers on older Federal builds or a failed render.
+  const signalGnavRendered = () => config.onGnavRendered?.();
+  Promise.race([rendered, gnavPromise]).then(signalGnavRendered, signalGnavRendered);
 }
