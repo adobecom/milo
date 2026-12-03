@@ -2,13 +2,20 @@
   position: relative;
 }
 
-.preflight-diff-highlight-wrap {
-  position: relative;
-  display: inline-block;
-}
-
 .preflight-diff-highlight-isolate {
   isolation: isolate;
+}
+
+.preflight-diff-overlay-layer {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 5;
+  isolation: isolate;
+  pointer-events: none;
 }
 
 .preflight-diff-overlay {
@@ -18,6 +25,14 @@
   outline-offset: 2px;
   pointer-events: none;
   scroll-margin: 100px;
+}
+
+.preflight-diff-overlay-anchored {
+  inset: auto;
+}
+
+.preflight-diff-overlay[hidden] {
+  display: none;
 }
 
 .preflight-diff-overlay.is-added {
