@@ -120,9 +120,19 @@ function watchMasCountdown(el, state) {
   if (readyDates) applyMasDates(readyDates);
 }
 
+function watchParallax(el) {
+  if (!el.classList.contains('parallax')) return;
+  // Sections are hidden while decorating, so measure on the first scroll.
+  window.addEventListener('scroll', () => {
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    el.classList.toggle('below-fold', top > window.innerHeight);
+  }, { once: true, passive: true });
+}
+
 export default async function init(el) {
   const state = { views: [], timers: [], countdown: null, masDates: null };
   decorateViewportContent(el, (block) => decorate(block, state));
+  watchParallax(el);
   watchMasCountdown(el, state);
   if (!el.classList.contains('countdown-timer')) return;
   const { default: getCountdownDates } = await import('../../utils/countdown-dates.js');

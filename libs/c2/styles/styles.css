@@ -1715,14 +1715,20 @@ span.hang-opening-quote {
   }
 
   /* Promo parallax variant: starts tucked over the section above and rises
-     faster than the page while it scrolls into view. */
+     faster than the page as the page scrolls. A promo that is below the fold
+     on load (.below-fold, set in promo.js) rises as it scrolls into view. */
   .promo.parallax {
     position: relative;
     z-index: 1;
     margin-block-start: calc(-1 * var(--s2a-spacing-xl));
     animation: promo-parallax var(--parallax-easing) both;
-    animation-timeline: view();
-    animation-range: cover 37vh cover calc(37vh + 240px);
+    animation-timeline: scroll(root block);
+    animation-range: 0 240px;
+
+    &.below-fold {
+      animation-timeline: view();
+      animation-range: cover 0% cover 240px;
+    }
 
     @media (prefers-reduced-motion: reduce) {
       margin-block-start: 0;
