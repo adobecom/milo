@@ -147,8 +147,8 @@
 
     /* A 24px tall target (WCAG 2.5.8) on the 20px line, without moving the details below it. */
     &:is(a) {
-      padding-block: 2px;
-      margin-block: -2px;
+      padding-block: var(--s2a-spacing-2);
+      margin-block: calc(-1 * var(--s2a-spacing-2));
     }
 
     &:is(a):hover {
