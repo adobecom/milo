@@ -318,13 +318,8 @@ function decorateAuthor(data, authorLinkEnabled) {
 
 function formatDate(value, config) {
   if (!value) return '';
-  let date = parseDate(value);
-  if (!date) {
-    // Other spellings ("July 17, 2023") parse as local midnight; keep that calendar day.
-    const local = new Date(value);
-    if (Number.isNaN(local.getTime())) return value;
-    date = new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()));
-  }
+  const date = parseDate(value);
+  if (!date) return value;
   const options = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' };
   return new Intl.DateTimeFormat(config.locale?.ietf || 'en-US', options).format(date);
 }
