@@ -8,7 +8,8 @@
   }
 
   > [class*="heading-"] {
-    margin: 0 0 var(--s2a-spacing-20);
+    margin-block: 0 var(--s2a-spacing-20);
+    margin-inline: 0;
     font-weight: var(--s2a-font-weight-label);
     text-transform: uppercase;
   }
