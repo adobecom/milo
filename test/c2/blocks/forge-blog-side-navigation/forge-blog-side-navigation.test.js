@@ -1458,6 +1458,77 @@ describe('forge-blog-side-navigation section list', () => {
     expect(scrollStub.secondCall.args[0].behavior).to.equal('smooth');
   });
 
+  describe('a jump that something stops short', function stoppedJump() {
+    // A smooth scroll down the long article below takes about 800ms.
+    this.timeout(6000);
+    let target;
+    let link;
+    let grows;
+
+    // A long article under a fixed 64px global navigation, so a jump scrolls far. With scroll
+    // anchoring off, content that grows above the heading moves it, as content ahead of the
+    // viewport does.
+    beforeEach(async () => {
+      mockTablet();
+      scrollStub.callThrough();
+      document.documentElement.style.overflowAnchor = 'none';
+      const heading = (text) => `<h2 style="scroll-margin-top: 88px">${text}</h2>`;
+      const { main, block } = buildArticle(`${heading('First')}<div style="height: 1500px"></div>`
+        + `<div class="grows"></div><div style="height: 600px"></div>${heading('Target')}`
+        + '<div style="height: 2000px"></div>');
+      main.insertAdjacentHTML('afterbegin', '<div class="global-navigation" style="position: fixed; top: 0; height: 64px"></div>');
+      await init(block);
+      [, target] = main.querySelectorAll('h2');
+      [, link] = block.querySelectorAll('nav a');
+      grows = main.querySelector('.grows');
+    });
+
+    afterEach(() => {
+      document.documentElement.style.removeProperty('overflow-anchor');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+
+    const landed = () => Math.abs(target.getBoundingClientRect().top - 88) <= 1
+      && link.getAttribute('aria-current') === 'location';
+
+    it('lands the heading when content above it grows during the scroll', async () => {
+      window.addEventListener('scroll', () => { grows.style.height = '300px'; }, { once: true });
+      link.click();
+      await waitFor(landed, 4000);
+      await new Promise(requestAnimationFrame);
+      expect(target.getBoundingClientRect().top).to.be.closeTo(88, 1);
+      expect(scrollStub.callCount).to.equal(2);
+      expect(scrollStub.lastCall.args[0].behavior).to.equal('instant');
+    });
+
+    it('lands the heading when another script centers it during the scroll', async () => {
+      // milo's keyboard focus helper centers a focused heading that is still off screen.
+      window.addEventListener('scroll', () => {
+        target.scrollIntoView({ behavior: 'instant', block: 'center' });
+      }, { once: true });
+      link.click();
+      await waitFor(landed, 4000);
+      await new Promise(requestAnimationFrame);
+      expect(target.getBoundingClientRect().top).to.be.closeTo(88, 1);
+      expect(document.activeElement).to.equal(target);
+    });
+
+    it('leaves the page where it stopped when a person scrolls during the jump', async () => {
+      window.addEventListener('scroll', () => {
+        grows.style.height = '300px';
+        window.dispatchEvent(new WheelEvent('wheel'));
+      }, { once: true });
+      const ended = new Promise((resolve) => {
+        window.addEventListener('scrollend', resolve, { once: true });
+      });
+      link.click();
+      await ended;
+      await new Promise(requestAnimationFrame);
+      expect(scrollStub.calledOnce).to.equal(true);
+      expect(target.getBoundingClientRect().top).to.be.closeTo(388, 1);
+    });
+  });
+
   it('scrolls immediately when loading an existing section fragment with reduced motion', async () => {
     mediaStub = stub(window, 'matchMedia').returns({ matches: true });
     window.history.replaceState(null, '', '#section');
