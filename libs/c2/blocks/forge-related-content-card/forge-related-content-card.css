@@ -7,21 +7,40 @@
     padding-inline: 0;
   }
 
-  .related-content-card-link {
-    display: flex;
-    align-items: center;
+  .related-content-card-label {
+    margin: 0 0 var(--s2a-spacing-lg);
+    color: var(--s2a-color-content-default);
+    font-family: var(--body-font-family);
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+  }
 
-    /* Figma's card widths (404px, 700px from M); grid widths are column-relative, so none matches them. */
-    max-width: 404px;
-    border: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
-    border-radius: var(--s2a-border-radius-md);
-    background: var(--s2a-color-background-default);
+  .related-content-card-link {
+    position: relative;
+    display: flex;
+    box-sizing: border-box;
+
+    /* Figma's card height; no size token. */
+    min-height: 132px;
+    border-radius: var(--s2a-border-radius-sm);
+    background: var(--s2a-color-background-subtle);
     overflow: hidden;
     color: inherit;
     text-decoration: none;
 
-    &:hover,
-    &:focus-visible {
+    /* Figma's stroke sits inside the frame, over the image, so it adds no size. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-gray-400);
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    &:hover::after,
+    &:focus-visible::after {
       border-color: var(--s2a-color-gray-500);
     }
 
@@ -31,15 +50,11 @@
     }
   }
 
+  /* On phones the image fills what the copy column leaves. */
   .related-content-card-image {
     position: relative;
-    flex: 0 0 auto;
-
-    /* Figma's thumbnail size on mobile (130px from M); no size token. */
-    width: 80px;
-    min-height: 80px;
-    height: auto;
-    align-self: stretch;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
 
     picture {
@@ -60,19 +75,25 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: var(--s2a-spacing-xs);
+    box-sizing: border-box;
 
-    /* The 2px border sits outside the padding, so the copy keeps the design's 8px inset from the card edge. */
-    padding: calc(var(--s2a-spacing-xs) - var(--s2a-border-width-md)) var(--s2a-spacing-md);
+    /* Figma's copy column on phones; no size token. */
+    flex: 0 0 202px;
+    gap: var(--s2a-spacing-2xs);
+    padding: var(--s2a-spacing-md);
     min-width: 0;
+  }
+
+  .related-content-card-copy:only-child {
+    flex: 1 1 auto;
   }
 
   .related-content-card-eyebrow {
     margin: 0;
     color: var(--s2a-color-content-default);
-    font-weight: var(--s2a-font-weight-adobe-clean-medium);
-    font-size: var(--s2a-font-size-xs);
-    line-height: 1.25;
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
   }
 
   &.no-date .related-content-card-eyebrow {
@@ -81,11 +102,12 @@
 
   .related-content-card-title {
     margin: 0;
-    font-family: var(--body-font-family);
-    font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+    color: var(--s2a-color-content-default);
+    font-family: var(--heading-font-family);
+    font-weight: var(--s2a-font-weight-heading);
     font-size: var(--s2a-font-size-md);
-    line-height: 1.25;
-    letter-spacing: 0;
+    line-height: var(--s2a-font-line-height-16);
+    letter-spacing: var(--s2a-font-letter-spacing-5xl);
 
     /* stylelint-disable-next-line value-no-vendor-prefix */
     display: -webkit-box;
@@ -101,43 +123,63 @@
     align-items: center;
     gap: var(--s2a-spacing-xs);
     margin: 0;
-    color: var(--s2a-color-gray-600);
-    font-weight: var(--s2a-font-weight-adobe-clean-medium);
-    font-size: var(--s2a-font-size-xs);
-    line-height: 1.25;
+    color: var(--s2a-color-gray-800);
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
   }
 
   .related-content-card-separator {
-    color: var(--s2a-color-gray-400);
+    color: inherit;
+  }
+}
+
+/* gray-400 and gray-800 do not flip with the theme. */
+.dark .forge-related-content-card {
+  .related-content-card-link::after {
+    border-color: var(--s2a-color-gray-600);
+  }
+
+  .related-content-card-meta {
+    color: var(--s2a-color-content-subtle);
   }
 }
 
 @media (width >= 768px) {
   .forge-related-content-card {
-    .related-content-card-link {
-      max-width: 700px;
+    .related-content-card-label {
+      font-size: var(--s2a-font-size-lg);
+      line-height: var(--s2a-font-line-height-24);
     }
 
+    /* Figma's image width from M; no size token. */
     .related-content-card-image {
-      width: 130px;
-      min-height: 130px;
+      flex: 0 0 116px;
     }
 
     .related-content-card-copy {
-      gap: var(--s2a-spacing-2xs);
-      padding: var(--s2a-spacing-md) var(--s2a-spacing-lg);
-    }
-
-    .related-content-card-eyebrow {
-      font-size: var(--s2a-font-size-md);
+      flex: 1 1 auto;
+      padding: var(--s2a-spacing-lg) var(--s2a-spacing-md);
     }
 
     .related-content-card-title {
+      line-height: var(--s2a-font-line-height-18);
+    }
+  }
+}
+
+@media (width >= 1280px) {
+  .forge-related-content-card {
+    .related-content-card-label {
       font-size: var(--s2a-font-size-xl);
     }
 
-    .related-content-card-meta {
-      font-size: var(--s2a-font-size-md);
+    .related-content-card-copy {
+      padding: var(--s2a-spacing-lg);
+    }
+
+    .related-content-card-title {
+      font-size: var(--s2a-font-size-lg);
     }
   }
 }

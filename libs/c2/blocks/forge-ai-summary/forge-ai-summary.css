@@ -4,11 +4,6 @@
   flex-direction: column;
   gap: var(--s2a-spacing-md);
   margin: var(--s2a-spacing-lg) auto;
-  padding-block: var(--s2a-spacing-lg) var(--s2a-spacing-xl);
-  padding-inline: var(--s2a-spacing-lg);
-  border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
-  border-radius: var(--s2a-border-radius-md);
-  background: var(--s2a-color-background-subtle);
   color: var(--s2a-color-content-default);
   overflow-wrap: anywhere;
 
@@ -21,12 +16,8 @@
     padding-inline-start: var(--s2a-spacing-lg);
   }
 
-  li + li {
-    margin-block-start: var(--s2a-spacing-xs);
-  }
-
   [class*="heading-"] {
-    margin-block: 0 var(--s2a-spacing-md);
+    margin-block: 0 var(--s2a-spacing-sm);
     margin-inline: 0;
     color: var(--s2a-color-content-default);
     font-style: normal;
@@ -34,8 +25,9 @@
   }
 
   .ai-summary-content :is(p, ul, ol) {
-    font-size: var(--s2a-font-size-14);
-    line-height: 1.5;
+    color: var(--s2a-color-content-subtle);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
   }
 
   .ai-summary-image {
@@ -52,8 +44,9 @@
     img {
       display: block;
       width: 100%;
-      height: 300px; /* no token for the 300px band */
+      height: auto;
       max-height: none;
+      aspect-ratio: 16 / 9;
       object-fit: cover;
       border-radius: var(--s2a-border-radius-sm);
     }
@@ -64,17 +57,33 @@
   }
 }
 
+/* The takeaways sit on the page on phones; from 768px they are a card. */
 @media (width >= 768px) {
   .forge-ai-summary {
     width: 100%;
+    gap: var(--s2a-spacing-lg);
     padding: var(--s2a-spacing-lg);
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+    border-radius: var(--s2a-border-radius-md);
+    background: var(--s2a-color-background-subtle);
+
+    .ai-summary-content {
+      padding: var(--s2a-spacing-lg);
+    }
 
     .ai-summary-content :is(p, ul, ol) {
       font-size: var(--s2a-font-size-lg);
+      line-height: var(--s2a-font-line-height-24);
     }
 
     .ai-summary-image {
       display: block;
     }
+  }
+}
+
+@media (width >= 1280px) {
+  .forge-ai-summary .ai-summary-content :is(p, ul, ol) {
+    font-size: var(--s2a-font-size-xl);
   }
 }

@@ -43,12 +43,19 @@ function isUniqueId(id, heading) {
     && document.querySelectorAll(`#${CSS.escape(id)}`).length === 1;
 }
 
+// The space the sticking navigation takes from the page: the bar's height while it floats,
+// else the bar's least height, as the open section in flow becomes that bar once it sticks.
+function getBarHeight(nav) {
+  const style = getComputedStyle(nav);
+  if (style.position !== 'sticky') return 0;
+  const { height } = nav.getBoundingClientRect();
+  return nav.classList.contains('is-floating') ? height : parseFloat(style.minBlockSize) || height;
+}
+
 function scrollToSection(heading, block) {
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ? 'instant' : 'smooth';
-  const nav = block.querySelector('nav');
-  const offset = (getComputedStyle(nav).position === 'sticky'
-    ? nav.getBoundingClientRect().height : 0) + SCROLL_GAP;
+  const offset = getBarHeight(block.querySelector('nav')) + SCROLL_GAP;
   // Kept author ids need not be valid selectors (e.g. "2024-trends"); escape before the lookup.
   const hash = `#${encodeURIComponent(CSS.escape(heading.id))}`;
   return scrollToHashedElement(hash, document, behavior, offset);
@@ -85,7 +92,19 @@ function unmarkArticle(main, block) {
   markArticle(main, []);
   block.style.removeProperty('--forge-blog-side-navigation-track-size');
   ['--forge-blog-side-navigation-height', '--forge-blog-side-navigation-block-size', '--forge-blog-side-navigation-overflow-size',
-    '--forge-blog-side-navigation-summary-offset'].forEach((name) => main.style.removeProperty(name));
+    '--forge-blog-side-navigation-summary-offset', '--forge-blog-side-navigation-pending-rows'].forEach((name) => main.style.removeProperty(name));
+}
+
+// The rows the jump section opens with below 768px: one per section heading, or one when the
+// block is authored collapsed.
+function countPendingRows(block, sections) {
+  if (block.classList.contains('collapsed')) return 1;
+  const headings = sections.flatMap((section) => (
+    [...section.querySelectorAll(':scope > h2, :scope > .content h2')]
+  )).filter((heading) => (
+    heading.textContent.trim() && !heading.closest('.fragment, [hidden], [aria-hidden="true"]')
+  ));
+  return Math.max(1, headings.length);
 }
 
 function setSize(element, name, size) {
@@ -105,6 +124,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
   let headingTops = [];
   let scrollMargin = 0;
   let stickyTop;
+  let inFlowSize = 0;
   const setActiveIndex = (index) => {
     if (index === currentIndex) return;
     links[currentIndex]?.removeAttribute('aria-current');
@@ -122,16 +142,16 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     if (measure) {
       const style = getComputedStyle(jumpNavigation);
       stickyTop = style.position === 'sticky' ? parseFloat(style.top) || 0 : undefined;
-      const height = stickyTop === undefined ? 0 : jumpNavigation.getBoundingClientRect().height;
-      main.style.setProperty('--forge-blog-side-navigation-height', `${height}px`);
+      main.style.setProperty('--forge-blog-side-navigation-height', `${getBarHeight(jumpNavigation)}px`);
       headingTops = headings.map((heading) => heading.getBoundingClientRect().top + scrollTop);
       scrollMargin = parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0;
       measure = false;
     }
     const navigationBottom = navigation?.getBoundingClientRect().bottom || 0;
     const bounds = stickyTop === undefined ? undefined : jumpNavigation.getBoundingClientRect();
-    jumpNavigation.classList.toggle('is-floating', !!bounds
-      && bounds.top <= stickyTop + 1 && bounds.bottom > stickyTop);
+    const floating = !!bounds && bounds.top <= stickyTop + 1 && bounds.bottom > stickyTop;
+    jumpNavigation.classList.toggle('is-floating', floating);
+    collapseControls?.setFloating(floating);
     const offset = scrollTop + Math.max(navigationBottom, scrollMargin) + 1;
     let activeIndex = 0;
     headingTops.forEach((top, index) => {
@@ -160,12 +180,16 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     if (relatedContent && relatedContent.parentElement !== relatedParent) {
       relatedParent.append(relatedContent);
     }
-    const size = stacked ? [...panel.children].reduce((total, child) => {
+    // The floating bar shows one row, but the jump section keeps its place in the article.
+    const floating = stacked && jumpNavigation.classList.contains('is-floating');
+    const measured = stacked && !floating ? [...panel.children].reduce((total, child) => {
       if (child.hidden || getComputedStyle(child).display === 'none') return total;
       const style = getComputedStyle(child);
       return total + child.offsetHeight
         + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
     }, 0) : 0;
+    const size = floating ? inFlowSize : measured;
+    inFlowSize = size;
     setSize(main, '--forge-blog-side-navigation-block-size', size);
     // A key takeaways summary that opens the article stays first below 768px: the stacked
     // panel starts under it, and the summary reserves the panel's height below itself.
@@ -241,11 +265,18 @@ function addCollapseControl(list, label, collapsed, nav) {
   const items = [...list.children];
   items[0].append(button);
   const tablet = window.matchMedia('(width >= 768px)');
-  const expanded = { tablet: !collapsed, mobile: false };
+  // Open on load. Below 768px the bar the links float in has its own state, closed each time
+  // it starts floating; back in flow, the section is as it was.
+  const expanded = { tablet: !collapsed, mobile: !collapsed, floating: false };
+  let floating = false;
   let activeIndex = 0;
+  const getState = () => {
+    if (tablet.matches) return 'tablet';
+    return floating ? 'floating' : 'mobile';
+  };
   const render = () => {
     const collapsible = !tablet.matches || items.length > 3;
-    const open = !collapsible || expanded[tablet.matches ? 'tablet' : 'mobile'];
+    const open = !collapsible || expanded[getState()];
     const focusedElement = document.activeElement;
     const visibleItem = open ? items[0] : items[activeIndex];
     button.hidden = !collapsible;
@@ -265,22 +296,30 @@ function addCollapseControl(list, label, collapsed, nav) {
     items.forEach((item, index) => { item.hidden = !open && index !== activeIndex; });
   };
   button.addEventListener('click', () => {
-    const viewport = tablet.matches ? 'tablet' : 'mobile';
-    expanded[viewport] = !expanded[viewport];
+    const state = getState();
+    expanded[state] = !expanded[state];
     render();
   });
-  // The related cards share the open mobile list, so Escape closes it from them too.
+  // The related cards share the floating bar's open list, so Escape closes it from them too.
   nav.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || tablet.matches || !expanded.mobile) return;
-    expanded.mobile = false;
+    if (event.key !== 'Escape' || getState() !== 'floating' || !expanded.floating) return;
+    expanded.floating = false;
     render();
     button.focus({ preventScroll: true });
   });
   tablet.addEventListener('change', render);
   render();
   return {
+    // Closes the floating bar's list; the list in flow and from 768px stays as it is.
     collapse() {
-      expanded[tablet.matches ? 'tablet' : 'mobile'] = false;
+      if (getState() !== 'floating') return;
+      expanded.floating = false;
+      render();
+    },
+    setFloating(value) {
+      if (value === floating) return;
+      floating = value;
+      expanded.floating = false;
       render();
     },
     setActiveIndex(index) {
@@ -328,6 +367,8 @@ export default async function init(el) {
     markArticle(main, pendingSections);
     // Size the headings before the sections reveal, not after the navigation initializes.
     addHeadingClasses(pendingSections);
+    // Reserve the open jump section, so the article stays put when the navigation renders.
+    main.style.setProperty('--forge-blog-side-navigation-pending-rows', countPendingRows(el, pendingSections));
     if (pendingInitializations.has(el)) return;
     const retry = () => {
       pendingInitializations.delete(el);
@@ -434,7 +475,7 @@ export default async function init(el) {
     if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
       sectionTracker.setActiveIndex(index);
       collapseControls.collapse();
-      // Release the space the open list reserved before measuring the scroll target.
+      // Settle the space the jump section reserves before measuring the scroll target.
       sectionTracker.reserve();
     }
     if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);

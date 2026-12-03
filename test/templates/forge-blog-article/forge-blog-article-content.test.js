@@ -1,0 +1,289 @@
+import { readFile, setViewport } from '@web/test-runner-commands';
+import { expect } from '@esm-bundle/chai';
+import { setConfig, loadTemplate } from '../../../libs/utils/utils.js';
+
+const NAME = 'forge-blog-article';
+
+// On a page the blocks' stylesheets load after the template; the template must beat them.
+const loadBlockStyle = (block) => new Promise((resolve, reject) => {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `/libs/c2/blocks/${block}/${block}.css`;
+  link.onload = resolve;
+  link.onerror = reject;
+  document.head.append(link);
+});
+
+const css = (el) => getComputedStyle(el);
+const box = (el) => el.getBoundingClientRect();
+const type = (el) => {
+  const s = css(el);
+  return [s.fontFamily, s.fontWeight, s.fontSize, s.lineHeight, s.letterSpacing, s.textAlign];
+};
+
+describe('forge-blog-article template: blocks in the article', () => {
+  let table;
+
+  before(async () => {
+    setConfig({ miloLibs: '/libs', codeRoot: '/test/templates/forge-blog-article/mocks' });
+    document.head.innerHTML = `<meta name="foundation" content="c2"><meta name="template" content="${NAME}">`;
+    document.body.innerHTML = await readFile({ path: './mocks/content-blocks.html' });
+    await loadTemplate();
+    await Promise.all(['comparison-table-c2', 'quote', 'forge-tag-cta', 'rich-content', 'faq'].map(loadBlockStyle));
+    table = document.querySelector('main .comparison-table-c2');
+  });
+
+  afterEach(async () => {
+    await setViewport({ width: 800, height: 600 });
+  });
+
+  it('draws the comparison table as one card of hairline cells with a tinted label column', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const s = css(table);
+    expect([s.borderTopWidth, s.borderTopStyle, s.borderTopColor]).to.deep.equal(['1px', 'solid', 'rgba(0, 0, 0, 0.04)']);
+    expect(s.borderTopLeftRadius).to.equal('12px');
+    expect(s.overflow).to.equal('clip');
+    expect(s.columnGap).to.equal('0px');
+
+    const head = table.querySelector('.header-content');
+    const [card] = table.querySelectorAll('.ct-header-item-card');
+    const label = table.querySelector('.table-row-header');
+    const [cell] = table.querySelectorAll('.table-cell');
+    expect(css(head).backgroundColor).to.equal('rgb(248, 248, 248)');
+    expect(css(label).backgroundColor).to.equal('rgb(248, 248, 248)');
+    expect(css(card).backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+    expect(css(cell).backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+    [head, card, label, cell].forEach((el) => {
+      expect(css(el).boxShadow).to.equal('rgba(0, 0, 0, 0.04) 0px 0px 0px 1px inset');
+      expect(css(el).borderTopLeftRadius).to.equal('0px');
+    });
+    expect(css(card).borderTopWidth).to.equal('0px');
+    expect(css(table.querySelector('.table-row')).borderBottomWidth).to.equal('0px');
+
+    // The header cells sit over their columns, and the header row does not stick.
+    expect(css(table.querySelector('.header-cards-container')).position).to.equal('static');
+    expect(box(card).left).to.be.closeTo(box(cell).left, 0.5);
+    expect(box(card).width).to.be.closeTo(box(cell).width, 0.5);
+    expect(box(head).width).to.be.closeTo(box(label).width, 0.5);
+    expect(box(card).height).to.equal(box(head).height);
+  });
+
+  it('sets the table type: Display 900 header cells, regular body cells, the label column at the start', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const head = table.querySelector('.header-content strong');
+    const heading = table.querySelector('.ct-header-item-card h3');
+    const label = table.querySelector('.table-row-header');
+    const [cell] = table.querySelectorAll('.table-cell');
+    expect(type(head)).to.deep.equal(['Verdana', '900', '18px', '18px', '-0.2px', 'center']);
+    expect(type(heading)).to.deep.equal(['Verdana', '900', '18px', '18px', '-0.2px', 'center']);
+    expect(css(table.querySelector('.ct-header-item-card')).padding).to.equal('24px');
+    expect(css(table.querySelector('.header-content')).padding).to.equal('24px');
+
+    expect(css(label).padding).to.equal('16px');
+    expect(css(cell).padding).to.equal('16px');
+    expect(type(label.querySelector('strong'))).to.deep.equal(['Georgia', '400', '16px', '20px', 'normal', 'start']);
+    expect(type(cell.querySelector('p'))).to.deep.equal(['Georgia', '400', '16px', '20px', 'normal', 'center']);
+    expect(css(cell.querySelector('p')).color).to.equal('rgb(0, 0, 0)');
+    expect(css(heading).color).to.equal('rgb(0, 0, 0)');
+
+    await setViewport({ width: 800, height: 600 });
+    expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '18px']);
+    await setViewport({ width: 375, height: 800 });
+    expect(type(heading).slice(2, 4)).to.deep.equal(['16px', '16px']);
+    expect(css(heading).textAlign).to.equal('center');
+  });
+
+  it('stacks each row label over its values on phones, at the start of a full-width band', async () => {
+    await setViewport({ width: 375, height: 800 });
+    const row = table.querySelector('.table-row:not(.accessibility-header-row)');
+    const label = row.querySelector('.table-row-header');
+    const [first, second] = row.querySelectorAll('.table-cell');
+    expect(box(label).width).to.be.closeTo(box(row).width, 0.5);
+    expect(css(label).textAlign).to.equal('start');
+    expect(box(first).top).to.be.at.least(box(label).bottom - 0.5);
+    expect(box(first).top).to.equal(box(second).top);
+  });
+
+  it('shows a single group without its toggle row, even when it is authored closed', () => {
+    expect(css(table.querySelector('.table-column-header')).display).to.equal('none');
+    expect(css(table.querySelector('.table-body')).display).to.equal('block');
+  });
+
+  it('keeps the toggle rows when the table has several groups', () => {
+    const group = table.querySelector('.table-container');
+    const second = group.cloneNode(true);
+    table.append(second);
+    try {
+      expect(css(group.querySelector('.table-column-header')).display).to.not.equal('none');
+      expect(css(second.querySelector('.table-body')).display).to.equal('none');
+    } finally {
+      second.remove();
+    }
+  });
+
+  it('keeps the table text and hairlines visible in a dark section', () => {
+    const section = table.closest('.section');
+    section.classList.add('dark');
+    section.style.setProperty('--s2a-color-content-default', 'rgb(255, 255, 255)');
+    try {
+      expect(css(table.querySelector('.table-cell p')).color).to.equal('rgb(255, 255, 255)');
+      expect(css(table.querySelector('.table-row-header strong')).color).to.equal('rgb(255, 255, 255)');
+      expect(css(table.querySelector('.table-cell')).boxShadow).to.equal('rgba(255, 255, 255, 0.04) 0px 0px 0px 1px inset');
+      expect(css(table).borderTopColor).to.equal('rgba(255, 255, 255, 0.04)');
+    } finally {
+      section.classList.remove('dark');
+      section.style.removeProperty('--s2a-color-content-default');
+    }
+  });
+
+  it('gives the quote and the table one section space above and below', () => {
+    [table, document.querySelector('main .quote')].forEach((block) => {
+      expect(css(block).marginTop).to.equal('48px');
+      expect(css(block).marginBottom).to.equal('48px');
+    });
+  });
+
+  it('sets the quote as a pull quote in the section heading type, without its frame', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const quote = document.querySelector('main .quote');
+    // A site stylesheet may cap quotes at a reading width; the pull quote takes the whole column.
+    const cap = document.createElement('style');
+    cap.textContent = '.quote { max-width: 600px; }';
+    document.head.append(cap);
+    try {
+      expect(box(quote).width).to.be.closeTo(box(quote.closest('.section')).width, 0.5);
+    } finally {
+      cap.remove();
+    }
+    expect(css(quote).padding).to.equal('0px');
+    expect(css(quote.querySelector('.quote-frame')).display).to.equal('none');
+    expect(getComputedStyle(quote.querySelector('.foreground'), '::before').display).to.equal('none');
+    expect(type(quote.querySelector('.quote-copy p'))).to.deep.equal(['Verdana', '900', '48px', '48px', '-1.44px', 'start']);
+    expect(css(quote.querySelector('.quote-copy p')).fontStyle).to.equal('normal');
+    expect(type(quote.querySelector('.quote-name')).slice(0, 4)).to.deep.equal(['Georgia', '400', '20px', '24px']);
+    expect(type(quote.querySelector('.quote-role')).slice(0, 4)).to.deep.equal(['Georgia', '400', '16px', '20px']);
+    expect(css(quote.querySelector('.quote-role')).color).to.equal('rgb(80, 80, 80)');
+
+    await setViewport({ width: 375, height: 800 });
+    expect(type(quote.querySelector('.quote-copy p')).slice(2, 5)).to.deep.equal(['24px', '24px', '-0.48px']);
+  });
+
+  it('draws a rule under the tags, a section space below them, across the article column', async () => {
+    const tags = document.querySelector('main .forge-tag-cta');
+    const rule = () => getComputedStyle(tags, '::after');
+    // The values sit on the tags themselves, so nothing the page sets on main reaches the rule.
+    const setVars = (vars) => Object.entries(vars)
+      .forEach(([name, value]) => tags.style.setProperty(name, value));
+    const vars = {
+      '--forge-blog-column-pad': 'initial',
+      '--forge-blog-text-slack': 'initial',
+      '--forge-blog-header-divider-rule-image': 'initial',
+      '--forge-blog-frame-space': '56px',
+    };
+    // The article's navigation gives the tags their own margins; the template's space wins.
+    const nav = document.createElement('style');
+    nav.textContent = 'main > .blog-article-section > .forge-tag-cta { margin-block: 40px; }';
+    document.head.append(nav);
+    try {
+      await setViewport({ width: 1440, height: 900 });
+      expect([css(tags).marginTop, css(tags).marginBottom, css(tags).paddingBottom]).to.deep.equal(['48px', '0px', '50px']);
+      expect([rule().position, rule().bottom, rule().height]).to.deep.equal(['absolute', '0px', '2px']);
+      // Without the column's values, it reaches the guides a frame space out, in the guides' dots.
+      setVars(vars);
+      expect([rule().left, rule().right]).to.deep.equal(['-56px', '-56px']);
+      expect(rule().backgroundImage).to.contain('repeating-linear-gradient').and.contain('rgb(218, 218, 218)');
+
+      setVars({
+        '--forge-blog-column-pad': '48px',
+        '--forge-blog-text-slack': '20px',
+        '--forge-blog-header-divider-rule-image': 'linear-gradient(rgb(182, 182, 182), rgb(182, 182, 182))',
+      });
+      expect([rule().left, rule().right]).to.deep.equal(['-48px', '-68px']);
+      expect(rule().backgroundImage).to.equal('linear-gradient(rgb(182, 182, 182), rgb(182, 182, 182))');
+
+      await setViewport({ width: 375, height: 800 });
+      expect([rule().left, rule().right, rule().backgroundImage]).to.deep.equal(['0px', '0px', 'none']);
+      expect(rule().borderImageSource).to.contain('rgb(218, 218, 218)');
+      expect(rule().borderImageOutset).to.equal(`0 ${window.innerWidth}px`);
+    } finally {
+      nav.remove();
+      Object.keys(vars).forEach((name) => tags.style.removeProperty(name));
+    }
+  });
+
+  it('sets the FAQ with hairlines over the list and under every item, and answers in the default colour', () => {
+    const faq = document.querySelector('main .faq');
+    const items = [...faq.querySelectorAll('.faq-item')];
+    expect([css(faq).borderTopWidth, css(faq).borderTopStyle, css(faq).borderTopColor]).to.deep.equal(['1px', 'solid', 'rgba(0, 0, 0, 0.12)']);
+    items.forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(0, 0, 0, 0.12)'));
+    expect(css(faq.querySelector('.faq-panel')).color).to.equal('rgb(0, 0, 0)');
+
+    const section = faq.closest('.section');
+    section.classList.add('dark');
+    try {
+      expect(css(faq).borderTopColor).to.equal('rgba(255, 255, 255, 0.12)');
+      items.forEach((item) => expect(css(item).borderBottomColor).to.equal('rgba(255, 255, 255, 0.12)'));
+    } finally {
+      section.classList.remove('dark');
+    }
+  });
+
+  it('sets the FAQ questions in the heading type, 24 from 1280 and 20 below', async () => {
+    const question = document.querySelector('main .faq-question');
+    await setViewport({ width: 1440, height: 900 });
+    expect(type(question).slice(0, 5)).to.deep.equal(['Verdana', '900', '24px', '24px', '-0.48px']);
+    await setViewport({ width: 1024, height: 800 });
+    expect(type(question).slice(2, 5)).to.deep.equal(['20px', '20px', '-0.48px']);
+  });
+
+  it('sets the FAQ title on the list\'s edge in the section title type, 12 above the list', async () => {
+    const faq = document.querySelector('main .faq');
+    const title = document.querySelector('main .rich-content h2');
+    // The site's stylesheet caps content at a reading width; the title spans the list.
+    const cap = document.createElement('style');
+    cap.textContent = 'main .section .content { max-width: 600px; }';
+    document.head.append(cap);
+    try {
+      await setViewport({ width: 1440, height: 900 });
+      expect(box(title).left).to.be.closeTo(box(faq).left, 0.5);
+      expect(box(title).width).to.be.closeTo(box(faq).width, 0.5);
+      expect(type(title)).to.deep.equal(['Verdana', '900', '56px', '56px', '-1.68px', 'start']);
+      expect(box(faq).top - box(title).bottom).to.be.closeTo(12, 0.5);
+      await setViewport({ width: 375, height: 800 });
+      expect(type(title).slice(2, 6)).to.deep.equal(['48px', '48px', '-1.44px', 'start']);
+      expect(box(title).left).to.be.closeTo(box(faq).left, 0.5);
+    } finally {
+      cap.remove();
+    }
+  });
+
+  it('keeps the FAQ answer in the question\'s column on phones', async () => {
+    const item = document.querySelector('main .faq-item');
+    const panel = item.querySelector('.faq-panel');
+    await setViewport({ width: 375, height: 800 });
+    expect(box(panel).width).to.be.closeTo(box(item).width - 52, 0.5);
+    await setViewport({ width: 1440, height: 900 });
+    expect(css(panel).maxInlineSize).to.equal('548px');
+  });
+
+  it('adds no space above whatever opens the article, and keeps the section space for later headings', async () => {
+    const start = document.createElement('div');
+    start.className = 'section blog-article-section blog-article-start';
+    start.innerHTML = '<div class="content"><h2>The article opens on a heading</h2><p>Its text.</p></div>';
+    const later = document.createElement('div');
+    later.className = 'section blog-article-section';
+    later.innerHTML = '<div class="content"><h2>A later section</h2><p>Its text.</p></div>';
+    document.querySelector('main > .blog-divider-frame').after(start, later);
+    const space = () => [start, later].map((section) => css(section.querySelector('h2')).marginBlockStart);
+    try {
+      await setViewport({ width: 1440, height: 900 });
+      expect(space()).to.deep.equal(['0px', '48px']);
+      // Under the takeaways, the heading that opens the text keeps the section space.
+      start.prepend(Object.assign(document.createElement('div'), { className: 'forge-ai-summary' }));
+      expect(space()).to.deep.equal(['48px', '48px']);
+    } finally {
+      start.remove();
+      later.remove();
+    }
+  });
+});

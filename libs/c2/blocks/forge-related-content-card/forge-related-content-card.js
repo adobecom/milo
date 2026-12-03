@@ -1,5 +1,6 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
+import { replaceKey } from '../../../features/placeholders.js';
 import { copyMedia, getHeadingLevel, getReadingTime, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
 
 // Parts of a fetched article that are not its copy, beyond what the header's count skips.
@@ -171,7 +172,14 @@ function buildCard({
   return createTag('a', attrs, children);
 }
 
-function decorate(container, root, config, linkedData) {
+// replaceKey returns the key with spaces for dashes when no placeholder sheet has the row.
+async function getLabel(config) {
+  const key = 'related-content';
+  const label = await replaceKey(key, config).catch(() => '');
+  return !label || label === key.replaceAll('-', ' ') ? 'Related content' : label;
+}
+
+function decorate(container, root, config, linkedData, label) {
   const authored = getAuthoredData(container);
   const linked = linkedData.get(authored.link?.href) || null;
   const title = authored.title || linked?.title || '';
@@ -193,7 +201,7 @@ function decorate(container, root, config, linkedData) {
     level: getHeadingLevel(root),
   });
 
-  container.replaceChildren(card);
+  container.replaceChildren(textTag('p', { class: 'related-content-card-label' }, label), card);
 }
 
 export default async function init(el) {
@@ -204,7 +212,16 @@ export default async function init(el) {
   const links = [...new Map([...el.children]
     .map((row) => getAuthoredData(row).link).filter(Boolean)
     .map((link) => [link.href, link])).values()];
-  const linkedData = new Map(await Promise.all(links
-    .map(async (link) => [link.href, await fetchLinkedData(link, config)])));
-  decorateViewportContent(el, (container, root) => decorate(container, root, config, linkedData));
+  const [linkedData, label] = await Promise.all([
+    Promise.all(links.map(async (link) => [link.href, await fetchLinkedData(link, config)]))
+      .then((entries) => new Map(entries)),
+    getLabel(config),
+  ]);
+  decorateViewportContent(el, (container, root) => decorate(
+    container,
+    root,
+    config,
+    linkedData,
+    label,
+  ));
 }

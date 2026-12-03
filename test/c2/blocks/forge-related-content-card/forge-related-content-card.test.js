@@ -7,7 +7,7 @@ const locales = { '': { ietf: 'en-US', tk: 'hah7vzn.css' } };
 setConfig({ locales, codeRoot: '/libs', miloLibs: '/libs' });
 const config = getConfig();
 // Resolve reading-time placeholders locally so tests never hit the network.
-config.placeholders = { '1-min-read': '1 min read', '5-min-read': '5 min read' };
+config.placeholders = { '1-min-read': '1 min read', '5-min-read': '5 min read', 'related-content': 'Related content' };
 
 const { default: init } = await import('../../../../libs/c2/blocks/forge-related-content-card/forge-related-content-card.js');
 const utilsPath = '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
@@ -125,6 +125,24 @@ describe('forge-related-content-card', () => {
     expect(block.querySelector('h3 models')).to.not.exist;
   });
 
+  it('labels the card "Related content" when no placeholder sheet has the row', async () => {
+    const { 'related-content': omitted, ...rest } = config.placeholders;
+    config.placeholders = rest;
+    const block = document.querySelector('#card-data');
+    await init(block);
+    expect(omitted).to.equal('Related content');
+    const label = block.querySelector(':scope > p.related-content-card-label');
+    expect(label.textContent).to.equal('Related content');
+    expect(label.nextElementSibling.matches('a.related-content-card-link')).to.be.true;
+  });
+
+  it('labels the card with the localised placeholder', async () => {
+    config.placeholders = { ...config.placeholders, 'related-content': 'Contenu similaire' };
+    const block = document.querySelector('#card-data');
+    await init(block);
+    expect(block.querySelector('.related-content-card-label').textContent).to.equal('Contenu similaire');
+  });
+
   it('builds a whole-card link from a linked article', async () => {
     const block = document.querySelector('#card-link');
     await init(block);
@@ -168,13 +186,86 @@ describe('forge-related-content-card', () => {
       });
     });
 
-    it('draws the card in a 2px dotted subtle border with 16px corners', async () => {
+    it('draws the card on the subtle fill with a 1px gray-400 stroke inside its 12px corners', async () => {
       const block = document.querySelector('#card-link');
       await init(block);
-      const card = getComputedStyle(block.querySelector('.related-content-card-link'));
-      const { borderTopWidth, borderTopStyle, borderTopColor, borderTopLeftRadius } = card;
-      expect([borderTopWidth, borderTopStyle, borderTopColor, borderTopLeftRadius])
-        .to.deep.equal(['2px', 'dotted', 'rgb(218, 218, 218)', '16px']);
+      const link = block.querySelector('.related-content-card-link');
+      const card = getComputedStyle(link);
+      expect([card.borderTopWidth, card.borderTopLeftRadius, card.backgroundColor])
+        .to.deep.equal(['0px', '12px', 'rgb(248, 248, 248)']);
+      const stroke = getComputedStyle(link, '::after');
+      const looks = ['borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderTopLeftRadius', 'position', 'top', 'left', 'pointerEvents'];
+      expect(looks.map((prop) => stroke[prop]))
+        .to.deep.equal(['1px', 'solid', 'rgb(198, 198, 198)', '12px', 'absolute', '0px', '0px', 'none']);
+      expect(card.maxWidth).to.equal('none');
+    });
+
+    it('lays the card out at the Figma sizes on phones and from 768px', async () => {
+      const { innerWidth: width, innerHeight: height } = window;
+      const block = document.querySelector('#card-link');
+      block.style.width = '327px';
+      await init(block);
+      const card = block.querySelector('.related-content-card-link');
+      const image = block.querySelector('.related-content-card-image');
+      const copy = block.querySelector('.related-content-card-copy');
+      try {
+        await setViewport({ width: 375, height });
+        expect(card.getBoundingClientRect().height).to.be.at.least(132);
+        expect(copy.getBoundingClientRect().width).to.equal(202);
+        const cardWidth = card.getBoundingClientRect().width;
+        expect(image.getBoundingClientRect().width).to.equal(cardWidth - 202);
+        expect(getComputedStyle(copy).padding).to.equal('16px');
+        await setViewport({ width: 1000, height });
+        block.style.width = '621px';
+        expect(image.getBoundingClientRect().width).to.equal(116);
+        const cardHeight = card.getBoundingClientRect().height;
+        expect(image.getBoundingClientRect().height).to.equal(cardHeight);
+        expect(getComputedStyle(copy).padding).to.equal('24px 16px');
+        // A two-line title fills Figma's 132 exactly; the stroke adds nothing around it.
+        block.querySelector('.related-content-card-title').textContent = new Array(20).fill('Typography gyp').join(' ');
+        expect(copy.getBoundingClientRect().height).to.equal(132);
+        expect(card.getBoundingClientRect().height).to.equal(132);
+        expect(image.getBoundingClientRect().height).to.equal(132);
+        await setViewport({ width: 1440, height });
+        expect(getComputedStyle(copy).padding).to.equal('24px');
+      } finally {
+        await setViewport({ width, height });
+      }
+    });
+
+    it('labels the card in the body face, 24px above it', async () => {
+      const { innerWidth: width, innerHeight: height } = window;
+      const block = document.querySelector('#card-link');
+      await init(block);
+      const label = getComputedStyle(block.querySelector('.related-content-card-label'));
+      try {
+        await setViewport({ width: 375, height });
+        expect([label.fontSize, label.lineHeight, label.marginBottom])
+          .to.deep.equal(['16px', '20px', '24px']);
+        await setViewport({ width: 1000, height });
+        expect([label.fontSize, label.lineHeight]).to.deep.equal(['18px', '24px']);
+        await setViewport({ width: 1440, height });
+        expect([label.fontSize, label.lineHeight]).to.deep.equal(['20px', '24px']);
+      } finally {
+        await setViewport({ width, height });
+      }
+    });
+
+    it('gives the meta and the pipe one colour, and flips the fixed greys in dark', async () => {
+      const block = document.querySelector('#card-link');
+      await init(block);
+      const meta = block.querySelector('.related-content-card-meta');
+      const pipe = block.querySelector('.related-content-card-separator');
+      expect(getComputedStyle(meta).color).to.equal('rgb(41, 41, 41)');
+      expect(getComputedStyle(pipe).color).to.equal(getComputedStyle(meta).color);
+      document.body.classList.add('dark');
+      try {
+        expect(getComputedStyle(meta).color).to.not.equal('rgb(41, 41, 41)');
+        expect(getComputedStyle(block.querySelector('.related-content-card-link'), '::after').borderTopColor)
+          .to.not.equal('rgb(198, 198, 198)');
+      } finally {
+        document.body.classList.remove('dark');
+      }
     });
 
     ['ja', 'ja-JP', 'ko', 'ko-KR', 'ar', 'en-US'].forEach((language) => {
@@ -187,13 +278,12 @@ describe('forge-related-content-card', () => {
         await init(block);
         const title = block.querySelector('h3');
         const style = getComputedStyle(title);
-        const weight = getComputedStyle(document.documentElement)
-          .getPropertyValue('--s2a-font-weight-adobe-clean-extrabold');
         expect(title.classList.contains('heading-6')).to.be.true;
         expect(block.querySelector('.related-content-card-eyebrow').classList.contains('eyebrow')).to.be.true;
-        if (weight) expect(style.fontWeight).to.equal(weight.trim());
-        expect(style.letterSpacing).to.be.oneOf(['0px', 'normal']);
-        expect(parseFloat(style.lineHeight)).to.be.closeTo(parseFloat(style.fontSize) * 1.25, 0.05);
+        expect(style.fontWeight).to.equal('900');
+        expect(style.letterSpacing).to.equal('-0.2px');
+        expect(style.fontSize).to.equal('16px');
+        expect(style.lineHeight).to.equal('18px');
         expect(style.webkitLineClamp).to.equal('2');
         expect(style.overflow).to.equal('hidden');
         expect(title.getBoundingClientRect().height)
@@ -222,6 +312,8 @@ describe('forge-related-content-card', () => {
       await new Promise((resolve) => { requestAnimationFrame(resolve); });
       expect(block.querySelector('.related-content-card-title').textContent).to.equal('Desktop title');
       expect(block.querySelectorAll('.related-content-card-link').length).to.equal(1);
+      expect(block.firstElementChild.matches('p.related-content-card-label')).to.be.true;
+      expect(block.querySelectorAll('.related-content-card-label').length).to.equal(1);
     } finally {
       await setViewport({ width, height });
     }

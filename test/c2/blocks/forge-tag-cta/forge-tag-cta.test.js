@@ -71,7 +71,11 @@ describe('Tag CTA', () => {
     expect(fetchStub.called).to.be.false;
   });
 
-  [[375, 24], [768, 36], [1024, 36], [1280, 36], [1440, 36]].forEach(([width, headingSize]) => {
+  // Viewport width, heading size and tracking: the heading scale of the article's section titles.
+  const headingScale = [
+    [375, 24, -0.48], [768, 32, -0.48], [1024, 32, -0.48], [1280, 48, -1.44], [1440, 48, -1.44],
+  ];
+  headingScale.forEach(([width, headingSize, tracking]) => {
     it(`aligns with the article column without adding an inset at ${width}px`, async () => {
       const originalViewport = { width: window.innerWidth, height: window.innerHeight };
       try {
@@ -88,8 +92,11 @@ describe('Tag CTA', () => {
         expect(block.querySelector('h2').getBoundingClientRect().left).to.equal(tags.left);
         const headingStyle = getComputedStyle(block.querySelector('h2'));
         expect(headingStyle.fontSize).to.equal(`${headingSize}px`);
-        expect(headingStyle.lineHeight).to.equal(`${headingSize * 1.25}px`);
-        expect(headingStyle.fontWeight).to.equal('800');
+        expect(headingStyle.lineHeight).to.equal(`${headingSize}px`);
+        expect(headingStyle.letterSpacing).to.equal(`${tracking}px`);
+        expect(headingStyle.fontWeight).to.equal('900');
+        expect(headingStyle.fontFamily).to.contain('Adobe Clean Display');
+        expect(headingStyle.marginBottom).to.equal('24px');
         expect(getComputedStyle(document.querySelector('.forge-tag-cta.multiple-rows')).maxWidth)
           .to.equal('800px');
       } finally {
