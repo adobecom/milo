@@ -281,6 +281,10 @@ main .dark {
   main {
     --grid-container-width: calc(100% - 2 * var(--forge-blog-page-margin-sm));
     --grid-margins-width: var(--forge-blog-page-margin-sm);
+
+    /* C2's grid widens its margins from 768px; the blog keeps the phone margin below 1024px. */
+    --grid-margin-width: var(--forge-blog-page-margin-sm);
+    --grid-margin-width-target: var(--forge-blog-page-margin-sm);
   }
 
   main .forge-blog-related-content .consonant-Wrapper-inner.consonant-Wrapper-inner {
