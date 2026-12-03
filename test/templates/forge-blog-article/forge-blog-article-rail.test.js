@@ -122,25 +122,31 @@ describe('forge-blog-article rail and page end', () => {
   it('runs the closing Aside edge to edge in black on the page grid', async () => {
     const inner = document.querySelector('[data-footer-promo] .aside-c2 .inner');
     const black = 'rgb(0, 0, 0)';
+    const actual = {};
+    const expected = {};
     for (const [width, padding, start, end] of [
       [375, '64px 24px 0px', 'auto', 'auto'],
-      [800, '80px 106px 0px', '1', 'span 5'],
+      [1023, '64px 24px 0px', 'auto', 'auto'],
+      [1024, '80px 106px 0px', '1', 'span 5'],
       [1440, '128px 128px 0px', '2', 'span 4'],
+      [1441, '128px 160px 0px', '2', 'span 4'],
       [1920, '128px 160px 0px', '2', 'span 4'],
     ]) {
       await setViewport({ width, height: 800 });
-      expect([
+      actual[width] = [
         ...pick(inner, ['padding', 'borderTopLeftRadius', 'backgroundColor']),
         getComputedStyle(inner.querySelector('.background')).borderTopLeftRadius,
-        ...(width < 768 ? ['auto', 'auto'] : pick(inner.querySelector('.foreground'), ['gridColumnStart', 'gridColumnEnd'])),
-      ], `at ${width}px`).to.deep.equal([padding, '0px', black, '0px', start, end]);
+        ...(width < 1024 ? ['auto', 'auto'] : pick(inner.querySelector('.foreground'), ['gridColumnStart', 'gridColumnEnd'])),
+      ];
+      expected[width] = [padding, '0px', black, '0px', start, end];
     }
+    expect(actual).to.deep.equal(expected);
   });
 
-  it('leaves 24px under the last block on phones, 48px from 768 and 80px from 1920', async () => {
+  it('leaves 24px under the last block on phones, 48px from 1024 and 80px from 1441', async () => {
     const end = document.querySelector('main > .blog-article-end');
     const [text, last] = end.querySelectorAll('.content > p');
-    for (const [width, space] of [[375, '24px'], [800, '48px'], [1440, '48px'], [1920, '80px']]) {
+    for (const [width, space] of [[375, '24px'], [1023, '24px'], [1024, '48px'], [1440, '48px'], [1441, '80px'], [1920, '80px']]) {
       await setViewport({ width, height: 800 });
       expect(getComputedStyle(end).paddingBottom, `at ${width}px`).to.equal(space);
       expect(end.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom, `at ${width}px`).to.equal(parseFloat(space));
