@@ -1500,6 +1500,35 @@ describe('forge-blog-header author layout', () => {
       expect([endStyle.fontSize, endStyle.lineHeight]).to.deep.equal(eyebrowType);
     });
   });
+
+  const dates = { 'publication-date': '2026-10-28', 'updated-date': '2026-11-03' };
+  const longStart = { 'eyebrow-start': 'Published October 28, 2026 by the Adobe for Business editorial team' };
+  [
+    ['dates', 375, dates, 'either'],
+    ['a long authored start', 375, longStart, 'next line'],
+    ['a long authored start', 320, longStart, 'next line'],
+    ['dates', 1440, dates, 'same line'],
+  ].forEach(([name, width, metadata, readTimeLine]) => {
+    it(`never splits the read time with ${name} at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      Object.entries(metadata).forEach(([key, value]) => setMetadata(key, value));
+      setMetadata('eyebrow-end', '9 min read');
+      const { block } = buildBlock({ link: false });
+      await init(block);
+      const eyebrow = block.querySelector('.blog-header-eyebrow');
+      const start = block.querySelector('.blog-header-eyebrow-start').getBoundingClientRect();
+      const endPart = block.querySelector('.blog-header-eyebrow-end');
+      const end = endPart.getBoundingClientRect();
+      expect(end.height).to.equal(parseFloat(getComputedStyle(endPart).lineHeight));
+      expect(eyebrow.scrollWidth).to.be.at.most(eyebrow.clientWidth);
+      if (readTimeLine === 'next line') {
+        // The read time wraps whole to the start of the next line, with no gap between lines.
+        expect(end.left).to.equal(start.left);
+        expect(end.top).to.equal(start.bottom);
+      }
+      if (readTimeLine === 'same line') expect(end.top).to.equal(start.top);
+    });
+  });
 });
 
 describe('forge-blog-header section dividers', () => {

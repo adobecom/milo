@@ -20,17 +20,23 @@
   padding-block-end: calc(var(--forge-blog-frame-space, var(--s2a-spacing-lg)) + var(--forge-blog-sheet-overlap, var(--s2a-spacing-xl)));
   color: var(--s2a-color-content-default);
 
-  /* The whole line is 64% black (content-subtle). Nested so the colour beats C2's eyebrow class on the spans. */
+  /* The whole line is 64% black (content-subtle). Nested so the colour beats C2's eyebrow class on the spans.
+     On a narrow screen the read time wraps whole onto a second line, with no extra space between the lines. */
   .blog-header-eyebrow {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--s2a-spacing-xs);
+    gap: 0 var(--s2a-spacing-xs);
     margin: 0;
     color: var(--s2a-color-content-subtle);
 
     .blog-header-eyebrow-start,
     .blog-header-eyebrow-end {
       color: var(--s2a-color-content-subtle);
+    }
+
+    .blog-header-eyebrow-end {
+      white-space: nowrap;
     }
 
     .blog-header-eyebrow-start + .blog-header-eyebrow-end::before {
