@@ -40,33 +40,9 @@ function getAuthoredConfig(block) {
   return authoredConfigs.get(block);
 }
 
-// replaceKey returns the key with spaces for dashes when no placeholder sheet has the row.
-async function getLabel(key, fallback) {
-  const label = await replaceKey(key, getConfig());
-  return label === key.replaceAll('-', ' ') ? fallback : label;
-}
-
 function isUniqueId(id, heading) {
   return document.getElementById(id) === heading
     && document.querySelectorAll(`#${CSS.escape(id)}`).length === 1;
-}
-
-// A section anchor (section-metadata) can repeat the id of a heading inside it. The first
-// element keeps the id, so a link to it still lands there; a later heading gets a suffix.
-function dedupeHeadingIds(sections) {
-  sections.forEach((section) => {
-    section.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]').forEach((heading) => {
-      if (document.getElementById(heading.id) === heading) return;
-      const baseId = heading.id;
-      let suffix = 1;
-      let id = `${baseId}-${suffix}`;
-      while (document.getElementById(id)) {
-        suffix += 1;
-        id = `${baseId}-${suffix}`;
-      }
-      heading.id = id;
-    });
-  });
 }
 
 // The space the sticking navigation takes from the page: the bar's height while it floats,
@@ -245,11 +221,8 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
   // Resizing the page inside a ResizeObserver callback logs a "ResizeObserver loop" error,
   // so reserve space as soon as the panel's content changes, before the browser lays it out.
   const panelChangeObserver = new MutationObserver(reserve);
-  // Only what can change the panel's size: the current-section state (aria-current,
-  // aria-expanded) changes on every scroll past a heading and must not re-measure the page.
   panelChangeObserver.observe(panel, {
     attributes: true,
-    attributeFilter: ['class', 'hidden', 'style'],
     characterData: true,
     childList: true,
     subtree: true,
@@ -308,8 +281,8 @@ function addCollapseControl(list, label, collapsed, nav) {
     const open = !collapsible || expanded[getState()];
     const focusedElement = document.activeElement;
     const visibleItem = open ? items[0] : items[activeIndex];
-    if (button.hidden !== !collapsible) button.hidden = !collapsible;
-    if (visibleItem.hidden) visibleItem.hidden = false;
+    button.hidden = !collapsible;
+    visibleItem.hidden = false;
     if (button.parentElement !== visibleItem) {
       visibleItem.append(button);
       if (focusedElement === button && !button.hidden) button.focus({ preventScroll: true });
@@ -322,10 +295,7 @@ function addCollapseControl(list, label, collapsed, nav) {
       visibleItem.querySelector('a').focus({ preventScroll: true });
     }
     button.setAttribute('aria-expanded', String(open));
-    items.forEach((item, index) => {
-      const hidden = !open && index !== activeIndex;
-      if (item.hidden !== hidden) item.hidden = hidden;
-    });
+    items.forEach((item, index) => { item.hidden = !open && index !== activeIndex; });
   };
   button.addEventListener('click', () => {
     const state = getState();
@@ -355,7 +325,6 @@ function addCollapseControl(list, label, collapsed, nav) {
       render();
     },
     setActiveIndex(index) {
-      if (index === activeIndex) return;
       activeIndex = index;
       render();
     },
@@ -426,7 +395,6 @@ export default async function init(el) {
 
   const articleSections = getArticleSections(headerSection, el);
   addHeadingClasses(articleSections);
-  dedupeHeadingIds(articleSections);
   const headings = articleSections.flatMap((section) => (
     [...section.querySelectorAll(SECTION_HEADINGS)]
   )).filter((heading) => (
@@ -481,9 +449,7 @@ export default async function init(el) {
     list.append(createTag('li', null, link));
   });
 
-  // The toggle names what it opens; aria-expanded says whether it is open.
-  const toggleLabel = await getLabel('blog-all-sections', 'All sections');
-  const collapseControls = addCollapseControl(list, toggleLabel, el.classList.contains('collapsed'), nav);
+  const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'), nav);
   // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.forge-blog-related-content')
     || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')

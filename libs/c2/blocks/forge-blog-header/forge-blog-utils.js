@@ -64,31 +64,17 @@ function getWordCounter(locale) {
   return (text) => [...segmenter.segment(text)].filter((segment) => segment.isWordLike).length;
 }
 
-const READING_TIME_EXCLUDE = '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
-  + 'script, style, template, nav, [hidden], [aria-hidden="true"]';
-const WORD_BREAKS = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TD', 'TH', 'BR']);
+export function getReadingTime(main) {
+  const content = main.cloneNode(true);
 
-// Walks the text in place: cloning a whole article to count it costs a second DOM.
-export function getReadingTime(main, exclude) {
-  const skip = exclude ? `${READING_TIME_EXCLUDE}, ${exclude}` : READING_TIME_EXCLUDE;
-  const walker = main.ownerDocument.createTreeWalker(
-    main,
-    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
-    {
-      acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && node.matches(skip)
-        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-    },
-  );
-  const parts = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    // A block element ends a word where it starts and where it ends.
-    if (WORD_BREAKS.has(node.tagName) || WORD_BREAKS.has(node.previousSibling?.tagName)) {
-      parts.push(' ');
-    }
-    if (node.nodeType === Node.TEXT_NODE) parts.push(node.data);
-  }
+  content.querySelectorAll(
+    '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
+    + 'script, style, template, nav, [hidden], [aria-hidden="true"]',
+  ).forEach((element) => element.remove());
+  content.querySelectorAll('div, p, h1, h2, h3, h4, h5, h6, li, td, th, br')
+    .forEach((element) => element.after(' '));
 
-  const wordCount = getWordCounter(getConfig().locale?.ietf)(parts.join(''));
+  const wordCount = getWordCounter(getConfig().locale?.ietf)(content.textContent);
 
   // Match Milo's reading-time block: 200 words/minute
   return Math.ceil(wordCount / 200);

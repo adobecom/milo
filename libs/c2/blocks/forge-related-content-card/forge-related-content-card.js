@@ -61,8 +61,9 @@ function getLinkedPicture(meta, doc, articleUrl) {
 
 // Counted as the linked article's own header counts it, so the two agree; at least one minute.
 async function getLinkedReadingTime(doc, config) {
-  const main = doc.querySelector('main') || doc.body;
-  return getReadingTimeText(Math.max(getReadingTime(main, LINKED_READING_TIME_EXCLUDE), 1), config);
+  const main = (doc.querySelector('main') || doc.body).cloneNode(true);
+  main.querySelectorAll(LINKED_READING_TIME_EXCLUDE).forEach((el) => el.remove());
+  return getReadingTimeText(Math.max(getReadingTime(main), 1), config);
 }
 
 async function fetchLinkedData(link, config) {

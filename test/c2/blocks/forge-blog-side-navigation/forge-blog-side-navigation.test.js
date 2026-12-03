@@ -128,21 +128,6 @@ describe('forge-blog-side-navigation section list', () => {
       .to.deep.equal(['First', 'Rich', 'Aside', 'Last']);
   });
 
-  it('suffixes a heading id that repeats its section anchor', async () => {
-    const { main, block } = buildArticle('<h2 id="plan">Plan</h2><h3 id="risks">Risks</h3>');
-    const section = main.querySelector(':scope > .section:last-child');
-    section.id = 'risks';
-    section.insertAdjacentHTML('beforebegin', '<div class="section" id="plan"><div class="content"><p>Intro</p></div></div>');
-    await init(block);
-    expect(document.querySelectorAll('#risks')).to.have.length(1);
-    expect(document.getElementById('risks')).to.equal(section);
-    expect(section.querySelector('h3').id).to.equal('risks-1');
-    // The section anchor comes first, so the heading after it yields.
-    expect(document.querySelectorAll('#plan')).to.have.length(1);
-    expect(main.querySelector('h2').id).to.equal('plan-1');
-    expect(block.querySelector('nav a').getAttribute('href')).to.equal('#plan-1');
-  });
-
   describe('authored jump labels', () => {
     let previousLana;
 
@@ -263,7 +248,7 @@ describe('forge-blog-side-navigation section list', () => {
           const targets = ['#overview', '#second', '#third', '#next-steps'];
           expect(block.querySelector('.blog-side-navigation-panel > p > strong').textContent).to.equal('JUMP TO SECTION');
           expect(block.querySelector('nav').getAttribute('aria-label')).to.equal('JUMP TO SECTION');
-          expect(block.querySelector('button').getAttribute('aria-label')).to.equal('All sections');
+          expect(block.querySelector('button').getAttribute('aria-label')).to.equal('JUMP TO SECTION');
           expect([...block.querySelectorAll('nav a')].map((link) => link.textContent))
             .to.deep.equal(labels);
           expect([...block.querySelectorAll('nav a')].map((link) => link.getAttribute('href')))
@@ -1752,7 +1737,7 @@ describe('forge-blog-side-navigation section list', () => {
           .getAttribute('aria-hidden')).to.equal('true');
         expect(items.every((item) => !item.hidden)).to.equal(true);
         expect(button.hasAttribute('aria-controls')).to.equal(false);
-        expect(button.getAttribute('aria-label')).to.equal('All sections');
+        expect(button.getAttribute('aria-label')).to.equal('JUMP TO SECTION');
         media.matches = false;
         media.dispatchEvent(new Event('change'));
         expect(button.hidden).to.equal(false);
@@ -1806,7 +1791,7 @@ describe('forge-blog-side-navigation section list', () => {
       expect(block.querySelector('.blog-side-navigation-panel > p > strong').textContent).to.equal(label);
       expect(block.querySelector('nav').getAttribute('aria-label')).to.equal(label);
       const button = block.querySelector('button');
-      expect(button.getAttribute('aria-label')).to.equal('All sections');
+      expect(button.getAttribute('aria-label')).to.equal(label);
       expect(button.getAttribute('aria-expanded')).to.equal('false');
       expect([...block.querySelectorAll('nav a')].map((link) => link.textContent))
         .to.deep.equal(['First', 'Second', 'Third', 'Fourth']);

@@ -175,7 +175,8 @@ function fetchAuthorProfile(profileUrl) {
         const url = new URL(profileUrl);
         url.search = '';
         url.hash = '';
-        url.pathname = `${url.pathname}.plain.html`;
+        // Pages publish lowercase; fetch an authored "/authors/Jane-Doe" as C1 does.
+        url.pathname = `${url.pathname.toLowerCase()}.plain.html`;
         const resp = await fetch(url.href);
         if (!resp.ok) {
           logError(`author profile responded ${resp.status} for ${profileUrl}`);
@@ -192,21 +193,6 @@ function fetchAuthorProfile(profileUrl) {
     })());
   }
   return profileCache.get(profileUrl);
-}
-
-// The avatar shows at 64px; ask the media bus for a 2x rendition, not the authored 2000px one.
-const AVATAR_WIDTH = 128;
-
-function sizeAvatar(media) {
-  if (!media) return media;
-  const elements = media.tagName === 'IMG' ? [media] : media.querySelectorAll('source, img');
-  elements.forEach((element) => ['src', 'srcset'].forEach((name) => {
-    const value = element.getAttribute(name);
-    if (value?.includes('width=')) {
-      element.setAttribute(name, value.replace(/([?&])width=\d+/g, `$1width=${AVATAR_WIDTH}`));
-    }
-  }));
-  return media;
 }
 
 function defaultAvatar() {
@@ -241,14 +227,8 @@ function createNameEl(name, href) {
 function getAuthorHref(href) {
   if (!href) return null;
   try {
-    const url = new URL(href, window.location.href);
-    if (url.protocol === 'https:' || url.protocol === 'http:') {
-      // Author pages are published lowercase; an authored "/authors/Jane-Doe" would 404.
-      const { pathname } = url;
-      if (pathname === pathname.toLowerCase()) return href;
-      url.pathname = pathname.toLowerCase();
-      return url.href;
-    }
+    const { protocol } = new URL(href, window.location.href);
+    if (protocol === 'https:' || protocol === 'http:') return href;
   } catch (e) {
     logError(`invalid author profile URL: ${e.message}`);
     return null;
@@ -272,7 +252,7 @@ async function loadAuthorProfile(profileUrl, data, avatar, info, linkEnabled) {
       logError(`author profile image is invalid for ${profileUrl}`);
     } else {
       img?.classList.add('blog-header-avatar');
-      avatar.replaceChildren(sizeAvatar(clone));
+      avatar.replaceChildren(clone);
     }
   }
   if (data.needsName && profile.name) {
@@ -325,7 +305,7 @@ function decorateAuthor(data, authorLinkEnabled) {
 
   setAuthorMeta(info, details);
 
-  avatar.append(sizeAvatar(picture) || defaultAvatar());
+  avatar.append(picture || defaultAvatar());
   const enrichDetails = authorLinkEnabled && (!details[0] || !details[1]);
   if (href && (!picture || needsName || enrichDetails)) {
     const profileUrl = resolveUrl(href, window.location.href);
