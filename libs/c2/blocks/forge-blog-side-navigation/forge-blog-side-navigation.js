@@ -1,11 +1,13 @@
 import { createTag, getConfig, loadBlock, MILO_EVENTS, scrollToHashedElement } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
-import { getBlogSections } from '../forge-blog-header/forge-blog-header.js';
+import { getBlogSections } from '../forge-blog-header/forge-blog-utils.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
 const pendingInitializations = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
+// Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
+const SCROLL_GAP = 24;
 
 function getAuthoredConfig(block) {
   if (!authoredConfigs.has(block)) {
@@ -46,7 +48,7 @@ function scrollToSection(heading, block) {
     ? 'instant' : 'smooth';
   const nav = block.querySelector('nav');
   const offset = (getComputedStyle(nav).position === 'sticky'
-    ? nav.getBoundingClientRect().height : 0) + 24;
+    ? nav.getBoundingClientRect().height : 0) + SCROLL_GAP;
   // Kept author ids need not be valid selectors (e.g. "2024-trends"); escape before the lookup.
   const hash = `#${encodeURIComponent(CSS.escape(heading.id))}`;
   return scrollToHashedElement(hash, document, behavior, offset);
@@ -81,8 +83,8 @@ function addHeadingClasses(sections) {
 
 function unmarkArticle(main, block) {
   markArticle(main, []);
-  block.style.removeProperty('--blog-side-navigation-track-size');
-  ['--blog-side-navigation-height', '--blog-side-navigation-block-size', '--blog-side-navigation-overflow-size']
+  block.style.removeProperty('--forge-blog-side-navigation-track-size');
+  ['--forge-blog-side-navigation-height', '--forge-blog-side-navigation-block-size', '--forge-blog-side-navigation-overflow-size']
     .forEach((name) => main.style.removeProperty(name));
 }
 
@@ -121,7 +123,7 @@ function trackActiveSection(block, headings, collapseControls) {
       const style = getComputedStyle(jumpNavigation);
       stickyTop = style.position === 'sticky' ? parseFloat(style.top) || 0 : undefined;
       const height = stickyTop === undefined ? 0 : jumpNavigation.getBoundingClientRect().height;
-      main.style.setProperty('--blog-side-navigation-height', `${height}px`);
+      main.style.setProperty('--forge-blog-side-navigation-height', `${height}px`);
       headingTops = headings.map((heading) => heading.getBoundingClientRect().top + scrollTop);
       scrollMargin = parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0;
       measure = false;
@@ -159,9 +161,9 @@ function trackActiveSection(block, headings, collapseControls) {
       return total + child.offsetHeight
         + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
     }, 0) : 0;
-    setSize(main, '--blog-side-navigation-block-size', size);
+    setSize(main, '--forge-blog-side-navigation-block-size', size);
     const end = main.querySelector(':scope > .blog-article-end') || navSection;
-    const overflow = parseFloat(main.style.getPropertyValue('--blog-side-navigation-overflow-size')) || 0;
+    const overflow = parseFloat(main.style.getPropertyValue('--forge-blog-side-navigation-overflow-size')) || 0;
     const navBottom = navSection.getBoundingClientRect().bottom;
     const articleHeight = end.getBoundingClientRect().bottom - overflow - navBottom;
     let panelBottom = 0;
@@ -171,8 +173,8 @@ function trackActiveSection(block, headings, collapseControls) {
       panelBottom = trackTop + panel.offsetTop + panel.offsetHeight;
     }
     const extra = Math.max(0, panelBottom - articleHeight);
-    setSize(main, '--blog-side-navigation-overflow-size', extra);
-    setSize(block, '--blog-side-navigation-track-size', Math.max(0, articleHeight + extra));
+    setSize(main, '--forge-blog-side-navigation-overflow-size', extra);
+    setSize(block, '--forge-blog-side-navigation-track-size', Math.max(0, articleHeight + extra));
   };
   const resize = () => {
     reserve();
@@ -278,15 +280,15 @@ function addCollapseControl(list, label, collapsed) {
   };
 }
 
-export default async function init(block) {
-  sectionTrackers.get(block)?.();
-  const main = block.closest('main');
+export default async function init(el) {
+  sectionTrackers.get(el)?.();
+  const main = el.closest('main');
   if (!main?.querySelector('.forge-blog-header')) {
     window.lana?.log('Blog side navigation requires a blog header.', {
       tags: 'forge-blog-side-navigation',
       severity: 'warning',
     });
-    block.hidden = true;
+    el.hidden = true;
     return;
   }
 
@@ -294,60 +296,60 @@ export default async function init(block) {
   if (main.querySelector(':scope > .section[data-status="pending"]')) {
     // Place the article sections now, while they are still hidden, so they reveal in their
     // final column instead of jumping once the navigation is ready.
-    block.classList.add('is-pending');
-    const pendingSections = getArticleSections(headerSection, block);
+    el.classList.add('is-pending');
+    const pendingSections = getArticleSections(headerSection, el);
     markArticle(main, pendingSections);
     // Size the headings before the sections reveal, not after the navigation initializes.
     addHeadingClasses(pendingSections);
-    if (pendingInitializations.has(block)) return;
+    if (pendingInitializations.has(el)) return;
     const retry = () => {
-      pendingInitializations.delete(block);
-      if (!block.isConnected) return;
-      init(block).catch((error) => {
+      pendingInitializations.delete(el);
+      if (!el.isConnected) return;
+      init(el).catch((error) => {
         window.lana?.log(`Blog side navigation failed to initialize: ${error.message}`, {
           tags: 'forge-blog-side-navigation',
           severity: 'error',
         });
       });
     };
-    pendingInitializations.set(block, retry);
+    pendingInitializations.set(el, retry);
     document.addEventListener(MILO_EVENTS.DEFERRED, retry, { once: true });
     return;
   }
 
-  const pendingRetry = pendingInitializations.get(block);
+  const pendingRetry = pendingInitializations.get(el);
   if (pendingRetry) {
     document.removeEventListener(MILO_EVENTS.DEFERRED, pendingRetry);
-    pendingInitializations.delete(block);
+    pendingInitializations.delete(el);
   }
 
-  const articleSections = getArticleSections(headerSection, block);
+  const articleSections = getArticleSections(headerSection, el);
   addHeadingClasses(articleSections);
   const headings = articleSections.flatMap((section) => (
     [...section.querySelectorAll(':scope > .content h2')]
   )).filter((heading) => (
     heading.textContent.trim()
     && !heading.closest('.forge-blog-header, nav, .fragment, [hidden], [aria-hidden="true"]')
-    && block.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
+    && el.compareDocumentPosition(heading) === Node.DOCUMENT_POSITION_FOLLOWING
   ));
-  const { heading: authoredHeading, labels } = getAuthoredConfig(block);
-  delete block.dataset.failed;
-  delete block.dataset.reason;
+  const { heading: authoredHeading, labels } = getAuthoredConfig(el);
+  delete el.dataset.failed;
+  delete el.dataset.reason;
   if (labels.some(Boolean) && labels.length > headings.length) {
     const message = `Blog side navigation: ${labels.length} list items for ${headings.length} headings. `
       + 'Extra items have no destination heading and are ignored. Remove the extra items.';
     window.lana?.log(message, { tags: 'forge-blog-side-navigation', severity: 'warning' });
     if (getConfig().env?.name !== 'prod') {
-      block.dataset.failed = 'true';
-      block.dataset.reason = message;
+      el.dataset.failed = 'true';
+      el.dataset.reason = message;
     }
   }
 
   if (!headings.length) {
-    block.classList.remove('is-pending');
-    unmarkArticle(main, block);
-    block.hidden = block.dataset.failed !== 'true';
-    if (!block.hidden) block.replaceChildren();
+    el.classList.remove('is-pending');
+    unmarkArticle(main, el);
+    el.hidden = el.dataset.failed !== 'true';
+    if (!el.hidden) el.replaceChildren();
     return;
   }
 
@@ -377,42 +379,43 @@ export default async function init(block) {
     list.append(createTag('li', null, link));
   });
 
-  const collapseControls = addCollapseControl(list, label, block.classList.contains('collapsed'));
+  const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'));
   // Related content can sit beside the navigation in its own section, as the C1 block finds it.
-  const relatedContent = block.querySelector('.forge-blog-related-content')
-    || block.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
+  const relatedContent = el.querySelector('.forge-blog-related-content')
+    || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
     || articleSections.map((section) => section.querySelector('.forge-blog-related-content')).find(Boolean);
   nav.append(list);
   const title = createTag('strong');
   title.textContent = label;
   const panel = createTag('div', { class: 'blog-side-navigation-panel' }, [createTag('p', null, title), nav]);
-  block.replaceChildren(panel);
-  block.hidden = false;
-  block.classList.remove('is-pending');
+  el.replaceChildren(panel);
+  el.hidden = false;
+  el.classList.remove('is-pending');
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
-  const sectionTracker = trackActiveSection(block, headings, collapseControls);
-  [...list.querySelectorAll(':scope > li > a')].forEach((link, index) => {
+  const sectionTracker = trackActiveSection(el, headings, collapseControls);
+  const links = [...list.querySelectorAll(':scope > li > a')];
+  nav.addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+    const index = links.indexOf(link);
+    if (index < 0 || event.button !== 0 || event.metaKey || event.ctrlKey
+      || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     const heading = headings[index];
-    link.addEventListener('click', (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey
-        || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
-        sectionTracker.setActiveIndex(index);
-        collapseControls.collapse();
-        // Release the space the open list reserved before measuring the scroll target.
-        sectionTracker.reserve();
-      }
-      if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
-      scrollToSection(heading, block).then(() => {
-        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-        heading.focus({ preventScroll: true });
-      }).catch((error) => {
-        window.lana?.log(`Blog section scroll failed: ${error.message}`, {
-          tags: 'forge-blog-side-navigation',
-          severity: 'error',
-        });
+    if (collapseControls && !window.matchMedia('(width >= 768px)').matches) {
+      sectionTracker.setActiveIndex(index);
+      collapseControls.collapse();
+      // Release the space the open list reserved before measuring the scroll target.
+      sectionTracker.reserve();
+    }
+    if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
+    scrollToSection(heading, el).then(() => {
+      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }).catch((error) => {
+      window.lana?.log(`Blog section scroll failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
       });
     });
   });
@@ -431,5 +434,5 @@ export default async function init(block) {
     // A malformed fragment links to no heading.
   }
   const linkedHeading = linkedId && headings.find((heading) => heading.id === linkedId);
-  if (linkedHeading) await scrollToSection(linkedHeading, block);
+  if (linkedHeading) await scrollToSection(linkedHeading, el);
 }

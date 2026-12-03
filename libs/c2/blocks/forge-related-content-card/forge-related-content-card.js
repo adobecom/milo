@@ -1,6 +1,6 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
-import { replaceKey } from '../../../features/placeholders.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
+import { copyMedia, getHeadingLevel, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
 
 // Elements excluded from the fetched article's reading-time word count.
 const READING_TIME_EXCLUDE = [
@@ -23,14 +23,6 @@ function getTextLength(node, segmenter) {
     }
   }
   return textLength;
-}
-
-async function getReadingTimeText(textLength, config = getConfig()) {
-  const readingSpeed = 200; // Assume that the average reader reads 200 words per minute
-  const readingTime = Math.ceil(textLength / readingSpeed);
-  const placeholderKey = (readingTime > 1) ? '5-min-read' : '1-min-read';
-  const format = await replaceKey(placeholderKey, config);
-  return format.replace(/\d+/, readingTime);
 }
 
 function logError(message) {
@@ -62,41 +54,6 @@ function formatDate(value, config) {
 function formatCategory(tag) {
   const slug = tag.split('/').pop().replace(/-/g, ' ').trim();
   return slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : '';
-}
-
-// Resolve relative image URLs against the fetched article URL.
-// Media from a fetched document is copied rather than cloned: only these attributes reach the
-// page, so no inline handler, style or unexpected element from that document comes along.
-const MEDIA_ATTRIBUTES = {
-  PICTURE: [],
-  SOURCE: ['type', 'media', 'srcset', 'sizes'],
-  IMG: ['src', 'srcset', 'sizes', 'alt', 'width', 'height', 'loading'],
-};
-
-function resolveMediaUrl(name, value, baseUrl) {
-  if (name === 'src') return new URL(value, baseUrl).href;
-  if (name !== 'srcset') return value;
-  return value.split(',').map((part) => {
-    const [url, descriptor] = part.trim().split(/\s+/);
-    if (!url) return part.trim();
-    return `${new URL(url, baseUrl).href}${descriptor ? ` ${descriptor}` : ''}`;
-  }).join(', ');
-}
-
-// Throws on a URL that cannot be resolved.
-export function copyMedia(media, baseUrl) {
-  const names = MEDIA_ATTRIBUTES[media.tagName];
-  if (!names) return null;
-  const copy = createTag(media.tagName.toLowerCase());
-  names.forEach((name) => {
-    const value = media.getAttribute(name);
-    if (value !== null) copy.setAttribute(name, resolveMediaUrl(name, value, baseUrl));
-  });
-  if (media.tagName === 'PICTURE') {
-    copy.append(...[...media.querySelectorAll(':scope > source, :scope > img')]
-      .map((child) => copyMedia(child, baseUrl)));
-  }
-  return copy;
 }
 
 function getCardMetadata(doc) {
@@ -136,7 +93,8 @@ async function getReadingTime(doc, config) {
   const segmenter = /^ja(?:-|$)/i.test(config.locale?.ietf)
     ? new Intl.Segmenter(config.locale.ietf, { granularity: 'word' }) : null;
   const words = Math.max(getTextLength(clone, segmenter), 1);
-  return getReadingTimeText(words, config);
+  // 200 words per minute, as in the header.
+  return getReadingTimeText(Math.ceil(words / 200), config);
 }
 
 async function fetchLinkedData(link, config) {
@@ -206,11 +164,11 @@ function textTag(tag, attrs, text) {
 }
 
 function buildCard({
-  navHref, picture, title, date, readingTime, category,
+  navHref, picture, title, date, readingTime, category, level,
 }) {
   const copy = createTag('div', { class: 'related-content-card-copy' });
   if (date) copy.append(textTag('p', { class: 'related-content-card-eyebrow eyebrow' }, date));
-  copy.append(textTag('h3', { class: 'related-content-card-title heading-6' }, title));
+  copy.append(textTag(`h${level}`, { class: 'related-content-card-title heading-6' }, title));
 
   if (readingTime || category) {
     const meta = createTag('p', { class: 'related-content-card-meta' });
@@ -234,14 +192,14 @@ function buildCard({
   return createTag('a', attrs, children);
 }
 
-function decorate(container, block, config, linkedData) {
+function decorate(container, root, config, linkedData) {
   const authored = getAuthoredData(container);
   const linked = linkedData.get(authored.link?.href) || null;
   const title = authored.title || linked?.title || '';
 
   if (!title) {
     if (!authored.link) logError('no title and no link could be resolved');
-    block.classList.add('related-content-card-unresolved');
+    root.classList.add('related-content-card-unresolved');
     return;
   }
 
@@ -252,20 +210,22 @@ function decorate(container, block, config, linkedData) {
     date: formatDate(authored.date || linked?.date || '', config),
     readingTime: authored.readingTime || linked?.readingTime || '',
     category: authored.category || linked?.category || '',
+    // An h1-h6 variant sets the title level (default h3); a heading-N variant sets its look.
+    level: getHeadingLevel(root),
   });
 
   container.replaceChildren(card);
 }
 
-export default async function init(block) {
+export default async function init(el) {
   const config = getConfig();
-  block.classList.add('container');
+  el.classList.add('container');
   // Viewport content is decorated synchronously, so fetch the linked articles up front: the
   // first link of each row, which is the link a viewport container's card resolves.
-  const links = [...new Map([...block.children]
+  const links = [...new Map([...el.children]
     .map((row) => getAuthoredData(row).link).filter(Boolean)
     .map((link) => [link.href, link])).values()];
   const linkedData = new Map(await Promise.all(links
     .map(async (link) => [link.href, await fetchLinkedData(link, config)])));
-  decorateViewportContent(block, (container) => decorate(container, block, config, linkedData));
+  decorateViewportContent(el, (container, root) => decorate(container, root, config, linkedData));
 }

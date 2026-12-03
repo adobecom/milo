@@ -1,12 +1,10 @@
 import {
-  createTag, getConfig, getFederatedContentRoot, getMetadata, loadBlock, MILO_EVENTS,
+  createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
+  MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
-import { decorateBlockText } from '../../../utils/decorate.js';
-import { replaceKey } from '../../../features/placeholders.js';
-import { copyMedia } from '../forge-related-content-card/forge-related-content-card.js';
-
-const SHARE_MODAL_ID = 'blog-share-modal';
-const PREVIEW_PARAMS = ['milolibs', 'martech', 'mep', 'georouting'];
+import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
+import { buildShareButton } from './forge-blog-share.js';
+import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText } from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
   'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
@@ -14,36 +12,6 @@ const SOCIAL_PLATFORMS = {
   'x.com': { name: 'X', icon: 'twitter' },
   'facebook.com': { name: 'Facebook', icon: 'facebook' },
   'instagram.com': { name: 'Instagram', icon: 'instagram' },
-};
-
-const SHARE_PLATFORMS = {
-  x: {
-    icon: 'twitter',
-    href: (url, title) => `https://x.com/share?&url=${url}&text=${title}`,
-    popup: true,
-  },
-  email: {
-    icon: 'email',
-    href: (url, title) => `mailto:?subject=${title}&body=${url}`,
-  },
-  linkedin: {
-    icon: 'linkedin',
-    href: (url) => `https://www.linkedin.com/sharing/share-offsite/?url=${url}`,
-    popup: true,
-  },
-  copy: { icon: 'link' },
-};
-const DEFAULT_PLATFORMS = Object.keys(SHARE_PLATFORMS);
-
-const SHARE_LABEL_KEYS = {
-  heading: 'blog-share-post',
-  close: 'blog-share-close',
-  x: 'blog-share-x',
-  email: 'blog-share-email',
-  linkedin: 'blog-share-linkedin',
-  copy: 'blog-share-copy-link',
-  copied: 'blog-share-link-copied',
-  copyError: 'blog-share-copy-error',
 };
 
 function logError(message) {
@@ -148,22 +116,6 @@ function injectBlogSchema(type, schema) {
   script.textContent = JSON.stringify({ '@context': 'https://schema.org', ...schema });
 }
 
-export function getReadingTime(main) {
-  const content = main.cloneNode(true);
-
-  content.querySelectorAll(
-    '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
-    + 'script, style, template, nav, [hidden], [aria-hidden="true"]',
-  ).forEach((element) => element.remove());
-  content.querySelectorAll('div, p, h1, h2, h3, h4, h5, h6, li, td, th, br')
-    .forEach((element) => element.after(' '));
-
-  const wordCount = (content.textContent.match(/\S+/g) || []).length;
-
-  // Match Milo's reading-time block: 200 words/minute
-  return Math.ceil(wordCount / 200);
-}
-
 /* Author profile resolution */
 
 const profileCache = new Map();
@@ -183,9 +135,8 @@ function getProfileData(doc, profileUrl) {
     !row.querySelector('picture, img')
     && !/^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/.test(row.textContent.trim())
   ));
-  const socialIndex = rows.findIndex((row) => [...row.querySelectorAll('a')].some((link) => (
-    /(?:linkedin|twitter|x|facebook|instagram)\.com/.test(link.getAttribute('href'))
-  )));
+  const socialIndex = rows.findIndex((row) => [...row.querySelectorAll('a')]
+    .some((link) => resolveSocialPlatform(link.href)));
   const [nameRow, titleRow] = socialIndex < 0 ? rows : rows.slice(0, socialIndex);
   const companyRow = socialIndex < 0
     ? rows[5] || rows[4]
@@ -272,21 +223,6 @@ function getAuthorHref(href) {
   logError('unsupported author profile URL protocol');
   return null;
 }
-
-// Dynamic so icons.js stays off the critical path; callers size span.icon in CSS.
-async function loadIconSpans(spans) {
-  const { default: loadIcons } = await import('../../../features/icons/icons.js');
-  await loadIcons(spans);
-  return spans.map((span) => {
-    const svg = span.querySelector('svg');
-    if (!svg) return null;
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    return span;
-  });
-}
-
-const iconSpan = (name) => createTag('span', { class: `icon icon-${name}` });
 
 async function loadAuthorProfile(profileUrl, data, avatar, info) {
   const profile = await fetchAuthorProfile(profileUrl);
@@ -379,10 +315,7 @@ async function buildEyebrow(config, readingTime) {
   }
 
   let endText = getMetadata('eyebrow-end');
-  if (!endText && readingTime > 0) {
-    const key = readingTime > 1 ? '5-min-read' : '1-min-read';
-    endText = (await replaceKey(key, config)).replace(/[15]/g, readingTime);
-  }
+  if (!endText && readingTime > 0) endText = await getReadingTimeText(readingTime, config);
 
   if (startText) {
     const start = createTag('span', { class: 'blog-header-eyebrow-start' });
@@ -397,231 +330,6 @@ async function buildEyebrow(config, readingTime) {
   return eyebrow;
 }
 
-/* Social share modal */
-
-function parseShareUrl(value, base) {
-  try {
-    const url = new URL(value, base);
-    return ['https:', 'http:'].includes(url.protocol) ? url : null;
-  } catch {
-    return null;
-  }
-}
-
-export function getShareUrl() {
-  const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href');
-  if (canonical?.trim()) {
-    const url = parseShareUrl(canonical, document.baseURI);
-    if (url) return url.href;
-    logError('Rejected invalid or non-HTTP(S) canonical share URL');
-  }
-  const url = parseShareUrl(window.location.href);
-  if (!url) throw new Error('Cannot share a non-HTTP(S) page URL');
-  PREVIEW_PARAMS.forEach((param) => url.searchParams.delete(param));
-  url.hash = '';
-  return url.href;
-}
-
-export function getShareData() {
-  let image = '';
-  const authoredImage = getMetadata('og:image');
-  if (authoredImage) {
-    try {
-      const imageUrl = new URL(authoredImage, window.location.href);
-      image = `${window.location.origin}${imageUrl.pathname}${imageUrl.search}${imageUrl.hash}`;
-    } catch (e) {
-      logError(`Invalid share image URL: ${authoredImage}`);
-    }
-  }
-  return {
-    url: getShareUrl(),
-    title: getMetadata('og:title') || document.title,
-    description: getMetadata('og:description') || getMetadata('description') || '',
-    image,
-    imageAlt: getMetadata('og:image:alt') || '',
-  };
-}
-
-function getPlatforms() {
-  const authored = getMetadata('blog-share-platforms');
-  if (!authored) return DEFAULT_PLATFORMS;
-  const requested = authored.split(',').map((p) => p.trim().toLowerCase()).filter(Boolean);
-  const platforms = [...new Set(requested.filter((p) => DEFAULT_PLATFORMS.includes(p)))];
-  return platforms.length ? platforms : DEFAULT_PLATFORMS;
-}
-
-function buildShareCard(data) {
-  const card = createTag('div', { class: 'blog-share-card' });
-  if (data.image) {
-    card.append(createTag('img', {
-      class: 'blog-share-card-image',
-      src: data.image,
-      alt: data.imageAlt,
-      loading: 'lazy',
-    }));
-  }
-  const text = createTag('div', { class: 'blog-share-card-text' });
-  const title = createTag('strong');
-  title.textContent = data.title;
-  text.append(createTag('p', { class: 'blog-share-card-title' }, title));
-  if (data.description) {
-    const description = createTag('p', { class: 'blog-share-card-desc' });
-    description.textContent = data.description;
-    text.append(description);
-  }
-  card.append(text);
-  return card;
-}
-
-function buildActionLink(platform, icon, label, data) {
-  const { href, popup } = SHARE_PLATFORMS[platform];
-  const link = createTag('a', {
-    class: 'blog-share-action',
-    ...(popup ? { rel: 'noopener noreferrer' } : {}),
-  });
-  link.setAttribute('aria-label', label);
-  link.setAttribute('href', href(encodeURIComponent(data.url), encodeURIComponent(data.title)));
-  link.append(icon);
-  if (popup) {
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      window.open(link.href, '_blank', 'popup,noopener,noreferrer,width=600,height=500');
-    });
-  }
-  return link;
-}
-
-function buildCopyButton(icon, labels, data) {
-  const button = createTag('button', {
-    type: 'button',
-    class: 'blog-share-action blog-share-copy',
-    'aria-label': labels.copy,
-  }, icon);
-  // The badge is decorative; the persistent sr-only region owns the announcement.
-  const feedback = createTag('span', { class: 'blog-share-feedback', 'aria-hidden': 'true' });
-  const status = createTag('span', {
-    class: 'blog-share-status sr-only',
-    role: 'status',
-    'aria-live': 'polite',
-  });
-  let timeout;
-  const clearFeedback = () => {
-    clearTimeout(timeout);
-    button.classList.remove('blog-share-copied');
-    feedback.textContent = '';
-  };
-  button.addEventListener('click', async () => {
-    clearFeedback();
-    status.textContent = '';
-    let message;
-    try {
-      await navigator.clipboard.writeText(data.url);
-      button.classList.add('blog-share-copied');
-      message = labels.copied;
-    } catch (e) {
-      message = labels.copyError;
-    }
-    feedback.textContent = message;
-    status.textContent = message;
-    timeout = setTimeout(clearFeedback, 3000);
-  });
-  return createTag('li', null, [button, feedback, status]);
-}
-
-async function buildShareActions(platforms, data, labels) {
-  const available = platforms.filter((p) => p !== 'copy' || navigator.clipboard);
-  const list = createTag('ul', { class: 'blog-share-actions' });
-  if (!available.length) return list;
-  const iconNames = available.map((p) => SHARE_PLATFORMS[p].icon);
-  const icons = await loadIconSpans(iconNames.map(iconSpan));
-  available.forEach((platform, index) => {
-    const icon = icons[index];
-    if (!icon) return;
-    if (platform === 'copy') {
-      list.append(buildCopyButton(icon, labels, data));
-      return;
-    }
-    const link = buildActionLink(platform, icon, labels[platform], data);
-    list.append(createTag('li', null, link));
-  });
-  return list;
-}
-
-async function getShareLabels(config) {
-  const labels = {};
-  await Promise.all(
-    Object.entries(SHARE_LABEL_KEYS).map(async ([name, key]) => {
-      labels[name] = await replaceKey(key, config);
-    }),
-  );
-  return labels;
-}
-
-async function createShareModal(trigger) {
-  const config = getConfig();
-  const labels = await getShareLabels(config);
-  const data = getShareData();
-
-  const content = createTag('div', { class: 'blog-share' });
-  const heading = createTag('h2', { class: 'blog-share-heading' });
-  heading.textContent = labels.heading;
-  content.append(heading);
-  decorateBlockText(content, { heading: '5' });
-  content.append(buildShareCard(data));
-  content.append(await buildShareActions(getPlatforms(), data, labels));
-
-  if (trigger) {
-    trigger.dataset.modalHash = `#${SHARE_MODAL_ID}`;
-    trigger.dataset.isModalTrigger = 'true';
-  }
-  const { getModal } = await import('../modal/modal.js');
-  const dialog = await getModal(null, {
-    id: SHARE_MODAL_ID,
-    class: 'blog-share-modal',
-    title: labels.heading,
-    content,
-  });
-  if (!dialog) return null;
-  dialog.querySelector('.dialog-close')?.setAttribute('aria-label', labels.close);
-  return dialog;
-}
-
-let shareModalRequest;
-
-export async function openShareModal(trigger) {
-  const existing = document.getElementById(SHARE_MODAL_ID);
-  if (existing) return existing;
-  if (!shareModalRequest) {
-    shareModalRequest = createShareModal(trigger).finally(() => {
-      shareModalRequest = null;
-    });
-  }
-  return shareModalRequest;
-}
-
-async function buildShareButton(config) {
-  const label = await replaceKey('blog-share', config);
-  const button = createTag('button', {
-    type: 'button',
-    class: 'blog-header-share',
-    'aria-haspopup': 'dialog',
-    'data-modal-hash': `#${SHARE_MODAL_ID}`,
-  });
-  button.textContent = label;
-  const icon = iconSpan('share');
-  button.append(icon);
-  loadIconSpans([icon])
-    .then(([loaded]) => { if (!loaded) icon.remove(); })
-    .catch((e) => {
-      icon.remove();
-      logError(`share icon failed to load: ${e.message}`);
-    });
-  button.addEventListener('click', () => {
-    openShareModal(button).catch((e) => logError(`share dialog failed to open: ${e.message}`));
-  });
-  return button;
-}
-
 function decorateSummary(row) {
   const cell = row?.querySelector(':scope > div');
   if (!cell) return;
@@ -630,6 +338,55 @@ function decorateSummary(row) {
   } else {
     cell.replaceWith(createTag('p', null, [...cell.childNodes]));
   }
+}
+
+/* Authored shapes
+ * C2: a content row (text: the <h1> and summary; media: optional hero), then one row per
+ *     author. Viewport rows may precede each content row.
+ * One column, as Forge writes today: the <h1> row, the summary row, then one row per author.
+ * A second cell in any row means the C2 shape. */
+const isViewportRow = (row) => VIEWPORT_KEYWORDS
+  .some((keyword, index) => getViewportContent([row], keyword, index).delimiterIdx === 0);
+const isContentRow = (row) => row.children.length > 1;
+
+// Authors build the byline once, outside the viewport content. In the C2 shape only the rows
+// after the first content row count; authors don't vary by viewport.
+function takeAuthorRows(el) {
+  const rows = [...el.children];
+  const firstContent = rows.findIndex(isContentRow);
+  const authorRows = firstContent < 0
+    ? rows.slice(2)
+    : rows.filter((row) => !isContentRow(row) && !isViewportRow(row));
+  authorRows.forEach((row) => row.remove());
+  if (firstContent < 0) return authorRows;
+  const groupEnd = rows.findIndex((row, i) => i > firstContent
+    && (isContentRow(row) || isViewportRow(row)));
+  return groupEnd < 0 ? authorRows : authorRows.filter((row) => rows.indexOf(row) < groupEnd);
+}
+
+function splitContentRow(row) {
+  const [text, mediaCell] = row.children;
+  const heading = text.querySelector('h1, h2, h3, h4, h5, h6');
+  const titleRow = createTag('div', null, createTag('div', null, heading || ''));
+  const rest = [...text.childNodes].filter((node) => node.nodeType === Node.ELEMENT_NODE
+    || node.textContent.trim());
+  const summaryRow = rest.length ? createTag('div', null, createTag('div', null, rest)) : null;
+  // Only media makes a hero; a colour or other text in the cell is ignored.
+  const hasMedia = mediaCell?.querySelector('picture, img, video, a[href]');
+  const media = hasMedia ? createTag('div', { class: 'blog-header-media' }, [...mediaCell.childNodes]) : null;
+  return [titleRow, summaryRow, media];
+}
+
+function decorateContent(container) {
+  const [first, second] = container.children;
+  const [titleRow, summaryRow, media] = first && isContentRow(first)
+    ? splitContentRow(first) : [first, second, null];
+  titleRow?.classList.add('blog-header-title');
+  if (titleRow) decorateBlockText(titleRow, { heading: '2' });
+  summaryRow?.classList.add('blog-header-summary');
+  decorateSummary(summaryRow);
+  if (summaryRow) decorateBlockText(summaryRow, { body: 'lg' });
+  container.replaceChildren(...[titleRow, summaryRow, media].filter(Boolean));
 }
 
 async function buildByline(authorsData, config) {
@@ -667,25 +424,6 @@ async function decorateArticleSchema(el, authorsData) {
 
 const dividerObservers = new WeakMap();
 
-export function getBlogSections(headerSection) {
-  const sections = [];
-  let section = headerSection?.nextElementSibling;
-  while (section) {
-    // Header initialization can precede section-metadata decoration.
-    const styleRow = [...(section.querySelector(':scope > .section-metadata')?.children || [])]
-      .find((row) => row.firstElementChild?.textContent.trim().toLowerCase() === 'style');
-    const styles = styleRow?.lastElementChild?.textContent.toLowerCase()
-      .split(',').map((style) => style.trim().replace(/\s+/g, '-'));
-    if (section.matches('footer, [data-footer-promo], .footer-promo, .blog-layout-end')
-      || styles?.includes('blog-layout-end')) break;
-    if (section.matches('.section:not([hidden])') && [...section.children].some((child) => (
-      !child.matches('.metadata, .section-metadata, .card-metadata')
-    ))) sections.push(section);
-    section = section.nextElementSibling;
-  }
-  return sections;
-}
-
 function decorateDividers(el) {
   if (el.classList.contains('no-dividers')) return;
   const headerSection = el.closest('.section');
@@ -714,7 +452,7 @@ function decorateDividers(el) {
     }
     const height = endpoint.getBoundingClientRect().bottom
       - headerSection.getBoundingClientRect().top;
-    headerSection.style.setProperty('--blog-divider-height', `${height}px`);
+    headerSection.style.setProperty('--forge-blog-header-divider-height', `${height}px`);
   };
 
   disconnectAll();
@@ -827,13 +565,15 @@ export default async function init(el) {
 
   const config = getConfig();
 
-  const [titleRow, summaryRow, ...authorRows] = el.children;
-  const authorsData = authorRows.map(getAuthorData);
-  titleRow?.classList.add('blog-header-title');
-  if (titleRow) decorateBlockText(titleRow, { heading: '2' });
-  summaryRow?.classList.add('blog-header-summary');
-  decorateSummary(summaryRow);
-  if (summaryRow) decorateBlockText(summaryRow, { body: 'lg' });
+  const authorsData = takeAuthorRows(el).map(getAuthorData);
+  // Viewport content swaps inside this container; the eyebrow, byline and their listeners stay
+  // on the block root. Authored text variants on the block apply to the swapped content.
+  const content = createTag('div', { class: 'blog-header-content' }, [...el.children]);
+  const overrides = [...el.classList].filter((name) => /^(heading|body|button)-/.test(name));
+  content.classList.add(...overrides);
+  el.classList.remove(...overrides);
+  el.append(content);
+  decorateViewportContent(content, decorateContent);
 
   const [eyebrow, byline] = await Promise.all([
     buildEyebrow(config, readingTime),
@@ -841,7 +581,6 @@ export default async function init(el) {
   ]);
 
   el.prepend(eyebrow);
-  authorRows.forEach((row) => row.remove());
   el.append(byline);
   decorateDividers(el);
   decorateProgressBar(el, main);

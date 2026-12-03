@@ -1,0 +1,85 @@
+import { createTag } from '../../../utils/utils.js';
+import { replaceKey } from '../../../features/placeholders.js';
+
+// Helpers shared by the forge-* blog blocks. Blocks only export init.
+
+// Resolve relative image URLs against the fetched article URL.
+// Media from a fetched document is copied rather than cloned: only these attributes reach the
+// page, so no inline handler, style or unexpected element from that document comes along.
+const MEDIA_ATTRIBUTES = {
+  PICTURE: [],
+  SOURCE: ['type', 'media', 'srcset', 'sizes'],
+  IMG: ['src', 'srcset', 'sizes', 'alt', 'width', 'height', 'loading'],
+};
+
+function resolveMediaUrl(name, value, baseUrl) {
+  if (name === 'src') return new URL(value, baseUrl).href;
+  if (name !== 'srcset') return value;
+  return value.split(',').map((part) => {
+    const [url, descriptor] = part.trim().split(/\s+/);
+    if (!url) return part.trim();
+    return `${new URL(url, baseUrl).href}${descriptor ? ` ${descriptor}` : ''}`;
+  }).join(', ');
+}
+
+// Throws on a URL that cannot be resolved.
+export function copyMedia(media, baseUrl) {
+  const names = MEDIA_ATTRIBUTES[media.tagName];
+  if (!names) return null;
+  const copy = createTag(media.tagName.toLowerCase());
+  names.forEach((name) => {
+    const value = media.getAttribute(name);
+    if (value !== null) copy.setAttribute(name, resolveMediaUrl(name, value, baseUrl));
+  });
+  if (media.tagName === 'PICTURE') {
+    copy.append(...[...media.querySelectorAll(':scope > source, :scope > img')]
+      .map((child) => copyMedia(child, baseUrl)));
+  }
+  return copy;
+}
+
+export function getReadingTime(main) {
+  const content = main.cloneNode(true);
+
+  content.querySelectorAll(
+    '.forge-blog-header, .section-metadata, .card-metadata, .reading-time, '
+    + 'script, style, template, nav, [hidden], [aria-hidden="true"]',
+  ).forEach((element) => element.remove());
+  content.querySelectorAll('div, p, h1, h2, h3, h4, h5, h6, li, td, th, br')
+    .forEach((element) => element.after(' '));
+
+  const wordCount = (content.textContent.match(/\S+/g) || []).length;
+
+  // Match Milo's reading-time block: 200 words/minute
+  return Math.ceil(wordCount / 200);
+}
+
+// The 1-min-read or 5-min-read placeholder with its number replaced, e.g. "6 min read".
+export async function getReadingTimeText(minutes, config) {
+  const key = minutes > 1 ? '5-min-read' : '1-min-read';
+  return (await replaceKey(key, config)).replace(/\d+/, minutes);
+}
+
+export function getBlogSections(headerSection) {
+  const sections = [];
+  let section = headerSection?.nextElementSibling;
+  while (section) {
+    // Header initialization can precede section-metadata decoration.
+    const styleRow = [...(section.querySelector(':scope > .section-metadata')?.children || [])]
+      .find((row) => row.firstElementChild?.textContent.trim().toLowerCase() === 'style');
+    const styles = styleRow?.lastElementChild?.textContent.toLowerCase()
+      .split(',').map((style) => style.trim().replace(/\s+/g, '-'));
+    if (section.matches('footer, [data-footer-promo], .footer-promo, .blog-layout-end')
+      || styles?.includes('blog-layout-end')) break;
+    if (section.matches('.section:not([hidden])') && [...section.children].some((child) => (
+      !child.matches('.metadata, .section-metadata, .card-metadata')
+    ))) sections.push(section);
+    section = section.nextElementSibling;
+  }
+  return sections;
+}
+
+// The heading level an (h1)-(h6) block variant sets, else the block's default level.
+export function getHeadingLevel(block, fallback = '3') {
+  return [...block.classList].map((name) => name.match(/^h([1-6])$/)?.[1]).find(Boolean) || fallback;
+}

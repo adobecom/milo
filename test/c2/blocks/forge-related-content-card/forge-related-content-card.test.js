@@ -9,7 +9,8 @@ const config = getConfig();
 // Resolve reading-time placeholders locally so tests never hit the network.
 config.placeholders = { '1-min-read': '1 min read', '5-min-read': '5 min read' };
 
-const { default: init, copyMedia } = await import('../../../../libs/c2/blocks/forge-related-content-card/forge-related-content-card.js');
+const { default: init } = await import('../../../../libs/c2/blocks/forge-related-content-card/forge-related-content-card.js');
+const { copyMedia } = await import('../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js');
 
 const WORD = 'lorem';
 

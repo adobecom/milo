@@ -22,10 +22,8 @@ async function loadTagUrls(url) {
 function getCardMetadataTags() {
   const row = [...document.querySelectorAll('.card-metadata > div')]
     .find((element) => element.children[0]?.textContent.trim().toLowerCase() === 'tags');
-  const ids = [...new Set((row?.children[1]?.textContent || '').split(',')
+  return [...new Set((row?.children[1]?.textContent || '').split(',')
     .map((id) => id.trim()).filter(Boolean))];
-  if (!ids.length) return [];
-  return ids;
 }
 
 async function getAutomaticTags() {
@@ -76,9 +74,9 @@ function decorate(container, tags) {
   }
 }
 
-export default async function init(block) {
-  const { heading, links } = getContent(block);
-  const tags = ((heading && !links.length) || block.classList.contains('include-caas'))
+export default async function init(el) {
+  const { heading, links } = getContent(el);
+  const tags = ((heading && !links.length) || el.classList.contains('include-caas'))
     ? await getAutomaticTags() : [];
-  decorateViewportContent(block, (container) => decorate(container, tags));
+  decorateViewportContent(el, (container) => decorate(container, tags));
 }

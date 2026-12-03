@@ -39,7 +39,24 @@
     color: var(--s2a-color-content-default);
 
     p {
-      margin: 0 0 var(--s2a-spacing-lg);
+      margin-block: 0 var(--s2a-spacing-lg);
+      margin-inline: 0;
+    }
+  }
+
+  /* Swapped per viewport; its children lay out as the header's own. */
+  .blog-header-content {
+    display: contents;
+  }
+
+  /* Optional hero. Below 768px it follows the text and byline. */
+  .blog-header-media {
+    order: 1;
+
+    :is(picture, img, video) {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
     }
   }
 
@@ -67,6 +84,8 @@
 
   .blog-header-author-avatar {
     flex: 0 0 auto;
+
+    /* Figma's avatar size; no size token. */
     width: 48px;
     height: 48px;
     border-radius: 50%;
@@ -107,6 +126,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--s2a-spacing-xs);
+
+    /* Figma's share-button padding; no 5px or 18px spacing token. */
     padding: 5px 18px;
     border: var(--s2a-border-width-md) solid var(--s2a-color-border-default);
     border-radius: var(--s2a-border-radius-round);
@@ -123,6 +144,8 @@
     .icon {
       display: flex;
       flex: none;
+
+      /* Icon size; no size token. */
       width: 16px;
       height: 16px;
       margin: 0;
@@ -169,18 +192,19 @@
 .blog-divider-frame {
   &,
   & ~ .blog-article-section {
-    --blog-divider-dots: var(--s2a-color-gray-400) 0 2px, transparent 2px 7px;
-    --blog-divider-gap: var(--s2a-spacing-3xl);
-    --blog-divider-rule-size: var(--s2a-border-width-md);
-    --blog-divider-rule-image: linear-gradient(var(--s2a-color-gray-400), var(--s2a-color-gray-400));
+    /* Dot and gap lengths of the dotted rule; no 7px token. */
+    --forge-blog-header-divider-dots: var(--s2a-color-gray-400) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 7px;
+    --forge-blog-header-divider-gap: var(--s2a-spacing-3xl);
+    --forge-blog-header-divider-rule-size: var(--s2a-border-width-md);
+    --forge-blog-header-divider-rule-image: linear-gradient(var(--s2a-color-gray-400), var(--s2a-color-gray-400));
   }
 
   &::after {
     position: absolute;
     inset-inline: 0;
     inset-block-end: 0;
-    block-size: var(--blog-divider-rule-size);
-    background-image: var(--blog-divider-rule-image);
+    block-size: var(--forge-blog-header-divider-rule-size);
+    background-image: var(--forge-blog-header-divider-rule-image);
     pointer-events: none;
   }
 
@@ -190,11 +214,12 @@
   }
 
   & ~ .blog-article-section {
-    --blog-divider-space: 56px;
+    /* No 56px spacing token. */
+    --forge-blog-header-divider-space: 56px;
   }
 
   & ~ .blog-article-start {
-    --blog-article-offset: calc(2 * var(--blog-divider-space) + var(--blog-divider-rule-size));
+    --forge-blog-side-navigation-offset: calc(2 * var(--forge-blog-header-divider-space) + var(--forge-blog-header-divider-rule-size));
   }
 }
 
@@ -206,6 +231,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--s2a-spacing-lg);
+
+  /* Figma's share card width at S (368px from M); no size token. */
   width: 262px;
   max-width: 100%;
 
@@ -222,12 +249,16 @@
     border-radius: var(--s2a-border-radius-sm);
     overflow: hidden;
     background: var(--s2a-color-gray-25);
+
+    /* Figma's card shadow; no shadow level matches it. */
     box-shadow: 4px 4px 4px var(--s2a-color-transparent-black-04);
   }
 
   .blog-share-card-image {
     display: block;
     width: 100%;
+
+    /* Share card image height at S (184px from M); no size token. */
     height: 131px;
     object-fit: cover;
   }
@@ -279,11 +310,14 @@
     border: none;
     border-radius: var(--s2a-border-radius-sm);
     background: var(--s2a-color-gray-25);
+
+    /* Figma's card shadow; no shadow level matches it. */
     box-shadow: 4px 4px 4px var(--s2a-color-transparent-black-04);
     color: var(--s2a-color-gray-1000);
     cursor: pointer;
 
     svg {
+      /* Icon size; no size token. */
       width: 20px;
       height: 20px;
     }
@@ -306,7 +340,7 @@
 
   .blog-share-feedback {
     position: absolute;
-    bottom: calc(100% + var(--s2a-spacing-xs));
+    inset-block-end: calc(100% + var(--s2a-spacing-xs));
     inset-inline-end: 0;
     padding: var(--s2a-spacing-2xs) var(--s2a-spacing-xs);
     border-radius: var(--s2a-border-radius-6);
@@ -329,39 +363,62 @@
     content: "";
     position: absolute;
     inset-inline: 0;
-    inset-block-start: calc(-1 * (var(--blog-divider-space) + var(--blog-divider-rule-size)));
-    block-size: var(--blog-divider-rule-size);
-    border-image: var(--blog-divider-rule-image) fill 0 / 0 / 0 100vw;
+    inset-block-start: calc(-1 * (var(--forge-blog-header-divider-space) + var(--forge-blog-header-divider-rule-size)));
+    block-size: var(--forge-blog-header-divider-rule-size);
+    border-image: var(--forge-blog-header-divider-rule-image) fill 0 / 0 / 0 100vw;
     pointer-events: none;
   }
 }
 
 @media (width >= 768px) {
+  /* With a hero: text in the first column, the hero beside it. */
+  .forge-blog-header:has(.blog-header-media) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s2a-spacing-xl);
+    align-content: start;
+
+    > :not(.blog-header-content),
+    .blog-header-content > :not(.blog-header-media) {
+      grid-column: 1;
+    }
+
+    .blog-header-media {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+      align-self: center;
+      order: 0;
+    }
+  }
+
   .forge-blog-header .blog-header-byline {
     gap: var(--s2a-spacing-2xl);
   }
 
   .blog-divider-frame {
     /* Reserved on the header so the article doesn't shift when the deferred sidenav layout loads. */
-    margin-block-end: var(--blog-divider-gap);
+    margin-block-end: var(--forge-blog-header-divider-gap);
 
     &,
     & ~ .blog-article-section {
-      --blog-divider-rule-image: repeating-linear-gradient(to right, var(--blog-divider-dots));
+      --forge-blog-header-divider-rule-image: repeating-linear-gradient(to right, var(--forge-blog-header-divider-dots));
     }
 
+    /* The vertical guides run from the rule under the header to the end of the article. */
     &::before {
       content: "";
       position: absolute;
-      inset-block-start: 0;
+      inset-block-start: 100%;
+
+      /* 56px: the frame's gutter; no spacing token. */
       inset-inline: max(0px, calc(var(--grid-margin-width) - 56px));
-      block-size: var(--blog-divider-height, 100%);
+      block-size: max(0px, calc(var(--forge-blog-header-divider-height, 100%) - 100%));
       background-image:
-        repeating-linear-gradient(to bottom, var(--blog-divider-dots)),
-        repeating-linear-gradient(to bottom, var(--blog-divider-dots));
+        repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots)),
+        repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots));
       background-position: left top, right top;
       background-repeat: repeat-y;
-      background-size: 2px 100%;
+      background-size: var(--s2a-border-width-md) 100%;
       pointer-events: none;
       z-index: 1;
     }
@@ -371,34 +428,36 @@
     }
 
     > .forge-blog-side-navigation {
-      --blog-divider-inline-space: var(--s2a-spacing-xl);
+      --forge-blog-header-divider-inline-space: var(--s2a-spacing-xl);
 
-      inset-block-start: calc(100% + var(--blog-divider-gap));
-      block-size: max(0px, calc(var(--blog-side-navigation-track-size, 0px) - var(--blog-divider-gap)));
+      inset-block-start: calc(100% + var(--forge-blog-header-divider-gap));
+      block-size: max(0px, calc(var(--forge-blog-side-navigation-track-size, 0px) - var(--forge-blog-header-divider-gap)));
 
       > .blog-side-navigation-panel {
-        margin-block-start: calc(76px - var(--blog-divider-gap));
+        /* 76px: Figma's offset of the panel below the rule; no spacing token. */
+        margin-block-start: calc(76px - var(--forge-blog-header-divider-gap));
       }
 
       /* The vertical rule between the navigation and the article. */
       &::before {
         content: "";
         position: absolute;
-        inset-block: calc(-1 * var(--blog-divider-gap)) 0;
-        inset-inline-start: calc(100% + var(--blog-divider-inline-space));
-        inline-size: 2px;
-        background-image: repeating-linear-gradient(to bottom, var(--blog-divider-dots));
+        inset-block: calc(-1 * var(--forge-blog-header-divider-gap)) 0;
+        inset-inline-start: calc(100% + var(--forge-blog-header-divider-inline-space));
+        inline-size: var(--s2a-border-width-md);
+        background-image: repeating-linear-gradient(to bottom, var(--forge-blog-header-divider-dots));
         pointer-events: none;
         z-index: 1;
       }
     }
 
     & ~ .blog-article-section {
-      --blog-article-column-gap: calc(2 * var(--s2a-spacing-xl));
+      --forge-blog-side-navigation-column-gap: calc(2 * var(--s2a-spacing-xl));
     }
   }
 
   .blog-share {
+    /* Figma's share card at M and up; no size tokens. */
     width: 368px;
 
     .blog-share-card-image {
@@ -410,6 +469,7 @@
     }
 
     .blog-share-action svg {
+      /* Icon size; no size token. */
       width: 32px;
       height: 32px;
     }
@@ -435,6 +495,7 @@
     }
 
     .blog-header-author-avatar {
+      /* Figma's avatar size at L; no size token. */
       width: 64px;
       height: 64px;
     }
@@ -447,19 +508,38 @@
       gap: var(--s2a-spacing-sm);
 
       .icon {
+        /* Icon size at L; no size token. */
         width: 22px;
         height: 22px;
       }
     }
   }
 
+  /* Beside a hero the text column is half as wide, so the byline stays stacked. */
+  .forge-blog-header:has(.blog-header-media) {
+    .blog-header-byline,
+    .blog-header-authors {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .blog-header-authors {
+      gap: var(--s2a-spacing-md);
+    }
+
+    .blog-header-share {
+      margin-inline-start: 0;
+    }
+  }
+
   .blog-divider-frame {
     > .forge-blog-side-navigation {
-      --blog-divider-inline-space: 56px;
+      /* No 56px or 112px spacing tokens. */
+      --forge-blog-header-divider-inline-space: 56px;
     }
 
     & ~ .blog-article-section {
-      --blog-article-column-gap: 112px;
+      --forge-blog-side-navigation-column-gap: 112px;
     }
   }
 }

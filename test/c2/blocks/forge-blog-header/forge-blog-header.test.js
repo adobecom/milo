@@ -6,12 +6,13 @@ import { closeModal } from '../../../../libs/c2/blocks/modal/modal.js';
 import initAuthor from '../../../../libs/blocks/blog-author/blog-author.js';
 import initSideNavigation from '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.js';
 import { waitFor } from '../../../helpers/waitfor.js';
-import init, {
-  getReadingTime,
+import init from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.js';
+import { getReadingTime } from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
+import {
   openShareModal,
   getShareUrl,
   getShareData,
-} from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.js';
+} from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-share.js';
 
 const placeholders = {
   'blog-share': 'Share',
@@ -436,6 +437,18 @@ describe('forge-blog-header decoration', () => {
       .to.equal('Updated: October 1, 2026 [October 28, 2026]');
   });
 
+  it('replaces only the number in a multi-digit reading time placeholder', async () => {
+    fetchStub = mockFetch();
+    const label = stub(getConfig().placeholders, '5-min-read').value('15 min read');
+    try {
+      const { block } = buildBlock();
+      await init(block);
+      expect(block.querySelector('.blog-header-eyebrow-end').textContent).to.equal('2 min read');
+    } finally {
+      label.restore();
+    }
+  });
+
   it('does not render the Updated prefix without eyebrow start text or dates', async () => {
     fetchStub = mockFetch();
     const { block } = buildBlock();
@@ -812,6 +825,17 @@ describe('forge-blog-header decoration', () => {
     expect(block.querySelector('.blog-header-author-meta').textContent).to.equal('Profile Company');
   });
 
+  it('reads a title linked to a non-social site such as dropbox.com', async () => {
+    const profileMarkup = '<div class="blog-author">'
+      + '<div><div>Profile Name</div></div>'
+      + '<div><div><a href="https://www.dropbox.com/">Profile Title</a></div></div></div>';
+    fetchStub = mockFetch({ profileMarkup });
+    const { block } = buildBlock({ metadata: false });
+    await init(block);
+    await waitFor(() => block.querySelector('.blog-header-author-meta'));
+    expect(block.querySelector('.blog-header-author-meta').textContent).to.equal('Profile Title');
+  });
+
   it('does not use biography or background colors as missing title/company', async () => {
     fetchStub = mockFetch({ profileMarkup: buildProfile({ title: '', company: '', social: false }) });
     const { block } = buildBlock({ metadata: false });
@@ -1105,7 +1129,7 @@ describe('forge-blog-header section dividers', () => {
   }
 
   const frameHeight = (headerSection) => parseFloat(
-    headerSection.style.getPropertyValue('--blog-divider-height'),
+    headerSection.style.getPropertyValue('--forge-blog-header-divider-height'),
   );
   const distance = (from, to) => to.getBoundingClientRect().bottom
     - from.getBoundingClientRect().top;
@@ -1255,7 +1279,7 @@ describe('forge-blog-header section dividers', () => {
     const { main, headerSection, block } = buildSections({ noDividers: true });
     await init(block);
     expect(main.querySelector('.blog-divider-frame')).to.not.exist;
-    expect(headerSection.style.getPropertyValue('--blog-divider-height')).to.equal('');
+    expect(headerSection.style.getPropertyValue('--forge-blog-header-divider-height')).to.equal('');
   });
 
   describe('divider styling', () => {
@@ -1303,7 +1327,7 @@ describe('forge-blog-header section dividers', () => {
       const fixture = buildSections();
       await init(fixture.block);
       const { article, end, navigation } = await addSideNavigation(fixture);
-      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--blog-article-column-gap'));
+      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--forge-blog-side-navigation-column-gap'));
       const frame = getComputedStyle(navigation, '::before');
       const navRect = navigation.getBoundingClientRect();
       expect(frame.content).to.equal('""');
@@ -1333,7 +1357,7 @@ describe('forge-blog-header section dividers', () => {
       fixture.main.dir = 'rtl';
       await init(fixture.block);
       const { article, navigation } = await addSideNavigation(fixture);
-      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--blog-article-column-gap'));
+      const gap = parseFloat(getComputedStyle(article).getPropertyValue('--forge-blog-side-navigation-column-gap'));
       const frame = getComputedStyle(navigation, '::before');
       expect(gap).to.equal(112);
       expect(navigation.getBoundingClientRect().right - parseFloat(frame.right) - gap / 2)
@@ -1405,7 +1429,7 @@ describe('forge-blog-header section dividers', () => {
       });
     });
 
-    it('positions the frame 56px into the gutters above section backgrounds without changing layout', async () => {
+    it('positions the frame 56px into the gutters, below the header, without changing layout', async () => {
       await setViewport({ width: 1440, height: 900 });
       const { main, headerSection, block } = buildSections();
       const tableSection = main.children[1];
@@ -1422,7 +1446,11 @@ describe('forge-blog-header section dividers', () => {
       expect(frame.zIndex).to.equal('1');
       expect(frame.pointerEvents).to.equal('none');
       expect(frame.backgroundImage).to.include('rgb(198, 198, 198)');
-      expect(parseFloat(frame.blockSize)).to.be.closeTo(frameHeight(headerSection), 0.01);
+      // The guides start at the rule under the header and end with the frame.
+      const headerHeight = headerSection.getBoundingClientRect().height;
+      expect(parseFloat(frame.insetBlockStart)).to.be.closeTo(headerHeight, 0.01);
+      expect(parseFloat(frame.blockSize))
+        .to.be.closeTo(frameHeight(headerSection) - headerHeight, 0.01);
       expect(getComputedStyle(tableSection).display).to.equal('grid');
 
       const before = rects([...main.children]);
@@ -2106,5 +2134,126 @@ describe('forge-blog-header C2 routing', () => {
       foundation.remove();
       document.querySelector(`link[href="${cssHref}"]`)?.remove();
     }
+  });
+});
+
+describe('forge-blog-header authoring shapes', () => {
+  const hero = '<picture><img src="/hero.png" alt="Hero" width="800" height="450"></picture>';
+  const authorRow = '<div><div><p><a href="/blog/authors/rachel">Rachel Thornton</a></p><p>Author Title</p></div></div>';
+  const contentRow = (title, media = '') => `<div><div><h1>${title}</h1><p>Summary of the article</p></div><div>${media}</div></div>`;
+  const viewportRow = (keyword) => `<div><div>${keyword}</div></div>`;
+  let stylesheet;
+  let fetchStub;
+  let originalViewport;
+
+  function buildC2Block(rows) {
+    const main = document.createElement('main');
+    const section = document.createElement('div');
+    section.className = 'section';
+    const block = document.createElement('div');
+    block.className = 'forge-blog-header';
+    block.innerHTML = rows.join('');
+    section.append(block);
+    main.append(section);
+    document.body.append(main);
+    return block;
+  }
+
+  const isBeside = (block) => {
+    const title = block.querySelector('.blog-header-title').getBoundingClientRect();
+    const media = block.querySelector('.blog-header-media').getBoundingClientRect();
+    return media.left >= title.right;
+  };
+
+  beforeEach(() => {
+    originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    stylesheet = document.createElement('style');
+    stylesheet.textContent = `${c2StylesCss}\n${blogHeaderCss}`;
+    document.head.append(stylesheet);
+    fetchStub = mockFetch();
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    stylesheet.remove();
+    fetchStub.restore();
+    await setViewport(originalViewport);
+  });
+
+  it('renders the one-column shape Forge writes as before, with no media and no grid', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const { block } = buildBlock();
+    await init(block);
+    const parts = [...block.querySelectorAll('.blog-header-eyebrow, .blog-header-title, .blog-header-summary, .blog-header-byline')];
+    expect(parts.map((part) => part.className.split(' ')[0])).to.deep.equal([
+      'blog-header-eyebrow', 'blog-header-title', 'blog-header-summary', 'blog-header-byline',
+    ]);
+    expect(block.querySelector('.blog-header-title h1').classList.contains('heading-2')).to.be.true;
+    expect(block.querySelector('.blog-header-media')).to.not.exist;
+    expect(getComputedStyle(block).display).to.equal('flex');
+  });
+
+  [375, 900, 1440].forEach((width) => {
+    it(`renders the C2 shape without media like the one-column shape at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const block = buildC2Block([contentRow('Title of the article'), authorRow]);
+      await init(block);
+      expect(block.querySelector('.blog-header-title h1').textContent).to.equal('Title of the article');
+      expect(block.querySelector('.blog-header-summary p').textContent).to.equal('Summary of the article');
+      expect(block.querySelectorAll('.blog-header-author').length).to.equal(1);
+      expect(block.querySelector('.blog-header-media')).to.not.exist;
+      expect(getComputedStyle(block).display).to.equal('flex');
+    });
+
+    it(`places authored media ${width < 768 ? 'after the byline' : 'beside the text'} at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const block = buildC2Block([contentRow('Title of the article', hero), authorRow]);
+      await init(block);
+      const media = block.querySelector('.blog-header-media');
+      expect(media.querySelector('picture img').getAttribute('src')).to.equal('/hero.png');
+      if (width < 768) {
+        const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
+        expect(media.getBoundingClientRect().top).to.be.at.least(byline.bottom);
+      } else {
+        expect(isBeside(block)).to.be.true;
+      }
+    });
+  });
+
+  it('ignores a right cell without media, such as a colour', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const block = buildC2Block([contentRow('Title of the article', '#1a1a1a'), authorRow]);
+    await init(block);
+    expect(!!block.querySelector('.blog-header-media')).to.be.false;
+    expect(block.textContent).to.not.contain('#1a1a1a');
+    expect(getComputedStyle(block).display).to.equal('flex');
+  });
+
+  it('stacks the byline beside a hero at 1440px so author names do not break', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const block = buildC2Block([contentRow('Title of the article', hero), authorRow, authorRow]);
+    await init(block);
+    const [first, second] = [...block.querySelectorAll('.blog-header-author')]
+      .map((author) => author.getBoundingClientRect());
+    expect(second.top).to.be.at.least(first.bottom);
+    expect(getComputedStyle(block.querySelector('.blog-header-byline')).flexDirection).to.equal('column');
+  });
+
+  it('swaps to the desktop-viewport content at 1280px and keeps one byline', async () => {
+    await setViewport({ width: 1279, height: 900 });
+    const block = buildC2Block([
+      viewportRow('mobile-viewport'), contentRow('Mobile title'), authorRow,
+      viewportRow('desktop-viewport'), contentRow('Desktop title', hero),
+    ]);
+    await init(block);
+    expect(block.querySelector('.blog-header-title h1').textContent).to.equal('Mobile title');
+    expect(block.querySelector('.blog-header-media')).to.not.exist;
+
+    await setViewport({ width: 1280, height: 900 });
+    await waitFor(() => block.querySelector('.blog-header-media'));
+    expect(block.querySelector('.blog-header-title h1').textContent).to.equal('Desktop title');
+    expect(block.querySelectorAll('.blog-header-title h1').length).to.equal(1);
+    expect(block.querySelectorAll('.blog-header-byline').length).to.equal(1);
+    expect(block.querySelectorAll('.blog-header-author').length).to.equal(1);
   });
 });
