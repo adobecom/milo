@@ -503,7 +503,8 @@ describe('forge-related-content-card', () => {
     expect(fetchStub.called).to.be.false;
   });
 
-  // A C2 article: its own header block, section metadata and card metadata are not copy.
+  // A C2 article: its own header block, section metadata and card metadata are not copy, and
+  // neither is the blog-layout-end section, the first one past the article.
   [[200, 1], [201, 2]].forEach(([copyWords, minutes]) => {
     it(`agrees with the header on a Japanese article of ${copyWords} words`, async () => {
       config.locale = { ...config.locale, ietf: 'ja-JP' };
@@ -516,9 +517,12 @@ describe('forge-related-content-card', () => {
         + '<div><div><h1>\u732b\u306e\u8a18\u4e8b</h1></div></div>'
         + '<div><div>\u732b\u306b\u3064\u3044\u3066\u3002</div></div></div></div>'
         + `<div class="section"><p>${word.repeat(copyWords - 80)}</p><ul><li>${word.repeat(80)}</li></ul>`
-        + '<div class="section-metadata"><div><div>style</div><div>blog-layout-end</div></div></div></div>'
+        + '<div class="section-metadata"><div><div>style</div><div>xl spacing</div></div></div></div>'
         + '<div class="section"><div class="card-metadata"><div><div>Title</div>'
-        + '<div>\u732b\u306e\u8a18\u4e8b</div></div></div></div></main></body></html>';
+        + '<div>\u732b\u306e\u8a18\u4e8b</div></div></div></div>'
+        + `<div class="section"><p>${word.repeat(50)}</p>`
+        + '<div class="section-metadata"><div><div>style</div><div>blog-layout-end</div></div></div></div>'
+        + '</main></body></html>';
       fetchStub.restore();
       stubFetch({ '/mock/full-article': article });
       const block = document.querySelector('#card-link');
