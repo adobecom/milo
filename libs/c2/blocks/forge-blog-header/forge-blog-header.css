@@ -7,6 +7,12 @@
   --forge-blog-header-divider-gap: var(--s2a-spacing-md);
 }
 
+/* The header, and the navigation and related content placed beside it, share one element in the first section
+   (milo's preflight asks for one block there). It draws no box, so layout is as if it were not there. */
+.blog-header-group {
+  display: contents;
+}
+
 .forge-blog-header {
   display: flex;
   flex-direction: column;
@@ -242,7 +248,7 @@
 
 /* The header's section is the grey band, and the article's white sheet rides up over its last 32px with rounded
    top corners: the lip. Both hold with or without the dividers. */
-main > .section:has(> .forge-blog-header) {
+main > .section:has(.forge-blog-header) {
   background: var(--s2a-color-background-subtle);
 
   &::after {
@@ -520,7 +526,7 @@ main > .section:has(> .forge-blog-header) {
       z-index: 1;
     }
 
-    > .forge-blog-side-navigation {
+    .forge-blog-side-navigation {
       --forge-blog-header-divider-inline-space: calc(var(--forge-blog-column-pad, var(--s2a-spacing-3xl)) - var(--s2a-border-width-sm));
 
       /* The rail line between the navigation and the article, from the sheet's top edge down. */
@@ -541,10 +547,10 @@ main > .section:has(> .forge-blog-header) {
 
   /* Reserved on the header's section so the article doesn't shift when the deferred sidenav layout loads. The rail
      starts with the article, with or without the dividers. */
-  main > .section:has(> .forge-blog-header) {
+  main > .section:has(.forge-blog-header) {
     margin-block-end: var(--forge-blog-header-divider-gap);
 
-    > .forge-blog-side-navigation {
+    .forge-blog-side-navigation {
       inset-block-start: calc(100% + var(--forge-blog-header-divider-gap));
       block-size: max(0px, calc(var(--forge-blog-side-navigation-track-size, 0px) - var(--forge-blog-header-divider-gap)));
     }

@@ -791,7 +791,8 @@ describe('forge-blog-header decoration', () => {
     await waitFor(() => navigation.querySelector('nav a'));
     expect(main.querySelectorAll('.forge-blog-side-navigation').length).to.equal(1);
     expect(navigation.classList.contains('is-pending')).to.equal(false);
-    expect(navigation.parentElement).to.equal(main.firstElementChild);
+    expect(navigation.closest('.section')).to.equal(main.firstElementChild);
+    expect(navigation.previousElementSibling).to.equal(block);
     expect(articleSection.parentElement).to.equal(main);
     expect(articleSection.classList.contains('blog-article-end')).to.equal(true);
   });

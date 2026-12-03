@@ -124,6 +124,16 @@ export function setPlaceholderText(node, placeholder, config) {
   });
 }
 
+// Milo's preflight asks for one block in the first section. The header shares this element with
+// the navigation and related content placed beside it; the element draws no box of its own.
+export function groupHeader(header) {
+  const section = header.parentElement;
+  if (!section?.matches('.section')) return;
+  const group = createTag('div', { class: 'blog-header-group' });
+  section.insertBefore(group, header);
+  group.append(header);
+}
+
 export function getBlogSections(headerSection) {
   const sections = [];
   let section = headerSection?.nextElementSibling;

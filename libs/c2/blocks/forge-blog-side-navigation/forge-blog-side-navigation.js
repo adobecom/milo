@@ -1,6 +1,6 @@
 import { createTag, getConfig, loadBlock, MILO_EVENTS } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
-import { getBlogSections } from '../forge-blog-header/forge-blog-utils.js';
+import { getBlogSections, groupHeader } from '../forge-blog-header/forge-blog-utils.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
@@ -449,6 +449,7 @@ function moveToHeaderSection(block, header) {
   const related = section?.querySelector(':scope > .forge-blog-related-content');
   if (related) related.hidden = true;
   block.hidden = true;
+  groupHeader(header);
   header.after(block, ...(related ? [related] : []));
 }
 
@@ -568,7 +569,7 @@ export default async function init(el) {
     });
   // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.forge-blog-related-content')
-    || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
+    || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content, :scope > .blog-header-group > .forge-blog-related-content')
     || articleSections.map((section) => section.querySelector('.forge-blog-related-content')).find(Boolean);
   nav.append(list);
   const title = createTag('strong');

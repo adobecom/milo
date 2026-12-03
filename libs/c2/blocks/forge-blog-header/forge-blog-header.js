@@ -5,7 +5,8 @@ import {
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './forge-blog-share.js';
 import {
-  copyMedia, getBlogSections, getReadingTime, parseDate, readingTimePlaceholder, setPlaceholderText,
+  copyMedia, getBlogSections, getReadingTime, groupHeader, parseDate, readingTimePlaceholder,
+  setPlaceholderText,
 } from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
@@ -611,6 +612,7 @@ function decorateProgressBar(el, main) {
 }
 
 export default async function init(el) {
+  groupHeader(el);
   const main = el.closest('main');
   const readingTime = main ? getReadingTime(main) : 0;
   window.sessionStorage.setItem('blog-reading-time', readingTime);
