@@ -1,4 +1,4 @@
-import { createTag, getConfig, loadBlock, MILO_EVENTS, scrollToHashedElement } from '../../../utils/utils.js';
+import { createTag, getConfig, loadBlock, MILO_EVENTS } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { getBlogSections } from '../forge-blog-header/forge-blog-utils.js';
 
@@ -8,6 +8,14 @@ const pendingInitializations = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
 // Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
 const SCROLL_GAP = 24;
+// A jump has landed once the page holds still this many frames (where there is no scrollend, or
+// the page never moved), or after this many milliseconds at most.
+const STILL_FRAMES = 10;
+const LANDING_LIMIT = 3000;
+// Pixels the page may sit off a jump's path and still count as on it, and a heading from its place.
+const LANDING_SLACK = 2;
+const HEADING_SLACK = 1;
+let latestJump = 0;
 // Section headings: the article's own copy, and the copy blocks that hold article sections.
 const SECTION_HEADINGS = ':scope > .content h2, :scope > .rich-content h2, :scope > .aside-c2 h2';
 
@@ -45,22 +53,119 @@ function isUniqueId(id, heading) {
     && document.querySelectorAll(`#${CSS.escape(id)}`).length === 1;
 }
 
+const closedBarHeights = new WeakMap();
+
 // The space the sticking navigation takes from the page: the bar's height while it floats,
 // else the bar's least height, as the open section in flow becomes that bar once it sticks.
+// The floating list opens over the page, so while it is open the bar keeps its closed height:
+// opening it moves no heading's margin and keeps the current section.
 function getBarHeight(nav) {
   const style = getComputedStyle(nav);
   if (style.position !== 'sticky') return 0;
   const { height } = nav.getBoundingClientRect();
-  return nav.classList.contains('is-floating') ? height : parseFloat(style.minBlockSize) || height;
+  const least = parseFloat(style.minBlockSize) || height;
+  if (!nav.classList.contains('is-floating')) return least;
+  if (nav.querySelector('.blog-side-navigation-toggle')?.getAttribute('aria-expanded') !== 'true') {
+    closedBarHeights.set(nav, height);
+    return height;
+  }
+  return closedBarHeights.get(nav) ?? least;
 }
 
-function scrollToSection(heading, block) {
-  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? 'instant' : 'smooth';
-  const offset = getBarHeight(block.querySelector('nav')) + SCROLL_GAP;
-  // Kept author ids need not be valid selectors (e.g. "2024-trends"); escape before the lookup.
-  const hash = `#${encodeURIComponent(CSS.escape(heading.id))}`;
-  return scrollToHashedElement(hash, document, behavior, offset);
+// Lenis, milo's smooth scroll on C2 pages, takes every wheel on the window and scrolls the page,
+// so a rail or an open list taller than the viewport never scrolled with the wheel. A wheel that
+// a scroller in the block can still take stays with it; at the scroller's end it reaches the page.
+function keepWheelInScrollers(block) {
+  block.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || !event.deltaY) return;
+    for (let node = event.target; node instanceof Element; node = node.parentElement) {
+      const room = event.deltaY > 0
+        ? node.scrollHeight - node.clientHeight - node.scrollTop >= 1
+        : node.scrollTop >= 1;
+      if (room && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+        event.stopPropagation();
+        return;
+      }
+      if (node === block) return;
+    }
+  }, { passive: true });
+}
+
+// Resolves when the page stops scrolling: at scrollend, or once it holds still for a few frames.
+// Resolves true if a person scrolled, tapped or pressed a key meanwhile.
+function scrollSettled() {
+  return new Promise((resolve) => {
+    const inputs = ['wheel', 'touchstart', 'mousedown', 'keydown'];
+    const started = performance.now();
+    const start = window.scrollY;
+    // Where the browser fires scrollend, a page that moved has landed only at scrollend.
+    const ends = 'onscrollend' in window;
+    let moved = false;
+    let last = start;
+    let still = 0;
+    let frame = 0;
+    let interrupted = false;
+    const interrupt = () => { interrupted = true; };
+    const done = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scrollend', done);
+      inputs.forEach((type) => window.removeEventListener(type, interrupt, true));
+      resolve(interrupted);
+    };
+    const check = () => {
+      if (window.scrollY !== start) moved = true;
+      still = window.scrollY === last ? still + 1 : 0;
+      last = window.scrollY;
+      const landed = still >= STILL_FRAMES && !(ends && moved);
+      if (landed || performance.now() - started > LANDING_LIMIT) done();
+      else frame = requestAnimationFrame(check);
+    };
+    window.addEventListener('scrollend', done);
+    inputs.forEach((type) => {
+      window.addEventListener(type, interrupt, { capture: true, passive: true });
+    });
+    frame = requestAnimationFrame(check);
+  });
+}
+
+// Scrolls a heading to its place under the global navigation, the floating bar below 1024px and
+// the gap, and resolves true once it is there. Two things can stop a smooth scroll short of that
+// place: content above the heading that grows on the way (images and videos as they load), and
+// another script's instant scroll (milo's keyboard focus helper centres a focused heading that is
+// still off screen). So once the page stops, one instant scroll covers what is left, unless a
+// person scrolled meanwhile or the page went somewhere off the jump's path.
+async function scrollToSection(heading, block) {
+  latestJump += 1;
+  const jump = latestJump;
+  const nav = block.querySelector('nav');
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The global navigation's height, measured as milo's scrollToHashedElement measures it.
+  let navigationHeight = document.querySelector('.global-navigation')?.offsetHeight || 0;
+  const federal = getConfig().federal?.fedsGlobalNavigation;
+  if (federal) navigationHeight = (await federal)?.getGnavHeight?.() ?? navigationHeight;
+  const pageTop = () => heading.getBoundingClientRect().top + window.scrollY;
+  const target = () => pageTop() - navigationHeight - (getBarHeight(nav) + SCROLL_GAP);
+  // Where the page can go: no higher than its top, no lower than its end.
+  const reachable = () => {
+    const { scrollHeight, clientHeight } = document.scrollingElement || document.documentElement;
+    return Math.max(0, Math.min(target(), scrollHeight - clientHeight));
+  };
+  const from = window.scrollY;
+  const headingTop = pageTop();
+  const sent = reachable();
+  window.scrollTo({ top: target(), behavior: smooth ? 'smooth' : 'instant' });
+  if (!smooth) return true;
+  const interrupted = await scrollSettled();
+  if (interrupted || jump !== latestJump || !heading.isConnected) return false;
+  // Scroll anchoring moves the page by what grew above it, so the path stretches by that much.
+  const grown = pageTop() - headingTop;
+  const low = Math.min(from, sent) + Math.min(0, grown) - LANDING_SLACK;
+  const high = Math.max(from, sent) + Math.max(0, grown) + LANDING_SLACK;
+  if (window.scrollY < low || window.scrollY > high) return false;
+  if (Math.abs(reachable() - window.scrollY) > HEADING_SLACK) {
+    window.scrollTo({ top: target(), behavior: 'instant' });
+  }
+  return true;
 }
 
 // A navigation authored in its own section is not part of the article.
@@ -451,6 +556,16 @@ export default async function init(el) {
   });
 
   const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'), nav);
+  // Section analytics skips a block that holds another block, as this one holds the related
+  // content, so the jump links carry their own labels, in the format milo's lists use.
+  import('../../../martech/attributes.js')
+    .then(({ analyticsDecorateList }) => [...list.children].forEach(analyticsDecorateList))
+    .catch((error) => {
+      window.lana?.log(`Blog side navigation analytics failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
+      });
+    });
   // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.forge-blog-related-content')
     || el.closest('.section')?.querySelector(':scope > .forge-blog-related-content')
@@ -460,6 +575,7 @@ export default async function init(el) {
   title.textContent = label;
   const panel = createTag('div', { class: 'blog-side-navigation-panel' }, [createTag('p', null, title), nav]);
   el.replaceChildren(panel);
+  keepWheelInScrollers(el);
   el.hidden = false;
   el.classList.remove('is-pending');
   markArticle(main, articleSections);
@@ -482,9 +598,11 @@ export default async function init(el) {
       sectionTracker.reserve();
     }
     if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
-    scrollToSection(heading, el).then(() => {
-      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    scrollToSection(heading, el).then((landed) => {
+      // The section scrolled to is the current one, whatever the scroll position suggests.
+      if (landed) sectionTracker.setActiveIndex(index);
     }).catch((error) => {
       window.lana?.log(`Blog section scroll failed: ${error.message}`, {
         tags: 'forge-blog-side-navigation',
@@ -507,5 +625,12 @@ export default async function init(el) {
     // A malformed fragment links to no heading.
   }
   const linkedHeading = linkedId && headings.find((heading) => heading.id === linkedId);
-  if (linkedHeading) await scrollToSection(linkedHeading, el);
+  if (linkedHeading) {
+    scrollToSection(linkedHeading, el).catch((error) => {
+      window.lana?.log(`Blog section scroll failed: ${error.message}`, {
+        tags: 'forge-blog-side-navigation',
+        severity: 'error',
+      });
+    });
+  }
 }
