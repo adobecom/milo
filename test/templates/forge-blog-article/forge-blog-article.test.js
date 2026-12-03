@@ -381,4 +381,69 @@ describe('forge-blog-article template', () => {
     expect(summary.getBoundingClientRect().width).to.equal(summary.parentElement.clientWidth);
     await setViewport(REST);
   });
+
+  it('rounds the sheet into the footer black at 32 when no dark Aside follows the article, moving nothing', async () => {
+    const root = document.documentElement.style;
+    const main = document.querySelector('main');
+    const end = main.querySelector('.blog-article-end');
+    const footer = document.querySelector('footer');
+    const corners = () => getComputedStyle(main, '::after');
+    // The article's end, the page's last section and the footer's top edge.
+    const edges = () => [
+      end.getBoundingClientRect().bottom,
+      main.lastElementChild.getBoundingClientRect().bottom,
+      footer.getBoundingClientRect().top,
+    ];
+    const footerStyle = document.createElement('link');
+    footerStyle.rel = 'stylesheet';
+    footerStyle.href = '/libs/c2/blocks/global-footer/global-footer.css';
+    await new Promise((resolve) => {
+      footerStyle.onload = resolve;
+      document.head.append(footerStyle);
+    });
+    root.setProperty('--s2a-color-gray-1000', '#000');
+    root.setProperty('--s2a-border-radius-xl', '32px');
+    const aside = (html) => {
+      end.insertAdjacentHTML('afterend', html);
+      return end.nextElementSibling;
+    };
+    try {
+      // Until the C2 footer has loaded there is no black to round into.
+      expect(corners().content).to.equal('none');
+      const before = edges();
+      footer.className = 'global-footer';
+      const ground = getComputedStyle(footer).backgroundColor;
+      expect(ground).to.equal('rgb(0, 0, 0)');
+      for (const width of [375, 1024, 1440]) {
+        await setViewport({ width, height: 600 });
+        const s = corners();
+        expect([s.content, s.position, s.zIndex, s.blockSize, s.marginBlockStart, s.pointerEvents], `at ${width}px`)
+          .to.deep.equal(['""', 'relative', '1', '32px', '-32px', 'none']);
+        // Each 32px tile, left then right, is clear inside its arc and the footer's ground outside.
+        const arc = (at) => `radial-gradient(32px at ${at}, rgba(0, 0, 0, 0) 31px, ${ground} 32px)`;
+        expect([s.backgroundImage, s.backgroundPosition, s.backgroundSize, s.backgroundRepeat], `at ${width}px`)
+          .to.deep.equal([`${arc('100% 0px')}, ${arc('0px 0px')}`, '0% 100%, 100% 100%', '32px 100%, 32px 100%',
+            'no-repeat, no-repeat']);
+      }
+      await setViewport(REST);
+      expect(edges()).to.deep.equal(before);
+
+      // A dark Aside after the article rounds the sheet itself, authored or as the footer promo.
+      const authored = aside('<div class="section"><div class="aside-c2 dark content-boxed"><div class="inner"></div></div></div>');
+      expect(corners().content).to.equal('none');
+      authored.remove();
+      const promo = aside('<div class="section" data-footer-promo><div><div class="fragment"><div class="section"><div class="aside-c2 dark"></div></div></div></div></div>');
+      expect(corners().content).to.equal('none');
+      promo.remove();
+      const light = aside('<div class="section"><div class="aside-c2 content-boxed"><div class="inner"></div></div></div>');
+      expect(corners().content).to.equal('""');
+      light.remove();
+    } finally {
+      footer.className = '';
+      footerStyle.remove();
+      root.removeProperty('--s2a-color-gray-1000');
+      root.removeProperty('--s2a-border-radius-xl');
+      await setViewport(REST);
+    }
+  });
 });

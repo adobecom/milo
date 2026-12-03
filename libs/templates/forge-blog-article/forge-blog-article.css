@@ -492,6 +492,35 @@ main > .blog-article-end + .section:is(
   }
 }
 
+/* With no dark Aside after the article, the sheet ends where main does and the C2 footer's black
+   follows: the same corners round into that black, painted over main's last pixels outside each
+   arc, so nothing moves. */
+main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
+  > .blog-article-end + .section > .aside-c2.dark:first-child,
+  > .blog-article-end + .section > div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child
+))::after {
+  --forge-blog-footer-ground: var(--s2a-color-gray-1000);
+
+  content: "";
+  display: block;
+  position: relative;
+  z-index: 1;
+  margin-block-start: calc(-1 * var(--s2a-border-radius-xl));
+  block-size: var(--s2a-border-radius-xl);
+  background:
+    radial-gradient(
+      circle var(--s2a-border-radius-xl) at 100% 0,
+      transparent calc(var(--s2a-border-radius-xl) - 1px),
+      var(--forge-blog-footer-ground) var(--s2a-border-radius-xl)
+    ) left bottom / var(--s2a-border-radius-xl) 100% no-repeat,
+    radial-gradient(
+      circle var(--s2a-border-radius-xl) at 0 0,
+      transparent calc(var(--s2a-border-radius-xl) - 1px),
+      var(--forge-blog-footer-ground) var(--s2a-border-radius-xl)
+    ) right bottom / var(--s2a-border-radius-xl) 100% no-repeat;
+  pointer-events: none;
+}
+
 /* The end spacing is all the space under the last block, so the block's own trailing margin goes.
    Hidden metadata blocks often follow it, so the last visible child is the one that counts. */
 main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > :nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata)):not(.content),
