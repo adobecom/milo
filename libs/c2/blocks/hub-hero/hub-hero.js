@@ -1,4 +1,4 @@
-import { decorateBlockText, normalizeMasFieldText } from '../../../utils/decorate.js';
+import { decorateBlockText, isTextVariant, normalizeMasFieldText } from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
 import { getGnavHeight } from '../../../blocks/global-navigation/utilities/utilities.js';
@@ -818,7 +818,8 @@ const initCarouselSizes = (hubHero, header, grid, carousel) => {
   }).observe(document.body, { childList: true, subtree: true });
 };
 
-const findSize = (classes, key) => classes.find((item) => item.match(key))?.split(key)?.[1];
+const findSize = (classes, key) => classes
+  .find((item) => item.match(key) && !isTextVariant(item))?.split(key)?.[1];
 
 export default async function init(el) {
   el.classList.toggle('touch-scroll', window.matchMedia(CAROUSEL_TOUCH_SCROLL_QUERY).matches);

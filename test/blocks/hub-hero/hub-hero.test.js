@@ -169,6 +169,22 @@ describe('hub-hero block', () => {
     });
   });
 
+  describe('text size variants', () => {
+    afterEach(() => document.body.replaceChildren());
+
+    it('ignores length variants when reading text sizes', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.hub-hero');
+      block.className = 'hub-hero heading-length-md heading-3 body-length-xl body-lg button-lg';
+      await init(block);
+
+      expect(block.querySelector('h1').classList.contains('heading-3')).to.be.true;
+      expect(block.querySelector('.heading-length')).to.be.null;
+      expect(block.querySelector('.hub-hero-header .body-lg')).to.exist;
+      expect(block.querySelector('.hub-hero-header .body-length')).to.be.null;
+    });
+  });
+
   describe('top-level structure (default.html)', () => {
     let block;
     before(async () => {
