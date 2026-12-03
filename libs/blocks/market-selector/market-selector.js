@@ -320,6 +320,7 @@ function createDropdown(
   let fitFrame;
   let footerObserver;
   let scrollOnOpen = false;
+  let openingScrollFrame;
   const desktopViewport = fitAboveGnav ? window.matchMedia('(min-width: 601px)') : null;
   const isDesktopFit = () => fitAboveGnav && container.closest('.market-selector-c2')
     && container.closest('.global-footer:not(.mobile)')
@@ -329,10 +330,36 @@ function createDropdown(
     popover.style.removeProperty('--market-selector-list-height');
     popover.classList.remove('fit-above-gnav', 'overlaps-gnav');
   };
+  const cancelOpeningScroll = () => {
+    if (openingScrollFrame) cancelAnimationFrame(openingScrollFrame);
+    openingScrollFrame = undefined;
+    window.removeEventListener('wheel', cancelOpeningScroll);
+    window.removeEventListener('touchstart', cancelOpeningScroll);
+  };
+  const animateOpeningScroll = (distance) => {
+    const start = window.scrollY;
+    const started = performance.now();
+    let expected = start;
+    const step = (now) => {
+      if (Math.abs(window.scrollY - expected) > 2) {
+        cancelOpeningScroll();
+        return;
+      }
+      const progress = Math.min((now - started) / 480, 1);
+      expected = start - distance * (1 - (1 - progress) ** 3);
+      window.scrollTo({ top: expected, behavior: 'instant' });
+      if (progress < 1) openingScrollFrame = requestAnimationFrame(step);
+      else cancelOpeningScroll();
+    };
+    window.addEventListener('wheel', cancelOpeningScroll, { passive: true });
+    window.addEventListener('touchstart', cancelOpeningScroll, { passive: true });
+    openingScrollFrame = requestAnimationFrame(step);
+  };
   const updateFit = () => {
     fitFrame = undefined;
     if (popover.dataset.open !== 'true') return;
     if (!isDesktopFit()) {
+      cancelOpeningScroll();
       clearFitStyles();
       scrollOnOpen = false;
       return;
@@ -358,7 +385,11 @@ function createDropdown(
         window.innerHeight - button.getBoundingClientRect().bottom - 8,
       );
       const distance = Math.min(needed, window.scrollY, buttonRoom);
-      if (distance > 0) window.scrollBy(0, -distance);
+      if (distance > 0) {
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reducedMotion) window.scrollBy(0, -distance);
+        else animateOpeningScroll(distance);
+      }
     }
 
     // Keep room for any two adjacent options, including translated labels that wrap.
@@ -385,6 +416,7 @@ function createDropdown(
     if (!fitFrame) fitFrame = requestAnimationFrame(updateFit);
   };
   const stopFit = () => {
+    cancelOpeningScroll();
     window.removeEventListener('scroll', scheduleFit);
     window.removeEventListener('resize', scheduleFit);
     desktopViewport?.removeEventListener('change', scheduleFit);

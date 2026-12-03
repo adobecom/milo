@@ -40,6 +40,25 @@
     .market-selector-c2 .market-selector-popover.overlaps-gnav[data-open='true']
   ) > .feds-footer-wrapper {
     z-index: auto;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: inherit;
+    }
+
+    & > :not(.feds-footer-options, .market-selector-c2),
+    & .feds-footer-options > :not(.market-selector-c2) {
+      position: relative;
+      z-index: 2;
+    }
+
+    & .market-selector-c2 .market-selector-button {
+      position: relative;
+      z-index: 2;
+    }
   }
 }
 
