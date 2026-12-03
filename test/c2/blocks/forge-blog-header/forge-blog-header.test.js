@@ -1172,6 +1172,9 @@ describe('forge-blog-header author layout', () => {
         const { block } = buildBlock({ authors: 2, link: false });
         await init(block);
         const authors = block.querySelectorAll('.blog-header-author');
+        // Each author's text gets about 108px at 768px. Tests fall back to the machine's sans serif
+        // instead of Adobe Clean, so the short name has to fit that in the widest fallback too.
+        authors[0].querySelector('.blog-header-author-name').textContent = 'Ana Ruiz';
         authors[1].querySelector('.blog-header-author-name').textContent = 'Alex Erickson';
         authors[1].querySelector('.blog-header-author-meta').textContent = title;
         const first = authors[0].getBoundingClientRect();
