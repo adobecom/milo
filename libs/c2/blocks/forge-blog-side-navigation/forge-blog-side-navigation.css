@@ -10,11 +10,6 @@ main > .blog-article-section {
 
   /* Figma's mobile card height has no exact size token. */
   --forge-blog-side-navigation-row-size: 66px;
-
-  @media (width >= 1280px) {
-    /* No 56px spacing token. */
-    --forge-blog-side-navigation-column-gap: 56px;
-  }
 }
 
 /* The track is placed against the section that holds it. */
@@ -41,11 +36,6 @@ main .forge-blog-side-navigation {
     visibility: hidden;
   }
 
-  @media (width >= 768px) {
-    inset-inline: var(--grid-margin-width) auto;
-    inline-size: var(--forge-blog-side-navigation-column);
-  }
-
   .blog-side-navigation-panel > p {
     position: relative;
     z-index: 1;
@@ -58,13 +48,6 @@ main .forge-blog-side-navigation {
 
     > strong {
       font-weight: inherit;
-    }
-
-    @media (width >= 768px) {
-      margin-block-end: var(--s2a-spacing-20);
-      padding-inline: 0;
-      color: inherit;
-      font-weight: var(--s2a-font-weight-label);
     }
   }
 
@@ -83,37 +66,12 @@ main .forge-blog-side-navigation {
     &::-webkit-scrollbar {
       display: none;
     }
-
-    @media (width >= 768px) {
-      position: relative;
-      inset-block-start: auto;
-      max-height: none;
-      margin-inline: 0;
-      overflow-y: visible;
-      border-radius: 0;
-      background: none;
-    }
-
-    /* Set by the script only while the nav sticks, which is below 768px. */
-    &.is-floating {
-      margin-inline: var(--s2a-spacing-xs);
-      border-radius: var(--s2a-border-radius-md);
-      background: var(--s2a-color-transparent-white-64);
-      backdrop-filter: blur(var(--s2a-blur-64));
-      box-shadow: var(--s2a-shadow-level-4-x) var(--s2a-shadow-level-4-y)
-        var(--s2a-shadow-level-4-blur) var(--s2a-shadow-level-4-spread)
-        var(--s2a-shadow-level-4-color);
-    }
   }
 
   .blog-side-navigation-panel > .forge-blog-related-content {
     isolation: isolate;
     box-sizing: border-box;
     padding-inline: var(--grid-margin-width);
-
-    @media (width >= 768px) {
-      padding-inline: 0;
-    }
   }
 
   .blog-side-navigation-label {
@@ -129,15 +87,6 @@ main .forge-blog-side-navigation {
     border: 0;
     background: transparent;
     list-style: none;
-
-    @media (width >= 768px) {
-      border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
-      border-radius: var(--s2a-border-radius-4);
-      background: var(--s2a-color-background-default);
-
-      /* Figma's card shadow; no shadow level matches it. */
-      box-shadow: 1px 1px 4px 0 var(--s2a-color-transparent-black-08);
-    }
   }
 
   nav a {
@@ -153,13 +102,6 @@ main .forge-blog-side-navigation {
     text-decoration: none;
     overflow-wrap: anywhere;
 
-    @media (width >= 768px) {
-      display: block;
-      min-block-size: 0;
-      font-size: inherit;
-      line-height: inherit;
-    }
-
     &:hover {
       text-decoration: underline;
     }
@@ -167,10 +109,6 @@ main .forge-blog-side-navigation {
     &[aria-current="location"] {
       font-weight: var(--s2a-font-weight-label);
       text-decoration: none;
-
-      @media (width >= 768px) {
-        font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
-      }
     }
 
     &:focus-visible {
@@ -185,16 +123,8 @@ main .forge-blog-side-navigation {
     /* Card inset and link padding complete the mobile page gutter. */
     padding-inline: var(--s2a-spacing-xs);
 
-    @media (width >= 768px) {
-      padding-inline: 0;
-    }
-
     &:has(> a[aria-current="location"]) {
       background: var(--s2a-color-gray-75);
-
-      @media (width >= 768px) {
-        background: transparent;
-      }
     }
   }
 
@@ -215,12 +145,6 @@ main .forge-blog-side-navigation {
     color: var(--s2a-color-content-default);
     cursor: pointer;
 
-    @media (width >= 768px) {
-      &:hover {
-        background: var(--s2a-color-gray-100);
-      }
-    }
-
     &[aria-expanded="true"] {
       border-color: var(--s2a-color-gray-700);
       background: var(--s2a-color-gray-1000);
@@ -238,15 +162,22 @@ main .forge-blog-side-navigation {
   }
 }
 
+/* Set by the script only while the nav sticks, which is below 768px. */
+main .forge-blog-side-navigation .blog-side-navigation-panel > nav.is-floating {
+  margin-inline: var(--s2a-spacing-xs);
+  border-radius: var(--s2a-border-radius-md);
+  background: var(--s2a-color-transparent-white-64);
+  backdrop-filter: blur(var(--s2a-blur-64));
+  box-shadow: var(--s2a-shadow-level-4-x) var(--s2a-shadow-level-4-y)
+    var(--s2a-shadow-level-4-blur) var(--s2a-shadow-level-4-spread)
+    var(--s2a-shadow-level-4-color);
+}
+
 /* A row with a toggle: the link takes the free space. */
 main .forge-blog-side-navigation nav li:has(> .blog-side-navigation-toggle) {
   display: flex;
   align-items: center;
   gap: var(--s2a-spacing-xs);
-
-  @media (width >= 768px) {
-    gap: 0;
-  }
 
   > a {
     flex: 1;
@@ -260,14 +191,6 @@ main .forge-blog-side-navigation nav li:has(> .blog-side-navigation-toggle[aria-
 
   > a {
     font-weight: var(--s2a-font-weight-label);
-
-    @media (width >= 768px) {
-      font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
-
-      &:not([aria-current="location"]) {
-        font-weight: var(--s2a-font-weight-body);
-      }
-    }
   }
 }
 
@@ -315,22 +238,13 @@ main .forge-blog-side-navigation .blog-side-navigation-toggle[aria-expanded="tru
 }
 
 .blog-side-navigation-panel {
+  /* Lets the nav stick within the track rather than this panel. */
+  display: contents;
   pointer-events: auto;
   scrollbar-width: none;
 
   &::-webkit-scrollbar {
     display: none;
-  }
-
-  /* Lets the nav stick within the track rather than this panel. */
-  display: contents;
-
-  @media (width >= 768px) {
-    display: block;
-    position: sticky;
-    inset-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-lg));
-    max-height: calc(100dvh - var(--global-height-nav) - var(--s2a-spacing-3xl));
-    overflow-y: auto;
   }
 }
 
@@ -340,12 +254,6 @@ main > .blog-article-section {
   min-width: 0;
   max-width: none;
   margin-inline: var(--grid-margin-width);
-
-  @media (width >= 768px) {
-    margin-inline-start: calc(
-      var(--grid-margin-width) + var(--forge-blog-side-navigation-column) + var(--forge-blog-side-navigation-column-gap)
-    );
-  }
 
   &[class*="grid-width-"] {
     padding-inline: 0;
@@ -365,9 +273,7 @@ main > .blog-article-section {
       margin-block-start: var(--s2a-spacing-xs);
     }
 
-    > p,
-    > ul,
-    > ol {
+    > :is(p, ul, ol) {
       font-size: var(--s2a-typography-font-size-body-lg);
     }
 
@@ -395,16 +301,6 @@ main > .blog-article-start {
     var(--forge-blog-side-navigation-block-size, calc(1.5 * var(--s2a-font-size-md) + var(--forge-blog-side-navigation-row-size)))
     + var(--forge-blog-side-navigation-offset)
   );
-
-  /* Keeps the article's first margin inside the column, as a column box would. */
-  @media (width >= 768px) {
-    margin-block-start: 0;
-
-    &::before {
-      content: "";
-      display: table;
-    }
-  }
 }
 
 /* A panel taller than the article extends it, as a grid row would. */
@@ -416,4 +312,108 @@ main > .blog-article-end {
    until the header section above them has loaded too. */
 main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
   display: none;
+}
+
+@media (width >= 768px) {
+  main .forge-blog-side-navigation {
+    inset-inline: var(--grid-margin-width) auto;
+    inline-size: var(--forge-blog-side-navigation-column);
+
+    .blog-side-navigation-panel > p {
+      margin-block-end: var(--s2a-spacing-20);
+      padding-inline: 0;
+      color: inherit;
+      font-weight: var(--s2a-font-weight-label);
+    }
+
+    .blog-side-navigation-panel > nav {
+      position: relative;
+      inset-block-start: auto;
+      max-height: none;
+      margin-inline: 0;
+      overflow-y: visible;
+      border-radius: 0;
+      background: none;
+    }
+
+    .blog-side-navigation-panel > .forge-blog-related-content {
+      padding-inline: 0;
+    }
+
+    nav > ul {
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+      border-radius: var(--s2a-border-radius-4);
+      background: var(--s2a-color-background-default);
+
+      /* Figma's card shadow; no shadow level matches it. */
+      box-shadow: 1px 1px 4px 0 var(--s2a-color-transparent-black-08);
+    }
+
+    nav a {
+      display: block;
+      min-block-size: 0;
+      font-size: inherit;
+      line-height: inherit;
+
+      &[aria-current="location"] {
+        font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+      }
+    }
+
+    nav li {
+      padding-inline: 0;
+
+      &:has(> a[aria-current="location"]) {
+        background: transparent;
+      }
+    }
+
+    .blog-side-navigation-toggle:hover {
+      background: var(--s2a-color-gray-100);
+    }
+  }
+
+  main .forge-blog-side-navigation nav li:has(> .blog-side-navigation-toggle) {
+    gap: 0;
+  }
+
+  main .forge-blog-side-navigation nav li:has(> .blog-side-navigation-toggle[aria-expanded="false"]) > a {
+    font-weight: var(--s2a-font-weight-adobe-clean-extrabold);
+
+    &:not([aria-current="location"]) {
+      font-weight: var(--s2a-font-weight-body);
+    }
+  }
+
+  .blog-side-navigation-panel {
+    display: block;
+    position: sticky;
+    inset-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-lg));
+    max-height: calc(100dvh - var(--global-height-nav) - var(--s2a-spacing-3xl));
+    overflow-y: auto;
+  }
+
+  main > .blog-article-section {
+    margin-inline-start: calc(
+      var(--grid-margin-width) + var(--forge-blog-side-navigation-column) + var(--forge-blog-side-navigation-column-gap)
+    );
+  }
+
+  /* Keeps the article's first margin inside the column, as a column box would. */
+  main > .blog-article-start {
+    margin-block-start: 0;
+
+    &::before {
+      content: "";
+      display: table;
+    }
+  }
+}
+
+@media (width >= 1280px) {
+  .forge-blog-side-navigation,
+  main > .blog-article-section {
+    /* No 56px spacing token. */
+    --forge-blog-side-navigation-column-gap: 56px;
+  }
 }
