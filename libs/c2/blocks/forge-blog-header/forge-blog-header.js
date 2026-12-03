@@ -3,9 +3,10 @@ import {
   MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { replaceKey } from '../../../features/placeholders.js';
 import { buildShareButton } from './forge-blog-share.js';
-import { copyMedia, getBlogSections, getReadingTime, getReadingTimeText, parseDate } from './forge-blog-utils.js';
+import {
+  copyMedia, getBlogSections, getReadingTime, parseDate, readingTimePlaceholder, setPlaceholderText,
+} from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
   'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
@@ -324,39 +325,32 @@ function formatDate(value, config) {
   return new Intl.DateTimeFormat(config.locale?.ietf || 'en-US', options).format(date);
 }
 
-// replaceKey returns the key with spaces for dashes when no placeholder sheet has the row.
-async function getUpdatedLabel(config) {
-  const key = 'blog-updated';
-  const label = await replaceKey(key, config);
-  return label === key.replaceAll('-', ' ') ? 'Updated:' : label;
-}
-
-async function buildEyebrow(config, readingTime) {
+function buildEyebrow(config, readingTime) {
   const eyebrow = createTag('p', { class: 'blog-header-eyebrow eyebrow' });
+  const addPart = (name) => eyebrow.appendChild(createTag('span', { class: `blog-header-eyebrow-${name}` }));
+  const localize = (node, placeholder) => setPlaceholderText(node, placeholder, config)
+    .catch((error) => logError(`placeholder ${placeholder.key} failed: ${error.message}`));
 
-  let startText = getMetadata('eyebrow-start');
-  if (!startText) {
-    const published = formatDate(getMetadata('publication-date'), config);
-    const updated = formatDate(getMetadata('updated-date'), config);
+  const authoredStart = getMetadata('eyebrow-start');
+  const published = formatDate(getMetadata('publication-date'), config);
+  const updated = formatDate(getMetadata('updated-date'), config);
+  if (authoredStart) {
+    addPart('start').textContent = authoredStart;
+  } else if (updated) {
     // Only an updated date carries a label. The placeholder value carries its own punctuation
     // (for example "Updated:"), so each locale places its colon.
-    const updatedText = updated ? `[${await getUpdatedLabel(config)} ${updated}]` : '';
-    startText = [published, updatedText].filter(Boolean).join(' ');
+    localize(addPart('start'), {
+      key: 'blog-updated',
+      english: 'Updated:',
+      format: (label) => [published, `[${label} ${updated}]`].filter(Boolean).join(' '),
+    });
+  } else if (published) {
+    addPart('start').textContent = published;
   }
 
-  let endText = getMetadata('eyebrow-end');
-  if (!endText && readingTime > 0) endText = await getReadingTimeText(readingTime, config);
-
-  if (startText) {
-    const start = createTag('span', { class: 'blog-header-eyebrow-start' });
-    start.textContent = startText;
-    eyebrow.append(start);
-  }
-  if (endText) {
-    const end = createTag('span', { class: 'blog-header-eyebrow-end' });
-    end.textContent = endText;
-    eyebrow.append(end);
-  }
+  const authoredEnd = getMetadata('eyebrow-end');
+  if (authoredEnd) addPart('end').textContent = authoredEnd;
+  else if (readingTime > 0) localize(addPart('end'), readingTimePlaceholder(readingTime));
   return eyebrow;
 }
 
@@ -425,12 +419,11 @@ function decorateContent(container) {
   container.replaceChildren(...[titleRow, summaryRow, media].filter(Boolean));
 }
 
-async function buildByline(authorsData, config) {
+function buildByline(authorsData, config) {
   const authorLinkEnabled = getMetadata('article-author-link') !== 'off';
   const authors = createTag('div', { class: 'blog-header-authors' });
   authorsData.forEach((data) => authors.append(decorateAuthor(data, authorLinkEnabled)));
-  const shareButton = await buildShareButton(config);
-  return createTag('div', { class: 'blog-header-byline' }, [authors, shareButton]);
+  return createTag('div', { class: 'blog-header-byline' }, [authors, buildShareButton(config)]);
 }
 
 async function decorateArticleSchema(el, authorsData) {
@@ -618,13 +611,9 @@ export default async function init(el) {
   el.append(content);
   decorateViewportContent(content, decorateContent);
 
-  const [eyebrow, byline] = await Promise.all([
-    buildEyebrow(config, readingTime),
-    buildByline(authorsData, config),
-  ]);
-
-  el.prepend(eyebrow);
-  el.append(byline);
+  // Placeholder text swaps in when the sheet answers, so the header paints without waiting for it.
+  el.prepend(buildEyebrow(config, readingTime));
+  el.append(buildByline(authorsData, config));
   decorateDividers(el);
   decorateProgressBar(el, main);
   decorateArticleSchema(el, authorsData).catch((error) => logError(`schema failed: ${error.message}`));

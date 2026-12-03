@@ -1,6 +1,7 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { decorateBlockText } from '../../../utils/decorate.js';
 import { replaceKey } from '../../../features/placeholders.js';
+import { setPlaceholderText } from './forge-blog-utils.js';
 
 // Dynamic so icons.js stays off the critical path; callers size span.icon in CSS.
 async function loadIconSpans(spans) {
@@ -254,17 +255,19 @@ export async function openShareModal(trigger) {
   return shareModalRequest;
 }
 
-export async function buildShareButton(config) {
-  const label = await replaceKey('blog-share', config);
+export function buildShareButton(config) {
   const button = createTag('button', {
     type: 'button',
     class: 'blog-header-share',
     'aria-haspopup': 'dialog',
     'data-modal-hash': `#${SHARE_MODAL_ID}`,
   });
-  button.textContent = label;
+  // The label is its own text node, so the localized text swaps in beside the icon.
+  const label = document.createTextNode('');
   const icon = iconSpan('share');
-  button.append(icon);
+  button.append(label, icon);
+  setPlaceholderText(label, { key: 'blog-share', english: 'Share' }, config)
+    .catch((e) => logError(`share label failed: ${e.message}`));
   loadIconSpans([icon])
     .then(([loaded]) => { if (!loaded) icon.remove(); })
     .catch((e) => {

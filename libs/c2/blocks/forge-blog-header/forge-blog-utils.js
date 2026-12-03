@@ -79,9 +79,28 @@ export function getReadingTime(main) {
 }
 
 // The 1-min-read or 5-min-read placeholder with its number replaced, e.g. "6 min read".
+export function readingTimePlaceholder(minutes) {
+  return {
+    key: minutes > 1 ? '5-min-read' : '1-min-read',
+    format: (label) => label.replace(/\d+/, minutes),
+  };
+}
+
 export async function getReadingTimeText(minutes, config) {
-  const key = minutes > 1 ? '5-min-read' : '1-min-read';
-  return (await replaceKey(key, config)).replace(/\d+/, minutes);
+  const { key, format } = readingTimePlaceholder(minutes);
+  return format(await replaceKey(key, config));
+}
+
+// A block that awaits a placeholder can't paint until placeholders.json answers. This writes the
+// English text into the node now, and the sheet's value into the same node when it answers.
+// replaceKey returns the key with spaces for dashes when no sheet has the row: keep the English.
+export function setPlaceholderText(node, placeholder, config) {
+  const { key, english = key.replaceAll('-', ' '), format = (label) => label } = placeholder;
+  node.textContent = format(english);
+  return replaceKey(key, config).then((label) => {
+    const text = format(label === key.replaceAll('-', ' ') ? english : label);
+    if (node.textContent !== text) node.textContent = text;
+  });
 }
 
 export function getBlogSections(headerSection) {

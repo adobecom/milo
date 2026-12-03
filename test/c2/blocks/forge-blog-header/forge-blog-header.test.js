@@ -92,8 +92,10 @@ function mockFetch({
   return stub(window, 'fetch').callsFake((url) => {
     const icon = typeof url === 'string' && url.match(FEDERAL_ICON);
     if (icon) return Promise.resolve({ ok: true, text: () => Promise.resolve(iconSvg(icon[1])) });
+    // The rows, or a promise of them, so a test can hold the sheet back.
     if (placeholderRows && String(url).endsWith('/placeholders.json')) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: placeholderRows }) });
+      return Promise.resolve(placeholderRows)
+        .then((rows) => ({ ok: true, json: () => Promise.resolve({ data: rows }) }));
     }
     if (isProfileRequest(url)) {
       if (profileReject) return Promise.reject(new Error('network down'));
@@ -506,11 +508,12 @@ describe('forge-blog-header decoration', () => {
 
   it('replaces only the number in a multi-digit reading time placeholder', async () => {
     fetchStub = mockFetch();
-    const label = stub(getConfig().placeholders, '5-min-read').value('15 min read');
+    const label = stub(getConfig().placeholders, '5-min-read').value('15 Min. Lesezeit');
     try {
       const { block } = buildBlock();
       await init(block);
-      expect(block.querySelector('.blog-header-eyebrow-end').textContent).to.equal('2 min read');
+      const end = block.querySelector('.blog-header-eyebrow-end');
+      await waitFor(() => end.textContent === '2 Min. Lesezeit');
     } finally {
       label.restore();
     }
@@ -524,8 +527,8 @@ describe('forge-blog-header decoration', () => {
       setMetadata('updated-date', '2026-10-28');
       const { block } = buildBlock();
       await init(block);
-      expect(block.querySelector('.blog-header-eyebrow-start').textContent)
-        .to.equal('October 1, 2026 [Mis a jour : October 28, 2026]');
+      const start = block.querySelector('.blog-header-eyebrow-start');
+      await waitFor(() => start.textContent === 'October 1, 2026 [Mis a jour : October 28, 2026]');
     } finally {
       updatedLabel.restore();
     }
@@ -544,9 +547,11 @@ describe('forge-blog-header decoration', () => {
       setMetadata('updated-date', '2026-10-28');
       const { block } = buildBlock();
       await init(block);
+      // The header asked first, so its swap has run by the time this answer arrives.
+      const raw = await replaceKey('blog-updated', getConfig());
       return {
         text: block.querySelector('.blog-header-eyebrow-start').textContent,
-        raw: await replaceKey('blog-updated', getConfig()),
+        raw,
         sheetFetched: fetchStub.getCalls()
           .some(({ args }) => String(args[0]).endsWith(`/updated-label-${id}/placeholders.json`)),
       };
@@ -570,6 +575,70 @@ describe('forge-blog-header decoration', () => {
     expect(text).to.equal('October 1, 2026 [Last updated: October 28, 2026]');
   });
 
+  it('paints in English before the placeholder sheet answers, then swaps its text into the same nodes', async () => {
+    let answer;
+    fetchStub = mockFetch({ placeholderRows: new Promise((resolve) => { answer = resolve; }) });
+    const { locale, placeholders: configured } = getConfig();
+    const stubs = [
+      ...['blog-updated', '5-min-read', 'blog-share'].map((key) => stub(configured, key).value(undefined)),
+      stub(locale, 'contentRoot').value(`${window.location.origin}/first-paint`),
+    ];
+    try {
+      setMetadata('publication-date', '2026-10-01');
+      setMetadata('updated-date', '2026-10-28');
+      const { block } = buildBlock();
+      // The sheet stays pending until answer() runs: init resolving proves it does not wait.
+      await Promise.race([init(block), new Promise((resolve, reject) => {
+        setTimeout(() => reject(new Error('init waited for placeholders.json')), 1000);
+      })]);
+      const sheetUrls = fetchStub.getCalls().map(({ args }) => String(args[0]));
+      expect(sheetUrls.some((url) => url.endsWith('/first-paint/placeholders.json'))).to.be.true;
+      const eyebrow = block.querySelector('.blog-header-eyebrow');
+      const byline = block.querySelector('.blog-header-byline');
+      const [start, end] = eyebrow.children;
+      const share = byline.querySelector('.blog-header-share');
+      const label = share.firstChild;
+      expect([start.textContent, end.textContent, label.textContent])
+        .to.deep.equal(['October 1, 2026 [Updated: October 28, 2026]', '2 min read', 'Share']);
+      expect(share.querySelector('.icon')).to.exist;
+
+      answer([
+        { key: 'blog-updated', value: 'Aktualisiert:' },
+        { key: '5-min-read', value: '5 Min. Lesezeit' },
+        { key: 'blog-share', value: 'Teilen' },
+      ]);
+      await waitFor(() => label.textContent === 'Teilen' && end.textContent === '2 Min. Lesezeit'
+        && start.textContent === 'October 1, 2026 [Aktualisiert: October 28, 2026]');
+      expect(block.querySelector('.blog-header-eyebrow')).to.equal(eyebrow);
+      expect([...eyebrow.children]).to.deep.equal([start, end]);
+      expect(block.querySelector('.blog-header-byline')).to.equal(byline);
+      expect(share.firstChild).to.equal(label);
+      expect(share.querySelector('.icon')).to.exist;
+    } finally {
+      stubs.forEach((s) => s.restore());
+    }
+  });
+
+  it('keeps the English text when the placeholder sheet has no row for it', async () => {
+    fetchStub = mockFetch({ placeholderRows: [{ key: 'blog-share-post', value: 'Share post' }] });
+    const { locale, placeholders: configured } = getConfig();
+    const stubs = [
+      ...['blog-updated', '5-min-read', 'blog-share'].map((key) => stub(configured, key).value(undefined)),
+      stub(locale, 'contentRoot').value(`${window.location.origin}/no-rows`),
+    ];
+    try {
+      setMetadata('updated-date', '2026-10-28');
+      const { block } = buildBlock();
+      await init(block);
+      expect(await replaceKey('blog-share', getConfig())).to.equal('blog share');
+      expect(block.querySelector('.blog-header-eyebrow').textContent)
+        .to.equal('[Updated: October 28, 2026]2 min read');
+      expect(block.querySelector('.blog-header-share').textContent).to.equal('Share');
+    } finally {
+      stubs.forEach((s) => s.restore());
+    }
+  });
+
   it('does not render the eyebrow start without eyebrow start text or dates', async () => {
     fetchStub = mockFetch();
     const { block } = buildBlock();
@@ -586,7 +655,7 @@ describe('forge-blog-header decoration', () => {
       const { block } = buildBlock();
       await init(block);
       const button = block.querySelector('.blog-header-share');
-      expect(button.firstChild.textContent).to.equal(value);
+      await waitFor(() => button.firstChild.textContent === value);
       expect(button.querySelector('img')).not.to.exist;
       await waitFor(() => button.querySelector('svg'));
       const dialog = await openShareModal(button);
