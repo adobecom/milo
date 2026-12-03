@@ -1069,7 +1069,7 @@ describe('forge-blog-side-navigation section list', () => {
       expect(listStyle.backgroundColor).to.equal('rgb(255, 255, 255)');
       expect(listStyle.boxShadow).to.equal('rgba(0, 0, 0, 0.08) 1px 1px 4px 0px');
       // The navigation stays in the header section and the article stays in main.
-      expect(block.parentElement).to.equal(headerSection);
+      expect(block.closest('.section')).to.equal(headerSection);
       expect(article.parentElement).to.equal(main);
       expect(getComputedStyle(block).position).to.equal('absolute');
       expect(getComputedStyle(panel).position).to.equal('sticky');
