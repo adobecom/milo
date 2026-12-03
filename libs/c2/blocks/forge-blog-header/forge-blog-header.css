@@ -39,7 +39,8 @@
     color: var(--s2a-color-content-default);
 
     p {
-      margin: 0 0 var(--s2a-spacing-lg);
+      margin-block: 0 var(--s2a-spacing-lg);
+      margin-inline: 0;
     }
   }
 
