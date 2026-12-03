@@ -1213,15 +1213,15 @@ describe('forge-blog-header author layout', () => {
   };
 
   Object.entries(longTitles).forEach(([language, title]) => {
-    [768, 1024, 1279, 1280, 1440].forEach((width) => {
+    [1024, 1279, 1280, 1440].forEach((width) => {
       it(`uses the responsive author layout with a long ${language} title at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         document.documentElement.lang = language === 'Japanese' ? 'ja' : 'en';
         const { block } = buildBlock({ authors: 2, link: false });
         await init(block);
         const authors = block.querySelectorAll('.blog-header-author');
-        // Each author's text gets about 108px at 768px. Tests fall back to the machine's sans serif
-        // instead of Adobe Clean, so the short name has to fit that in the widest fallback too.
+        // The row is narrowest at 1024px. Tests fall back to the machine's sans serif instead of
+        // Adobe Clean, so the short name has to fit that in the widest fallback too.
         authors[0].querySelector('.blog-header-author-name').textContent = 'Ana Ruiz';
         authors[1].querySelector('.blog-header-author-name').textContent = 'Alex Erickson';
         authors[1].querySelector('.blog-header-author-meta').textContent = title;
@@ -1283,7 +1283,7 @@ describe('forge-blog-header author layout', () => {
   });
 
   it('uses a single column when there is only one author on tablet', async () => {
-    await setViewport({ width: 768, height: 900 });
+    await setViewport({ width: 1024, height: 900 });
     const { block } = buildBlock({ link: false });
     await init(block);
     const author = block.querySelector('.blog-header-author').getBoundingClientRect();
@@ -1291,8 +1291,8 @@ describe('forge-blog-header author layout', () => {
     expect(author.width).to.be.closeTo(group.width, 0.5);
   });
 
-  [375, 767, 768, 1279].forEach((width) => {
-    it(`puts Share under the stacked authors on phones and at the row's end from 768px at ${width}px`, async () => {
+  [375, 768, 1023, 1024, 1279].forEach((width) => {
+    it(`puts Share under the stacked authors on phones and at the row's end from 1024px at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const { block } = buildBlock({ authors: 2, link: false });
       await init(block);
@@ -1302,7 +1302,7 @@ describe('forge-blog-header author layout', () => {
       const group = block.querySelector('.blog-header-authors').getBoundingClientRect();
       const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
       const share = block.querySelector('.blog-header-share').getBoundingClientRect();
-      if (width < 768) {
+      if (width < 1024) {
         // Stacked 64px author rows, 8px apart, and Share 24px under them at the start.
         expect(second.top - first.bottom).to.be.closeTo(8, 0.5);
         expect(first.height).to.be.closeTo(64, 0.5);
@@ -1317,11 +1317,11 @@ describe('forge-blog-header author layout', () => {
         expect(share.top + share.height / 2).to.be.closeTo(byline.top + byline.height / 2, 0.5);
       }
       expect(authors[0].querySelector('.blog-header-author-avatar').getBoundingClientRect().width)
-        .to.equal(width < 768 ? 40 : 64);
+        .to.equal(width < 1024 ? 40 : 64);
     });
   });
 
-  [375, 767, 768, 1280].forEach((width) => {
+  [375, 1023, 1024, 1280].forEach((width) => {
     it(`sizes the share button to the design at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const { block } = buildBlock({ link: false });
@@ -1622,7 +1622,9 @@ describe('forge-blog-header section dividers', () => {
       return size;
     };
 
-    [[375, 24, 56], [768, 48, 80], [1440, 48, 80]].forEach(([width, above, below]) => {
+    [
+      [375, 24, 56], [1023, 24, 56], [1024, 48, 80], [1440, 48, 80],
+    ].forEach(([width, above, below]) => {
       it(`sets the header on a grey band ${above}px under the nav, with the sheet's lip ${below}px under the byline at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         const { headerSection, block } = buildSections();
@@ -1717,7 +1719,7 @@ describe('forge-blog-header section dividers', () => {
       expect(getComputedStyle(fixture.headerSection).backgroundColor).to.equal('rgb(248, 248, 248)');
     });
 
-    [767, 375].forEach((width) => {
+    [1023, 768, 375].forEach((width) => {
       it(`draws no guides or rules on phones, only the band and its lip, at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         const fixture = buildSections();
@@ -1731,7 +1733,7 @@ describe('forge-blog-header section dividers', () => {
       });
     });
 
-    [768, 1024, 1440].forEach((width) => {
+    [1024, 1440].forEach((width) => {
       it(`centres the guides on the grid margins from the sheet top, without changing layout, at ${width}px`, async () => {
         await setViewport({ width, height: 900 });
         const { main, headerSection, block } = buildSections();
@@ -2087,7 +2089,7 @@ describe('forge-blog-header reading progress', () => {
       await initSideNavigation(navigation);
       await nextFrame();
       const bar = document.querySelector('.blog-progress-bar');
-      for (const width of [375, 767, 768, 1024, 1279, 1280, 1440]) {
+      for (const width of [375, 1023, 1024, 1279, 1280, 1440]) {
         const viewport = { width, height: 900 };
         await setViewport(viewport);
         for (const top of [0, 1000, 1800]) {
@@ -2330,7 +2332,8 @@ describe('forge-blog-header share modal', () => {
 
   [
     [375, 'ltr', { top: '8px', right: '8px' }],
-    [768, 'ltr', { top: '16px', right: '16px' }],
+    [1023, 'ltr', { top: '8px', right: '8px' }],
+    [1024, 'ltr', { top: '16px', right: '16px' }],
     [1440, 'rtl', { top: '16px', left: '16px' }],
   ].forEach(([width, dir, inset]) => {
     it(`draws the share dialog's close button to the design at ${width}px (${dir})`, async () => {
@@ -2364,7 +2367,8 @@ describe('forge-blog-header share modal', () => {
 
   [
     [375, ['18px', '20px', '-0.2px'], 16, ['14px', '18px', 'rgba(0, 0, 0, 0.64)']],
-    [768, ['24px', '24px', '-0.48px'], 24, ['16px', '20px', 'rgb(0, 0, 0)']],
+    [1023, ['18px', '20px', '-0.2px'], 16, ['14px', '18px', 'rgba(0, 0, 0, 0.64)']],
+    [1024, ['24px', '24px', '-0.48px'], 24, ['16px', '20px', 'rgb(0, 0, 0)']],
   ].forEach(([width, headingType, cardToIcons, cardType]) => {
     it(`sets the share dialog's heading and spacing to the design at ${width}px`, async () => {
       const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -2407,7 +2411,8 @@ describe('forge-blog-header share modal', () => {
 
   [
     [375, '32px'],
-    [768, '48px'],
+    [1023, '32px'],
+    [1024, '48px'],
   ].forEach(([width, iconSize]) => {
     it(`sizes the share tile icons to the design at ${width}px`, async () => {
       const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -2659,7 +2664,7 @@ describe('forge-blog-header authoring shapes', () => {
     expect(getComputedStyle(block).display).to.equal('flex');
   });
 
-  [375, 900, 1440].forEach((width) => {
+  [375, 900, 1023, 1024, 1440].forEach((width) => {
     it(`renders the C2 shape without media like the one-column shape at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const block = buildC2Block([contentRow('Title of the article'), authorRow]);
@@ -2671,13 +2676,13 @@ describe('forge-blog-header authoring shapes', () => {
       expect(getComputedStyle(block).display).to.equal('flex');
     });
 
-    it(`places authored media ${width < 768 ? 'after the byline' : 'beside the text'} at ${width}px`, async () => {
+    it(`places authored media ${width < 1024 ? 'after the byline' : 'beside the text'} at ${width}px`, async () => {
       await setViewport({ width, height: 900 });
       const block = buildC2Block([contentRow('Title of the article', hero), authorRow]);
       await init(block);
       const media = block.querySelector('.blog-header-media');
       expect(media.querySelector('picture img').getAttribute('src')).to.equal('/hero.png');
-      if (width < 768) {
+      if (width < 1024) {
         const byline = block.querySelector('.blog-header-byline').getBoundingClientRect();
         expect(media.getBoundingClientRect().top).to.be.at.least(byline.bottom);
       } else {
