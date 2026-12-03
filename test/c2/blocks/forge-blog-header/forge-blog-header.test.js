@@ -437,6 +437,18 @@ describe('forge-blog-header decoration', () => {
       .to.equal('Updated: October 1, 2026 [October 28, 2026]');
   });
 
+  it('replaces only the number in a multi-digit reading time placeholder', async () => {
+    fetchStub = mockFetch();
+    const label = stub(getConfig().placeholders, '5-min-read').value('15 min read');
+    try {
+      const { block } = buildBlock();
+      await init(block);
+      expect(block.querySelector('.blog-header-eyebrow-end').textContent).to.equal('2 min read');
+    } finally {
+      label.restore();
+    }
+  });
+
   it('does not render the Updated prefix without eyebrow start text or dates', async () => {
     fetchStub = mockFetch();
     const { block } = buildBlock();
@@ -811,6 +823,17 @@ describe('forge-blog-header decoration', () => {
     await init(block);
     await waitFor(() => block.querySelector('.blog-header-author-meta'));
     expect(block.querySelector('.blog-header-author-meta').textContent).to.equal('Profile Company');
+  });
+
+  it('reads a title linked to a non-social site such as dropbox.com', async () => {
+    const profileMarkup = '<div class="blog-author">'
+      + '<div><div>Profile Name</div></div>'
+      + '<div><div><a href="https://www.dropbox.com/">Profile Title</a></div></div></div>';
+    fetchStub = mockFetch({ profileMarkup });
+    const { block } = buildBlock({ metadata: false });
+    await init(block);
+    await waitFor(() => block.querySelector('.blog-header-author-meta'));
+    expect(block.querySelector('.blog-header-author-meta').textContent).to.equal('Profile Title');
   });
 
   it('does not use biography or background colors as missing title/company', async () => {
@@ -2191,6 +2214,15 @@ describe('forge-blog-header authoring shapes', () => {
         expect(isBeside(block)).to.be.true;
       }
     });
+  });
+
+  it('ignores a right cell without media, such as a colour', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const block = buildC2Block([contentRow('Title of the article', '#1a1a1a'), authorRow]);
+    await init(block);
+    expect(!!block.querySelector('.blog-header-media')).to.be.false;
+    expect(block.textContent).to.not.contain('#1a1a1a');
+    expect(getComputedStyle(block).display).to.equal('flex');
   });
 
   it('stacks the byline beside a hero at 1440px so author names do not break', async () => {

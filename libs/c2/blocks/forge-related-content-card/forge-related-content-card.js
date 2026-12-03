@@ -1,7 +1,6 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
-import { replaceKey } from '../../../features/placeholders.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
-import { copyMedia } from '../forge-blog-header/forge-blog-utils.js';
+import { copyMedia, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
 
 // Elements excluded from the fetched article's reading-time word count.
 const READING_TIME_EXCLUDE = [
@@ -24,14 +23,6 @@ function getTextLength(node, segmenter) {
     }
   }
   return textLength;
-}
-
-async function getReadingTimeText(textLength, config = getConfig()) {
-  const readingSpeed = 200; // Assume that the average reader reads 200 words per minute
-  const readingTime = Math.ceil(textLength / readingSpeed);
-  const placeholderKey = (readingTime > 1) ? '5-min-read' : '1-min-read';
-  const format = await replaceKey(placeholderKey, config);
-  return format.replace(/\d+/, readingTime);
 }
 
 function logError(message) {
@@ -102,7 +93,8 @@ async function getReadingTime(doc, config) {
   const segmenter = /^ja(?:-|$)/i.test(config.locale?.ietf)
     ? new Intl.Segmenter(config.locale.ietf, { granularity: 'word' }) : null;
   const words = Math.max(getTextLength(clone, segmenter), 1);
-  return getReadingTimeText(words, config);
+  // 200 words per minute, as in the header.
+  return getReadingTimeText(Math.ceil(words / 200), config);
 }
 
 async function fetchLinkedData(link, config) {
