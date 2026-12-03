@@ -1,6 +1,6 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { decorateViewportContent } from '../../../utils/decorate.js';
-import { copyMedia, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
+import { copyMedia, getHeadingLevel, getReadingTimeText } from '../forge-blog-header/forge-blog-utils.js';
 
 // Elements excluded from the fetched article's reading-time word count.
 const READING_TIME_EXCLUDE = [
@@ -164,11 +164,11 @@ function textTag(tag, attrs, text) {
 }
 
 function buildCard({
-  navHref, picture, title, date, readingTime, category,
+  navHref, picture, title, date, readingTime, category, level,
 }) {
   const copy = createTag('div', { class: 'related-content-card-copy' });
   if (date) copy.append(textTag('p', { class: 'related-content-card-eyebrow eyebrow' }, date));
-  copy.append(textTag('h3', { class: 'related-content-card-title heading-6' }, title));
+  copy.append(textTag(`h${level}`, { class: 'related-content-card-title heading-6' }, title));
 
   if (readingTime || category) {
     const meta = createTag('p', { class: 'related-content-card-meta' });
@@ -210,6 +210,8 @@ function decorate(container, block, config, linkedData) {
     date: formatDate(authored.date || linked?.date || '', config),
     readingTime: authored.readingTime || linked?.readingTime || '',
     category: authored.category || linked?.category || '',
+    // An h1-h6 variant sets the title level (default h3); a heading-N variant sets its look.
+    level: getHeadingLevel(block),
   });
 
   container.replaceChildren(card);
