@@ -192,14 +192,14 @@ function buildCard({
   return createTag('a', attrs, children);
 }
 
-function decorate(container, block, config, linkedData) {
+function decorate(container, root, config, linkedData) {
   const authored = getAuthoredData(container);
   const linked = linkedData.get(authored.link?.href) || null;
   const title = authored.title || linked?.title || '';
 
   if (!title) {
     if (!authored.link) logError('no title and no link could be resolved');
-    block.classList.add('related-content-card-unresolved');
+    root.classList.add('related-content-card-unresolved');
     return;
   }
 
@@ -211,21 +211,21 @@ function decorate(container, block, config, linkedData) {
     readingTime: authored.readingTime || linked?.readingTime || '',
     category: authored.category || linked?.category || '',
     // An h1-h6 variant sets the title level (default h3); a heading-N variant sets its look.
-    level: getHeadingLevel(block),
+    level: getHeadingLevel(root),
   });
 
   container.replaceChildren(card);
 }
 
-export default async function init(block) {
+export default async function init(el) {
   const config = getConfig();
-  block.classList.add('container');
+  el.classList.add('container');
   // Viewport content is decorated synchronously, so fetch the linked articles up front: the
   // first link of each row, which is the link a viewport container's card resolves.
-  const links = [...new Map([...block.children]
+  const links = [...new Map([...el.children]
     .map((row) => getAuthoredData(row).link).filter(Boolean)
     .map((link) => [link.href, link])).values()];
   const linkedData = new Map(await Promise.all(links
     .map(async (link) => [link.href, await fetchLinkedData(link, config)])));
-  decorateViewportContent(block, (container) => decorate(container, block, config, linkedData));
+  decorateViewportContent(el, (container, root) => decorate(container, root, config, linkedData));
 }
