@@ -406,6 +406,30 @@ describe('Merch Block', () => {
       expect(s.country).to.equal('US');
     });
 
+    [
+      { prefix: '/el', language: 'el', country: 'GR', locale: 'el_GR', market: 'CY' },
+      { prefix: '/zh-hant', language: 'zh', country: 'TW', locale: 'zh_TW', market: 'MO' },
+    ].forEach(({ prefix, language, country, locale, market }) => {
+      it(`should use the commerce language and default market for ${prefix}`, () => {
+        expect(getMiloLocaleSettings({ prefix })).to.deep.equal({ language, country, locale });
+      });
+
+      it(`should preserve the ${prefix} language and locale for expansion markets`, async () => {
+        const previousCountry = sessionStorage.getItem('akamai');
+        const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
+        sessionStorage.setItem('akamai', market);
+        document.head.append(geoDetectionMeta);
+        try {
+          const settings = await getLocaleSettings({ prefix });
+          expect(settings).to.deep.equal({ language, country: market, locale });
+        } finally {
+          if (previousCountry === null) sessionStorage.removeItem('akamai');
+          else sessionStorage.setItem('akamai', previousCountry);
+          geoDetectionMeta.remove();
+        }
+      });
+    });
+
     it('should use geo locale for lang-first sites', async () => {
       sessionStorage.setItem('akamai', 'ES');
       const geoDetectionMeta = document.createElement('meta');
