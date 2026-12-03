@@ -1189,7 +1189,6 @@ class Gnav {
 
     this.blocks.profile.buttonElem = await decorateProfileTrigger({ avatar });
     decoratedElem.append(this.blocks.profile.buttonElem);
-    // See the matching comment in the signed-out branch above.
     decoratedElem.style.removeProperty('min-width');
 
     // Decorate the profile dropdown
