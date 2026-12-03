@@ -443,9 +443,17 @@ function addCollapseControl(list, label, collapsed, nav) {
 // A navigation authored in its own section (the C1 layout) moves next to the header, where the
 // header places the one it builds and draws the rule beside it. Related content authored beside
 // it moves too. Both stay hidden until the navigation is built, as their loading section hid them.
+// One authored in the header's section stays where it stands, inside the header's element.
 function moveToHeaderSection(block, header) {
   const section = block.closest('.section');
-  if (section === header.closest('.section')) return;
+  if (section === header.closest('.section')) {
+    if (block.parentElement !== section) return;
+    const first = [...section.children].find((child) => child === block || child.contains(header));
+    groupHeader(header);
+    if (first === block) header.before(block);
+    else header.after(block);
+    return;
+  }
   const related = section?.querySelector(':scope > .forge-blog-related-content');
   if (related) related.hidden = true;
   block.hidden = true;

@@ -3,6 +3,7 @@ import { expect } from '@esm-bundle/chai';
 import { spy, stub } from 'sinon';
 import { getConfig, loadBlock, MILO_EVENTS, setConfig } from '../../../../libs/utils/utils.js';
 import init from '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.js';
+import { groupHeader } from '../../../../libs/c2/blocks/forge-blog-header/forge-blog-utils.js';
 import { decorateSectionAnalytics } from '../../../../libs/martech/attributes.js';
 import { checkSingleBlock } from '../../../../libs/blocks/preflight/checks/performance.js';
 import { STATUS } from '../../../../libs/blocks/preflight/checks/constants.js';
@@ -835,7 +836,7 @@ describe('forge-blog-side-navigation section list', () => {
     const footer = main.lastElementChild;
     await init(block);
     const article = [...main.querySelectorAll(':scope > .blog-article-section')];
-    expect(block.parentElement).to.equal(main.firstElementChild);
+    expect(block.closest('.section')).to.equal(main.firstElementChild);
     expect(article.length).to.equal(3);
     expect(article[0].classList.contains('blog-article-start')).to.equal(true);
     expect(article.at(-1)).to.equal(section);
@@ -953,6 +954,26 @@ describe('forge-blog-side-navigation section list', () => {
       await init(block);
       expect(block.nextElementSibling).to.equal(header);
       expect(block.querySelectorAll('nav a').length).to.equal(1);
+    });
+
+    [
+      ['after it', false, false],
+      ['before it', true, false],
+      ['after it, the header grouped first', false, true],
+    ].forEach(([where, before, headerFirst]) => {
+      it(`keeps one block when authored beside the header in its section, ${where}`, async () => {
+        const { main, block } = buildArticle('<h2>Article section</h2><p>Article copy.</p>');
+        const header = main.querySelector('.forge-blog-header');
+        if (before) header.before(block);
+        // The header's own init groups it first when it loads before the navigation.
+        if (headerFirst) groupHeader(header);
+        await init(block);
+        const [headerSection] = main.children;
+        expect(headerSection.children.length).to.equal(1);
+        expect([...headerSection.firstElementChild.children])
+          .to.deep.equal(before ? [block, header] : [header, block]);
+        expect(checkSingleBlock(document).status).to.equal(STATUS.PASS);
+      });
     });
 
     it('stays in its own section without a header', async () => {
@@ -1808,7 +1829,7 @@ describe('forge-blog-side-navigation section list', () => {
     const style = document.createElement('style');
     const headerCss = await readFile({ path: '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.css' });
     // The panel's own top margin, so the count does not depend on what the header sets.
-    const panelMargin = '.blog-divider-frame > .forge-blog-side-navigation > .blog-side-navigation-panel { margin-block-start: 40px; }';
+    const panelMargin = '.blog-divider-frame .forge-blog-side-navigation > .blog-side-navigation-panel { margin-block-start: 40px; }';
     style.textContent = `${SIDE_NAV_CSS}\n${headerCss}\n${panelMargin}`;
     document.head.append(style);
     try {
@@ -2055,7 +2076,7 @@ describe('forge-blog-side-navigation section list', () => {
     articleSection.dataset.status = 'pending';
     await init(block);
     // It moved next to the header, in a section already showing, so it stays hidden until built.
-    expect(block.parentElement).to.equal(main.firstElementChild);
+    expect(block.closest('.section')).to.equal(main.firstElementChild);
     expect(block.hidden).to.equal(true);
     expect(block.classList.contains('is-pending')).to.equal(true);
     expect(block.querySelector('nav')).not.to.exist;
@@ -2137,7 +2158,7 @@ describe('forge-blog-side-navigation section list', () => {
     await waitFor(() => !main.querySelector('.blog-article-section'));
     expect(articleSection.parentElement).to.equal(main);
     expect(block.isConnected).to.equal(true);
-    expect(block.parentElement).to.equal(main.firstElementChild);
+    expect(block.closest('.section')).to.equal(main.firstElementChild);
     expect(block.hidden).to.equal(true);
     expect(block.classList.contains('is-pending')).to.equal(false);
   });
@@ -2155,7 +2176,7 @@ describe('forge-blog-side-navigation section list', () => {
       delete articleSection.dataset.status;
       document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
       await waitFor(() => !main.querySelector('.blog-article-section'));
-      expect(block.parentElement).to.equal(main.firstElementChild);
+      expect(block.closest('.section')).to.equal(main.firstElementChild);
       expect(block.nextElementSibling).to.equal(null);
       expect(block.dataset.failed).to.equal('true');
       expect(block.dataset.reason).to.contain('1 list items for 0 headings');
