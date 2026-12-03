@@ -1331,14 +1331,17 @@ describe('forge-blog-side-navigation section list', () => {
           expect(nav.querySelectorAll('nav > ul > li:not([hidden])').length).to.equal(1);
           expect(nav.querySelector('ul').getBoundingClientRect().top).to.be.closeTo(92, 1);
           expect(nav.classList.contains('is-floating')).to.equal(true);
-          expect(nav.getBoundingClientRect().left).to.be.closeTo(0, 1);
-          expect(nav.getBoundingClientRect().right).to.be.closeTo(width, 1);
-          expect(nav.getBoundingClientRect().height).to.equal(92);
-          expect(getComputedStyle(nav).borderRadius).to.equal('0px');
-          expect(getComputedStyle(nav).backgroundColor).to.equal('rgb(255, 255, 255)');
-          expect(getComputedStyle(nav).backdropFilter).to.equal('none');
-          expect(getComputedStyle(nav).boxShadow).to.equal('none');
-          expect(getComputedStyle(nav).borderBottom).to.equal('2px dotted rgb(218, 218, 218)');
+          // A glass card under the global nav, 8px in from the sides, its row inside 12px.
+          expect(nav.getBoundingClientRect().left).to.be.closeTo(8, 1);
+          expect(nav.getBoundingClientRect().right).to.be.closeTo(width - 8, 1);
+          expect(nav.getBoundingClientRect().height)
+            .to.equal(nav.querySelector('ul').getBoundingClientRect().height + 24);
+          expect(nav.getBoundingClientRect().height).to.be.at.least(66);
+          expect(getComputedStyle(nav).borderRadius).to.equal('16px');
+          expect(getComputedStyle(nav).backgroundColor).to.equal('rgba(255, 255, 255, 0.64)');
+          expect(getComputedStyle(nav).backdropFilter).to.equal('blur(128px)');
+          expect(getComputedStyle(nav).boxShadow).to.match(/^rgba\(0, 0, 0, 0\.08\) 0px 3px 6px 0px, /);
+          expect(getComputedStyle(nav).borderBottomStyle).to.equal('none');
           // The bar shrinking moves no content and does not move the scroll.
           expect(window.scrollY).to.equal(top);
           expect(pageTop(article)).to.be.closeTo(articleTop, 1);
