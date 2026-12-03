@@ -421,6 +421,14 @@ main > .section:has(> .forge-blog-header) {
   }
 }
 
+/* The phone dialog runs to 1023, as the card does: Figma SM pads it 24 by 20, and 40 only from 1024. modal.css moves
+   to 40 at 768 and loads after this file, so the dialog's id outranks it, as brand-concierge.css does for its own. */
+@media (width < 1024px) {
+  #blog-share-modal.dialog-modal {
+    padding: var(--s2a-spacing-lg) var(--s2a-spacing-20);
+  }
+}
+
 @media (width >= 1024px) {
   /* The card's text sits a column pad in from the guides, in line with the rail's and the article's. */
   .forge-blog-header {

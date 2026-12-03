@@ -2634,6 +2634,30 @@ describe('forge-blog-header share modal', () => {
     }
   });
 
+  // Figma SM (24 by 20) is the phone dialog up to 1023; modal.css alone switches to 40 at 768.
+  [
+    [375, '24px 20px'],
+    [768, '24px 20px'],
+    [1023, '24px 20px'],
+    [1024, '40px'],
+  ].forEach(([width, padding]) => {
+    it(`pads the share dialog to the design at ${width}px`, async () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const style = document.createElement('style');
+      // On the page modal.css loads when the dialog first opens, after the header's stylesheet.
+      style.textContent = `${c2StylesCss}\n${blogHeaderCss}\n${modalCss}`;
+      document.head.append(style);
+      try {
+        await setViewport({ width, height: 900 });
+        const dialog = await openShareModal();
+        expect(getComputedStyle(dialog).padding).to.equal(padding);
+      } finally {
+        style.remove();
+        await setViewport(viewport);
+      }
+    });
+  });
+
   [
     [375, '32px'],
     [1023, '32px'],
