@@ -7,7 +7,7 @@ Read this before a run; add to it after one that taught something. Newest first.
 - Seen on: the PR or page, and the run (report path, or the numbers that showed it)
 - Symptom: what the report or the run did
 - Cause: why
-- Status: fixed in <commit> | open | practice (no code change; follow the "Do")
+- Status: fixed in 8f4a66fe8 in <commit> | open | practice (no code change; follow the "Do")
 - Do: what the next run should do
 ```
 
@@ -19,7 +19,7 @@ old `runs.json` doesn't re-normalize URLs.
 - Seen on: the Forge C2 blog first-section runs (same Milo on both sides, only the document changed).
 - Symptom: `perf.mjs --no-changed …` still stopped with "say which code is under test".
 - Cause: the arg parser maps `--no-x` to `x: false`, but the check read `a['no-changed']`.
-- Status: fixed (`a.changed !== false`).
+- Status: fixed in 8f4a66fe8 (`a.changed !== false`).
 - Do: for a content-only comparison (same Milo code, different documents) pass `--no-changed`, or
   better, `--expect-request` with the block's JS so the run still proves the block loaded.
 
@@ -30,7 +30,7 @@ old `runs.json` doesn't re-normalize URLs.
   LCP: {site}/tmp/perf/x-before.html". Inline-script stacks pointed at the two names too.
 - Cause: in local mode the Milo origin is the page origin, and the page key kept the file name, so one
   document read as one new and one removed request.
-- Status: fixed: `makeNormalizer` keys the measured page itself as `{page}`.
+- Status: fixed in 8f4a66fe8: `makeNormalizer` keys the measured page itself as `{page}`.
 - Do: on reports made before the fix, ignore a request pair that is just the two page files. Prefer the
   same file name on both sides (each worktree serves its own `tmp/perf/x.html`) where the pages differ
   only by the code under test.
@@ -41,7 +41,7 @@ old `runs.json` doesn't re-normalize URLs.
   --allow-unexercised", and passing that exact path changed nothing.
 - Cause: changed files are repo-relative (`libs/…`); the excuse was matched with `includes`, and the
   error printed the path with a leading `/`.
-- Status: fixed: leading slashes are stripped, and the error prints a pasteable value.
+- Status: fixed in 8f4a66fe8: leading slashes are stripped, and the error prints a pasteable value.
 - Do: a folder excuses everything under it: `--allow-unexercised libs/c2/blocks/forge-tag-cta/`.
 
 ## 2026-12-04: the changed-code check fired only after a full viewport
@@ -50,7 +50,7 @@ old `runs.json` doesn't re-normalize URLs.
   mobile (~10 min under load) and then stopped as not measurable.
 - Cause: the "together the scenarios missed a changed file" check ran after the first viewport's
   measured runs.
-- Status: fixed: every scenario warms up first, then both checks run, then the measured loads.
+- Status: fixed in 8f4a66fe8: every scenario warms up first, then both checks run, then the measured loads.
 - Do: when `--changed` spans a branch with unrelated work, either narrow the range to the commits under
   test or excuse the unrelated block folders up front.
 
