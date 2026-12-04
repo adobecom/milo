@@ -409,6 +409,68 @@
           });
         });
 
+        describe('forge-blog-related-content holding its place at the article end', () => {
+          it('keeps what follows in place while CaaS loads, draws its loader and then the cards', async () => {
+            const style = document.createElement('style');
+            style.textContent = (await Promise.all([
+              '../../../../libs/c2/styles/styles.css',
+              '../../../../libs/templates/forge-blog-article/forge-blog-article.css',
+              '../../../../libs/c2/blocks/forge-blog-related-content/forge-blog-related-content.css',
+            ].map((path) => readFile({ path })))).join('\n');
+            document.head.append(style);
+            // CaaS's own stylesheet loads after the block's and holds its loading collection open.
+            const caasStyle = document.createElement('style');
+            caasStyle.textContent = '.consonant-Wrapper-collection.is-loading { position: relative; min-height: 536px; }'
+              + '.consonant-Loader { position: absolute; width: 64px; height: 64px; }';
+            document.head.append(caasStyle);
+            const card = '<div class="consonant-Card horizontal-card"><div class="consonant-Card-header"></div>'
+              + '<div class="consonant-Card-content"><p class="consonant-Card-title">Title</p></div></div>';
+            const viewport = { width: window.innerWidth, height: window.innerHeight };
+            try {
+              for (const width of [375, 768]) {
+                await setViewport({ width, height: 800 });
+                const { main, block } = buildArticle();
+                const end = main.querySelector('.section:last-child');
+                end.classList.add('blog-article-section');
+                end.insertAdjacentHTML('afterend', '<div class="section"><div class="aside">Next</div></div>');
+                const next = main.querySelector('.aside');
+                block.dataset.placement = 'end';
+                let finish;
+                loadCaas.reset();
+                loadCaas.returns(new Promise((resolve) => { finish = resolve; }));
+                const done = init(block);
+                await waitFor(() => loadCaas.called);
+                const collection = block.querySelector('.blog-related-content-collection');
+                const top = next.getBoundingClientRect().top;
+                const at = (state) => `${state} at ${width}px`;
+                // CaaS swaps the link for its app: one frame of its empty collection, then a loader
+                // until the cards arrive.
+                collection.innerHTML = '<div class="caas-preview"><section class="consonant-Wrapper" style="padding-block-end: 20px">'
+                  + '<div class="consonant-Wrapper-inner"><div class="consonant-Wrapper-collection" style="min-height: 125px">'
+                  + '</div></div></section></div>';
+                finish();
+                await done;
+                expect(collection.hidden, at('drawn')).to.equal(false);
+                expect(next.getBoundingClientRect().top, at('drawn')).to.equal(top);
+                const wrapper = collection.querySelector('.consonant-Wrapper-collection');
+                wrapper.classList.add('is-loading');
+                wrapper.innerHTML = '<div class="consonant-Loader"></div>';
+                expect(next.getBoundingClientRect().top, at('loading')).to.equal(top);
+                wrapper.classList.remove('is-loading');
+                wrapper.removeAttribute('style');
+                collection.querySelector('.consonant-Wrapper').removeAttribute('style');
+                wrapper.innerHTML = `<div class="consonant-CardsGrid">${card}${card}${card}</div>`;
+                expect(next.getBoundingClientRect().top, at('cards')).to.equal(top);
+                main.remove();
+              }
+            } finally {
+              await setViewport(viewport);
+              style.remove();
+              caasStyle.remove();
+            }
+          });
+        });
+
         describe('forge-blog-related-content C2 routing', () => {
           it('loads from the C2 directory on a foundation=c2 page', async () => {
             const block = document.createElement('div');
