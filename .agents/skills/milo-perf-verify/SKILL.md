@@ -31,6 +31,15 @@ the case it fixes. It asks:
 after the change. It never scores a page against an absolute budget. Lab numbers on a laptop are
 only meaningful as a delta.
 
+## Before and after every run: `learnings.md`
+
+`learnings.md` (next to this file) is the skill's memory: what past runs got wrong and how to avoid it.
+**Read it before you start a run.** After a run that taught something (a false verdict, a wasted run, a
+flag that didn't do what it says, a page that was hard to build), **add a dated entry** in its format. When
+a fix in code retires an entry, mark it `fixed in <commit>` rather than deleting it, so the next reader
+knows old reports can still carry the symptom. Promote a learning that holds for every run into this file
+and point the entry at it.
+
 ## Step 1: pick the scenarios the change targets
 
 Read the diff first and list the cases it changes, then measure each one as its own scenario. A PR that
@@ -71,14 +80,16 @@ each warm-up load the run stops as **not measurable** (exit 2) when:
 - a block on the page was refused (`data-failed`: a C1 block on a C2 page) or never loaded (no
   `data-block-status="loaded"`), on either side;
 - a scenario requested none of the changed or expected `libs/` files on the after side, or the
-  scenarios together missed one: that logic never ran.
+  scenarios together missed one: that logic never ran. This is checked after the first viewport's
+  warm-ups, before any measured load, so a bad `--changed` range costs a minute, not a viewport.
 
 A site page with `?milolibs=local` can author blocks that live in the site's own code, not in Milo (bacom's
 `breadcrumbs`, `card-horizontal`). They never load from localhost on either side: excuse them with
 `--allow-unloaded`, which also stops the run waiting for them on every load.
 
 A changed file that only loads on interaction (say `modal.css`) can be excused with
-`--allow-unexercised <path>`, once you've checked that it's off the load path. Say why in the
+`--allow-unexercised <path>` (repo-relative, with or without the leading `/`; a folder such as
+`libs/c2/blocks/forge-tag-cta/` excuses everything under it), once you've checked that it's off the load path. Say why in the
 writeup. The report lists the page's blocks and what was exercised.
 
 Sources, in order:
@@ -166,7 +177,8 @@ a minute a load on mobile) takes 30 minutes or more. Start it in the background 
 `meta.host`). To settle one doubtful cell, rerun only it: `--scenarios` with that one scenario and
 `--viewports <that one>` (about 10 minutes even on a heavy page).
 
-URLs are compared with the side's Milo origin as `{milo}` and the page origin as `{site}`. Cache
+URLs are compared with the measured page itself as `{page}` (so two differently named test files are one
+document), the side's Milo origin as `{milo}` and the page origin as `{site}`. Cache
 busters and `milolibs`/`martech` are dropped. Stacks compare the top three frames as
 `function@url`, without line numbers, so a line shift alone isn't a change.
 
@@ -298,4 +310,5 @@ To film the result, run **milo-perf-short** on the same output folder.
 - `lib/report.mjs`: the comparison, the verdict, report.md and the suggested fixes.
 - `lib/host.mjs`: the machine-wide run lock, the host load and the skill-code hash recorded in each report.
 - `fixcheck.mjs`, `lib/fixcheck.mjs`: the review → fix → re-measure comparison.
+- `learnings.md`: what past runs taught; read before a run, append after one.
 - Output: `runs.json` (every load, raw), `report.json` (comparison), `report.md` (writeup).

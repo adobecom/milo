@@ -115,14 +115,15 @@ if (a.changed) {
   changedFiles = execFileSync('git', ['-C', resolve(a.repo || '.'), 'diff', '--name-only', '--diff-filter=AMR', a.changed], { encoding: 'utf8' })
     .split('\n').filter((f) => /^libs\/.*\.(m?js|css)$/.test(f) && !/\.test\.|\/test\//.test(f));
 }
-const allowUnexercised = String(a['allow-unexercised'] || '').split(',').filter(Boolean);
+const allowUnexercised = String(a['allow-unexercised'] || '').split(',').map((s) => s.trim().replace(/^\/+/, '')).filter(Boolean);
 const expectRequests = String(a['expect-request'] || '').split(',').map((s) => s.trim()).filter(Boolean);
 all.meta.expectRequests = expectRequests;
 const requested = (r, p) => r.requests.some((q) => { try { return new URL(q.url).pathname === p; } catch { return false; } });
 // A verdict is only about this PR if the code under test actually ran. Prove it from the diff (--changed, needs
 // the after side checked out) or from explicit URLs (--expect-request, which also works in remote mode), or say
-// out loud that nothing was asserted (--no-changed) and let the report carry that warning.
-if (!changedFiles.length && !expectRequests.length && !a['no-changed']) {
+// out loud that nothing was asserted (--no-changed) and let the report carry that warning. args() reads any
+// --no-<x> as x: false, so --no-changed arrives as `changed === false`.
+if (!changedFiles.length && !expectRequests.length && a.changed !== false) {
   process.stderr.write('not measurable: nothing proves the code under test ran. Pass --changed <git range> --repo <after checkout>, or --expect-request /libs/.../x.js,/libs/.../x.css (remote mode), or --no-changed to skip the proof (the report will say the change was not asserted).\n');
   await browser.close();
   process.exit(2);
@@ -164,7 +165,8 @@ const measurePair = async (s, si, vp, i) => {
 const stop = async (m) => { process.stderr.write(`not measurable: ${m}\n`); await browser.close(); process.exit(2); };
 
 for (const [vi, vp] of viewports.entries()) {
-  for (const [si, s] of scenarios.entries()) {
+  // Warm up every scenario first, so the first viewport can prove the changed code ran before any measured load.
+  for (const s of scenarios) {
     s.exercised ??= new Set();
     for (let w = 0; w < warmup; w += 1) {
       for (const side of ['before', 'after']) {
@@ -175,14 +177,17 @@ for (const [vi, vp] of viewports.entries()) {
         if (side === 'after') mustRun.filter((p) => requested(wr, p)).forEach((p) => s.exercised.add(p));
       }
     }
-    // A scenario that runs none of the changed code measures nothing about the PR.
-    if (vi === 0 && mustRun.length && !s.exercised.size) await stop(`${s.name} never requests the changed code (${mustRun.join(', ')}). Drop it, or build a page that runs it (milo-local-testpage).`);
-    for (let i = 0; i < runs; i += 1) await measurePair(s, si, vp, i);
   }
-  // Together the scenarios must run every changed file; one that only loads on interaction needs --allow-unexercised.
-  if (vi === 0) {
+  if (vi === 0 && mustRun.length) {
+    // A scenario that runs none of the changed code measures nothing about the PR.
+    const idle = scenarios.find((s) => !s.exercised.size);
+    if (idle) await stop(`${idle.name} never requests the changed code (${mustRun.join(', ')}). Drop it, or build a page that runs it (milo-local-testpage).`);
+    // Together the scenarios must run every changed file; one that only loads on interaction needs --allow-unexercised.
     const missed = mustRun.filter((p) => !scenarios.some((s) => s.exercised.has(p)));
-    if (missed.length) await stop(`no scenario requests ${missed.join(', ')}. Add a scenario that runs it (milo-local-testpage), or pass --allow-unexercised <path> once you've checked it is off the load path.`);
+    if (missed.length) await stop(`no scenario requests ${missed.join(', ')}. Add a scenario that runs it (milo-local-testpage), or pass --allow-unexercised ${missed.map((p) => p.replace(/^\//, '')).join(',')} once you've checked it is off the load path.`);
+  }
+  for (const [si, s] of scenarios.entries()) {
+    for (let i = 0; i < runs; i += 1) await measurePair(s, si, vp, i);
   }
 }
 all.meta.exercised = scenarios.map((s) => [...s.exercised]);

@@ -107,10 +107,14 @@ export function tbtOf(tasks, fcp, windowEnd) {
   return Math.round(tbt);
 }
 
-// URL normalization so before and after are comparable: the side's Milo origin becomes {milo}, the page's own
-// origin {site}, federal's preview origin {federal}, volatile query parameters go.
+// URL normalization so before and after are comparable: the measured page itself becomes {page}, the side's Milo
+// origin {milo}, the page's own origin {site}, federal's preview origin {federal}, volatile query parameters go.
+// {page} matters in local mode, where the two sides may serve differently named files (x-before.html,
+// x-after.html): keyed by name, the document and its inline scripts read as one new and one removed request.
 export function makeNormalizer(pageUrl, miloOrigin) {
-  const site = new URL(pageUrl).origin;
+  const pageU = new URL(pageUrl);
+  const site = pageU.origin;
+  const pageKey = `${site}${pageU.pathname}`;
   return (raw) => {
     let u;
     try { u = new URL(raw); } catch { return raw; }
@@ -118,11 +122,12 @@ export function makeNormalizer(pageUrl, miloOrigin) {
     for (const k of [...u.searchParams.keys()]) {
       if (/^(milolibs|martech|t|ts|_|cb|cachebust(er)?|v|rnd|nocache)$/i.test(k)) u.searchParams.delete(k);
     }
+    const q = u.searchParams.toString();
+    if (`${u.origin}${u.pathname}` === pageKey) return `{page}${q ? `?${q}` : ''}`;
     let origin = u.origin;
     if (miloOrigin && origin === miloOrigin) origin = '{milo}';
     else if (origin === site) origin = '{site}';
     else if (FEDERAL_HOST.test(u.hostname)) origin = '{federal}';
-    const q = u.searchParams.toString();
     return `${origin}${u.pathname}${q ? `?${q}` : ''}`;
   };
 }

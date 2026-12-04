@@ -465,7 +465,7 @@ function methodOf(meta) {
   L.push('- Playwright Chromium, fresh context per load, service workers blocked, CPU and network throttled through CDP (Lighthouse lab presets).');
   L.push('- CLS is the web-vitals session-window score of shifts without recent input; "with scroll" adds a scroll to the bottom after load.');
   L.push('- TBT is computed from the Chrome trace: main-thread tasks ≥ 50 ms between FCP and the end of the load window (network quiet for 2 s and at least 4.5 s, past Milo\'s delayed phase).');
-  L.push('- A request counts as new/removed only if it appears in at least half the loads on one side and fewer than half on the other. URLs are compared with the Milo origin as `{milo}` and the page origin as `{site}`.');
+  L.push('- A request counts as new/removed only if it appears in at least half the loads on one side and fewer than half on the other. URLs are compared with the measured page itself as `{page}`, the Milo origin as `{milo}` and the page origin as `{site}`.');
   L.push(`- A request both sides make whose median start is within ±${BORDER_MS} ms of LCP on both sides is listed "at the LCP line" and never counted: which side of LCP it lands on is chance.`);
   L.push('- Initiator stacks compare the top three frames (function @ file, no line numbers) of the most common stack per request.');
   L.push('- Jitter (⚪): a median change within max(100 ms, 5 %, IQR) for LCP, FCP and block ready; max(30 ms, 10 %, IQR) for TBT; max(0.01, IQR) for CLS. Requests and KB before LCP also need the two sides\' min–max ranges not to overlap.');
