@@ -176,3 +176,233 @@
     animation-name: none;
   }
 }
+
+/*
+ * Base-card buttons: base-card marks every link that is alone in its paragraph as
+ * `.standalone-link` (inline-block), including authored buttons (`.con-button`), which then lose
+ * the button's centring. Restore the button layout for that combination only.
+ */
+ */
+.base-card .con-button.standalone-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+/*
+ * Base Card (card-hover): cards that open something (e.g. a bio modal). On hover or keyboard
+ * focus the card turns black with white text, the photo eases from 105% to 100% and a "+" icon
+ * appears; the heading link covers the whole card.
+ */
+ */
+.base-card.card-hover {
+  position: relative;
+  border-radius: 16px;
+  outline: 0 solid transparent;
+  transition: background-color 0.425s ease, outline-width 0.425s ease, outline-color 0.425s ease;
+}
+
+.base-card.card-hover .media {
+  position: relative;
+}
+
+.base-card.card-hover .media::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+  transition: opacity 0.425s ease;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='11' fill='%23000'/%3E%3Cpath d='M11 6v10M6 11h10' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.base-card.card-hover .media picture:not(.icon) img {
+  transform: scale(1.05);
+  transition: transform 0.51s ease;
+}
+
+.base-card.card-hover :is(.foreground :is(h1, h2, h3, h4, h5, h6, p, a)) {
+  transition: color 0.425s ease;
+}
+
+.base-card.card-hover:is(:hover, :has(a:focus-visible)) {
+  background-color: #000;
+  outline: 4px solid #000;
+  outline-offset: 0;
+}
+
+.base-card.card-hover:is(:hover, :has(a:focus-visible)) .media::after {
+  opacity: 1;
+}
+
+/* stylelint-disable-next-line no-descending-specificity -- hover/focus state deliberately follows the base state */
+.base-card.card-hover:is(:hover, :has(a:focus-visible)) .media picture:not(.icon) img {
+  transform: scale(1);
+}
+
+/* stylelint-disable-next-line no-descending-specificity -- hover/focus state deliberately follows the base state */
+.base-card.card-hover:is(:hover, :has(a:focus-visible)) .foreground :is(h1, h2, h3, h4, h5, h6, p, a) {
+  color: #fff;
+}
+
+/* card-hover: the card's heading link (e.g. the speaker name) reads as the heading, not as a
+   small standalone link, and covers the whole card so the card is one click target. */
+.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a {
+  font: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+  text-decoration: none;
+}
+
+.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a::after {
+  content: none;
+}
+
+.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+
+/* Base Card (media-natural): the photo keeps its own shape; 4:3 until it has loaded. */
+  aspect-ratio: auto 4 / 3;
+  height: auto;
+}
+
+
+/* Base Card (media-portrait): portrait 309:377 photo. */
+/* stylelint-disable-next-line no-descending-specificity -- shape variant; the hover zoom above still applies */
+.base-card.media-portrait .media picture:not(.icon) img {
+  aspect-ratio: 309 / 377;
+}
+
+
+/*
+ * Base Card (photo-tile): the photo fills a tall 400:582 tile, the eyebrow is a translucent badge
+ * (`badge-light` = white), the heading sits on the photo, and the list appears over a dark overlay
+ * on hover or focus (always shown without hover). Two tiles in a four-up section are centred.
+ */
+/* stylelint-disable no-descending-specificity -- photo-tile targets different elements than the other card styles */
+.base-card.photo-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  color: #fff;
+}
+
+.base-card.photo-tile > div {
+  display: block;
+}
+
+.base-card.photo-tile .media picture:not(.icon) img {
+  aspect-ratio: 400 / 582;
+}
+
+.base-card.photo-tile .foreground {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px;
+}
+
+.base-card.photo-tile .foreground::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(0 0 0 / 85%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.base-card.photo-tile .foreground .eyebrow {
+  padding: 8px;
+  border: 0.7px solid rgb(20 115 230 / 50%);
+  border-radius: 6.3px;
+  background: rgb(20 115 230 / 50%);
+  backdrop-filter: blur(20px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.base-card.photo-tile.badge-light .foreground .eyebrow {
+  border-color: rgb(255 255 255 / 50%);
+  background: rgb(255 255 255 / 50%);
+  color: #000;
+}
+
+.base-card.photo-tile .foreground :is(h1, h2, h3, h4, h5, h6) {
+  margin: 8px 0;
+  color: #fff;
+  font-size: 32px;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+}
+
+.base-card.photo-tile .foreground ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.base-card.photo-tile .foreground li {
+  padding-bottom: 6px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.base-card.photo-tile:is(:hover, :focus-within) .foreground::before,
+.base-card.photo-tile:is(:hover, :focus-within) .foreground ul {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .base-card.photo-tile .foreground::before {
+    opacity: 0.6;
+  }
+
+  .base-card.photo-tile .foreground ul {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 1440px) {
+  .base-card.photo-tile .foreground {
+    padding: 24px;
+  }
+
+  .base-card.photo-tile .foreground :is(h1, h2, h3, h4, h5, h6) {
+    margin: 12px 0;
+    font-size: 42px;
+  }
+
+  .base-card.photo-tile .foreground li {
+    padding-bottom: 8px;
+  }
+}
+
+/* two tiles in a four-up grid sit in the middle columns from 768px (source spacer cells) */
+@media (min-width: 768px) {
+  .section.four-up:has(> .base-card.photo-tile):not(:has(> :nth-child(3 of .base-card))) > :nth-child(1 of .base-card) {
+    grid-column-start: 2;
+  }
+}
+
+/* stylelint-enable no-descending-specificity */
+
