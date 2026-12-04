@@ -7,7 +7,7 @@ Read this before a run; add to it after one that taught something. Newest first.
 - Seen on: the PR or page, and the run (report path, or the numbers that showed it)
 - Symptom: what the report or the run did
 - Cause: why
-- Status: fixed in 8f4a66fe8 in <commit> | open | practice (no code change; follow the "Do")
+- Status: fixed in <commit> | open | practice (no code change; follow the "Do")
 - Do: what the next run should do
 ```
 
