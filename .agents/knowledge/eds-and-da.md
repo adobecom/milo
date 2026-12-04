@@ -1,0 +1,77 @@
+# Edge Delivery (aem.live) and DA facts that matter in Milo
+
+Sources are the public aem.live documentation, checked on 2026-12-03. Read this when you
+work on URLs, content, fragments, indexes, sheets, caching or DA tools.
+
+## Content and URLs
+
+- **Preview vs live.** `*.aem.page` serves previewed content; `*.aem.live` serves
+  published content. Code comes from the branch in the hostname:
+  `https://<branch>--<repo>--<owner>.aem.page/`.
+  ([anatomy](https://www.aem.live/developer/anatomy-of-a-project))
+- **Branch names.**
+  - The whole `<branch>--milo--adobecom` part must be 63 characters or less, so a Milo
+    branch name can be at most 47 characters.
+  - Use lowercase letters, digits and single dashes. No `--`, no `/`; consumer
+    `?milolibs=` handling also rejects dots.
+  - ([limits](https://www.aem.live/docs/limits))
+- **Authored blocks are tables.** The first row is the block name, plus options in
+  brackets that become classes. Block class names are letters, digits and single dashes,
+  can't start with a digit, and have no underscores. Blocks can't be nested.
+  ([markup](https://www.aem.live/developer/markup-sections-blocks))
+- **Metadata.** A page's own `Metadata` block wins over bulk metadata sheets. Milo reads
+  it with `getMetadata(name)`. ([metadata](https://www.aem.live/docs/metadata))
+
+## Fragments
+
+- A fragment is a separately authored document, fetched as `<path>.plain.html` and
+  inlined by Milo's `fragment` block.
+- Fragment content isn't in the page's initial HTML or the server-side index, and
+  crawlers that don't run JavaScript may not see it. Keep the page's main content in the
+  page itself; fragments are for reuse.
+  ([fragments](https://www.aem.live/docs/fragments))
+
+## Sheets, indexes, placeholders
+
+- **Sheets** (spreadsheets as JSON) return **1,000 rows by default**. Add `?limit=<n>`
+  if you need more (Milo's query-index fetch uses `?limit=30000`).
+  ([spreadsheets](https://www.aem.live/developer/spreadsheets))
+- **Query indexes** are built from the server HTML, not the page after Milo decorates
+  it. ([indexing](https://www.aem.live/developer/indexing))
+- **Placeholders** are a `placeholders` sheet with `Key` / `Value` columns per locale
+  (Milo reads `item.key` / `item.value` from `<contentRoot>/placeholders.json`, see
+  `libs/features/placeholders.js`). The aem.live docs use `Key` / `Text`; Milo's sheets
+  don't.
+
+## Performance guidance from aem.live
+
+- Before LCP: under about 100 KB, and no second origin. Later: lazy first-party content,
+  then third-party code at least 3 seconds after LCP.
+  ([keeping it 100](https://www.aem.live/developer/keeping-it-100))
+- Milo differs from the aem.live boilerplate, so measure real consumer pages instead of
+  assuming the boilerplate's numbers.
+- Field data (RUM / Operational Telemetry) samples 1 in 100 page views by default.
+  ([operational telemetry](https://www.aem.live/docs/operational-telemetry))
+
+## Working practices (aem.live)
+
+- Discuss AI-generated changes with a big blast radius with the maintainers first.
+- Every PR has test URLs on the branch that show the change, passes lint and keeps
+  Lighthouse green on mobile and desktop.
+- Changes stay backwards-compatible with content that is already authored.
+- ([dev collaboration](https://www.aem.live/docs/dev-collab-and-good-practices))
+
+## DA (Document Authoring, now "Experience Workspace")
+
+- Most Milo consumer sites are authored in DA (`da.live`). Some content is still
+  SharePoint/Word.
+- **Preview** updates `aem.page`. **Publish** updates both preview and live. Versions
+  are created on preview, publish, translation/rollout and snapshots, or by hand; ordinary edits are not versions. Make a
+  version before any destructive change.
+  ([versions](https://www.aem.live/docs/ew/authoring/version-history))
+- **DA apps** are pages in a repo's `tools/` folder, opened as
+  `https://da.live/app/<org>/<repo>/tools/<name>`. Add `?ref=<branch>` to test a branch.
+  Milo's are `tools/floodgate.html` and `tools/graybox.html`; #7198 (open) adds
+  `tools/project-tracking.html`.
+  ([apps and plugins](https://www.aem.live/docs/ew/developing/apps-plugins))
+- Test content goes under the site's `drafts/` folder, never into production paths.

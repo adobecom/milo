@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Milo — Claude Code Setup
 
 Paste this into your terminal — no repo needed:
@@ -18,6 +20,14 @@ Then run `/mcp` to confirm all three MCP connections are active.
 ---
 
 ## Available skills
+
+### `review-change` (`.agents/skills/`)
+
+Reviews a Milo change: someone's PR, or your own branch before you open one. Reads the code for risks against `AGENTS.md`, `.agents/rules/` and `.agents/known-traps.md`, then checks real pages before and after in Chromium, WebKit and Firefox.
+
+**Outputs:** a report (verdict, blockers, suggestions, acceptance criteria, what was and wasn't tested) and saved screenshots.
+
+---
 
 ### `/build-block-from-figma`
 
