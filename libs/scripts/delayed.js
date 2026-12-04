@@ -10,11 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {
-  getConfig as defaultGetConfig,
-  getMetadata as defaultGetMetadata,
-  isAcomAssistantEnabled,
-} from '../utils/utils.js';
+import { isAcomAssistantEnabled } from '../utils/utils.js';
 
 export const loadJarvisChat = async (getConfig, getMetadata, loadScript, loadStyle) => {
   const config = getConfig();
@@ -137,24 +133,18 @@ export const shouldAutoHighlight = ({ isLocal, isPreview, params }) => {
   return !hasDaPreviewParam(params) && ((isPreview && mode !== 'off') || (isLocal && mode === 'on'));
 };
 
-export const isPreflightAutoDisabled = (
-  getMetadata = defaultGetMetadata,
-  getConfig = defaultGetConfig,
-) => (
-  getMetadata?.('preflight')?.toLowerCase() === 'off'
-  || String(getConfig?.()?.preflight || '').toLowerCase() === 'off'
+export const isPreflightAutoDisabled = (getMetadata, getConfig) => (
+  getMetadata('preflight')?.toLowerCase() === 'off'
+  || String(getConfig().preflight || '').toLowerCase() === 'off'
 );
 
-export const loadPreflightResults = async (
-  getConfig = defaultGetConfig,
-  getMetadata = defaultGetMetadata,
-) => {
-  if (isPreflightAutoDisabled(getMetadata, getConfig)) return;
+export const loadPreflightResults = async (getConfig, getMetadata) => {
   if (isDaPreview(window.location)) {
     const { default: showDraftStatus } = await import('../features/preflight/draft-status.js');
     showDraftStatus();
     return;
   }
+  if (isPreflightAutoDisabled(getMetadata, getConfig)) return;
   const { hostname, search } = window.location;
   const isLocal = isLocalHost(hostname);
   const isPreview = hostname.endsWith('.aem.page');

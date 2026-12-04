@@ -262,15 +262,21 @@ describe('preview dock notification', function previewDockSuite() {
     expect(popover.hidden).to.be.true;
     expect(Boolean(document.querySelector('.milo-preflight-overlay.preflight-dock'))).to.be.true;
 
-    // Quiet mode collapses popover and persists preference.
+    // Quiet mode collapses popover, keeps a stable aria-pressed label, and persists preference.
     summaryBtn.click();
     const quietBtn = dock.querySelector('.preflight-quiet-btn');
+    expect(quietBtn.textContent).to.equal("Don't auto-open");
+    expect(quietBtn.getAttribute('aria-pressed')).to.equal('false');
     quietBtn.click();
     expect(isQuietMode()).to.be.true;
+    expect(quietBtn.textContent).to.equal("Don't auto-open");
+    expect(quietBtn.getAttribute('aria-pressed')).to.equal('true');
     expect(popover.hidden).to.be.true;
     summaryBtn.click();
     quietBtn.click();
     expect(isQuietMode()).to.be.false;
+    expect(quietBtn.textContent).to.equal("Don't auto-open");
+    expect(quietBtn.getAttribute('aria-pressed')).to.equal('false');
 
     // Mute page (24h) shows an Undo bar that restores the pill when clicked.
     dock.querySelector('.preflight-mute-page-btn').click();
@@ -320,8 +326,13 @@ describe('preview dock notification', function previewDockSuite() {
     expect(Boolean(restoredDock.querySelector('.preflight-diff-only'))).to.be.true;
     unmuteNotification();
 
-    // Escape on diff-only pill dismisses highlights cleanly.
+    // Escape on a collapsed pill does not dismiss the dock or drop active Changes highlights.
     pressEscapeOn(restoredDock);
+    expect(onDismiss.called).to.be.false;
+    expect(Boolean(restoredDock.querySelector('.preflight-diff-only'))).to.be.true;
+
+    // Clicking the explicit Dismiss button removes highlights and closes the dock.
+    restoredDock.querySelector('.preflight-dismiss-btn').click();
     expect(onDismiss.calledOnce).to.be.true;
     expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
     unregister();

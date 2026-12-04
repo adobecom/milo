@@ -1,8 +1,7 @@
-import { getPreflightResults } from '../blocks/preflight/checks/preflightApi.js';
 import { CHECK_PRIORITIES, PRIORITY, PRIORITY_ORDER, SEVERITY, STATUS } from '../blocks/preflight/checks/constants.js';
-import captureMetrics from '../blocks/preflight/checks/captureMetrics.js';
-import { clearPageStatusCache } from '../blocks/preflight/checks/adminStatus.js';
 import { createTag, loadStyle, getConfig } from './utils.js';
+
+const loadPreflightApi = () => import('../blocks/preflight/checks/preflightApi.js');
 
 const MUTE_KEY = 'milo-preflight-mute';
 const PAGE_MUTE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -23,6 +22,7 @@ const state = {
 
 let sidekickObserver;
 let linkCheckListener;
+let pendingLinkResults;
 let outsideClickListener;
 let undoTimer;
 let finishUndo;
@@ -32,11 +32,10 @@ const getSidekick = () => document.querySelector('aem-sidekick, helix-sidekick')
 
 function ensureStyles() {
   if (stylesLoaded) return;
-  const { miloLibs, codeRoot, base } = getConfig();
-  const root = miloLibs || codeRoot || base;
-  if (!root) return;
+  const { base } = getConfig();
+  if (!base) return;
   stylesLoaded = true;
-  loadStyle(`${root}/styles/preflight-notification.css`);
+  loadStyle(`${base}/styles/preflight-notification.css`);
 }
 
 function openPreflightPanel() {
@@ -154,9 +153,11 @@ function dismissIssuesOnly() {
     window.removeEventListener('preflightLinksComplete', linkCheckListener);
     linkCheckListener = null;
   }
+  pendingLinkResults = null;
 }
 
 let renderDock;
+let setupLinkCheckListener;
 
 function dismissDiffOnly() {
   const activeDiff = state.diff;
@@ -348,7 +349,45 @@ function buildDiffPopoverRow() {
   ]);
 }
 
-function showMuteConfirmation(dock, savedIssues, focusUndo = false) {
+function buildDiffChip(active) {
+  const diffTitle = active ? 'Hide unpublished changes' : 'Show unpublished changes';
+  const chip = createTag('button', {
+    type: 'button',
+    class: `preflight-diff-chip${active ? ' is-on' : ''}`,
+    'aria-pressed': String(active),
+    'aria-label': diffTitle,
+    title: diffTitle,
+  }, [
+    createTag('span', { class: `preflight-diff-dot${active ? ' is-on' : ''}`, 'aria-hidden': 'true' }),
+    'Changes',
+  ]);
+  chip.addEventListener('click', toggleDiffHighlights);
+  return chip;
+}
+
+function buildReviewBtn() {
+  const btn = createTag('button', {
+    type: 'button',
+    class: 'preflight-review-btn',
+    title: 'Open full Preflight report',
+  }, 'Review');
+  btn.addEventListener('click', openPreflightPanel);
+  return btn;
+}
+
+function buildDismissBtn(ariaLabel, onClick, title) {
+  const attrs = {
+    type: 'button',
+    class: 'preflight-dismiss-btn',
+    'aria-label': ariaLabel,
+    ...(title ? { title } : {}),
+  };
+  const btn = createTag('button', attrs, createCloseIcon());
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function showMuteConfirmation(dock, savedIssues, savedLinkResults, focusUndo = false) {
   clearActiveListeners();
   state.expanded = false;
   dock.classList.remove('is-expanded');
@@ -359,11 +398,6 @@ function showMuteConfirmation(dock, savedIssues, focusUndo = false) {
     'Preflight hidden on this page for 24h',
   );
   const undoBtn = createTag('button', { type: 'button', class: 'preflight-undo-btn' }, 'Undo');
-  const closeBtn = createTag('button', {
-    type: 'button',
-    class: 'preflight-dismiss-btn',
-    'aria-label': 'Close confirmation',
-  }, createCloseIcon());
 
   const completeMute = () => {
     if (!finishUndo) return;
@@ -372,6 +406,8 @@ function showMuteConfirmation(dock, savedIssues, focusUndo = false) {
     else removeDock();
   };
   finishUndo = completeMute;
+
+  const closeBtn = buildDismissBtn('Close confirmation', completeMute);
 
   const pauseDismiss = () => {
     if (!undoTimer) return;
@@ -398,9 +434,9 @@ function showMuteConfirmation(dock, savedIssues, focusUndo = false) {
     unmuteNotification();
     state.wasDismissed = false;
     state.issues = savedIssues;
+    if (savedLinkResults) setupLinkCheckListener?.(savedLinkResults);
     renderDock();
   });
-  closeBtn.addEventListener('click', completeMute);
 
   bar.addEventListener('mouseenter', pauseDismiss);
   bar.addEventListener('mouseleave', scheduleDismiss);
@@ -429,73 +465,29 @@ function buildDiffOnlyPill() {
     },
     active ? 'Hide' : 'Show',
   );
-  const closeBtn = createTag('button', {
-    type: 'button',
-    class: 'preflight-dismiss-btn',
-    'aria-label': 'Dismiss unpublished changes banner',
-    title: 'Dismiss',
-  }, createCloseIcon());
-
   toggleBtn.addEventListener('click', toggleDiffHighlights);
-  closeBtn.addEventListener('click', dismissDiffOnly);
 
   const items = [
     createTag('span', { class: `preflight-diff-dot${active ? ' is-on' : ''}`, 'aria-hidden': 'true' }),
     label,
     toggleBtn,
   ];
-  if (getSidekick()) {
-    const reviewBtn = createTag('button', {
-      type: 'button',
-      class: 'preflight-review-btn',
-      title: 'Open full Preflight report',
-    }, 'Review');
-    reviewBtn.addEventListener('click', openPreflightPanel);
-    items.push(reviewBtn);
-  }
-  items.push(closeBtn);
+  if (getSidekick()) items.push(buildReviewBtn());
+  items.push(buildDismissBtn('Dismiss unpublished changes banner', dismissDiffOnly, 'Dismiss'));
 
   return createTag('div', { class: 'preflight-pill preflight-diff-only' }, items);
 }
 
 function buildCheckingUnifiedPill() {
-  const { active } = state.diff;
-  const diffTitle = active ? 'Hide unpublished changes' : 'Show unpublished changes';
   const statusChip = createTag('span', { class: 'preflight-summary-btn preflight-checking-chip', role: 'status' }, [
     createTag('span', { class: 'preflight-dot is-checking', 'aria-hidden': 'true' }),
     createTag('span', { class: 'preflight-summary-text' }, 'Checking Preflight…'),
   ]);
-  const diffChip = createTag('button', {
-    type: 'button',
-    class: `preflight-diff-chip${active ? ' is-on' : ''}`,
-    'aria-pressed': String(active),
-    'aria-label': diffTitle,
-    title: diffTitle,
-  }, [
-    createTag('span', { class: `preflight-diff-dot${active ? ' is-on' : ''}`, 'aria-hidden': 'true' }),
-    'Changes',
-  ]);
-  const reviewBtn = createTag('button', {
-    type: 'button',
-    class: 'preflight-review-btn',
-    title: 'Open full Preflight report',
-  }, 'Review');
-  const dismissBtn = createTag('button', {
-    type: 'button',
-    class: 'preflight-dismiss-btn',
-    'aria-label': 'Dismiss Preflight notification',
-    title: 'Dismiss',
-  }, createCloseIcon());
-
-  diffChip.addEventListener('click', toggleDiffHighlights);
-  reviewBtn.addEventListener('click', openPreflightPanel);
-  dismissBtn.addEventListener('click', dismissAll);
-
   return createTag('div', { class: 'preflight-pill' }, [
     statusChip,
-    diffChip,
-    reviewBtn,
-    dismissBtn,
+    buildDiffChip(state.diff.active),
+    buildReviewBtn(),
+    buildDismissBtn('Dismiss Preflight notification', dismissAll, 'Dismiss'),
   ]);
 }
 
@@ -514,40 +506,11 @@ function buildUnifiedDock(dock) {
   }, [createTag('span', { class: 'preflight-dot', 'aria-hidden': 'true' }), summaryText, chevron]);
 
   const pillChildren = [summaryBtn];
-
-  if (state.diff) {
-    const { active } = state.diff;
-    const diffTitle = active ? 'Hide unpublished changes' : 'Show unpublished changes';
-    const diffChip = createTag('button', {
-      type: 'button',
-      class: `preflight-diff-chip${active ? ' is-on' : ''}`,
-      'aria-pressed': String(active),
-      'aria-label': diffTitle,
-      title: diffTitle,
-    }, [
-      createTag('span', { class: `preflight-diff-dot${active ? ' is-on' : ''}`, 'aria-hidden': 'true' }),
-      'Changes',
-    ]);
-    diffChip.addEventListener('click', toggleDiffHighlights);
-    pillChildren.push(diffChip);
-  }
-
-  const reviewBtn = createTag('button', {
-    type: 'button',
-    class: 'preflight-review-btn',
-    title: 'Open full Preflight report',
-  }, 'Review');
-  const dismissBtn = createTag('button', {
-    type: 'button',
-    class: 'preflight-dismiss-btn',
-    'aria-label': 'Dismiss Preflight notification',
-    title: 'Dismiss',
-  }, createCloseIcon());
-
-  reviewBtn.addEventListener('click', openPreflightPanel);
-  dismissBtn.addEventListener('click', dismissAll);
-
-  pillChildren.push(reviewBtn, dismissBtn);
+  if (state.diff) pillChildren.push(buildDiffChip(state.diff.active));
+  pillChildren.push(
+    buildReviewBtn(),
+    buildDismissBtn('Dismiss Preflight notification', dismissAll, 'Dismiss'),
+  );
 
   const collapseBtn = createTag('button', {
     type: 'button',
@@ -575,7 +538,7 @@ function buildUnifiedDock(dock) {
       'aria-pressed': String(quiet),
       title: 'Start minimized to the small bar on future page loads',
     },
-    quiet ? 'Auto-open: Off' : "Don't auto-open",
+    "Don't auto-open",
   );
   const mutePageBtn = createTag('button', {
     type: 'button',
@@ -614,15 +577,15 @@ function buildUnifiedDock(dock) {
     const nextQuiet = !isQuietMode();
     setQuietMode(nextQuiet);
     quietBtn.setAttribute('aria-pressed', String(nextQuiet));
-    quietBtn.textContent = nextQuiet ? 'Auto-open: Off' : "Don't auto-open";
     if (nextQuiet) setExpanded(false, true);
   });
 
   mutePageBtn.addEventListener('click', (e) => {
     const savedIssues = state.issues;
+    const savedLinkResults = linkCheckListener ? pendingLinkResults : null;
     muteNotification();
     dismissIssuesOnly();
-    showMuteConfirmation(dock, savedIssues, e.detail === 0);
+    showMuteConfirmation(dock, savedIssues, savedLinkResults, e.detail === 0);
   });
 
   dock.classList.toggle('is-expanded', state.expanded);
@@ -666,13 +629,7 @@ renderDock = () => {
       }
       if (finishUndo) {
         finishUndo();
-        return;
       }
-      if (!state.issues && state.diff) {
-        dismissDiffOnly();
-        return;
-      }
-      dismissAll();
     });
     document.body.append(dock);
   }
@@ -729,6 +686,15 @@ function initSidekickListeners() {
 
   ['previewed', 'published'].forEach((event) => {
     sidekick.addEventListener(event, async () => {
+      const [
+        { getPreflightResults },
+        { default: captureMetrics },
+        { clearPageStatusCache },
+      ] = await Promise.all([
+        loadPreflightApi(),
+        import('../blocks/preflight/checks/captureMetrics.js'),
+        import('../blocks/preflight/checks/adminStatus.js'),
+      ]);
       clearPageStatusCache();
       const results = await getPreflightResults({
         url: window.location.href,
@@ -747,10 +713,13 @@ function initSidekickListeners() {
   });
 }
 
-function setupLinkCheckListener(results) {
+setupLinkCheckListener = (results) => {
   if (linkCheckListener) return;
+  pendingLinkResults = results;
 
   linkCheckListener = async (event) => {
+    linkCheckListener = null;
+    pendingLinkResults = null;
     const { hasFailures } = event.detail;
     if (!hasFailures || state.wasDismissed || isNotificationMuted()) return;
 
@@ -765,7 +734,7 @@ function setupLinkCheckListener(results) {
   };
 
   window.addEventListener('preflightLinksComplete', linkCheckListener, { once: true });
-}
+};
 
 function createObserver() {
   if (sidekickObserver) return;
@@ -780,6 +749,7 @@ function createObserver() {
     }
     if (isNotificationMuted()) return;
 
+    const { getPreflightResults } = await loadPreflightApi();
     const results = await getPreflightResults({
       url: window.location.href,
       area: document,
@@ -797,10 +767,12 @@ function createObserver() {
 
 export default async function show() {
   initSidekickListeners();
-  const preflightPromise = getPreflightResults({
-    url: window.location.href,
-    area: document,
-  }).catch(() => null);
+  const preflightPromise = loadPreflightApi()
+    .then(({ getPreflightResults }) => getPreflightResults({
+      url: window.location.href,
+      area: document,
+    }))
+    .catch(() => null);
 
   if (state.wasDismissed || isNotificationMuted() || state.issues) return;
 
