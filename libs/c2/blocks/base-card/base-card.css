@@ -182,17 +182,16 @@
  * `.standalone-link` (inline-block), including authored buttons (`.con-button`), which then lose
  * the button's centring. Restore the button layout for that combination only.
  */
- */
 .base-card .con-button.standalone-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
 
 /*
  * Base Card (card-hover): cards that open something (e.g. a bio modal). On hover or keyboard
  * focus the card turns black with white text, the photo eases from 105% to 100% and a "+" icon
  * appears; the heading link covers the whole card.
- */
  */
 .base-card.card-hover {
   position: relative;
@@ -218,6 +217,7 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='11' fill='%23000'/%3E%3Cpath d='M11 6v10M6 11h10' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- variant; the base hover zoom above still applies */
 .base-card.card-hover .media picture:not(.icon) img {
   transform: scale(1.05);
   transition: transform 0.51s ease;
@@ -267,19 +267,18 @@
   z-index: 4;
 }
 
-
 /* Base Card (media-natural): the photo keeps its own shape; 4:3 until it has loaded. */
+/* stylelint-disable-next-line no-descending-specificity -- variant; the base hover zoom above still applies */
+.base-card.media-natural .media picture:not(.icon) img {
   aspect-ratio: auto 4 / 3;
   height: auto;
 }
-
 
 /* Base Card (media-portrait): portrait 309:377 photo. */
 /* stylelint-disable-next-line no-descending-specificity -- shape variant; the hover zoom above still applies */
 .base-card.media-portrait .media picture:not(.icon) img {
   aspect-ratio: 309 / 377;
 }
-
 
 /*
  * Base Card (photo-tile): the photo fills a tall 400:582 tile, the eyebrow is a translucent badge
