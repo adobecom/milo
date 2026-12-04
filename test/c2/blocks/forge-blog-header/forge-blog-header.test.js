@@ -814,12 +814,14 @@ describe('forge-blog-header decoration', () => {
 
     let miloLibs;
     let style;
+    let originalViewport;
 
     beforeEach(() => {
       ({ miloLibs } = getConfig());
+      originalViewport = { width: window.innerWidth, height: window.innerHeight };
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       window.slowTemplate?.release();
       getConfig().miloLibs = miloLibs;
       stylesheet()?.remove();
@@ -827,11 +829,13 @@ describe('forge-blog-header decoration', () => {
       style = undefined;
       document.body.classList.remove('forge-blog-article');
       delete window.slowTemplate;
+      await setViewport(originalViewport);
     });
 
     it('shows the header at once and holds the article for the template with parallel sections', async () => {
       fetchStub = mockFetch();
       setMetadata('parallel-sections', '3');
+      await setViewport({ width: 1440, height: 900 });
       style = document.createElement('style');
       style.textContent = blogHeaderCss;
       document.head.append(style);
@@ -861,6 +865,17 @@ describe('forge-blog-header decoration', () => {
       await init(buildPendingArticle());
       expect(stylesheet()).to.equal(null);
       expect(document.body.classList.contains('forge-blog-article')).to.equal(false);
+    });
+
+    it('leaves the template to milo below 1024px, where the article has no rail to wait for', async () => {
+      fetchStub = mockFetch();
+      setMetadata('parallel-sections', '3');
+      await setViewport({ width: 1023, height: 900 });
+      getConfig().miloLibs = templates;
+      const block = buildPendingArticle();
+      await init(block);
+      expect(stylesheet()?.getAttribute('href') ?? 'not loaded').to.equal('not loaded');
+      expect(block.closest('main').classList.contains('blog-template-pending')).to.equal(false);
     });
   });
 

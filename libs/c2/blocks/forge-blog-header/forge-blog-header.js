@@ -617,10 +617,15 @@ function loadsSectionsInParallel() {
 }
 
 // With parallel sections, milo shows the first sections before it loads the template, whose CSS
-// sets the rail and article widths. Load it now and hide the sections after the header until it
-// lands (forge-blog-header.css), so the header shows at once and the article never moves.
-// loadTemplate settles even when a file fails, so the article always shows. Milo's own call
-// finds it loaded.
+// sets the rail and article widths from 1024px. On those widths, load it now and hide the
+// sections after the header until it lands (forge-blog-header.css), so the header shows at once
+// and the article never moves. Narrower pages have no rail, and holding them only delays their
+// first paint. loadTemplate settles even when a file fails, so the article always shows. Milo's
+// own call finds it loaded.
+function holdsArticleForTemplate() {
+  return loadsSectionsInParallel() && window.matchMedia('(width >= 1024px)').matches;
+}
+
 function holdArticleForTemplate(main) {
   main.classList.add('blog-template-pending');
   loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
@@ -662,7 +667,7 @@ export default async function init(el) {
 
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
   if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
-    if (main && loadsSectionsInParallel()) holdArticleForTemplate(main);
+    if (main && holdsArticleForTemplate()) holdArticleForTemplate(main);
     // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
     // its first pass, which place the article and reserve the jump section, so it never moves.
     await loadNavigation();
