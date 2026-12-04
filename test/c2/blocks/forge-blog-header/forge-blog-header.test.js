@@ -55,6 +55,7 @@ const sideNavigationCss = await readFile({ path: '../../../../libs/c2/blocks/for
 // C2 pages load the C2 styles.css (S2A tokens, grid margins, nav height) instead of core styles.
 const c2StylesCss = await readFile({ path: '../../../../libs/c2/styles/styles.css' });
 const modalCss = await readFile({ path: '../../../../libs/c2/blocks/modal/modal.css' });
+const blogTemplateCss = await readFile({ path: '../../../../libs/templates/forge-blog-article/forge-blog-article.css' });
 
 function buildProfile({
   name = 'Profile Name',
@@ -1695,6 +1696,26 @@ describe('forge-blog-header author layout', () => {
     expect(text.left).to.be.closeTo(part.left, 0.5);
     expect(block.querySelector('.blog-header-eyebrow-start').getBoundingClientRect().left)
       .to.be.at.least(part.right);
+  });
+
+  // milo loads the template's stylesheet after the first section shows.
+  [767, 768, 820, 1023, 1024, 1440].forEach((width) => {
+    it(`keeps the header text in place at ${width}px when the template's stylesheet lands`, async () => {
+      await setViewport({ width, height: 900 });
+      const { main, block } = buildBlock({ link: false });
+      await init(block);
+      const title = block.querySelector('h1');
+      const before = title.getBoundingClientRect();
+      const template = document.createElement('style');
+      template.textContent = blogTemplateCss;
+      document.head.append(template);
+      const after = title.getBoundingClientRect();
+      const margin = getComputedStyle(main).getPropertyValue('--grid-margin-width');
+      template.remove();
+      if (width < 1024) expect(margin).to.equal('24px');
+      expect(after.left).to.equal(before.left);
+      expect(after.width).to.equal(before.width);
+    });
   });
 });
 
