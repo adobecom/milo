@@ -1,6 +1,6 @@
 import {
   createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
-  loadTemplate, MILO_EVENTS, VIEWPORT_KEYWORDS,
+  loadLink, loadTemplate, MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './forge-blog-share.js';
@@ -631,6 +631,37 @@ function holdArticleForTemplate(main) {
   loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
 }
 
+// The C2 blocks blog articles put in the sections down to the AI summary. Milo loads these from
+// libs/c2. Any other block there loads with its section as before, so a block from the site's
+// own code never gets a preload at a C2 address that doesn't exist.
+const ARTICLE_START_BLOCKS = new Set([
+  'card-metadata', 'comparison-table-c2', 'faq', 'figure-c2', 'forge-ai-summary',
+  'forge-blog-related-content', 'forge-blog-side-navigation', 'martech-metadata', 'quote',
+  'rich-content',
+]);
+
+// Milo shows one section at a time and the AI summary sits a section or two under the header, so
+// its blocks only start loading once the sections above it have shown. On phones the summary is
+// often the biggest text on the first screen (the LCP), so fetch those blocks' files while the
+// header loads. These are the URLs milo's getBlockData builds for C2 blocks, so milo's own loads
+// reuse them, and loadLink skips any milo already preloads for parallel sections.
+function preloadArticleStart(sections) {
+  const end = sections.slice(0, 2)
+    .findIndex((section) => section.querySelector(':scope > .forge-ai-summary'));
+  if (end < 0) return;
+  const { miloLibs, codeRoot, mep } = getConfig();
+  const blocks = ':scope > div[class]:not(.content, .hide-block)';
+  const names = new Set(sections.slice(0, end + 1)
+    .flatMap((section) => [...section.querySelectorAll(blocks)])
+    .map((block) => block.classList[0])
+    .filter((name) => ARTICLE_START_BLOCKS.has(name)));
+  names.forEach((name) => {
+    const path = `${mep?.blocks?.[name] ?? `${miloLibs ?? codeRoot}/c2/blocks/${name}`}/${name}`;
+    loadLink(`${path}.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
+    loadLink(`${path}.css`, { rel: 'preload', as: 'style' });
+  });
+}
+
 export default async function init(el) {
   groupHeader(el);
   const main = el.closest('main');
@@ -666,7 +697,9 @@ export default async function init(el) {
   };
 
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
-  if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
+  const blogSections = getBlogSections(el.closest('.section'));
+  if (blogSections.some((section) => section.dataset.status)) {
+    preloadArticleStart(blogSections);
     if (main && holdsArticleForTemplate()) holdArticleForTemplate(main);
     // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
     // its first pass, which place the article and reserve the jump section, so it never moves.
