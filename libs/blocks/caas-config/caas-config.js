@@ -1192,11 +1192,7 @@ const Configurator = ({ rootEl, isV2 }) => {
   };
 
   const alternateUiUrl = new URL(window.location.href);
-  if (isV2) {
-    alternateUiUrl.searchParams.delete('version');
-  } else {
-    alternateUiUrl.searchParams.set('version', 'v2');
-  }
+  alternateUiUrl.searchParams.set('version', isV2 ? 'classic' : 'v2');
 
   return html`
     <${ConfiguratorContext.Provider} value=${{ state, dispatch }}>
@@ -1297,26 +1293,32 @@ const Configurator = ({ rootEl, isV2 }) => {
 const init = async (el) => {
   const { miloLibs, codeRoot } = getConfig();
   const version = new URLSearchParams(window.location.search).get('version');
-  const isV2 = (version ?? localStorage.getItem(VERSION_LS_KEY)) === 'v2';
-  if (version === 'v2') {
-    localStorage.setItem(VERSION_LS_KEY, 'v2');
-  } else if (version !== null) {
-    localStorage.removeItem(VERSION_LS_KEY);
-  }
-  el.classList.toggle('configurator-v2', isV2);
+  let isV2 = (version ?? localStorage.getItem(VERSION_LS_KEY)) === 'v2';
   loadStyle(`${miloLibs || codeRoot}/ui/page/page.css`);
   loadStyle(`${miloLibs || codeRoot}/blocks/caas/caas.css`);
   if (isV2) {
     const stylesheet = loadStyle(`${miloLibs || codeRoot}/blocks/caas-config/caas-config-v2.css`);
     if (!stylesheet.sheet) {
-      await new Promise((resolve, reject) => {
+      await new Promise((resolve) => {
         stylesheet.addEventListener('load', resolve, { once: true });
         stylesheet.addEventListener('error', () => {
-          reject(new Error(`Failed to load configurator styles: ${stylesheet.href}`));
+          isV2 = false;
+          // eslint-disable-next-line no-console
+          console.warn(`Failed to load ${stylesheet.href}; falling back to Classic UI.`);
+          stylesheet.remove();
+          resolve();
         }, { once: true });
       });
     }
   }
+  if (isV2) {
+    if (localStorage.getItem(VERSION_LS_KEY) !== 'v2') {
+      localStorage.setItem(VERSION_LS_KEY, 'v2');
+    }
+  } else {
+    localStorage.removeItem(VERSION_LS_KEY);
+  }
+  el.classList.toggle('configurator-v2', isV2);
   el.classList.toggle('is-dark', localStorage.getItem('caasConfiguratorTheme') === 'dark');
 
   const app = html` <${Configurator} rootEl=${el} isV2=${isV2} /> `;
