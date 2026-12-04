@@ -612,3 +612,9 @@ main > .section:has(.forge-blog-header) {
     }
   }
 }
+
+/* With parallel sections from 1024px, the sections after the header wait for the template's stylesheet, which
+   sets the article's column, so they show in place (forge-blog-header.js). */
+main.blog-template-pending > .section:has(.forge-blog-header) ~ .section {
+  display: none;
+}

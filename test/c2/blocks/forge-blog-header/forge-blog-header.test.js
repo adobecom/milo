@@ -799,6 +799,86 @@ describe('forge-blog-header decoration', () => {
     expect(articleSection.classList.contains('blog-article-end')).to.equal(true);
   });
 
+  describe('template stylesheet', () => {
+    const templates = '/test/c2/blocks/forge-blog-header/mocks/slow-template';
+    const templateCss = 'templates/forge-blog-article/forge-blog-article.css';
+    const stylesheet = () => document.head.querySelector(`link[href$="/${templateCss}"]`);
+
+    function buildPendingArticle() {
+      setMetadata('template', 'forge-blog-article');
+      const { main, block } = buildBlock();
+      block.classList.add('no-side-nav');
+      main.insertAdjacentHTML('beforeend', '<div class="section" data-status="pending"><h2>First section</h2></div>');
+      return block;
+    }
+
+    let miloLibs;
+    let style;
+    let originalViewport;
+
+    beforeEach(() => {
+      ({ miloLibs } = getConfig());
+      originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    });
+
+    afterEach(async () => {
+      window.slowTemplate?.release();
+      getConfig().miloLibs = miloLibs;
+      stylesheet()?.remove();
+      style?.remove();
+      style = undefined;
+      document.body.classList.remove('forge-blog-article');
+      delete window.slowTemplate;
+      await setViewport(originalViewport);
+    });
+
+    it('shows the header at once and holds the article for the template with parallel sections', async () => {
+      fetchStub = mockFetch();
+      setMetadata('parallel-sections', '3');
+      await setViewport({ width: 1440, height: 900 });
+      style = document.createElement('style');
+      style.textContent = blogHeaderCss;
+      document.head.append(style);
+      let started;
+      let release;
+      const moduleStarted = new Promise((resolve) => { started = resolve; });
+      const loaded = new Promise((resolve) => { release = resolve; });
+      window.slowTemplate = { started, loaded, release };
+      getConfig().miloLibs = templates;
+      const block = buildPendingArticle();
+      const headerSection = block.closest('.section');
+      const article = block.closest('main').lastElementChild;
+      // The header doesn't wait for the template, which stays held until release().
+      await init(block);
+      await moduleStarted;
+      expect(stylesheet().getAttribute('href')).to.equal(`${templates}/${templateCss}`);
+      delete article.dataset.status;
+      expect(getComputedStyle(headerSection).display).to.not.equal('none');
+      expect(getComputedStyle(article).display).to.equal('none');
+      release();
+      await waitFor(() => getComputedStyle(article).display !== 'none');
+      expect(document.body.classList.contains('forge-blog-article')).to.equal(true);
+    });
+
+    it('leaves the template to milo when sections load one at a time', async () => {
+      fetchStub = mockFetch();
+      await init(buildPendingArticle());
+      expect(stylesheet()).to.equal(null);
+      expect(document.body.classList.contains('forge-blog-article')).to.equal(false);
+    });
+
+    it('leaves the template to milo below 1024px, where the article has no rail to wait for', async () => {
+      fetchStub = mockFetch();
+      setMetadata('parallel-sections', '3');
+      await setViewport({ width: 1023, height: 900 });
+      getConfig().miloLibs = templates;
+      const block = buildPendingArticle();
+      await init(block);
+      expect(stylesheet()?.getAttribute('href') ?? 'not loaded').to.equal('not loaded');
+      expect(block.closest('main').classList.contains('blog-template-pending')).to.equal(false);
+    });
+  });
+
   it('adds no side navigation when no-side-nav is authored', async () => {
     fetchStub = mockFetch();
     setMetadata('foundation', 'c2');

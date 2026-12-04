@@ -1,6 +1,6 @@
 import {
   createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
-  MILO_EVENTS, VIEWPORT_KEYWORDS,
+  loadTemplate, MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './forge-blog-share.js';
@@ -609,6 +609,28 @@ function decorateProgressBar(el, main) {
   update();
 }
 
+// The same reading as milo's getParallelSectionCount, which utils doesn't export.
+function loadsSectionsInParallel() {
+  const value = new URL(window.location.href).searchParams.get('parallel-sections')
+    ?? getMetadata('parallel-sections');
+  return /^\d+$/.test(value?.trim() ?? '') && Number(value) > 0;
+}
+
+// With parallel sections, milo shows the first sections before it loads the template, whose CSS
+// sets the rail and article widths from 1024px. On those widths, load it now and hide the
+// sections after the header until it lands (forge-blog-header.css), so the header shows at once
+// and the article never moves. Narrower pages have no rail, and holding them only delays their
+// first paint. loadTemplate settles even when a file fails, so the article always shows. Milo's
+// own call finds it loaded.
+function holdsArticleForTemplate() {
+  return loadsSectionsInParallel() && window.matchMedia('(width >= 1024px)').matches;
+}
+
+function holdArticleForTemplate(main) {
+  main.classList.add('blog-template-pending');
+  loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
+}
+
 export default async function init(el) {
   groupHeader(el);
   const main = el.closest('main');
@@ -645,6 +667,7 @@ export default async function init(el) {
 
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
   if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
+    if (main && holdsArticleForTemplate()) holdArticleForTemplate(main);
     // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
     // its first pass, which place the article and reserve the jump section, so it never moves.
     await loadNavigation();
