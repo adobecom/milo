@@ -880,6 +880,65 @@ describe('forge-blog-header decoration', () => {
     });
   });
 
+  describe('article start preload', () => {
+    let linksBefore;
+    let mep;
+    const preloads = () => [...document.head.querySelectorAll('link')]
+      .filter((link) => !linksBefore.includes(link) && link.rel.endsWith('preload'));
+    const described = () => preloads()
+      .map((link) => `${link.rel} ${link.as || link.crossOrigin} ${link.getAttribute('href')}`);
+
+    // The header with the sections milo hasn't shown yet, one string of blocks per section.
+    function buildArticle(...sections) {
+      const { main, block } = buildBlock();
+      block.classList.add('no-side-nav');
+      sections.forEach((blocks) => main.insertAdjacentHTML('beforeend', `<div class="section" data-status="pending">${blocks}</div>`));
+      return block;
+    }
+
+    beforeEach(() => {
+      linksBefore = [...document.head.querySelectorAll('link')];
+      ({ mep } = getConfig());
+    });
+
+    afterEach(() => {
+      getConfig().mep = mep;
+      preloads().forEach((link) => link.remove());
+    });
+
+    it('fetches the C2 blocks down to the AI summary while the header loads', async () => {
+      fetchStub = mockFetch();
+      await init(buildArticle(
+        '<div class="quote"></div>',
+        '<div class="forge-ai-summary"></div><div class="forge-blog-related-content"></div>'
+          + '<div class="figure-c2 hide-block"></div><div class="dx-blog-article-feed"></div>',
+        '<div class="faq"></div>',
+      ));
+      expect(described()).to.have.members(['quote', 'forge-ai-summary', 'forge-blog-related-content']
+        .flatMap((name) => [
+          `modulepreload anonymous /libs/c2/blocks/${name}/${name}.js`,
+          `preload style /libs/c2/blocks/${name}/${name}.css`,
+        ]));
+    });
+
+    it('fetches a block from the path MEP swaps in', async () => {
+      fetchStub = mockFetch();
+      const swapped = `${window.location.origin}/libs/c2/blocks/forge-ai-summary`;
+      getConfig().mep = { ...mep, blocks: { 'forge-ai-summary': swapped } };
+      await init(buildArticle('<div class="forge-ai-summary"></div>'));
+      expect(described()).to.have.members([
+        `modulepreload anonymous ${swapped}/forge-ai-summary.js`,
+        `preload style ${swapped}/forge-ai-summary.css`,
+      ]);
+    });
+
+    it('fetches nothing early when the AI summary is further down the article', async () => {
+      fetchStub = mockFetch();
+      await init(buildArticle('<div class="quote"></div>', '<div class="faq"></div>', '<div class="forge-ai-summary"></div>'));
+      expect(described()).to.deep.equal([]);
+    });
+  });
+
   it('adds no side navigation when no-side-nav is authored', async () => {
     fetchStub = mockFetch();
     setMetadata('foundation', 'c2');
