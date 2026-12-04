@@ -14,6 +14,26 @@ Read this before a run; add to it after one that taught something. Newest first.
 Don't delete a fixed entry: reports made before the fix still carry the symptom, and `--rerender` of an
 old `runs.json` doesn't re-normalize URLs.
 
+## 2026-12-04: an LCP image requested twice was read as "a bigger image"
+
+- Seen on: adobecom/milo#7281 (section-metadata `images` → `decoratePictures`), a local test page with a
+  marquee; mobile LCP +324 ms, tablet +104 ms.
+- Symptom: the report listed `?width=1000&format=webply` as a "new request before LCP", called nothing
+  else out, and suggested a preconnect to the page's own host. The PR comment blamed the larger file.
+- Cause: Milo's `loadLCPImage` requested the authored source as the page loaded; section-metadata then
+  prepended new `<source>`s, and the browser aborted that fetch (or finished it unused) and started the new
+  URL ~470 ms later on mobile. The restart was most of the LCP cost and the bigger file only ~17 ms. The
+  old URL still appeared on the after side, so the rename matcher couldn't pair it. The "LCP waits on X"
+  rule needs a JS stack, and a source swap has none (initiator `other`). The preconnect rule didn't check
+  whether the base already used the host.
+- Status: fixed: report.mjs detects "requested twice" per load, splits LCP into request start, download and
+  paint (Where the LCP time went), and suggests a preconnect only for hosts the base never contacted.
+- Do: when LCP moves, read Where the LCP time went before naming a cause. A later start is a
+  scheduling problem; only a longer download is about bytes. If the base's image arrived before first
+  paint (LCP = FCP), a later arrival costs LCP only what passes that paint: 475 ms later arrival, +324 ms
+  LCP. Compare the second URL's rendition with the PR's intent (here a "larger" option chose a smaller
+  width on tablet and desktop).
+
 ## 2026-12-04: `--no-changed` was rejected as if it weren't passed
 
 - Seen on: the Forge C2 blog first-section runs (same Milo on both sides, only the document changed).

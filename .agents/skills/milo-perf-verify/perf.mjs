@@ -42,7 +42,9 @@ if (a.rerender) {
   const dir = resolve(a.rerender);
   const report = buildReport(JSON.parse(readFileSync(`${dir}/runs.json`, 'utf8')));
   writeFileSync(`${dir}/report.json`, JSON.stringify(report, null, 1));
-  writeFileSync(`${dir}/report.md`, renderMarkdown(report));
+  // --why <file>: the agent's Why paragraph, placed in the template's one prose slot.
+  const why = typeof a.why === 'string' ? readFileSync(resolve(a.why), 'utf8') : undefined;
+  writeFileSync(`${dir}/report.md`, renderMarkdown(report, { why }));
   process.stdout.write(`verdict: ${report.verdict.toUpperCase()}  ${report.summary}\n`);
   process.exit(0);
 }

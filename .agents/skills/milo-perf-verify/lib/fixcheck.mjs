@@ -46,7 +46,9 @@ const canon = (k) => k.replace(/^https?:\/\/main--federal--adobecom\.aem\.(page|
 const keyed = (list) => list.map((x) => ({ ...x, key: canon(x.key) }));
 
 function requestOutcomes(w, n) {
-  const nAdded = keyed(n.preLcp.added); const wAdded = keyed(w.preLcp.added);
+  // replaces: the second URL of a file fetched twice; the refetch is the finding, not a new request.
+  const fresh = (list) => keyed(list.filter((x) => !x.replaces));
+  const nAdded = fresh(n.preLcp.added); const wAdded = fresh(w.preLcp.added);
   const nowAdded = new Map(nAdded.map((x) => [x.key, x]));
   const wasAdded = new Set(wAdded.map((x) => x.key));
   const laterNow = new Set([...keyed(n.requests.added).map((x) => x.key), ...keyed(n.preLcp.removed).filter((x) => x.alsoLater).map((x) => x.key)]);

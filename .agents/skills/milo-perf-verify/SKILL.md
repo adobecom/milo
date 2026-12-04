@@ -212,8 +212,22 @@ ranges not to overlap. A scenario takes its worst dot, the PR its worst scenario
 | At the LCP line | both sides make it and its median start is within ±100 ms of LCP on both | info, never counted as new, removed or crossed: which side of LCP it lands on is chance |
 | LCP element changed | most common element differs | watch |
 | Renamed or moved file | same type, same file name, or same JS initiator and size ±5 % | info, not a new request |
+| Requested twice | one load requests the same file (type and path) under two URLs; the first is aborted (`net::ERR_ABORTED`) or downloaded and unused; in ≥ half the after loads, < half the before loads | regression; its second URL is not counted as a new request |
 
-Under the tables, **To make it neutral or better** names the likely cause from the evidence alone:
+Under the tables, **What to change** names the likely cause from the evidence alone:
+
+- **X is requested twice**: Milo (usually `loadLCPImage`) requests a file, then code changes the element's
+  `<source>`s or `src`, and the browser requests the new URL (the first is cancelled or downloaded unused).
+  The cost is the late start, not the new file's size: on #7281 the LCP image arrived ~475 ms later on
+  mobile, which was all of a +324 ms LCP (the rest hid in the wait for first paint), while the larger file
+  cost ~17 ms. Fix: choose the rendition before `loadLCPImage` runs; skipping images Milo already
+  requested (`loading="eager"`, `fetchpriority="high"`) also works, but then the change never reaches the
+  LCP image. The bullet says both. A file that grew while its width shrank is the clean evidence for a
+  dropped parameter; the bullet separates those viewports from ones where the width grew too.
+  "Renamed or moved" entries are marked "another file, not the LCP image" when they aren't it, since a
+  second image in the same section can grow by the same amount and look like the LCP file.
+- **The new URL drops X**: the second URL lost a query parameter the base had (on #7281 `optimize=medium`)
+  and the LCP file grew. Keep the base's parameters; the report says the effect was not measured.
 
 - **LCP waits on X**: a new request started by code (it has a JS stack), finishing within 120 ms of LCP
   in at least half the loads. It names the block and the outermost block function that started it.
@@ -221,7 +235,7 @@ Under the tables, **To make it neutral or better** names the likely cause from t
   let it fill in, with its box reserved.
 - **Block adds N requests LCP doesn't wait on**: move them later (`await import()` on demand, after LCP,
   `delayed.js`).
-- **Preconnect**: only ever for new cross-origin hosts. Federal hosts under `--federal as-is` are called
+- **Preconnect**: only ever for cross-origin hosts the base never contacted. Federal hosts under `--federal as-is` are called
   out as same-origin on production, so a preconnect won't help there.
 - **CLS / TBT**: the top new shift source or the script whose long-task time grew.
 - **Block ready later**: what `init` now awaits before it returns. Render first, fill in afterwards.
@@ -230,6 +244,15 @@ Under the tables, **To make it neutral or better** names the likely cause from t
   awaited library or data, or keep it smaller than the old LCP element.
 - **A new variant imported statically** (from the diff, not generated): every instance of the block pays for it. Load it with `import()`
   only when the variant is on the page.
+
+Each viewport's dropdown opens with **Where the LCP time went**: the LCP request's start, its download time
+(with the file size), the paint after it arrived, and when the image arrives. Read it before blaming a
+bigger file: a request that starts later is a scheduling problem (refetch, lazy loading, a script choosing
+the URL), not a bytes problem. When the image arrived before first paint on the base, LCP equalled FCP
+there, so a later arrival costs LCP only what passes that paint; the line says so.
+
+Table cells: 🔴/🟢 past the noise limit, with "borderline" when a timing's min–max ranges still overlap
+(likely, not certain); ⚪ within jitter, with its delta when it is not zero.
 
 Requests that were already made and are only before LCP now, because LCP moved later, are effects, not
 causes, so they never produce a suggestion. These are hints to check against the code, not findings.
@@ -285,16 +308,41 @@ that raised the finding.
 
 ## Step 5: post it
 
-`report.md` is the PR comment. It is short on purpose: the verdict, a few sentences, one dot table per
-scenario, what to change, and everything else collapsed. Before posting, **replace the draft sentences**
-under the heading with two or three plain ones of your own:
+`report.md` is the PR comment, a fixed template. Every part is generated except one paragraph:
 
-- what is better and what is worse, with the scenario and viewport (say "for these scenarios"; never claim
-  more about the PR than was measured);
-- the cause, from the code and the evidence;
-- for a trade-off, which side matters more for users, and why.
+1. `## <dot> Performance: <VERDICT>`
+2. **Why** (between `<!-- perf:why … -->` and `<!-- /perf:why -->`): the only prose you write.
+3. One dot table per scenario.
+4. **What to change**: the suggestions (omitted when there are none).
+5. One collapsed `<details>` per viewport. Its summary is the dot (🟡 when the only move is borderline),
+   the LCP change if LCP moved (else every metric that moved, or "no metric change"), and "LCP image
+   requested twice" when it is. It contains Where the LCP
+   time went, the before/after table, the LCP element, requests that are requested twice, new or gone
+   before LCP, stacks, long tasks and layout shifts.
+6. A collapsed **Setup and method**.
 
-Disclose `--block` hosts, local mode and any test page you built (link it or attach the HTML). Then:
+The report drafts the Why paragraph from the evidence. Replace it with two to four plain sentences that
+follow this order:
+
+- **What moved**: the metric, the viewport and the scenario. Say "on this page" and never claim more about
+  the PR than was measured.
+- **Why**: the mechanism, from the code and Where the LCP time went (for example, a restart rather than
+  bytes). Name the changed file.
+- **So what**: intended or not, which side wins for a trade-off, and whether it blocks.
+
+Keep it to two or three sentences. Fixes belong in What to change, not here. Don't restate the table's
+numbers beyond the one or two that carry the story, keep "borderline" where
+the table says it, and say when the PR's intent and the measurement disagree (on #7281 the "larger
+images" option picked a smaller width on tablet and desktop). No arrows or em dashes in the paragraph.
+
+Don't edit the rest by hand. Put the paragraph in a file and render it into the slot:
+
+```sh
+node .agents/skills/milo-perf-verify/perf.mjs --rerender tmp/perf/prNNNN --why tmp/perf/prNNNN/why.md
+```
+
+Disclose `--block` hosts, local mode and any test page you built in the Why paragraph or as a link.
+Then post the comment:
 
 ```sh
 gh pr comment <N> -R adobecom/milo --body-file tmp/perf/prNNNN/report.md

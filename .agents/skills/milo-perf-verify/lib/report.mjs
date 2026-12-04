@@ -11,6 +11,23 @@ const sigOf = (stack) => stack.slice(0, 3).map((f) => `${f.fn}@${f.url}`).join('
 const initOf = (q) => (q.initiator.stack.length ? sigOf(q.initiator.stack)
   : `${q.initiator.type || 'parser'}${q.initiator.url ? ` from ${q.initiator.url}` : ''}`);
 
+// A URL as a person scans it: the file name (a media hash cut to 7) and its query.
+export const shortKey = (k) => {
+  const [p, q] = String(k).split('?');
+  const f = (p.split('/').filter(Boolean).at(-1) || p).replace(/^(media_[0-9a-f]{7})[0-9a-f]+/, '$1…');
+  return q ? `${f}?${q}` : f;
+};
+// The outermost named function of an initiator signature, with its file: "`loadLCPImage` (scripts.js)".
+// Absolute URLs (images, third parties) shortened for reading; {milo}/{site} keys are already short.
+const dispKey = (k) => (/^https?:\/\//.test(String(k)) ? shortKey(k) : k);
+const callerOf = (sig) => {
+  const frames = String(sig).split(' <- ').map((x) => x.split('@'));
+  const named = frames.filter(([fn, url]) => url && fn && fn !== '(anonymous)');
+  if (!named.length) return code(sig);
+  const [fn, url] = named.at(-1);
+  return `${code(fn)} (${url.split('/').pop()})`;
+};
+
 // Frequency of each key across runs; value = share of runs it appears in.
 function freq(runs, keysOf) {
   const m = new Map();
@@ -55,6 +72,65 @@ function evidenceOf(runs, key) {
   };
 }
 
+// The same file fetched twice in one load under two URLs. Milo starts a request (say `loadLCPImage` on the hero
+// image), then a script changes the element's `<source>`s or `src`: the browser aborts the first fetch if it is
+// still running, or has already spent it if not, and starts the second. The second URL looks like a new request,
+// but what it costs is the restart: the request the page uses starts as late as the script that swapped it runs.
+const pathOf = (k) => k.split('?')[0];
+const aborted = (q) => !!q.failed && /ERR_ABORTED|cancel/i.test(String(q.failed));
+function refetchesIn(r) {
+  const byPath = new Map();
+  for (const q of r.requests) {
+    if (q.failed && !aborted(q)) continue;
+    const k = `${q.type}|${pathOf(q.norm)}`;
+    byPath.set(k, [...(byPath.get(k) || []), q]);
+  }
+  const out = [];
+  for (const qs of byPath.values()) {
+    if (new Set(qs.map((q) => q.norm)).size < 2) continue;
+    const sorted = [...qs].sort((p, q) => p.startMs - q.startMs);
+    const x = sorted[0];
+    const y = sorted.filter((q) => !q.failed && q.norm !== x.norm).at(-1);
+    if (y) out.push({ r, x, y, aborted: aborted(x), lcp: r.lcp?.url != null && y.norm === r.lcp.url });
+  }
+  return out;
+}
+function refetchesOf(B, A) {
+  const byPath = (runs) => {
+    const m = new Map();
+    for (const r of runs) for (const f of refetchesIn(r)) m.set(pathOf(f.x.norm), [...(m.get(pathOf(f.x.norm)) || []), f]);
+    return m;
+  };
+  const share = (fs, runs) => new Set(fs.map((f) => f.r)).size / runs.length;
+  const mb = byPath(B); const ma = byPath(A);
+  const entry = (path, fs, side) => ({
+    path, side,
+    from: mostCommon(fs.map((f) => f.x.norm)),
+    to: mostCommon(fs.map((f) => f.y.norm)),
+    startedBy: mostCommon(fs.map((f) => initOf(f.x))),
+    swappedBy: mostCommon(fs.map((f) => initOf(f.y))),
+    firstStart: median(fs.map((f) => f.x.startMs)),
+    restartAt: median(fs.map((f) => f.y.startMs)),
+    lostMs: median(fs.map((f) => f.y.startMs - f.x.startMs)),
+    // How the first copy was lost: dropped while running, or downloaded in full and then not used.
+    aborted: fs.filter((f) => f.aborted).length,
+    wasted: fs.filter((f) => !f.aborted).length,
+    runs: fs.length,
+    lcp: fs.filter((f) => f.lcp).length >= STABLE * fs.length,
+  });
+  const added = []; const removed = [];
+  for (const [p, fs] of ma) if (share(fs, A) >= STABLE && share(mb.get(p) || [], B) < STABLE) added.push(entry(p, fs, 'after'));
+  for (const [p, fs] of mb) if (share(fs, B) >= STABLE && share(ma.get(p) || [], A) < STABLE) removed.push(entry(p, fs, 'before'));
+  return { added, removed };
+}
+
+// The LCP resource's own timeline, per run: when its (final) request started, how long it took, and how long
+// after it arrived the element painted. A text LCP has no resource: null.
+function lcpRequestOf(r) {
+  if (!r.lcp?.url || r.lcp.t == null) return null;
+  return r.requests.filter((q) => !q.failed && q.norm === r.lcp.url && q.startMs <= r.lcp.t && q.endMs != null).at(-1) || null;
+}
+
 function compareViewport(B, A, readyBlocks = []) {
   const metric = (fn) => ({ before: stat(B.map(fn)), after: stat(A.map(fn)) });
   const pre = (r) => r.requests.filter((q) => q.preLcp);
@@ -69,6 +145,10 @@ function compareViewport(B, A, readyBlocks = []) {
     requests: metric((r) => r.requests.length),
     totalKB: metric((r) => Math.round(r.requests.reduce((s, q) => s + q.bytes, 0) / 1024)),
     longTasks: metric((r) => r.longTasks.length),
+    lcpReqStart: metric((r) => lcpRequestOf(r)?.startMs ?? null),
+    lcpReqLoad: metric((r) => { const q = lcpRequestOf(r); return q ? q.endMs - q.startMs : null; }),
+    lcpRender: metric((r) => { const q = lcpRequestOf(r); return q ? r.lcp.t - q.endMs : null; }),
+    lcpReqKB: metric((r) => { const q = lcpRequestOf(r); return q ? Math.round(q.bytes / 1024) : null; }),
     // The changed blocks are ready when the last of them has a loaded instance; null when one never loaded.
     blockReady: metric((r) => {
       if (!readyBlocks.length || !r.blockReady) return null;
@@ -88,6 +168,12 @@ function compareViewport(B, A, readyBlocks = []) {
   };
   preDiff.added.forEach((x) => describe(x, A)); preDiff.removed.forEach((x) => describe(x, B));
   preDiff.added.forEach((x) => Object.assign(x, evidenceOf(A, x.key)));
+  // Preconnect only pays for a host the base never contacted.
+  const hostsB = new Set(B.flatMap((r) => r.requests.map((q) => { try { return new URL(q.url).host; } catch { return null; } })));
+  preDiff.added.forEach((x) => { x.newHost = !!x.host && !hostsB.has(x.host); });
+  const refetch = refetchesOf(B, A);
+  // The replacement of an aborted fetch is not a request the code added; the refetch finding carries it.
+  preDiff.added.forEach((x) => { x.replaces = refetch.added.find((f) => f.to === x.key)?.from || null; });
   // A gate only matters where LCP actually got later; elsewhere a near miss is a coincidence.
   const lcpRose = metricDelta({ metrics: m }, 'lcp') > noiseLimit({ metrics: m }, 'lcp');
   preDiff.added.forEach((x) => { x.gates = x.gates && lcpRose; });
@@ -149,9 +235,12 @@ function compareViewport(B, A, readyBlocks = []) {
     .sort((p, q) => q.after - p.after);
 
   const lcpEl = { before: mostCommon(B.map((r) => r.lcp?.el)), after: mostCommon(A.map((r) => r.lcp?.el)) };
+  // Classes added to the same element (a decorated picture) are not a new LCP element.
+  const bare = (sel) => String(sel ?? '').replace(/\.[\w-]+/g, '');
+  lcpEl.same = bare(lcpEl.before) === bare(lcpEl.after);
   const lcpRect = { before: B.find((r) => r.lcp?.el === lcpEl.before)?.lcp?.rect || null, after: A.find((r) => r.lcp?.el === lcpEl.after)?.lcp?.rect || null };
   const errors = [...B, ...A].filter((r) => r.navError || r.traceError).map((r) => `${r.side} #${r.run + 1}: ${r.navError || r.traceError}`);
-  return { metrics: m, preLcp: preDiff, requests: allDiff, stacks, commonCount, tasks, shiftSources, lcpEl, lcpRect, errors };
+  return { metrics: m, preLcp: preDiff, requests: allDiff, refetch, stacks, commonCount, tasks, shiftSources, lcpEl, lcpRect, errors };
 }
 
 // The smallest median delta that counts as a change, per metric: a floor, a share of the base, or the spread.
@@ -196,14 +285,17 @@ function judge(v) {
   }
   // A request both sides make, that only crossed the LCP boundary because LCP moved, is an effect, not a cause
   // (the writeup says so too) — it must not escalate the verdict.
-  const newBeforeLcp = v.preLcp.added.filter((x) => !x.alsoLater);
+  const newBeforeLcp = v.preLcp.added.filter((x) => !x.alsoLater && !x.replaces);
   const crossedBeforeLcp = v.preLcp.added.filter((x) => x.alsoLater);
   if (newBeforeLcp.length) findings.push({ level: 'regression', what: `${newBeforeLcp.length} new request(s) before LCP` });
+  const refetched = v.refetch?.added || [];
+  if (refetched.length) findings.push({ level: 'regression', what: `${refetched.some((f) => f.lcp) ? 'LCP image' : `${refetched.length} file(s)`} requested twice` });
+  if (v.refetch?.removed.length) findings.push({ level: 'improvement', what: `${v.refetch.removed.length} file(s) no longer requested twice` });
   if (crossedBeforeLcp.length) findings.push({ level: 'info', what: `${crossedBeforeLcp.length} request(s) both sides make crossed LCP earlier` });
   if (v.preLcp.removed.length) findings.push({ level: 'improvement', what: `${v.preLcp.removed.length} fewer request(s) before LCP` });
   if (v.preLcp.borderline?.length) findings.push({ level: 'info', what: `${v.preLcp.borderline.length} request(s) at the LCP line (±${BORDER_MS} ms), not counted` });
   if (v.preLcp.moved.length) findings.push({ level: 'info', what: `${v.preLcp.moved.length} renamed/moved` });
-  if (v.lcpEl.before !== v.lcpEl.after) findings.push({ level: 'watch', what: 'LCP element changed' });
+  if (!v.lcpEl.same) findings.push({ level: 'watch', what: 'LCP element changed' });
   if (v.errors.length) findings.push({ level: 'watch', what: `${v.errors.length} run error(s)` });
   return findings;
 }
@@ -265,6 +357,12 @@ function fmtDelta(k, d) {
   return `${sign(d)}${Math.round(Math.abs(d))}`;
 }
 
+// A timing that cleared the noise limit while the two sides' min-max ranges still overlap: likely, not certain.
+export function borderline(v, k) {
+  const m = v.metrics[k];
+  return !!direction(v, k) && !COUNTS.has(k) && !(m.after.min > m.before.max || m.after.max < m.before.min);
+}
+
 // One table per scenario: metrics as rows, viewports as columns. A cell is the after value with a dot: 🟢 better,
 // 🔴 worse (both beyond jitter, with the change), ⚪ within jitter (≈). The before value is in the details.
 export function scenarioTable(meta, sc) {
@@ -279,7 +377,9 @@ export function scenarioTable(meta, sc) {
       const m = v.metrics[mk];
       if (m.after.median == null) return ' – |';
       const dir = rowDirection(v, k);
-      return ` ${DOT[dir]} ${fmtValue(mk, m.after.median)} ${dir ? `(${fmtDelta(mk, metricDelta(v, mk))})` : '≈'} |`;
+      const d = metricDelta(v, mk);
+      const shown = Math.abs(d) >= (mk === 'clsLoad' || mk === 'clsScroll' ? 0.005 : 0.5);
+      return ` ${dir && borderline(v, mk) ? '🟡' : DOT[dir]} ${fmtValue(mk, m.after.median)} ${dir ? `(${fmtDelta(mk, d)}${borderline(v, mk) ? ', borderline' : ''})` : shown ? `(${fmtDelta(mk, d)} ≈)` : '≈'} |`;
     }).join('')}`);
   }
   return L;
@@ -294,14 +394,55 @@ export function verdictTable(r) {
   return L.slice(0, -1);
 }
 
+// What the second URL changes in the query: "width 750 → 1000, drops optimize=medium".
+function queryDiff(from, to) {
+  const q = (u) => { try { return new URL(u).searchParams; } catch { return new URLSearchParams(String(u).split('?')[1] || ''); } };
+  const a = q(from); const b = q(to); const out = [];
+  for (const [k, x] of a) if (!b.has(k)) out.push(`drops ${k}=${x}`); else if (b.get(k) !== x) out.push(`${k} ${x} → ${b.get(k)}`);
+  for (const [k, y] of b) if (!a.has(k)) out.push(`adds ${k}=${y}`);
+  return out.join(', ');
+}
+const byWho = (sig) => (!sig || sig === 'other' || sig === '(parser)' ? 'the browser (no script on the stack; it follows the `<source>` change)' : code(sig));
+
 // Fix suggestions from the evidence only: a request LCP lands right after, the block code that started it,
 // a cross-origin host, a shift source, a script whose long-task time grew. Advice, not a finding.
 export function suggestFixes(r) {
   const vps = r.meta.viewports.map((vp) => [vp, r.viewports[vp]]);
   const out = [];
   const byKey = new Map();
+  // The same file requested twice: a script swapped the URL after the first request started.
+  const refetches = new Map();
+  for (const [vp, v] of vps) for (const f of v.refetch?.added || []) {
+    const e = refetches.get(f.path) || { f, dropped: new Set(), grew: [] };
+    refetches.set(f.path, e);
+    const diff = queryDiff(f.from, f.to).split(', ');
+    for (const x of diff.filter((y) => y.startsWith('drops '))) e.dropped.add(x.slice(6));
+    const m = v.metrics.lcpReqKB;
+    const w = diff.find((y) => y.startsWith('width '))?.match(/(\d+) → (\d+)/);
+    if (f.lcp && m.after.median > m.before.median * 1.2) e.grew.push({ vp, kb: `${m.before.median} → ${m.after.median} KB`, w: w ? [+w[1], +w[2]] : null });
+  }
+  const changedFiles = (r.meta.changed?.files || []).filter((p) => /\.js$/.test(p)).map((p) => code(p.split('/').pop()));
+  for (const { f, dropped, grew } of refetches.values()) {
+    const who = changedFiles.length === 1 ? changedFiles[0] : 'The page';
+    out.push(`- **${f.lcp ? 'The LCP image is' : `${code(shortKey(f.path))} is`} requested twice.** ${who} changes its \`<source>\`s after ${callerOf(f.startedBy)} has requested it.`
+      + ` Fix: ${f.lcp ? 'choose the rendition before `loadLCPImage` runs (for example in the authored markup). Or skip images that have `loading="eager"` or `fetchpriority="high"` (Milo has already requested them), though then the change never reaches the LCP image' : 'choose the final URL before the first request, or leave an element that is already loading alone'}.`);
+    if (dropped.size && grew.length) {
+      // A file that grows while its width shrinks is the clean evidence that the dropped parameter did it.
+      const group = (list) => {
+        const kbs = [...new Set(list.map((g) => g.kb))];
+        const ws = [...new Set(list.map((g) => (g.w ? `${g.w[0]} → ${g.w[1]}` : '')).filter(Boolean))];
+        return { names: andList(list.map((g) => g.vp)), kb: kbs.join(', '), w: ws.join(', ') };
+      };
+      const shrank = grew.filter((g) => g.w && g.w[1] < g.w[0]);
+      const rest = grew.filter((g) => !shrank.includes(g));
+      const parts = [];
+      if (shrank.length) { const g = group(shrank); parts.push(`On ${g.names} the LCP file grows ${g.kb} although the width shrinks (${g.w})`); }
+      if (rest.length) { const g = group(rest); parts.push(`${shrank.length ? 'on' : 'On'} ${g.names} it grows ${g.kb}${g.w ? `, but the width also grows (${g.w}), so both changes play a part` : ''}`); }
+      out.push(`- **The new URL drops ${[...dropped].map((x) => code(x)).join(', ')}.** ${parts.join('; ')}. Keep the base's parameters in the URLs you build (the effect of keeping them was not measured).`);
+    }
+  }
   // alsoLater: requested on both sides, only now before LCP; a consequence of a later LCP, not a cause.
-  for (const [vp, v] of vps) for (const x of v.preLcp.added.filter((y) => !y.alsoLater)) {
+  for (const [vp, v] of vps) for (const x of v.preLcp.added.filter((y) => !y.alsoLater && !y.replaces)) {
     const e = byKey.get(x.key) || { x, vps: [], gated: [] };
     e.vps.push(vp); if (x.gates) e.gated.push(`${vp} ${Math.round(x.lcpGapMs)} ms`);
     byKey.set(x.key, e);
@@ -320,13 +461,13 @@ export function suggestFixes(r) {
   }
   // A later LCP with a new LCP element is usually the new element, not slower loading: it paints after the old one.
   const newLcp = new Map();
-  for (const [vp, v] of vps) if (direction(v, 'lcp') > 0 && v.lcpEl.before !== v.lcpEl.after) newLcp.set(v.lcpEl.after, [...(newLcp.get(v.lcpEl.after) || []), vp]);
+  for (const [vp, v] of vps) if (direction(v, 'lcp') > 0 && !v.lcpEl.same) newLcp.set(v.lcpEl.after, [...(newLcp.get(v.lcpEl.after) || []), vp]);
   for (const [el, on] of newLcp) {
-    out.push(`- **The LCP element is now ${code(el)}** (${on.join(', ')}), larger than the old one and painted later. If it is new content, render it with the block's first paint (before any awaited data or library), or keep it smaller than the existing LCP.`);
+    out.push(`- **The LCP element is now ${code(el.split(' > ').slice(-2).join(' > '))}** (${on.join(', ')}), larger than the old one and painted later. If it is new content, render it with the block's first paint (before any awaited data or library), or keep it smaller than the existing LCP.`);
   }
   const fedAsIs = r.meta.federal !== 'same-origin';
   const fed = fedAsIs && [...byKey.values()].some((e) => e.x.federal);
-  const cross = [...new Set([...byKey.values()].filter((e) => !e.x.federal).map((e) => e.x.host).filter(Boolean))];
+  const cross = [...new Set([...byKey.values()].filter((e) => !e.x.federal && e.x.newHost).map((e) => e.x.host))];
   if (cross.length) out.push(`- **Preconnect** helps only for new cross-origin hosts: ${cross.map(code).join(', ')}. Same-origin requests already reuse the connection.`);
   if (fed) out.push(`- Federal (\`main--federal--adobecom.aem.*\`) is cross-origin only off production: there federal content comes from the page's own origin, so a preconnect won't help. Re-run with \`--federal same-origin\` to measure that.`);
   for (const [vp, v] of vps) {
@@ -346,34 +487,117 @@ export function suggestFixes(r) {
   return out;
 }
 
-// The draft verdict sentences: what got better and worse, per scenario. Rewrite them in plain words (the cause,
-// the trade-off) before posting; the numbers come from here.
-function draftSentences(r) {
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const msD = (d) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.round(Math.abs(d))} ms`;
+const laterBy = (d) => (Math.round(d) ? `${Math.round(Math.abs(d))} ms ${d > 0 ? 'later' : 'earlier'}` : 'at the same time');
+const longerBy = (d) => (Math.round(d) ? `${Math.round(Math.abs(d))} ms ${d > 0 ? 'longer' : 'shorter'}` : 'the same time');
+// Where an LCP change went: the LCP request started at another time, downloaded longer, or painted later after
+// arriving. Null for a text LCP or an unchanged LCP.
+function lcpParts(v) {
+  const m = v.metrics;
+  if (!direction(v, 'lcp') || m.lcpReqStart.before.median == null || m.lcpReqStart.after.median == null) return null;
+  const parts = [
+    { k: 'start', d: metricDelta(v, 'lcpReqStart'), text: `the request starts ${msD(metricDelta(v, 'lcpReqStart'))} (${Math.round(m.lcpReqStart.before.median)} → ${Math.round(m.lcpReqStart.after.median)} ms)` },
+    { k: 'load', d: metricDelta(v, 'lcpReqLoad'), text: `the request takes ${msD(metricDelta(v, 'lcpReqLoad'))} (${m.lcpReqKB.before.median} → ${m.lcpReqKB.after.median} KB)` },
+    { k: 'render', d: metricDelta(v, 'lcpRender'), text: `the wait from arrival to paint ${metricDelta(v, 'lcpRender') < 0 ? 'shrinks' : 'grows'} ${Math.abs(Math.round(metricDelta(v, 'lcpRender')))} ms` },
+  ];
+  const sgn = Math.sign(metricDelta(v, 'lcp'));
+  return { parts, top: [...parts].sort((p, q) => sgn * (q.d - p.d))[0] };
+}
+
+// When the LCP image arrives (request start + download), and whether LCP was held by first paint instead: the
+// image was there before FCP, so LCP = FCP and an image arriving later only costs what passes that paint.
+function arrivalOf(v) {
+  const m = v.metrics;
+  const start = metricDelta(v, 'lcpReqStart'); const load = metricDelta(v, 'lcpReqLoad');
+  const capped = (side) => m.fcp[side].median != null && m.lcpRender[side].median >= 30 && Math.abs(m.lcp[side].median - m.fcp[side].median) <= 20;
+  return {
+    start, load, arrive: start + load,
+    loadNoise: Math.abs(load) <= Math.max(30, m.lcpReqLoad.before.iqr, m.lcpReqLoad.after.iqr),
+    kbUp: m.lcpReqKB.after.median > m.lcpReqKB.before.median * 1.2, kbDown: m.lcpReqKB.after.median < m.lcpReqKB.before.median / 1.2,
+    cappedBefore: capped('before'), cappedAfter: capped('after'),
+  };
+}
+
+// Every metric that moved on one viewport, as a summary line: "LCP +324 ms, requests before LCP +2".
+function movedOn(v, meta) {
+  return TABLE.filter(([k]) => k !== 'blockReady' || meta.readyBlocks?.length).map(([k, label]) => {
+    const dir = rowDirection(v, k);
+    if (!dir) return null;
+    const mk = k === 'cls' ? (meta.scroll === false ? 'clsLoad' : 'clsScroll') : k;
+    const d = fmtDelta(mk, metricDelta(v, mk));
+    return k === 'preLcpRequests' ? `${d} requests before LCP` : k === 'preLcpKB' ? `${d} KB before LCP` : `${label} ${d}`;
+  }).filter(Boolean);
+}
+
+// The draft Why paragraph: what moved, where the LCP time went, and the refetch behind it. The numbers and the
+// mechanism come from here; the agent rewrites the slot in plain words (perf.mjs --rerender <dir> --why <file>).
+export function draftWhy(r) {
   const out = [];
+  const many = r.scenarios.length > 1;
+  const files = (r.meta.changed?.files || []).filter((p) => /\.js$/.test(p)).map((p) => code(p.split('/').pop()));
   for (const sc of r.scenarios) {
-    const by = (level) => {
-      const m = new Map();
-      for (const vp of r.meta.viewports) for (const f of sc.viewports[vp].findings.filter((x) => x.level === level)) m.set(f.what, [...(m.get(f.what) || []), vp]);
-      return [...m].map(([what, vps]) => `${what} (${vps.join(', ')})`);
-    };
-    const good = by('improvement'); const bad = by('regression'); const watch = by('watch');
-    if (!good.length && !bad.length && !watch.length) continue;
-    out.push(`${sc.name}: ${[good.length && `better: ${good.join('; ')}`, bad.length && `worse: ${bad.join('; ')}`, watch.length && `look at: ${watch.join('; ')}`].filter(Boolean).join('. ')}.`);
+    const vps = r.meta.viewports.map((vp) => [vp, sc.viewports[vp]]);
+    const pre = many ? `${sc.name}: ` : '';
+    // Cause first, when the evidence has one: the LCP image requested twice.
+    const twice = vps.filter(([, v]) => (v.refetch?.added || []).some((f) => f.lcp)).map(([vp]) => vp);
+    if (twice.length) out.push(`${pre}${files.length ? files.join(', ') : 'The change'} changes the LCP image's \`<source>\`s after Milo has requested it, so the browser requests the image twice on ${andList(twice)}.`);
+    const fixed = vps.filter(([, v]) => (v.refetch?.removed || []).some((f) => f.lcp)).map(([vp]) => vp);
+    if (fixed.length) out.push(`${twice.length ? '' : pre}The LCP image is no longer requested twice on ${andList(fixed)}.`);
+    const lcp = vps.filter(([, v]) => direction(v, 'lcp'));
+    const other = vps.some(([, v]) => movedOn(v, r.meta).some((m) => !m.startsWith('LCP +') && !m.startsWith('LCP −')));
+    if (!lcp.length && !other) { out.push(`${twice.length || fixed.length ? '' : pre}Every metric is within jitter on ${andList(r.meta.viewports)}.`); continue; }
+    const flat = vps.filter(([, v]) => !direction(v, 'lcp')).map(([vp]) => vp);
+    if (lcp.length) out.push(`LCP ${lcp.map(([vp, v]) => `${fmtDelta('lcp', metricDelta(v, 'lcp'))} on ${vp}${borderline(v, 'lcp') ? ' (borderline)' : ''}`).join(', ')}${flat.length ? `, within jitter on ${andList(flat)}` : ''}.`);
+    else out.push(`LCP is within jitter; other metrics moved (see the table).`);
+    const worst = lcp.filter(([, v]) => lcpParts(v)).sort((x, y) => Math.abs(metricDelta(y[1], 'lcp')) - Math.abs(metricDelta(x[1], 'lcp')))[0];
+    if (worst) {
+      const [vp, v] = worst;
+      const a = arrivalOf(v);
+      const kb = `${v.metrics.lcpReqKB.before.median} → ${v.metrics.lcpReqKB.after.median} KB`;
+      const dl = a.loadNoise ? `the ${a.kbUp ? 'bigger ' : a.kbDown ? 'smaller ' : ''}file (${kb}) takes about as long` : `the request takes ${longerBy(a.load)} (${kb})`;
+      if (metricDelta(v, 'lcp') > 0) {
+        out.push(`On ${vp} the image arrives ${laterBy(a.arrive)}: its request starts ${laterBy(a.start)}, and ${dl}.`);
+        if (a.cappedBefore) out.push(`LCP rises less than that because on the base the image was ready about ${Math.round(Math.abs(a.arrive - metricDelta(v, 'lcp')))} ms before first paint and waited for it.`);
+      }
+    }
   }
-  out.push(out.length ? 'Everything else is within jitter.' : 'Every metric is within jitter on every scenario and viewport.');
   return out;
 }
 
-export function renderMarkdown(r) {
+export const WHY_START = '<!-- perf:why (rewrite this paragraph only; perf.mjs --rerender <dir> --why <file>) -->';
+export const WHY_END = '<!-- /perf:why -->';
+// The PR comment, a fixed template: verdict, the Why slot, the dot table, what to change, one dropdown per
+// viewport, then setup and method. Only the Why slot is prose an agent writes; everything else is generated.
+export function renderMarkdown(r, { why } = {}) {
   const L = [];
   const { meta } = r;
   L.push(`## ${ICON[r.verdict]} Performance: ${r.verdict.toUpperCase()}`, '');
-  L.push(draftSentences(r).join(' '), '');
-  L.push(...verdictTable(r), '');
-  L.push('🟢 better, 🔴 worse, ⚪ within jitter (≈). Each cell is the PR\'s median; the change is against the base.', '');
+  L.push(WHY_START, (why?.trim() || draftWhy(r).join(' ')), WHY_END, '');
+  L.push(...(r.scenarios.length > 1 ? verdictTable(r) : scenarioTable(meta, r.scenarios[0])), '');
+  L.push('<sub>PR median (change vs base). 🟢 better, 🔴 worse, 🟡 borderline (ranges overlap), ⚪ within jitter (≈). Ranges in the dropdowns.</sub>', '');
   const fixes = r.scenarios.flatMap((sc) => suggestFixes({ meta, viewports: sc.viewports }).map((f) => (r.scenarios.length > 1 ? f.replace(/^- /, `- ${sc.name}: `) : f)));
-  if (fixes.length) L.push('**To make it neutral or better** (from the evidence; check against the code):', '', ...[...new Set(fixes)], '');
-  L.push('<details><summary>Setup, before/after values, requests and stacks</summary>', '');
+  L.push(...(fixes.length ? ['**What to change**', '', ...new Set(fixes)] : ['**What to change:** nothing.']), '');
+  for (const sc of r.scenarios) {
+    if (r.scenarios.length > 1) L.push(`### ${sc.name}`, '');
+    for (const vp of meta.viewports) {
+      const v = sc.viewports[vp];
+      const moved = movedOn(v, meta);
+      const twice = (v.refetch?.added || []).map((f) => `${f.lcp ? 'LCP image' : code(shortKey(f.path))} requested twice`);
+      twice.push(...(v.refetch?.removed || []).map((f) => `${f.lcp ? 'LCP image' : code(shortKey(f.path))} no longer requested twice`));
+      // A move that is only borderline gets 🟡, as in the table.
+      const dirs = TABLE.map(([k]) => (k !== 'cls' && rowDirection(v, k) && borderline(v, k) ? 0 : rowDirection(v, k)));
+      const soft = TABLE.some(([k]) => k !== 'cls' && rowDirection(v, k) && borderline(v, k));
+      const dot = dirs.includes(1) ? (dirs.includes(-1) ? ICON['trade-off'] : DOT[1]) : dirs.includes(-1) ? DOT[-1] : soft ? '🟡' : DOT[0];
+      const lcpMoved = moved.find((m) => /^LCP [+−]/.test(m));
+      const head = lcpMoved || (moved.length ? moved.join(', ') : twice.length ? 'LCP within jitter' : 'no metric change');
+      if (!moved.length && (v.refetch?.added || []).length) twice[twice.length - 1] += ' (same fix applies)';
+      L.push(`<details><summary><b>${Cap(vp)}</b> ${dot} ${[head, ...twice].join(' · ')}</summary>`, '');
+      L.push(...viewportDetail(meta, sc, vp));
+      L.push('</details>', '');
+    }
+  }
+  L.push('<details><summary><b>Setup and method</b></summary>', '');
   L.push(`${meta.runs} cold loads per side per viewport, interleaved, after ${meta.warmup} warm-up load${meta.warmup === 1 ? '' : 's'}; medians with min–max.`);
   if (meta.changed?.range) {
     const ran = meta.changed.files.filter((f) => !meta.changed.allowed.some((x) => f.includes(x)));
@@ -383,67 +607,91 @@ export function renderMarkdown(r) {
   if (meta.readyBlocks?.length) L.push(`Block ready: when the last of ${meta.readyBlocks.map(code).join(', ')} has a loaded instance (\`data-block-status="loaded"\`, set after its \`init\`).`);
   L.push('');
   for (const sc of r.scenarios) {
-    L.push(`### ${sc.name}`, '');
+    L.push(`**${sc.name}**  `);
     L.push(`Before: ${sc.before.label} (${code(sc.before.url)})  `);
     L.push(`After: ${sc.after.label} (${code(sc.after.url)})  `);
     if (sc.blocks?.after) L.push(`Blocks on the page (all loaded on both sides): ${sc.blocks.after.map(code).join(', ')}.`);
     L.push('');
-    L.push(...detailOf(meta, sc));
   }
   L.push(...methodOf(meta));
   L.push('</details>');
   return `${L.join('\n')}\n`;
 }
 
-function detailOf(meta, sc) {
+function viewportDetail(meta, sc, vp) {
   const L = [];
   const rows = [
     ['CLS (load)', 'clsLoad', '', 3], ['CLS (with scroll)', 'clsScroll', '', 3], ['TBT', 'tbt', ' ms', 0],
     ['LCP', 'lcp', ' ms', 0], ['FCP', 'fcp', ' ms', 0], ['Requests before LCP', 'preLcpRequests', '', 0],
     ['KB before LCP', 'preLcpKB', '', 0], ['Requests total', 'requests', '', 0], ['KB total', 'totalKB', '', 0], ['Long tasks', 'longTasks', '', 0],
     ...(meta.readyBlocks?.length ? [['Block ready', 'blockReady', ' ms', 0]] : []),
+    ['LCP request starts', 'lcpReqStart', ' ms', 0], ['LCP request takes', 'lcpReqLoad', ' ms', 0],
+    ['LCP paints after arrival', 'lcpRender', ' ms', 0], ['LCP file KB', 'lcpReqKB', '', 0],
   ];
-  for (const vp of meta.viewports) {
+  {
     const v = sc.viewports[vp];
-    L.push(`#### ${Cap(vp)} <sub>${meta.profiles[vp]}</sub>`);
-    L.push('');
+    L.push(`<sub>${meta.profiles[vp]}</sub>`, '');
+    const lp = lcpParts(v);
+    if (lp) {
+      const a = arrivalOf(v);
+      const cap = a.cappedBefore ? ' On the base the image arrived before first paint, so LCP waited for first paint (LCP = FCP there); that slack absorbs part of the delay.' : a.cappedAfter ? ' The image now arrives before first paint, so LCP waits for first paint (LCP = FCP); part of the gain does not show in LCP.' : '';
+      L.push(`**Where the LCP time went** (${fmtDelta('lcp', metricDelta(v, 'lcp'))}): ${lp.parts.filter((p) => Math.round(p.d) !== 0).map((p) => p.text).join(', ')}; the image arrives ${msD(a.arrive)}.${cap} <sub>Each part is its own median, so the parts need not add up to the LCP change exactly. "Request takes" runs from request start to the last byte (it includes the wait for the first byte).</sub>`, '');
+    }
     L.push('| Metric | Before | After | Δ |');
     L.push('|---|---|---|---|');
     for (const [label, k, unit, dp] of rows) {
       const m = v.metrics[k];
+      if (!m || (m.before.median == null && m.after.median == null)) continue;
       L.push(`| ${label} | ${fmt(m.before, unit, dp)}${rng(m.before, dp)} | ${fmt(m.after, unit, dp)}${rng(m.after, dp)} | ${delta(m.before, m.after, unit, dp)} |`);
     }
     L.push('');
-    L.push(`LCP element: ${code(v.lcpEl.before)}${v.lcpEl.before === v.lcpEl.after ? ' (unchanged)' : ` → ${code(v.lcpEl.after)}`}`);
+    L.push(`LCP element: ${code(v.lcpEl.before)}${v.lcpEl.before === v.lcpEl.after ? ' (unchanged)' : ` → ${code(v.lcpEl.after)}${v.lcpEl.same ? ' (same element, new classes)' : ''}`}`);
     L.push('');
     const reqList = (title, list, note) => {
       if (!list.length) return;
       L.push(`**${title}**`);
       L.push('');
-      for (const x of list) L.push(`- ${code(x.key)}${x.type ? ` (${x.type})` : ''}${x.alsoLater ? ` — ${note}` : ''}${x.initiator ? `  \n  started by ${code(x.initiator)}` : ''}`);
+      for (const x of list) L.push(`- ${code(dispKey(x.key))}${x.type ? ` (${x.type})` : ''}${x.replaces ? ` — second request for ${code(dispKey(x.replaces))} (see Requested twice)` : x.alsoLater ? ` — ${note}` : ''}${x.initiator ? `  \n  started by ${byWho(x.initiator)}` : ''}`);
       L.push('');
     };
     reqList('New before LCP', v.preLcp.added, 'already requested, but before LCP now');
     reqList('No longer before LCP', v.preLcp.removed, 'still requested, but after LCP now');
     if (v.preLcp.moved.length) {
-      L.push('**Renamed or moved** (same request, new URL; not counted as new):');
+      L.push('**Renamed or moved** (one request per load under a new URL, not requested twice; it costs only its size change, and is not counted as new):');
       L.push('');
-      for (const x of v.preLcp.moved) L.push(`- ${code(x.from)} → ${code(x.to)} (${x.type}, ${x.bytesBefore} → ${x.bytesAfter} B)`);
+      const lcpPaths = new Set((v.refetch?.added || []).concat(v.refetch?.removed || []).filter((f) => f.lcp).map((f) => String(f.to).split('?')[0]));
+      for (const x of v.preLcp.moved) {
+        const other = lcpPaths.size && !lcpPaths.has(String(x.to).split('?')[0]) ? ', another file, not the LCP image' : '';
+        L.push(`- ${code(dispKey(x.from))} → ${code(dispKey(x.to))} (${x.type}, ${x.bytesBefore} → ${x.bytesAfter} B${other})`);
+      }
       L.push('');
     }
+    const refetchList = (title, list) => {
+      if (!list?.length) return;
+      L.push(`**${title}** (the same file under a second URL in one load; the page uses the second; medians per load on the ${title === 'Requested twice' ? 'PR' : 'base'} side):\n`);
+      for (const f of list) {
+        const wasted = f.runs - (f.aborted || 0);
+        const fate = f.aborted === f.runs ? `cancelled in all ${f.runs} loads` : f.aborted ? `cancelled in ${f.aborted} of ${f.runs} loads, downloaded unused in ${wasted}` : `downloaded unused in all ${f.runs} loads`;
+        const qd = queryDiff(f.from, f.to);
+        L.push(`- ${f.lcp ? 'LCP image ' : ''}${code(dispKey(f.from))} → ${code(dispKey(f.to))}${qd ? ` (${qd})` : ''}  \n  first request at ${Math.round(f.firstStart)} ms by ${byWho(f.startedBy)}, ${fate}; second request ${Math.round(f.lostMs)} ms after it, by ${byWho(f.swappedBy)}`);
+      }
+      L.push('');
+    };
+    refetchList('Requested twice', v.refetch?.added);
+    refetchList('No longer requested twice', v.refetch?.removed);
     const seen = new Set([...v.preLcp.added, ...v.preLcp.removed].map((x) => x.key).concat(v.preLcp.moved.flatMap((x) => [x.from, x.to])));
     const later = (list) => list.filter((x) => !seen.has(x.key));
     reqList('New requests (any time)', later(v.requests.added).map((x) => ({ key: x.key })));
     reqList('Requests no longer made (any time)', later(v.requests.removed).map((x) => ({ key: x.key })));
     if (v.preLcp.borderline?.length) {
-      L.push(`**At the LCP line** (both sides make it; median start within ±${BORDER_MS} ms of LCP on both, so which side of LCP it lands on is chance — not counted):\n`);
+      L.push(`**At the LCP line** (both sides make it; median start within ±${BORDER_MS} ms of LCP on both, so which side of LCP it lands on is chance; not a finding, though it still makes the Requests before LCP count jitter):\n`);
       const ms = (o) => `${o > 0 ? '+' : ''}${Math.round(o)} ms`;
-      for (const x of v.preLcp.borderline) L.push(`- ${code(x.key)}${x.type ? ` (${x.type})` : ''}: starts at LCP ${ms(x.offsetBefore)} on before, LCP ${ms(x.offsetAfter)} on after (median)`);
+      for (const x of v.preLcp.borderline) L.push(`- ${code(dispKey(x.key))}${x.type ? ` (${x.type})` : ''}: starts at LCP ${ms(x.offsetBefore)} on before, LCP ${ms(x.offsetAfter)} on after (median)`);
       L.push('');
     }
     if (!v.preLcp.added.length && !v.preLcp.removed.length) L.push(`No request was added or removed before LCP${v.preLcp.moved.length ? ' (renames aside)' : ''}.\n`);
     L.push(v.stacks.length
-      ? `**Initiator stacks changed** for ${v.stacks.length} of ${v.commonCount} requests both sides make:\n\n${v.stacks.slice(0, 10).map((s) => `- ${code(s.key)}  \n  before ${code(s.before)}  \n  after ${code(s.after)}`).join('\n')}\n`
+      ? `**Initiator stacks changed** for ${v.stacks.length} of ${v.commonCount} requests both sides make:\n\n${v.stacks.slice(0, 10).map((s) => `- ${code(dispKey(s.key))}  \n  before ${code(s.before)}  \n  after ${code(s.after)}`).join('\n')}\n`
       : `Initiator stacks: identical for all ${v.commonCount} requests both sides make.\n`);
     L.push(v.tasks.length
       ? `**Long-task work that changed** (ms per load):\n\n| Work | Before | After | Δ |\n|---|---|---|---|\n${v.tasks.map((t) => `| ${code(t.key)} | ${t.before} | ${t.after} | ${t.delta > 0 ? '+' : ''}${t.delta} |`).join('\n')}\n`
@@ -469,6 +717,7 @@ function methodOf(meta) {
   L.push(`- A request both sides make whose median start is within ±${BORDER_MS} ms of LCP on both sides is listed "at the LCP line" and never counted: which side of LCP it lands on is chance.`);
   L.push('- Initiator stacks compare the top three frames (function @ file, no line numbers) of the most common stack per request.');
   L.push('- Jitter (⚪): a median change within max(100 ms, 5 %, IQR) for LCP, FCP and block ready; max(30 ms, 10 %, IQR) for TBT; max(0.01, IQR) for CLS. Requests and KB before LCP also need the two sides\' min–max ranges not to overlap.');
+  L.push('- Images and other files come from the live CDN; the warm-up load primes it, but a URL only one side requests (a new rendition) can still miss the cache on its first loads.');
   L.push('- Lab numbers on a shared laptop: read the deltas against the min–max ranges, not as field data.');
   if (meta.host) {
     const busy = meta.host.loadBefore > meta.host.cpus / 2 || meta.host.loadAfter > meta.host.cpus / 2;
