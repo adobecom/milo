@@ -7,6 +7,7 @@ import loadDelayed, {
   addRUMCampaignTrackingParameters,
   loadPreflightResults,
   isDaPreview,
+  isPreflightAutoDisabled,
   shouldAutoHighlight,
 } from '../../libs/scripts/delayed.js';
 import { getMetadata, getConfig, setConfig, loadIms } from '../../libs/utils/utils.js';
@@ -143,7 +144,7 @@ describe('loadPreflightResults', () => {
 
   it('does not fetch content or render highlights on localhost by default', async () => {
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
-    await loadPreflightResults();
+    await loadPreflightResults(getConfig, getMetadata);
     expect(fetchStub.called).to.equal(false);
     expect(document.querySelector('.preflight-diff-highlight-control')).to.be.null;
   });
@@ -152,7 +153,7 @@ describe('loadPreflightResults', () => {
     // web-test-runner serves on localhost, so the isLocal branch is exercised
     // and the sidekick quality-check notification must be skipped.
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
-    await loadPreflightResults();
+    await loadPreflightResults(getConfig, getMetadata);
     expect(document.querySelector('.milo-preflight-overlay')).to.be.null;
   });
 
@@ -167,7 +168,7 @@ describe('loadPreflightResults', () => {
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
 
     let settled = false;
-    const loading = loadPreflightResults().then(() => { settled = true; });
+    const loading = loadPreflightResults(getConfig, getMetadata).then(() => { settled = true; });
     await started;
     await Promise.resolve();
     const settledBeforeFetch = settled;
@@ -178,12 +179,21 @@ describe('loadPreflightResults', () => {
     expect(fetchStub.calledWithMatch('.plain.html')).to.equal(true);
   });
 
-  it('shows only the draft status bar in DA Live Preview', async function test() {
+  it('skips auto-preflight when metadata or config sets preflight to off', async () => {
+    setParam('autoHighlight', 'on');
+    document.body.innerHTML = '<main></main>';
+    await loadPreflightResults(() => ({ preflight: 'off' }), () => '');
+    expect(fetchStub.called).to.equal(false);
+    await loadPreflightResults(() => ({}), (name) => (name === 'preflight' ? 'OFF' : ''));
+    expect(fetchStub.called).to.equal(false);
+  });
+
+  it('shows only the draft status bar in DA Live Preview, even when preflight is off', async function test() {
     this.timeout(10000);
     const url = window.location.href;
     document.body.innerHTML = '<main></main>';
     window.history.replaceState(null, '', '?dapreview=local');
-    await loadPreflightResults();
+    await loadPreflightResults(() => ({ preflight: 'off' }), (name) => (name === 'preflight' ? 'off' : ''));
     window.history.replaceState(null, '', url);
     const bar = document.documentElement.querySelector(':scope > .draft-status');
     const diffFetched = fetchStub.getCalls().some(({ args }) => String(args[0]).includes('.plain.html'));
@@ -191,6 +201,16 @@ describe('loadPreflightResults', () => {
     expect(diffFetched).to.equal(false);
     await waitFor(() => bar.dataset.status !== 'checking', 5000, 50);
     bar.querySelector('.notification-close').click();
+  });
+});
+
+describe('isPreflightAutoDisabled', () => {
+  it('returns true when metadata or config disables preflight', () => {
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'Off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'off' }))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'on' }))).to.be.false;
+    expect(isPreflightAutoDisabled(() => '', () => ({}))).to.be.false;
   });
 });
 
