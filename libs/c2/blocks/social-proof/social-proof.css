@@ -44,7 +44,15 @@
       }
     }
 
+    .quote-action {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--s2a-spacing-md);
+    }
+
     .media {
+      position: relative;
       border-radius: var(--s2a-border-radius-md);
       max-height: 400px;
       overflow: hidden;
@@ -62,6 +70,31 @@
           height: 100%;
           transform: scale(var(--stretch-scale));
           will-change: transform;
+        }
+      }
+
+      .logo {
+        --logo-scale: 0.6;
+
+        position: absolute;
+        inset-block-end: var(--s2a-spacing-md);
+        inset-inline-end: var(--s2a-spacing-md);
+        z-index: 1;
+        display: flex;
+        max-inline-size: calc(100% - 2 * var(--s2a-spacing-md));
+
+        picture {
+          width: auto;
+          height: auto;
+        }
+
+        img {
+          width: calc(var(--logo-width) * var(--logo-scale));
+          max-width: 100%;
+          height: auto;
+          object-fit: contain;
+          transform: none;
+          will-change: auto;
         }
       }
     }
@@ -115,6 +148,14 @@
         flex: 1 1 50%;
         max-height: none;
         min-height: 460px;
+
+        .logo {
+          --logo-scale: 1;
+        }
+      }
+
+      .quote-action {
+        gap: var(--s2a-spacing-lg);
       }
     }
   }
