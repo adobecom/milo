@@ -120,7 +120,12 @@ Write down, for stage 2:
 
 ## 2. Check on real pages
 
-> Performance tool: **`perf-ab`** ([`adobecom/perf-tools`](https://github.com/adobecom/perf-tools);
+> **Main performance check: `milo-perf-verify`** (`.agents/skills/milo-perf-verify/`).
+> Mobile, tablet and desktop, CLS while scrolling, new requests before LCP with their
+> stacks. In a test with deliberately added slowdowns it caught all of them, with no
+> false alarm. About 20 minutes per page.
+>
+> **To sign off a PR that claims a speed-up, also: `perf-ab`** ([`adobecom/perf-tools`](https://github.com/adobecom/perf-tools);
 > `copilot plugin install adobecom/perf-tools`, or clone it and run `node bin/perf-ab.mjs`).
 > - Production-like cold loads on GitHub Actions, mobile unless `--desktop`;
 >   `--interactions auto` adds clicks and INP. On `aem.live` pages use
@@ -136,8 +141,9 @@ Write down, for stage 2:
 
 ### Set up
 
-- If no page exercises the change, serve a test page inside the test browser
-  (Playwright `page.route` on the before and after hosts); nothing gets written.
+- If no page exercises the change, build a local test page with the
+  `milo-local-testpage` skill, or serve one inside the test browser (Playwright
+  `page.route` on the before and after hosts); nothing gets written.
   Authoring one in DA under `drafts/` is a write: ask first.
   Say in the report that the page is a fixture.
 - To see local changes on a consumer page, run `npm run libs` and add
@@ -147,7 +153,7 @@ Write down, for stage 2:
   layout work, but it switches off Target, XLG and AJO (`libs/utils/utils.js`, MEP
   setup), so never use it when the change touches personalization or martech.
 - Prove the changed code actually ran on the "after" side (network request for the
-  changed file), otherwise the comparison means nothing. For a block: the element has `data-block-status="loaded"`.
+  changed file, or `milo-perf-verify --changed`), otherwise the comparison means nothing. For a block: the element has `data-block-status="loaded"`.
   Its JS 404ing from the site's own `/blocks/` path means the page lacks
   `foundation: c2` or the name is missing from `C2_BLOCKS`.
 - Testing a pushed branch: disable the browser cache, or you may get the old
@@ -167,8 +173,8 @@ Firefox; console, keyboard, axe. Add the other rows and widths when the change c
 | Browsers | Chromium, WebKit (Safari) and Firefox |
 | Console | No new errors or warnings; no `ResizeObserver loop` errors. Errors on real pages go to Lana, the error log |
 | Analytics | `daa-lh` / `daa-ll` attributes unchanged unless the ticket changes them |
-| Layout shift | CLS on load and while scrolling, before and after: a DevTools performance trace, or a `PerformanceObserver` for `layout-shift` in Playwright while scrolling the page |
-| Performance | Count requests that start before LCP, before and after (LCP time from a `PerformanceObserver` for `largest-contentful-paint`; requests from the network log). Any new one needs a reason; the count is stable between loads, timings are not. Then `perf-ab -n 6` on a page that uses the change (plus `--desktop` for viewport-specific code), with the two orders averaged |
+| Layout shift | CLS on load and while scrolling, before and after: `milo-perf-verify` (it scrolls each page) |
+| Performance | `milo-perf-verify` on the pages the change affects: IMPROVED or NEUTRAL, or an explained WATCH / TRADE-OFF (#7237, #7240). Any new request before LCP needs a reason. To sign off a speed-up claim, also `perf-ab -n 6` (plus `--desktop` for viewport-specific code), with the two orders averaged |
 | Keyboard | Tab through: visible focus, sensible order, Enter/Space work |
 | Accessibility | axe (`@axe-core/playwright`, already a dev dependency) on the block, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, at 375 px and desktop: no new violations. A clean axe run is not proof of WCAG AA. Click targets at least 24×24 px or spaced as WCAG 2.5.8 allows. Names of buttons and links make sense |
 | Reduced motion | With `prefers-reduced-motion: reduce` (`page.emulateMedia({ reducedMotion: 'reduce' })`): nothing animates or autoplays, elements sit in their final state, manual play works. Scroll animations: also screenshots before, during and after scrolling |
