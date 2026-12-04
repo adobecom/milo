@@ -523,7 +523,7 @@
   --s2a-color-border-knockout: var(--s2a-color-gray-25);
   --s2a-color-border-strong: var(--s2a-color-gray-25);
   --s2a-color-content-default: var(--s2a-color-gray-25);
-  --s2a-color-content-eyebrow: var(--s2a-color-transparent-white-48);
+  --s2a-color-content-eyebrow: var(--s2a-color-transparent-white-64);
   --s2a-color-content-inverse: var(--s2a-color-gray-1000);
   --s2a-color-content-label: var(--s2a-color-content-knockout);
   --s2a-color-content-strong: var(--s2a-color-gray-600);
@@ -1734,6 +1734,33 @@ span.hang-opening-quote {
     /* Grid definitions */
     --grid-columns: 12;
     --grid-margin-width-base: 8.333%;
+
+    /* tokens.responsive.md */
+    --s2a-section-spacing-2xs: var(--s2a-spacing-lg);
+    --s2a-section-spacing-sm: var(--s2a-spacing-xl);
+    --s2a-section-spacing-xl: var(--s2a-layout-sm);
+    --s2a-section-spacing-2xl: var(--s2a-layout-sm);
+    --s2a-section-spacing-3xl: var(--s2a-spacing-4xl);
+    --s2a-section-spacing-4xl: var(--s2a-layout-sm);
+    --s2a-section-spacing-5xl: var(--s2a-layout-xl);
+    --s2a-typography-font-size-super: var(--s2a-font-size-9xl);
+    --s2a-typography-font-size-body-lg: var(--s2a-font-size-lg);
+    --s2a-typography-font-size-body-xs: var(--s2a-font-size-sm);
+    --s2a-typography-font-size-heading-1: var(--s2a-font-size-7xl);
+    --s2a-typography-font-size-heading-2: var(--s2a-font-size-6xl);
+    --s2a-typography-font-size-heading-3: var(--s2a-font-size-3xl);
+    --s2a-typography-font-size-heading-4: var(--s2a-font-size-2xl);
+    --s2a-typography-font-size-heading-5: var(--s2a-font-size-xl);
+    --s2a-typography-letter-spacing-super: var(--s2a-font-letter-spacing-md);
+    --s2a-typography-letter-spacing-heading-1: var(--s2a-font-letter-spacing-sm);
+    --s2a-typography-letter-spacing-heading-2: var(--s2a-font-letter-spacing-xl);
+    --s2a-typography-letter-spacing-heading-5: var(--s2a-font-letter-spacing-4xl);
+    --s2a-typography-line-height-super: var(--s2a-font-line-height-4xl);
+    --s2a-typography-line-height-body-lg: var(--s2a-font-line-height-md);
+    --s2a-typography-line-height-heading-1: var(--s2a-font-line-height-3xl);
+    --s2a-typography-line-height-heading-2: var(--s2a-font-line-height-2xl);
+    --s2a-typography-line-height-heading-3: var(--s2a-font-line-height-lg);
+    --s2a-typography-line-height-heading-4: var(--s2a-font-line-height-md);
   }
 
   .container {
@@ -1760,31 +1787,6 @@ span.hang-opening-quote {
 @media (width >= 1024px) {
   :root {
     /* tokens.responsive.md */
-    --s2a-section-spacing-2xs: var(--s2a-spacing-lg);
-    --s2a-section-spacing-sm: var(--s2a-spacing-xl);
-    --s2a-section-spacing-xl: var(--s2a-layout-sm);
-    --s2a-section-spacing-2xl: var(--s2a-layout-sm);
-    --s2a-section-spacing-3xl: var(--s2a-spacing-4xl);
-    --s2a-section-spacing-4xl: var(--s2a-layout-sm);
-    --s2a-section-spacing-5xl: var(--s2a-layout-xl);
-    --s2a-typography-font-size-super: var(--s2a-font-size-9xl);
-    --s2a-typography-font-size-heading-1: var(--s2a-font-size-7xl);
-    --s2a-typography-font-size-heading-2: var(--s2a-font-size-6xl);
-    --s2a-typography-font-size-heading-3: var(--s2a-font-size-3xl);
-    --s2a-typography-font-size-heading-4: var(--s2a-font-size-2xl);
-    --s2a-typography-font-size-heading-5: var(--s2a-font-size-xl);
-    --s2a-typography-font-size-body-xs: var(--s2a-font-size-sm);
-    --s2a-typography-font-size-body-lg: var(--s2a-font-size-lg);
-    --s2a-typography-letter-spacing-super: var(--s2a-font-letter-spacing-md);
-    --s2a-typography-letter-spacing-heading-1: var(--s2a-font-letter-spacing-sm);
-    --s2a-typography-letter-spacing-heading-2: var(--s2a-font-letter-spacing-xl);
-    --s2a-typography-letter-spacing-heading-5: var(--s2a-font-letter-spacing-4xl);
-    --s2a-typography-line-height-super: var(--s2a-font-line-height-4xl);
-    --s2a-typography-line-height-heading-1: var(--s2a-font-line-height-3xl);
-    --s2a-typography-line-height-heading-2: var(--s2a-font-line-height-2xl);
-    --s2a-typography-line-height-heading-3: var(--s2a-font-line-height-lg);
-    --s2a-typography-line-height-heading-4: var(--s2a-font-line-height-md);
-    --s2a-typography-line-height-body-lg: var(--s2a-font-line-height-md);
   }
 }
 
