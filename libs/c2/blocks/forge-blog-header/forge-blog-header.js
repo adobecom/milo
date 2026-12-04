@@ -616,6 +616,16 @@ function loadsSectionsInParallel() {
   return /^\d+$/.test(value?.trim() ?? '') && Number(value) > 0;
 }
 
+// With parallel sections, milo shows the first sections before it loads the template, whose CSS
+// sets the rail and article widths. Load it now and hide the sections after the header until it
+// lands (forge-blog-header.css), so the header shows at once and the article never moves.
+// loadTemplate settles even when a file fails, so the article always shows. Milo's own call
+// finds it loaded.
+function holdArticleForTemplate(main) {
+  main.classList.add('blog-template-pending');
+  loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
+}
+
 export default async function init(el) {
   groupHeader(el);
   const main = el.closest('main');
@@ -652,11 +662,10 @@ export default async function init(el) {
 
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
   if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
+    if (main && loadsSectionsInParallel()) holdArticleForTemplate(main);
     // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
     // its first pass, which place the article and reserve the jump section, so it never moves.
-    // With parallel sections, milo shows the first sections before it loads the template, whose
-    // CSS sets the rail and article widths, so load it now. Milo's own call finds it loaded.
-    await Promise.all([loadNavigation(), loadsSectionsInParallel() && loadTemplate()]);
+    await loadNavigation();
   }
 
   return readingTime;

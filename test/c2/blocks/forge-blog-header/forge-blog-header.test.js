@@ -813,6 +813,7 @@ describe('forge-blog-header decoration', () => {
     }
 
     let miloLibs;
+    let style;
 
     beforeEach(() => {
       ({ miloLibs } = getConfig());
@@ -822,31 +823,36 @@ describe('forge-blog-header decoration', () => {
       window.slowTemplate?.release();
       getConfig().miloLibs = miloLibs;
       stylesheet()?.remove();
+      style?.remove();
+      style = undefined;
       document.body.classList.remove('forge-blog-article');
       delete window.slowTemplate;
     });
 
-    it('waits for the template when milo shows the first sections in parallel', async () => {
+    it('shows the header at once and holds the article for the template with parallel sections', async () => {
       fetchStub = mockFetch();
       setMetadata('parallel-sections', '3');
+      style = document.createElement('style');
+      style.textContent = blogHeaderCss;
+      document.head.append(style);
       let started;
       let release;
       const moduleStarted = new Promise((resolve) => { started = resolve; });
       const loaded = new Promise((resolve) => { release = resolve; });
       window.slowTemplate = { started, loaded, release };
       getConfig().miloLibs = templates;
-      let done = false;
-      const loading = init(buildPendingArticle()).then(() => { done = true; });
-      const first = await Promise.race([
-        moduleStarted.then(() => 'template'),
-        loading.then(() => 'header'),
-      ]);
-      expect(first).to.equal('template');
+      const block = buildPendingArticle();
+      const headerSection = block.closest('.section');
+      const article = block.closest('main').lastElementChild;
+      // The header doesn't wait for the template, which stays held until release().
+      await init(block);
+      await moduleStarted;
       expect(stylesheet().getAttribute('href')).to.equal(`${templates}/${templateCss}`);
-      await waitFor(() => stylesheet().sheet);
-      expect(done).to.equal(false);
+      delete article.dataset.status;
+      expect(getComputedStyle(headerSection).display).to.not.equal('none');
+      expect(getComputedStyle(article).display).to.equal('none');
       release();
-      await loading;
+      await waitFor(() => getComputedStyle(article).display !== 'none');
       expect(document.body.classList.contains('forge-blog-article')).to.equal(true);
     });
 
