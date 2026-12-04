@@ -47,7 +47,8 @@ before(() => document.head.append(foundationMetadata));
 after(() => foundationMetadata.remove());
 
 const FEDERAL_ICON = /\/federal\/assets\/icons\/svgs\/([a-z]+)\.svg$/;
-const iconSvg = (name) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" data-icon="${name}"><path d="M0 0h18v18H0z"/></svg>`;
+// The real LinkedIn icon file carries a <title>, so its mock does too.
+const iconSvg = (name) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" data-icon="${name}">${name === 'linkedin' ? '<title>LinkedIn</title>' : ''}<path d="M0 0h18v18H0z"/></svg>`;
 const FEDERAL_LOGO = /\/federal\/assets\/svgs\/adobe\.svg$/;
 const blogHeaderCss = await readFile({ path: '../../../../libs/c2/blocks/forge-blog-header/forge-blog-header.css' });
 const sideNavigationCss = await readFile({ path: '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.css' });
@@ -520,7 +521,8 @@ describe('forge-blog-header decoration', () => {
       await init(block);
       const text = block.querySelector(selector);
       expect(text.textContent).to.equal(value);
-      expect(text.children.length).to.equal(0);
+      // Only the element that isolates the text's direction, never an element from the value.
+      expect([...text.querySelectorAll('*')].map((el) => el.localName)).to.deep.equal(['bdi']);
     });
   });
 
@@ -1589,6 +1591,31 @@ describe('forge-blog-header author layout', () => {
       if (readTimeLine === 'same line') expect(end.top).to.equal(start.top);
     });
   });
+
+  it('keeps an English reading time in reading order on a right-to-left page', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    setMetadata('publication-date', '2026-10-01');
+    const { main, block } = buildBlock({ link: false });
+    main.dir = 'rtl';
+    await init(block);
+    const end = block.querySelector('.blog-header-eyebrow-end');
+    const words = end.querySelector('bdi');
+    expect(end.textContent).to.equal('2 min read');
+    const [number, word] = [0, 2].map((offset) => {
+      const range = document.createRange();
+      range.setStart(words.firstChild, offset);
+      range.setEnd(words.firstChild, offset + 1);
+      return range.getBoundingClientRect();
+    });
+    expect(number.left).to.be.below(word.left);
+    // The bar before the read time stays between the parts: right of the words, left of the date.
+    const part = end.getBoundingClientRect();
+    const text = words.getBoundingClientRect();
+    expect(part.right - text.right).to.be.above(4);
+    expect(text.left).to.be.closeTo(part.left, 0.5);
+    expect(block.querySelector('.blog-header-eyebrow-start').getBoundingClientRect().left)
+      .to.be.at.least(part.right);
+  });
 });
 
 describe('forge-blog-header section dividers', () => {
@@ -1994,7 +2021,7 @@ describe('forge-blog-header reading progress', () => {
     main.insertAdjacentHTML('beforeend', '<div class="section"><div class="content">'
       + '<h2>Article section</h2><p>First copy.</p></div></div>'
       + '<div class="section"><div class="content"><p>Final copy.</p></div></div>'
-      + '<div class="section"><div class="text">Related articles</div>'
+      + '<div class="section"><div class="forge-related-content-card">Related articles</div>'
       + '<div class="card-metadata"></div></div>');
     const [first, last] = main.querySelectorAll('.content');
     mockRect(first, 600, 1800);
@@ -2067,6 +2094,39 @@ describe('forge-blog-header reading progress', () => {
     const bar = document.querySelector('.blog-progress-bar');
     expect(progress(bar)).to.be.closeTo((1000 - 536) / (1800 - 536), 0.000001);
     await scrollTo(1800);
+    expect(progress(bar)).to.equal(1);
+  });
+
+  it('ends at the final copy when the whole article is one section with figures in it', async () => {
+    const { block, first, last, related } = buildArticle();
+    const lastSection = last.parentElement;
+    const figure = document.createElement('div');
+    figure.className = 'figure-c2';
+    mockRect(figure, 1800, 2000);
+    last.getBoundingClientRect.callsFake(() => new DOMRect(0, 2000 - scrollTop, 600, 600));
+    first.after(figure, last, ...related.children);
+    lastSection.remove();
+    related.remove();
+    await init(block);
+    const bar = document.querySelector('.blog-progress-bar');
+    expect(progress(bar)).to.be.closeTo((1000 - 536) / (2600 - 800 - 536), 0.000001);
+    await scrollTo(1800);
+    expect(progress(bar)).to.equal(1);
+  });
+
+  it('ends at any block that closes the article, skipping one with no height', async () => {
+    const { block, related } = buildArticle();
+    const faq = document.createElement('div');
+    faq.className = 'faq';
+    mockRect(faq, 2600, 3000);
+    const hiddenAtThisWidth = document.createElement('div');
+    hiddenAtThisWidth.className = 'figure-c2';
+    hiddenAtThisWidth.style.display = 'none';
+    related.prepend(faq, hiddenAtThisWidth);
+    await init(block);
+    const bar = document.querySelector('.blog-progress-bar');
+    expect(progress(bar)).to.be.closeTo((1000 - 536) / (3000 - 800 - 536), 0.000001);
+    await scrollTo(2200);
     expect(progress(bar)).to.equal(1);
   });
 
@@ -2494,6 +2554,10 @@ describe('forge-blog-header share modal', () => {
     expect(actions.length).to.equal(4);
     expect([...actions].map((action) => action.getAttribute('aria-label')))
       .to.deep.equal(['Share on X', 'Share via email', 'Share on LinkedIn', 'Copy link']);
+    expect([...actions].map((action) => action.getAttribute('title')))
+      .to.deep.equal(['Share on X', 'Share via email', 'Share on LinkedIn', 'Copy link']);
+    expect(dialog.querySelector('.blog-share-action [data-icon="linkedin"]')).to.exist;
+    expect(dialog.querySelectorAll('.blog-share-action title').length).to.equal(0);
   });
 
   // W15 measured C1's article header sending "X X Logo-1--Project Fizzion what" for its X link.
@@ -2524,10 +2588,10 @@ describe('forge-blog-header share modal', () => {
       buildBlock();
       const dialog = await openShareModal();
       const actions = [...dialog.querySelectorAll('.blog-share-action')];
-      expect(actions.map((a) => [a.getAttribute('aria-label'), a.getAttribute('daa-ll')]))
+      expect(actions.map((a) => [a.getAttribute('aria-label'), a.getAttribute('title'), a.getAttribute('daa-ll')]))
         .to.deep.equal([
-          ['Auf LinkedIn teilen', 'Share on LinkedIn-1--Title of the article'],
-          ['Link kopieren', 'Copy link-2--Title of the article'],
+          ['Auf LinkedIn teilen', 'Auf LinkedIn teilen', 'Share on LinkedIn-1--Title of the article'],
+          ['Link kopieren', 'Link kopieren', 'Copy link-2--Title of the article'],
         ]);
     } finally {
       stubs.forEach((s) => s.restore());

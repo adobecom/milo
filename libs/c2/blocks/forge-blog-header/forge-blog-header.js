@@ -5,8 +5,8 @@ import {
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './forge-blog-share.js';
 import {
-  copyMedia, getBlogSections, getReadingTime, groupHeader, parseDate, readingTimePlaceholder,
-  setPlaceholderText,
+  copyMedia, getArticleBlocks, getBlogSections, getReadingTime, groupHeader, parseDate,
+  readingTimePlaceholder, setPlaceholderText,
 } from './forge-blog-utils.js';
 
 const SOCIAL_PLATFORMS = {
@@ -334,7 +334,12 @@ function buildDate(value) {
 
 function buildEyebrow(config, readingTime) {
   const eyebrow = createTag('p', { class: 'blog-header-eyebrow eyebrow' });
-  const addPart = (name) => eyebrow.appendChild(createTag('span', { class: `blog-header-eyebrow-${name}` }));
+  // Each part keeps the page's direction, so the bar drawn before the read time stays between
+  // the parts on an RTL page. Only its text is isolated, so English copy such as "7 min read"
+  // keeps its order.
+  const addPart = (name) => eyebrow
+    .appendChild(createTag('span', { class: `blog-header-eyebrow-${name}` }))
+    .appendChild(createTag('bdi'));
   const localize = (node, placeholder) => setPlaceholderText(node, placeholder, config)
     .catch((error) => logError(`placeholder ${placeholder.key} failed: ${error.message}`));
 
@@ -516,21 +521,14 @@ function decorateDividers(el) {
   window.addEventListener('load', refresh, { once: true });
 }
 
-function findArticleCopy(headerSection) {
-  const sections = getBlogSections(headerSection);
-  const contents = [];
-  for (const section of sections) {
-    if (section.querySelector('.card-metadata')) {
-      let copy = section.firstElementChild;
-      while (copy?.matches('.content, .forge-ai-summary')) {
-        contents.push(copy);
-        copy = copy.nextElementSibling;
-      }
-      break;
-    }
-    contents.push(...section.querySelectorAll(':scope > .content, :scope > .forge-ai-summary'));
+// The article ends at its last block that takes up space: one not laid out yet, or hidden at this
+// width, has no height and would end the article above where the reader is.
+function measureArticleEnd(blocks) {
+  for (let i = blocks.length - 1; i > 0; i -= 1) {
+    const rect = blocks[i].getBoundingClientRect();
+    if (rect.height) return rect;
   }
-  return { first: contents[0], last: contents.at(-1) };
+  return blocks[0].getBoundingClientRect();
 }
 
 let stopProgressBar;
@@ -546,7 +544,7 @@ function decorateProgressBar(el, main) {
   document.body.append(bar);
   let frame = 0;
   let discover = true;
-  let articleCopy;
+  let articleBlocks = [];
   let lastProgress;
 
   const update = () => {
@@ -556,15 +554,15 @@ function decorateProgressBar(el, main) {
       return;
     }
     if (discover) {
-      articleCopy = findArticleCopy(headerSection);
+      articleBlocks = getArticleBlocks(headerSection);
       discover = false;
     }
-    const first = articleCopy.first?.getBoundingClientRect();
-    const last = articleCopy.last?.getBoundingClientRect();
-    if (!first) {
+    if (!articleBlocks.length) {
       if (!bar.hidden) bar.hidden = true;
       return;
     }
+    const first = articleBlocks[0].getBoundingClientRect();
+    const last = measureArticleEnd(articleBlocks);
 
     const globalNav = document.querySelector('.global-navigation')?.getBoundingClientRect().bottom || 0;
     // Preserve the reading range: copy starts below global navigation and ends in the viewport.

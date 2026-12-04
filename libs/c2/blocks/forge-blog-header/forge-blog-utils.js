@@ -147,6 +147,13 @@ export function getBlogSections(headerSection) {
   return sections;
 }
 
+// The article's blocks in page order, the ones its reading time counts. Copy that is not decorated
+// yet has no class and joins once it does.
+export function getArticleBlocks(headerSection) {
+  return getBlogSections(headerSection).flatMap((section) => [...section.children]
+    .filter((child) => child.classList.length && !child.matches(NOT_THE_ARTICLE)));
+}
+
 // The heading level an (h1)-(h6) block variant sets, else the block's default level.
 export function getHeadingLevel(block, fallback = '3') {
   return [...block.classList].map((name) => name.match(/^h([1-6])$/)?.[1]).find(Boolean) || fallback;

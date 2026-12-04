@@ -319,6 +319,27 @@ function reservePending(block, headings, sections) {
   pendingMeasures.set(block, () => observer.disconnect());
 }
 
+// The related cards sit in the rail from 1024px. Below it they leave the jump section for the
+// article's end: right after the tags ("Explore related resources") where the article has them,
+// else after its last block. The block shows only once placed (see forge-blog-related-content).
+function placeRelatedContent(related, panel, stacked) {
+  const main = panel.closest('main');
+  const end = stacked && main.querySelector(':scope > .blog-article-end');
+  const placement = end ? 'end' : 'rail';
+  if (!end) {
+    if (related.parentElement !== panel) panel.append(related);
+  } else {
+    const tags = [...main.querySelectorAll(':scope > .blog-article-section .forge-tag-cta')].at(-1);
+    if (tags) {
+      if (tags.nextElementSibling !== related) tags.after(related);
+    } else if (related.parentElement !== end) {
+      end.append(related);
+    }
+  }
+  // Set only on a change: the panel's observer sees every attribute write, even of the same value.
+  if (related.dataset.placement !== placement) related.dataset.placement = placement;
+}
+
 function trackActiveSection(block, headings, collapseControls, relatedContent) {
   const links = [...block.querySelectorAll('nav > ul > li > a')];
   const navigation = document.querySelector('.global-navigation');
@@ -382,11 +403,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
   const navSection = block.closest('.section');
   const reserve = () => {
     const stacked = getComputedStyle(panel).display === 'contents';
-    // Below 1024px the related cards open and close with the jump links, inside the dropdown.
-    const relatedParent = stacked && collapseControls ? jumpNavigation : panel;
-    if (relatedContent && relatedContent.parentElement !== relatedParent) {
-      relatedParent.append(relatedContent);
-    }
+    if (relatedContent) placeRelatedContent(relatedContent, panel, stacked);
     // The floating bar shows one row, but the jump section keeps its place in the article.
     const floating = stacked && jumpNavigation.classList.contains('is-floating');
     const measured = stacked && !floating ? getStackedSize(panel) : 0;
@@ -482,17 +499,20 @@ function addCollapseControl(list, label, collapsed, nav) {
     const open = !collapsible || expanded[getState()];
     const focusedElement = document.activeElement;
     const visibleItem = open ? items[0] : items[activeIndex];
-    button.hidden = !collapsible;
     visibleItem.hidden = false;
-    if (button.parentElement !== visibleItem) {
+    // A list that can't collapse has no toggle at all: a hidden button would still be a focusable
+    // element that never shows.
+    if (!collapsible) {
+      button.remove();
+    } else if (button.parentElement !== visibleItem) {
       visibleItem.append(button);
-      if (focusedElement === button && !button.hidden) button.focus({ preventScroll: true });
+      if (focusedElement === button) button.focus({ preventScroll: true });
     }
     if (!open && items.some((item, index) => (
       index !== activeIndex && item.contains(focusedElement)
     ))) {
       button.focus({ preventScroll: true });
-    } else if (button.hidden && focusedElement === button) {
+    } else if (!button.isConnected && focusedElement === button) {
       visibleItem.querySelector('a').focus({ preventScroll: true });
     }
     button.setAttribute('aria-expanded', String(open));
@@ -503,7 +523,7 @@ function addCollapseControl(list, label, collapsed, nav) {
     expanded[state] = !expanded[state];
     render();
   });
-  // The related cards share the floating bar's open list, so Escape closes it from them too.
+  // Escape closes the floating bar's open list from the toggle or any of its links.
   nav.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || getState() !== 'floating' || !expanded.floating) return;
     expanded.floating = false;
@@ -690,8 +710,6 @@ export default async function init(el) {
   markArticle(main, articleSections);
   if (relatedContent) panel.append(relatedContent);
   const sectionTracker = trackActiveSection(el, headings, collapseControls, relatedContent);
-  // Below 1024px the related cards sit inside the nav; their links are not in this list, so
-  // they keep their own navigation.
   const links = [...list.querySelectorAll(':scope > li > a')];
   nav.addEventListener('click', (event) => {
     const link = event.target.closest('a');

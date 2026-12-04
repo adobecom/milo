@@ -7,9 +7,9 @@ import { getHeadingLevel } from '../forge-blog-header/forge-blog-utils.js';
 const ROOT_MARGIN = 1000;
 
 export default async function init(el) {
-  // The side navigation moves this block into its panel and loads it again; until then, and on
-  // a page without one, it stays hidden.
-  if (!el.closest('.forge-blog-side-navigation')) {
+  // The side navigation places this block, in its rail from 1024px and at the article's end
+  // below it, and loads it again; until then, and on a page without one, it stays hidden.
+  if (!el.dataset.placement) {
     el.hidden = true;
     return;
   }
@@ -58,7 +58,7 @@ export default async function init(el) {
   };
   // Like milo's CaaS block: a crawler or a no-lazy link loads at once, anything else when the
   // block nears the viewport. A hidden element never intersects, so the block shows while it
-  // waits; below 1024px it stays out of view until the jump list opens.
+  // waits; below 1024px it waits at the article's end, so CaaS loads as the reader nears it.
   if (collection.textContent.includes('no-lazy') || isBot()) {
     await load();
     return;

@@ -141,7 +141,7 @@ function buildCard({
 
   if (readingTime || category) {
     const meta = createTag('p', { class: 'related-content-card-meta' });
-    if (readingTime) meta.append(textTag('span', { class: 'related-content-card-readtime' }, readingTime));
+    if (readingTime) meta.append(textTag('span', { class: 'related-content-card-readtime', dir: 'auto' }, readingTime));
     if (readingTime && category) {
       meta.append(createTag('span', { class: 'related-content-card-separator', 'aria-hidden': 'true' }, '|'));
     }

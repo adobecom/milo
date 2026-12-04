@@ -42,10 +42,17 @@
       });
 
       // A collection link without no-lazy, in a navigation far below the fold.
+      // The side navigation places the block, in its rail from 1024px and at the article's end
+      // below it, and marks where.
+      function place({ block, navigation }, placement = 'rail') {
+        navigation.append(block);
+        block.dataset.placement = placement;
+      }
+
       function buildLazyArticle() {
         const article = buildArticle();
         article.block.querySelector('a').textContent = 'Collection';
-        article.navigation.append(article.block);
+        place(article);
         article.navigation.style.marginBlockStart = '5000px';
         return article;
       }
@@ -164,7 +171,7 @@
 
           it('preserves an authored heading', async () => {
             const { block, navigation } = buildArticle({ title: 'Recommended reading' });
-            navigation.append(block);
+            place({ block, navigation });
             await init(block);
             expect(block.querySelector('h2').textContent).to.equal('Recommended reading');
           });
@@ -178,7 +185,7 @@
             it(`renders an ${tag.toLowerCase()} with ${look} for variants (${variants.join(', ')})`, async () => {
               const { block, navigation } = buildArticle();
               block.classList.add(...variants);
-              navigation.append(block);
+              place({ block, navigation });
               await init(block);
               const heading = block.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)');
               expect(heading.tagName).to.equal(tag);
@@ -191,7 +198,7 @@
             const title = '<img src=x onerror="void 0"> & Related content';
             block.firstElementChild.children[1].textContent = title;
             expect(block.querySelector('img')).not.to.exist;
-            navigation.append(block);
+            place({ block, navigation });
             await init(block);
             const heading = block.querySelector('h2');
             expect(heading.textContent).to.equal(title);
@@ -212,7 +219,7 @@
           it('reports missing configuration without displaying an empty section', async () => {
             const { block, navigation } = buildArticle();
             block.querySelector('a').remove();
-            navigation.append(block);
+            place({ block, navigation });
             await init(block);
             expect(block.hidden).to.equal(true);
             expect(log.calledOnce).to.equal(true);
@@ -257,7 +264,7 @@
 
           it('reports loading failures instead of showing a successful empty collection', async () => {
             const { block, navigation } = buildArticle();
-            navigation.append(block);
+            place({ block, navigation });
             loadCaas.rejects(new Error('Collection unavailable'));
             await init(block);
             expect(block.hidden).to.equal(true);
@@ -335,6 +342,65 @@
                   getComputedStyle(main.querySelector('h3')).marginBlockEnd,
                 ], `at ${width}px`).to.deep.equal([height, image, type, '2', '8px 16px', 8, above, '16px']);
               }
+            } finally {
+              await setViewport(viewport);
+              style.remove();
+              main.remove();
+            }
+          });
+        });
+
+        describe('forge-blog-related-content at the article end', () => {
+          it('hides its heading, stacks the cards on phones, sets three in a row from 768px and takes the rule from the tags', async () => {
+            const style = document.createElement('style');
+            style.textContent = (await Promise.all([
+              '../../../../libs/c2/styles/styles.css',
+              '../../../../libs/templates/forge-blog-article/forge-blog-article.css',
+              '../../../../libs/c2/blocks/forge-blog-side-navigation/forge-blog-side-navigation.css',
+              '../../../../libs/c2/blocks/forge-blog-related-content/forge-blog-related-content.css',
+            ].map((path) => readFile({ path })))).join('\n');
+            document.head.append(style);
+            const card = '<div class="consonant-Card horizontal-card"><div class="consonant-Card-header"></div>'
+              + '<div class="consonant-Card-content"><p class="consonant-Card-title">Title</p></div></div>';
+            const main = document.createElement('main');
+            main.innerHTML = '<div class="section blog-divider-frame"></div>'
+              + '<div class="section blog-article-section blog-article-start blog-article-end">'
+              + '<div class="content"><p>Copy</p></div>'
+              + '<div class="forge-tag-cta">Explore related resources</div>'
+              + '<div class="forge-blog-related-content" data-placement="end"><h2 class="heading-6">Related Content</h2>'
+              + `<div class="consonant-CardsGrid">${card}${card}${card}</div></div></div>`;
+            document.body.append(main);
+            const tags = main.querySelector('.forge-tag-cta');
+            const block = main.querySelector('.forge-blog-related-content');
+            const heading = block.querySelector('h2');
+            const cards = [...block.querySelectorAll('.consonant-Card')];
+            const viewport = { width: window.innerWidth, height: window.innerHeight };
+            const rule = (el) => getComputedStyle(el, '::after').content;
+            try {
+              for (const [width, columns] of [[375, 1], [767, 1], [768, 3], [1023, 3]]) {
+                await setViewport({ width, height: 800 });
+                const { height, clipPath, position } = getComputedStyle(heading);
+                expect([position, height, clipPath], `at ${width}px`).to.deep.equal(['absolute', '1px', 'inset(50%)']);
+                expect(new Set(cards.map((el) => el.getBoundingClientRect().top)).size, `at ${width}px`).to.equal(4 - columns);
+                expect(cards[0].getBoundingClientRect().height).to.equal(68);
+                expect(cards[0].getBoundingClientRect().top - tags.getBoundingClientRect().bottom).to.equal(48);
+                expect([getComputedStyle(tags).paddingBlockEnd, rule(tags)]).to.deep.equal(['0px', 'none']);
+                expect([getComputedStyle(block).paddingBlockEnd, rule(block), getComputedStyle(block, '::after').height])
+                  .to.deep.equal(['50px', '""', '2px']);
+              }
+              expect(cards[0].getBoundingClientRect().width).to.be.closeTo((975 - 16) / 3, 0.5);
+              await setViewport({ width: 375, height: 800 });
+              expect(cards[0].getBoundingClientRect().width).to.equal(327);
+              // Hidden cards leave the rule to the tags.
+              block.hidden = true;
+              expect([getComputedStyle(tags).paddingBlockEnd, rule(tags)]).to.deep.equal(['50px', '""']);
+              block.hidden = false;
+              // Without tags the cards take no rule of their own.
+              tags.remove();
+              expect([getComputedStyle(block).paddingBlockEnd, rule(block)]).to.deep.equal(['0px', 'none']);
+              // In the rail the heading shows.
+              block.dataset.placement = 'rail';
+              expect(getComputedStyle(heading).position).to.equal('static');
             } finally {
               await setViewport(viewport);
               style.remove();

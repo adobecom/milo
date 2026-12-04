@@ -688,7 +688,11 @@ describe('forge-blog-side-navigation section list', () => {
           expect(document.activeElement === button).to.equal(true);
           await setViewport({ width: 1024, height: 1000 });
           await new Promise(requestAnimationFrame);
-          expect(button.parentElement).to.equal(links[0].parentElement);
+          // From 1024px three links can't collapse: the toggle leaves the page and focus stays
+          // in the list.
+          expect(button.isConnected).to.equal(count > 3);
+          if (count > 3) expect(button.parentElement).to.equal(links[0].parentElement);
+          else expect(document.activeElement === links[0]).to.equal(true);
           expect(getComputedStyle(links[0].parentElement).boxShadow).to.equal('none');
           await setViewport({ width, height: 1000 });
           await new Promise(requestAnimationFrame);
@@ -708,7 +712,7 @@ describe('forge-blog-side-navigation section list', () => {
     }
   });
 
-  it('stacks the jump bar and its related cards under a summary that opens the article on mobile', async () => {
+  it('stacks the jump bar under a summary that opens the article on mobile and moves its related cards to the end', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     const style = document.createElement('style');
     style.textContent = `.forge-blog-header { min-height: 400px; }${SIDE_NAV_CSS}`;
@@ -734,24 +738,28 @@ describe('forge-blog-side-navigation section list', () => {
         const button = block.querySelector('button');
         expect(getComputedStyle(article, '::before').content).to.equal('none');
         expect(getComputedStyle(nav).borderBottom).to.equal('2px dotted rgb(218, 218, 218)');
-        // With one section there is nothing to open, so the cards stay under the bar. Otherwise
-        // they wait in the jump section, hidden until its floating bar opens.
+        // Below 1024px the cards wait at the article's end, whether the jump list is open or not,
+        // and the jump section ends with its list.
         for (const expanded of count > 1 ? ['false', 'true', 'false'] : [null]) {
           if (expanded && button.getAttribute('aria-expanded') !== expanded) button.click();
           await frame();
-          expect(related.parentElement === (expanded ? nav : panel)).to.equal(true);
-          expect(getComputedStyle(related).display === 'none').to.equal(!!expanded);
+          expect(article.lastElementChild === related).to.equal(true);
+          expect(related.dataset.placement).to.equal('end');
+          expect(panel.lastElementChild === nav).to.equal(true);
           expect(top(label)).to.be.closeTo(bottom(summary) + 48, 1);
-          const last = panel.lastElementChild;
-          const panelEnd = bottom(last) + parseFloat(getComputedStyle(last).marginBlockEnd);
+          const panelEnd = bottom(nav) + parseFloat(getComputedStyle(nav).marginBlockEnd);
           expect(top(article.querySelector('.content'))).to.be.closeTo(panelEnd + 24, 1);
         }
         await setViewport({ width: 1024, height: 1000 });
         await frame();
         expect(related.parentElement === panel).to.equal(true);
+        expect(related.dataset.placement).to.equal('rail');
         expect(getComputedStyle(related).display).to.equal('block');
         expect(top(summary)).to.be.closeTo(top(label), 1);
         await setViewport({ width: 390, height: 1000 });
+        await frame();
+        expect(article.lastElementChild === related).to.equal(true);
+        expect(related.dataset.placement).to.equal('end');
         main.remove();
       }
     } finally {
@@ -834,10 +842,46 @@ describe('forge-blog-side-navigation section list', () => {
       document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
       await waitFor(() => block.querySelectorAll('nav a').length === 2);
       await new Promise(requestAnimationFrame);
-      expect(article.querySelector('.forge-blog-related-content')).not.to.exist;
+      // The cards wait at the article's end below 1024px, so the summary stays first.
+      expect(article.lastElementChild.classList.contains('forge-blog-related-content')).to.equal(true);
+      expect(article.firstElementChild).to.equal(summary);
       expect([article, summary].map((el) => el.getBoundingClientRect().top)).to.deep.equal(waiting);
     } finally {
       main.remove();
+      style.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('moves the related cards right after the tags that close the article below 1024px, and back to the rail from 1024px', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const style = document.createElement('style');
+    style.textContent = SIDE_NAV_CSS;
+    document.head.append(style);
+    const frame = () => new Promise(requestAnimationFrame);
+    try {
+      await setViewport({ width: 390, height: 1000 });
+      const { main, block } = buildArticle('<h2>First</h2><p>Copy</p><h2>Second</h2><p>Copy</p>');
+      main.insertAdjacentHTML('beforeend', '<div class="section"><div class="forge-tag-cta">Explore related resources</div>'
+        + '<div class="faq">Questions</div><div class="card-metadata"></div></div>'
+        + '<div class="section"><div class="metadata"></div></div>');
+      block.insertAdjacentHTML('afterend', '<div class="forge-blog-related-content"></div>');
+      const related = main.querySelector('.forge-blog-related-content');
+      const tags = main.querySelector('.forge-tag-cta');
+      await init(block);
+      await frame();
+      expect(tags.nextElementSibling).to.equal(related);
+      expect(related.dataset.placement).to.equal('end');
+      await setViewport({ width: 1024, height: 1000 });
+      await frame();
+      expect(related.parentElement).to.equal(block.querySelector('.blog-side-navigation-panel'));
+      expect(related.dataset.placement).to.equal('rail');
+      await setViewport({ width: 1023, height: 1000 });
+      await frame();
+      expect(tags.nextElementSibling).to.equal(related);
+      expect(related.dataset.placement).to.equal('end');
+      expect(block.contains(related)).to.equal(false);
+    } finally {
       style.remove();
       await setViewport(originalViewport);
     }
@@ -2047,11 +2091,21 @@ describe('forge-blog-side-navigation section list', () => {
         expect(button).not.to.exist;
         expect(items.every((item) => !item.hidden)).to.equal(true);
       } else if (count <= 3) {
-        expect(button.hidden).to.equal(true);
+        // A list that can't collapse has no toggle to tab to; below 1024px it gets one.
+        expect(button).not.to.exist;
+        expect(items.every((item) => !item.hidden)).to.equal(true);
+        media.matches = false;
+        media.dispatchEvent(new Event('change'));
+        const toggle = block.querySelector('button');
+        expect(toggle.parentElement).to.equal(items[0]);
+        expect(toggle.getAttribute('aria-expanded')).to.equal('true');
+        media.matches = true;
+        media.dispatchEvent(new Event('change'));
+        expect(toggle.isConnected).to.equal(false);
         expect(items.every((item) => !item.hidden)).to.equal(true);
       } else {
         expect(mediaStub.firstCall.args[0]).to.equal('(width >= 1024px)');
-        expect(button.hidden).to.equal(false);
+        expect(button.isConnected).to.equal(true);
         expect(button.getAttribute('aria-expanded')).to.equal('true');
         expect(button.querySelector('.blog-side-navigation-toggle-icon')
           .getAttribute('aria-hidden')).to.equal('true');
@@ -2060,7 +2114,7 @@ describe('forge-blog-side-navigation section list', () => {
         expect(button.getAttribute('aria-label')).to.equal('JUMP TO SECTION');
         media.matches = false;
         media.dispatchEvent(new Event('change'));
-        expect(button.hidden).to.equal(false);
+        expect(button.isConnected).to.equal(true);
         expect(button.getAttribute('aria-expanded')).to.equal('true');
         expect(items.every((item) => !item.hidden)).to.equal(true);
       }
@@ -2082,10 +2136,10 @@ describe('forge-blog-side-navigation section list', () => {
           const items = [...block.querySelectorAll('li')];
           const collapsible = width < 1024 || count > 3;
           const open = true;
-          expect(button.hidden).to.equal(!collapsible);
-          expect(button.getAttribute('aria-expanded')).to.equal(String(open));
+          expect(Boolean(button), `${count} links at ${width}px`).to.equal(collapsible);
           expect(items.filter((item) => !item.hidden).length).to.equal(open ? count : 1);
           if (collapsible) {
+            expect(button.getAttribute('aria-expanded')).to.equal(String(open));
             button.click();
             expect(button.getAttribute('aria-expanded')).to.equal(String(!open));
             expect(items.filter((item) => !item.hidden).length).to.equal(open ? 1 : count);
@@ -2137,8 +2191,8 @@ describe('forge-blog-side-navigation section list', () => {
             const items = [...block.querySelectorAll('li')];
             const collapsible = width < 1024 || count > 3;
             const open = !collapsible || !collapsed;
-            expect(button.hidden).to.equal(!collapsible);
-            expect(button.getAttribute('aria-expanded')).to.equal(String(open));
+            expect(Boolean(button), `${count} links at ${width}px`).to.equal(collapsible);
+            if (button) expect(button.getAttribute('aria-expanded')).to.equal(String(open));
             expect(items.filter((item) => !item.hidden).length).to.equal(open ? count : 1);
             expect(block.querySelectorAll('nav a').length).to.equal(count);
             expect(block.textContent).not.to.contain('Collapsed');
@@ -2462,15 +2516,14 @@ describe('forge-blog-side-navigation section list', () => {
         Array.from({ length: count }, (_, index) => `<h2>Section ${index}</h2>`).join(''),
       );
       await init(block);
-      const button = block.querySelector('button');
       const links = [...block.querySelectorAll('a')];
-      expect(button.hidden).to.equal(true);
-      expect(button.getAttribute('aria-expanded')).to.equal('true');
+      expect(block.querySelector('button')).not.to.exist;
       expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
       links[1].focus({ preventScroll: true });
       media.matches = false;
       media.dispatchEvent(new Event('change'));
-      expect(button.hidden).to.equal(false);
+      const button = block.querySelector('button');
+      expect(button.parentElement).to.equal(links[0].parentElement);
       expect(button.getAttribute('aria-expanded')).to.equal('true');
       expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
       expect(document.activeElement === links[1]).to.equal(true);
@@ -2479,14 +2532,13 @@ describe('forge-blog-side-navigation section list', () => {
       expect(document.activeElement === button).to.equal(true);
       media.matches = true;
       media.dispatchEvent(new Event('change'));
-      expect(button.hidden).to.equal(true);
-      expect(button.getAttribute('aria-expanded')).to.equal('true');
+      // The toggle leaves the page with focus on it, so focus moves to the first link.
+      expect(button.isConnected).to.equal(false);
       expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
       expect(document.activeElement === links[0]).to.equal(true);
       links[1].click();
       await Promise.resolve();
-      expect(button.hidden).to.equal(true);
-      expect(button.getAttribute('aria-expanded')).to.equal('true');
+      expect(button.isConnected).to.equal(false);
       expect(block.querySelectorAll('li[hidden]').length).to.equal(0);
       expect(document.activeElement === main.querySelectorAll('h2')[1]).to.equal(true);
       main.remove();
