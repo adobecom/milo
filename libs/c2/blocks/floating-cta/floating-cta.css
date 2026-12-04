@@ -5,6 +5,11 @@
     z-index: 4;
   }
 
+  /* Sizes the banner against the section (cqi), excluding any scrollbar. */
+  &:has(.floating-cta.banner .promo-cta) {
+    container-type: inline-size;
+  }
+
   &.rounded-corners-bottom,
   &.rounded-corners {
     & + .section {
@@ -129,6 +134,80 @@
     .floating-cta-actions,
     .con-button {
       width: 100%;
+    }
+  }
+
+  &.banner .promo-cta {
+    backdrop-filter: blur(var(--s2a-blur-md));
+    background: var(--s2a-color-transparent-black-88);
+    display: flex;
+    padding: calc(var(--s2a-spacing-lg) - var(--s2a-border-width-md));
+    white-space: normal;
+
+    .floating-cta-content {
+      align-items: stretch;
+      flex-direction: column;
+      gap: var(--s2a-spacing-md);
+      inline-size: 100%;
+    }
+
+    .floating-cta-lockup {
+      gap: var(--s2a-spacing-xs);
+
+      &.multi-icon {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+
+    .floating-cta-icons {
+      display: flex;
+      flex-shrink: 0;
+      gap: var(--s2a-spacing-2xs);
+    }
+
+    .floating-cta-copy {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s2a-spacing-3xs);
+      min-inline-size: 0;
+    }
+
+    .floating-cta-body a:not(.con-button) {
+      color: inherit;
+      text-decoration: underline;
+    }
+
+    .floating-cta-actions {
+      gap: var(--s2a-spacing-xs);
+
+      > p,
+      mas-field {
+        display: contents;
+      }
+
+      .con-button {
+        --cta-backdrop-filter: none; /* the banner already blurs; a nested blur doubles the cost */
+
+        flex: 1 1 0;
+        white-space: nowrap;
+      }
+
+      .con-button.outline {
+        background-color: var(--s2a-color-transparent-white-00);
+        border-color: var(--s2a-color-gray-25);
+        color: var(--s2a-color-gray-25);
+
+        &:hover {
+          background-color: var(--s2a-color-transparent-white-64);
+          color: var(--s2a-color-gray-1000);
+        }
+
+        &:active {
+          background-color: var(--s2a-color-gray-25);
+          color: var(--s2a-color-gray-1000);
+        }
+      }
     }
   }
 }
@@ -259,6 +338,46 @@
           translate: 0 0;
 
         }
+      }
+    }
+
+    /* Banner grows like the legacy pill (inline-size); its content keeps the final width
+       and is clipped, so it never reflows mid-animation. */
+    &.banner .promo-cta {
+      --floating-cta-banner-height: calc(var(--s2a-spacing-2xl) + 2 * var(--s2a-spacing-md));
+      --floating-cta-banner-width: min(800px, 100cqi - 2 * var(--s2a-spacing-lg)); /* 800px: design max, no token */
+
+      inline-size: var(--floating-cta-banner-height);
+      overflow: clip;
+      padding: calc(var(--s2a-spacing-md) - var(--s2a-border-width-md)) calc(var(--s2a-spacing-xl) - var(--s2a-border-width-md));
+
+      .floating-cta-content {
+        align-items: center;
+        flex-direction: row;
+        flex-shrink: 0;
+        gap: var(--s2a-spacing-3xl);
+        inline-size: calc(var(--floating-cta-banner-width) - 2 * var(--s2a-spacing-xl));
+        justify-content: space-between;
+      }
+
+      .floating-cta-lockup,
+      .floating-cta-lockup.multi-icon {
+        align-items: center;
+        flex-direction: row;
+        gap: var(--s2a-spacing-sm);
+      }
+
+      .floating-cta-actions {
+        flex-shrink: 0;
+
+        .con-button {
+          flex: none;
+        }
+      }
+
+      &.active,
+      &.disable-animation:focus-within {
+        inline-size: var(--floating-cta-banner-width);
       }
     }
   }

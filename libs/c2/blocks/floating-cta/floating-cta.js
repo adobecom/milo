@@ -6,6 +6,9 @@ const mobileQuery = window.matchMedia('(width < 768px)');
 
 const getMerchSection = () => document.querySelector('main > .section:has(merch-card)');
 
+const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+const BANNER_CTA_SELECTOR = ':is(strong, em) :is(a, mas-field), a strong, .con-button';
+
 function waitForCheckoutLink(linkPara, timeoutMs = 10000) {
   const existing = linkPara.querySelector('a');
   if (existing?.isCheckoutLink) return Promise.resolve(existing);
@@ -60,27 +63,38 @@ function moveFloatingSection(el) {
   main?.append(section);
 }
 
-function revealCta(ctaEl) {
+// The section after the intro, skipping the CTA's own (already moved) section.
+function getIntroBoundary(ctaSection) {
+  const [, ...rest] = document.querySelectorAll('main > .section');
+  return rest.find((section) => section !== ctaSection);
+}
+
+function revealCta(ctaEl, ctaSection) {
   const revealTrigger = document.querySelector('main > .section');
+  const introBoundary = getIntroBoundary(ctaSection);
   const initialMerchSection = getMerchSection();
   const hideTrigger = initialMerchSection || document.querySelector('footer');
   if (!revealTrigger && !hideTrigger) return;
 
-  let isPastIntro = false;
+  let isIntroGone = false;
+  let isBoundaryPast = false;
   let isAtOutro = false;
 
-  const anchor = ctaEl.tagName === 'A' ? ctaEl : ctaEl.querySelector('a');
-  const hasKeyboardFocus = () => document.activeElement === anchor && anchor.matches(':focus-visible');
+  // Delegated, so it also covers multiple CTAs and mas-field CTAs that resolve after init.
+  const hasKeyboardFocus = () => {
+    const { activeElement } = document;
+    return !!activeElement && ctaEl.contains(activeElement) && activeElement.matches(':focus-visible');
+  };
   const update = () => {
     if (hasKeyboardFocus()) return;
     ctaEl.classList.remove('disable-animation');
-    ctaEl.classList.toggle('active', isPastIntro && !isAtOutro);
+    ctaEl.classList.toggle('active', (isIntroGone || isBoundaryPast) && !isAtOutro);
   };
 
   const revealObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
-        if (entry.target === revealTrigger) isPastIntro = !entry.isIntersecting;
+        if (entry.target === revealTrigger) isIntroGone = !entry.isIntersecting;
         else isAtOutro = entry.isIntersecting;
       });
       update();
@@ -91,11 +105,26 @@ function revealCta(ctaEl) {
     revealObserver.observe(trigger);
   });
 
-  anchor?.addEventListener('focus', () => {
+  // Overlay intros (e.g. split-hero parallax-reveal) keep a tall layout box while the next
+  // section slides over them, so also reveal once that section's top passes the same 25% line.
+  if (introBoundary) {
+    const boundaryObserver = new IntersectionObserver(
+      ([entry]) => {
+        const { top, height } = entry.boundingClientRect;
+        const line = entry.rootBounds?.bottom ?? window.innerHeight * 0.25;
+        isBoundaryPast = height > 0 && top < line;
+        update();
+      },
+      { threshold: 0, rootMargin: '0px 0px -75% 0px' },
+    );
+    boundaryObserver.observe(introBoundary);
+  }
+
+  ctaEl.addEventListener('focusin', () => {
     if (!isAtOutro || !hasKeyboardFocus()) return;
     ctaEl.classList.add('disable-animation');
   });
-  anchor?.addEventListener('blur', update);
+  ctaEl.addEventListener('focusout', update);
 
   if (initialMerchSection) return;
 
@@ -114,9 +143,57 @@ function revealCta(ctaEl) {
   window.milo?.deferredPromise?.then(retargetOutro);
 }
 
+function federateImg(img) {
+  const relativeSrc = img.getAttribute('src');
+  if (relativeSrc?.startsWith('/')) img.src = getFederatedUrl(relativeSrc);
+  return img;
+}
+
+function decorateBanner(el, cell) {
+  el.classList.add('banner');
+  const iconList = createTag('div', { class: 'floating-cta-icons' });
+  const copy = createTag('div', { class: 'floating-cta-copy' });
+  const actions = createTag('div', { class: 'floating-cta-actions' });
+
+  [...cell.children].forEach((child) => {
+    if (child.matches(HEADING_SELECTOR)) {
+      copy.append(createTag('p', { class: 'floating-cta-title heading-6' }, [...child.childNodes]));
+    } else if (child.querySelector(BANNER_CTA_SELECTOR)) {
+      actions.append(child);
+      // Unresolved mas-field CTAs are decorated by merch once they resolve.
+      if (!child.querySelector('mas-field')) decorateButtons(child);
+    } else if (child.querySelector('img') && !child.textContent.trim()) {
+      child.querySelectorAll('img').forEach((img) => iconList.append(federateImg(img)));
+    } else if (child.textContent.trim()) {
+      child.classList.add('floating-cta-body', 'body-sm');
+      copy.append(child);
+    }
+  });
+
+  const lockupItems = [iconList, copy].filter((item) => item.children.length);
+  const lockup = createTag('div', { class: 'floating-cta-lockup' }, lockupItems);
+  if (iconList.children.length > 1) lockup.classList.add('multi-icon');
+  const content = createTag('div', { class: 'floating-cta-content' }, [lockup, actions]);
+  const container = createTag('div', { class: 'promo-cta' }, content);
+
+  moveFloatingSection(el);
+  revealCta(container, el.closest('.section'));
+  el.replaceChildren(container);
+}
+
 export default async function init(el) {
   const contentDiv = el.querySelector('div > div');
   if (!contentDiv) return;
+
+  // Legacy authoring is exactly an image/prefix paragraph plus one link paragraph;
+  // a heading, the banner variant or more than one CTA opts into the banner layout.
+  const cell = el.querySelector(':scope > div > div') || contentDiv;
+  const ctaCount = [...cell.children]
+    .filter((child) => child.querySelector(BANNER_CTA_SELECTOR)).length;
+  if (el.classList.contains('banner') || cell.querySelector(HEADING_SELECTOR) || ctaCount > 1) {
+    decorateBanner(el, cell);
+    return;
+  }
 
   const [prefixPara, linkPara] = contentDiv.querySelectorAll('p');
   if (!linkPara) return;
@@ -125,8 +202,7 @@ export default async function init(el) {
 
   const img = prefixPara?.querySelector('img');
   if (img) {
-    const relativeSrc = img.getAttribute('src');
-    if (relativeSrc?.startsWith('/')) img.src = getFederatedUrl(relativeSrc);
+    federateImg(img);
     lockup.push(img);
   }
   const isNonMneumonic = !img;
@@ -169,6 +245,6 @@ export default async function init(el) {
   lockup.push(ctaText);
   moveFloatingSection(el);
   decorateCta(ctaContainer, lockup, action);
-  revealCta(ctaContainer);
+  revealCta(ctaContainer, el.closest('.section'));
   el.replaceChildren(ctaContainer);
 }
