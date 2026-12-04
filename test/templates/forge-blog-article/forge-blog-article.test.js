@@ -256,10 +256,11 @@ describe('forge-blog-article template', () => {
     }
   });
 
-  it('gives the rail a third of the frame, never under 192px, three column pads of gap and a centred line', async () => {
+  it('gives the rail 4 of the 12 columns below 1280px and a third of the frame from 1280px, three column pads of gap and a centred line', async () => {
     const main = document.querySelector('main');
-    main.style.setProperty('--s2a-spacing-3xl', '48px');
-    main.style.setProperty('--s2a-border-width-sm', '1px');
+    // C2's grid: 12 columns 8px apart from 768px.
+    const grid = { '--s2a-spacing-3xl': '48px', '--s2a-border-width-sm': '1px', '--grid-gutter': '8px', '--grid-columns': '12' };
+    Object.entries(grid).forEach(([name, value]) => main.style.setProperty(name, value));
     // Fixed, so the percentages resolve against the viewport, as they do against main on the page.
     const probes = ['column', 'column-gap'].map((name) => `--forge-blog-side-navigation-${name}`)
       .concat('--forge-blog-header-divider-inline-space')
@@ -269,20 +270,30 @@ describe('forge-blog-article template', () => {
         document.querySelector('main > .blog-article-section').append(probe);
         return probe;
       });
-    const sizes = () => probes.map((probe) => getComputedStyle(probe).inlineSize);
+    const sizes = () => probes.map((probe) => parseFloat(getComputedStyle(probe).inlineSize));
+    // 4 columns and the 3 gutters between them (a third of the frame less 2 gutters), less a
+    // column pad each side.
+    const columns = (width) => (width - 2 * width * 0.08333 - 2 * 8) / 3 - 2 * 48;
     try {
-      expect(sizes()).to.deep.equal(['192px', '144px', '47px']);
-      await setViewport({ width: 1440, height: 800 });
-      expect(sizes()).to.deep.equal(['300px', '144px', '47px']);
-      await setViewport({ width: 1920, height: 800 });
-      expect(sizes()).to.deep.equal(['368px', '240px', '79px']);
+      for (const width of [1024, 1279]) {
+        await setViewport({ width, height: 800 });
+        const [column, ...rest] = sizes();
+        expect(column, `at ${width}px`).to.be.closeTo(columns(width), 0.02);
+        expect(rest, `at ${width}px`).to.deep.equal([144, 47]);
+      }
+      expect(columns(1024)).to.be.closeTo(183.11, 0.01);
+      // From 1280px a third of the frame, as before.
+      const thirds = [[1280, [256, 144, 47]], [1440, [300, 144, 47]], [1920, [368, 240, 79]]];
+      for (const [width, values] of thirds) {
+        await setViewport({ width, height: 800 });
+        expect(sizes(), `at ${width}px`).to.deep.equal(values);
+      }
       // Below 1024px there is no rail column: the properties are unset.
       await setViewport({ width: 1023, height: 800 });
-      expect(sizes()).to.deep.equal(['0px', '0px', '0px']);
+      expect(sizes()).to.deep.equal([0, 0, 0]);
     } finally {
       probes.forEach((probe) => probe.remove());
-      main.style.removeProperty('--s2a-spacing-3xl');
-      main.style.removeProperty('--s2a-border-width-sm');
+      Object.keys(grid).forEach((name) => main.style.removeProperty(name));
       await setViewport(REST);
     }
   });
@@ -380,6 +391,21 @@ describe('forge-blog-article template', () => {
     const summary = document.querySelector('.forge-ai-summary');
     expect(summary.getBoundingClientRect().width).to.equal(summary.parentElement.clientWidth);
     await setViewport(REST);
+  });
+
+  it('ends the article on its last visible block when a block that hid itself comes last', () => {
+    const end = document.querySelector('main > .blog-article-end');
+    const text = end.querySelector('.content > p');
+    // The related cards hide themselves when they cannot load and stay the section's last child.
+    end.insertAdjacentHTML('beforeend', '<div class="forge-blog-related-content" data-placement="end" hidden></div>');
+    const related = end.lastElementChild;
+    try {
+      expect(getComputedStyle(text).marginBlockEnd).to.equal('0px');
+      related.hidden = false;
+      expect(getComputedStyle(text).marginBlockEnd).to.equal('16px');
+    } finally {
+      related.remove();
+    }
   });
 
   it('rounds the sheet into the footer black at 32 when no dark Aside follows the article, moving nothing', async () => {

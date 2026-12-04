@@ -98,22 +98,10 @@ main .forge-blog-side-navigation {
     }
   }
 
-  /* Below 1024px the related cards open with the floating bar's list, under it. In flow the jump
-     section shows its list alone, so the article can reserve its space before the cards load. */
-  nav > .forge-blog-related-content {
-    margin: var(--s2a-spacing-2xl) 0 0;
-    padding: 0;
-  }
-
+  /* CaaS layers its cards' parts; the rail keeps those layers under the sticky navigation. */
   .blog-side-navigation-panel > .forge-blog-related-content {
     isolation: isolate;
     box-sizing: border-box;
-    padding-inline: var(--grid-margin-width);
-  }
-
-  nav:not(.is-floating) > .forge-blog-related-content,
-  nav:has(.blog-side-navigation-toggle[aria-expanded="false"]) > .forge-blog-related-content {
-    display: none;
   }
 
   .blog-side-navigation-label {
@@ -189,10 +177,6 @@ main .forge-blog-side-navigation {
     background: var(--s2a-color-background-subtle);
     color: var(--s2a-color-content-default);
     cursor: pointer;
-
-    &[hidden] {
-      display: none;
-    }
 
     &:focus-visible {
       outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
@@ -469,10 +453,6 @@ main > .section[data-status]:has(.forge-blog-header) ~ .blog-article-section {
       padding: 0;
       border-block-end: 0;
       background: none;
-    }
-
-    .blog-side-navigation-panel > .forge-blog-related-content {
-      padding-inline: 0;
     }
 
     nav > ul {

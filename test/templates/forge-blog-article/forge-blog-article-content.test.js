@@ -161,7 +161,7 @@ describe('forge-blog-article template: blocks in the article', () => {
     // auto margins would shrink a table to its content and centre it.
     const sections = [...new Set([table, wide, narrow].map((el) => el.parentElement))];
     sections.forEach((section) => { section.style.display = 'grid'; });
-    for (const width of [900, 1023, 1024, 1440]) {
+    for (const width of [900, 1023, 1024, 1440, 1920, 2560]) {
       await setViewport({ width, height: 800 });
       [table, wide, narrow].forEach((el) => {
         expect(box(el).width, `at ${width}px`).to.equal(parseFloat(css(el.parentElement).width));
@@ -243,7 +243,6 @@ describe('forge-blog-article template: blocks in the article', () => {
       .forEach(([name, value]) => tags.style.setProperty(name, value));
     const vars = {
       '--forge-blog-column-pad': 'initial',
-      '--forge-blog-text-slack': 'initial',
       '--forge-blog-header-divider-rule-image': 'initial',
       '--forge-blog-frame-space': '56px',
     };
@@ -262,10 +261,9 @@ describe('forge-blog-article template: blocks in the article', () => {
 
       setVars({
         '--forge-blog-column-pad': '48px',
-        '--forge-blog-text-slack': '20px',
         '--forge-blog-header-divider-rule-image': 'linear-gradient(rgb(182, 182, 182), rgb(182, 182, 182))',
       });
-      expect([rule().left, rule().right]).to.deep.equal(['-48px', '-68px']);
+      expect([rule().left, rule().right]).to.deep.equal(['-48px', '-48px']);
       expect(rule().backgroundImage).to.equal('linear-gradient(rgb(182, 182, 182), rgb(182, 182, 182))');
 
       await setViewport({ width: 375, height: 800 });

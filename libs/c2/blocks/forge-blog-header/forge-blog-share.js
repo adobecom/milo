@@ -12,6 +12,8 @@ async function loadIconSpans(spans) {
     if (!svg) return null;
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
+    // Some icon files carry a <title>, which would win the hover over the control's own title.
+    svg.querySelectorAll('title').forEach((title) => title.remove());
     return span;
   });
 }
@@ -140,6 +142,8 @@ function buildActionLink(platform, icon, label, data) {
     ...(popup ? { rel: 'noopener noreferrer' } : {}),
   });
   link.setAttribute('aria-label', label);
+  // The icon has no visible text, so its label shows on hover too.
+  link.title = label;
   link.setAttribute('href', href(encodeURIComponent(data.url), encodeURIComponent(data.title)));
   link.append(icon);
   if (popup) {
@@ -156,6 +160,7 @@ function buildCopyButton(icon, labels, data) {
     type: 'button',
     class: 'blog-share-action blog-share-copy',
     'aria-label': labels.copy,
+    title: labels.copy,
   }, icon);
   // The badge is decorative; the persistent sr-only region owns the announcement.
   const feedback = createTag('span', { class: 'blog-share-feedback', 'aria-hidden': 'true' });

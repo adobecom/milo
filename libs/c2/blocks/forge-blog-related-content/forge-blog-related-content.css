@@ -86,3 +86,55 @@
     -webkit-line-clamp: 2;
   }
 }
+
+/* Below 1024px the side navigation places the cards at the article's end, a section space under
+   it. The heading stays for screen readers; the design doesn't show it there. */
+.forge-blog-related-content[data-placement="end"] {
+  position: relative;
+  /* stylelint-disable-next-line property-no-unknown -- Current Stylelint predates container queries. */
+  container-type: inline-size;
+  margin-block: var(--forge-blog-section-space, var(--s2a-spacing-3xl)) 0;
+
+  > :is(h1, h2, h3, h4, h5, h6) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* One column on phones, three in a row from C2's tablet grid step, where the column inside the
+   blog's phone margins is 720px wide. */
+/* stylelint-disable-next-line at-rule-no-unknown */
+@container (width >= 720px) {
+  .forge-blog-related-content[data-placement="end"] .consonant-CardsGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* After the tags ("Explore related resources"), the rule that closes the reading moves from
+   under the tags to under the cards, a section space below them. */
+main .section .forge-tag-cta:has(+ .forge-blog-related-content[data-placement="end"]:not([hidden])) {
+  padding-block-end: 0;
+
+  &::after {
+    content: none;
+  }
+}
+
+main .section .forge-tag-cta + .forge-blog-related-content[data-placement="end"]:not([hidden]) {
+  padding-block-end: calc(var(--forge-blog-section-space, var(--s2a-spacing-3xl)) + var(--s2a-border-width-md));
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
+    block-size: var(--s2a-border-width-md);
+    border-image: linear-gradient(var(--s2a-color-border-subtle) 0 0) fill 0 / 0 / 0 100vw;
+  }
+}

@@ -44,10 +44,9 @@ main {
   --forge-blog-hairline-color: var(--s2a-color-transparent-black-08);
   --forge-blog-toggle-fill: var(--s2a-color-transparent-black-04);
 
-  /* The design's frame: its widest container (the XL frame's 1600 plus its margins), the rail's
-     narrowest track and the article text's width; no size tokens. */
+  /* The design's frame: its widest container (the XL frame's 1600 plus its margins) and the
+     article's body copy width; no size tokens. */
   --forge-blog-container-width: 1920px;
-  --forge-blog-rail-width: 192px;
   --forge-blog-text-width: 708px;
   --color-gray-100: var(--s2a-color-gray-50);
   --color-gray-200: var(--s2a-color-gray-100);
@@ -87,10 +86,11 @@ main {
 }
 
 /* The page grid from 1024px. The guides sit on the grid margins: C2's, or a centred 1920px frame
-   on wider screens. The rail column takes a third of the space between them and the article
-   column the rest, each holding its content a column pad in from its lines, with the rail line
-   between them. The doubled classes set the track, the gap and the line on both the navigation
-   and the article sections, outweighing the header's frame and the navigation's own place. */
+   on wider screens. The rail column takes 4 of the grid's 12 columns below 1280px and a third of
+   the space between the guides from 1280px, and the article column the rest, each holding its
+   content a column pad in from its lines, with the rail line between them. The doubled classes
+   set the track, the gap and the line on both the navigation and the article sections,
+   outweighing the header's frame and the navigation's own place. */
 @media (width >= 1024px) {
   main {
     --grid-margin-width: max(var(--grid-margin-width-base), calc((100% - var(--forge-blog-container-width)) / 2));
@@ -98,13 +98,22 @@ main {
 
   main > .blog-article-section.blog-article-section,
   main .forge-blog-side-navigation.forge-blog-side-navigation {
-    --forge-blog-side-navigation-column: max(var(--forge-blog-rail-width), calc((100% - 2 * var(--grid-margin-width)) * 0.33 - 2 * var(--forge-blog-column-pad)));
+    --forge-blog-side-navigation-column: calc((100% - 2 * var(--grid-margin-width)) * 0.33 - 2 * var(--forge-blog-column-pad));
     --forge-blog-side-navigation-column-gap: calc(3 * var(--forge-blog-column-pad));
     --forge-blog-header-divider-inline-space: calc(var(--forge-blog-column-pad) - var(--s2a-border-width-sm));
   }
 
   main .forge-blog-side-navigation.forge-blog-side-navigation {
     inset-inline-start: calc(var(--grid-margin-width) + var(--forge-blog-column-pad));
+  }
+}
+
+/* Below 1280px the rail is 4 of the grid's columns and the 3 gutters between them, line to line. */
+@media (1024px <= width < 1280px) {
+  main > .blog-article-section.blog-article-section,
+  main .forge-blog-side-navigation.forge-blog-side-navigation {
+    --forge-blog-grid-column: calc((100% - 2 * var(--grid-margin-width) - (var(--grid-columns) - 1) * var(--grid-gutter)) / var(--grid-columns));
+    --forge-blog-side-navigation-column: calc(4 * var(--forge-blog-grid-column) + 3 * var(--grid-gutter) - 2 * var(--forge-blog-column-pad));
   }
 }
 
@@ -118,13 +127,23 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   line-height: var(--forge-blog-body-leading);
 }
 
-/* Below 1024px the article column runs the page's width (975px at 1023px); its text still stops at
-   the article text's width, a list's indent included. From 1024px the column's slack does it. */
-@media (width < 1024px) {
+/* The body copy stops at the article text's width, a list's indent included, where the article
+   column can be wider: below 1024px, where the column runs the page's width (975px at 1023px),
+   and from 1441px (912px at 1920px). Headings, tables and the other blocks span the column.
+   From 1024px to 1440px the column is never wider than the text. */
+@media (width < 1024px), (width >= 1441px) {
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
   main .forge-ai-summary .ai-summary-content :is(p, ul, ol) {
     box-sizing: border-box;
     max-inline-size: var(--forge-blog-text-width);
+  }
+}
+
+/* From 1441px a paragraph that holds an image, a video or an embed spans the column too, as the
+   figure block does. */
+@media (width >= 1441px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > p:has(picture, video, iframe) {
+    max-inline-size: none;
   }
 }
 
@@ -251,25 +270,17 @@ main .dark {
   }
 }
 
-/* The frame's sizes from 1024px: the sheet's padding (the frame space), the column pad, and the
-   article's text, which stops at 708px and leaves the rest of its column as slack at the end.
-   The slack is worked out in vw, so it reads the same on every element under main (a % would
-   resolve against each element's own box). */
+/* The frame's sizes from 1024px: the sheet's padding (the frame space) and the column pad. The
+   article's sections end a column pad in from the end guide, so they span the article column. */
 @media (width >= 1024px) {
   main {
     --forge-blog-frame-space: var(--s2a-spacing-3xl);
     --forge-blog-column-pad: var(--s2a-spacing-3xl);
     --forge-blog-title-tracking: var(--s2a-font-letter-spacing-xl);
-    --forge-blog-frame-span: calc(100vw - 2 * max(8.333vw, calc((100vw - var(--forge-blog-container-width)) / 2)));
-    --forge-blog-text-slack: max(0px, calc(
-      var(--forge-blog-frame-span)
-      - max(var(--forge-blog-rail-width) + 2 * var(--forge-blog-column-pad), var(--forge-blog-frame-span) * 0.33)
-      - 2 * var(--forge-blog-column-pad) - var(--forge-blog-text-width)
-    ));
   }
 
   main > .blog-article-section.blog-article-section {
-    margin-inline-end: calc(var(--grid-margin-width) + var(--forge-blog-column-pad) + var(--forge-blog-text-slack));
+    margin-inline-end: calc(var(--grid-margin-width) + var(--forge-blog-column-pad));
   }
 }
 
@@ -534,9 +545,10 @@ main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
 }
 
 /* The end spacing is all the space under the last block, so the block's own trailing margin goes.
-   Hidden metadata blocks often follow it, so the last visible child is the one that counts. */
-main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > :nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata)):not(.content),
-main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > .content:nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata)) > :last-child {
+   Hidden metadata blocks, or a block that hid itself, often follow it, so the last visible child
+   is the one that counts. */
+main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > :nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])):not(.content),
+main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > .content:nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])) > :last-child {
   margin-block-end: 0;
 }
 
@@ -874,7 +886,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
     /* The column's own padding, or the guides' space outside the column where none is set. */
     --forge-blog-tag-rule-pad: var(--forge-blog-column-pad, var(--forge-blog-frame-space, 48px));
 
-    inset-inline: calc(-1 * var(--forge-blog-tag-rule-pad)) calc(-1 * (var(--forge-blog-tag-rule-pad) + var(--forge-blog-text-slack, 0px)));
+    inset-inline: calc(-1 * var(--forge-blog-tag-rule-pad));
     border-image: none;
     background-image: var(--forge-blog-header-divider-rule-image, repeating-linear-gradient(to right, var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 5px));
   }

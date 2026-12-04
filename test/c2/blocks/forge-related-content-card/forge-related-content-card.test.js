@@ -445,6 +445,21 @@ describe('forge-related-content-card', () => {
     expect(block.querySelector('.related-content-card-readtime').textContent).to.equal('2 min read');
   });
 
+  it('keeps an English reading time in reading order on a right-to-left page', async () => {
+    const block = document.querySelector('#card-link');
+    block.dir = 'rtl';
+    await init(block);
+    const time = block.querySelector('.related-content-card-readtime');
+    expect(time.textContent).to.equal('2 min read');
+    const [number, word] = [0, 2].map((offset) => {
+      const range = document.createRange();
+      range.setStart(time.firstChild, offset);
+      range.setEnd(time.firstChild, offset + 1);
+      return range.getBoundingClientRect();
+    });
+    expect(number.left).to.be.below(word.left);
+  });
+
   ['related-content-card', 'forge-related-content-card'].forEach((className) => {
     it(`excludes ${className} blocks from linked article reading time`, async () => {
       fetchStub.restore();
