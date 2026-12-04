@@ -126,6 +126,7 @@ const C2_BLOCKS = [
   'card-metadata',
   'carousel-c2',
   'comparison-table-c2',
+  'content-carousel',
   'elastic-carousel',
   'email-collection-c2',
   'explore-card',

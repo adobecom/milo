@@ -695,7 +695,7 @@ export function decorateBlockKit(el, kits = {}) {
 
 /* Per-viewport content decoration */
 
-const VIEWPORT_QUERIES = {
+export const VIEWPORT_QUERIES = {
   'mobile-tablet-desktop': {
     mobile: '(width < 768px)',
     tablet: '(768px <= width < 1280px)',
@@ -742,7 +742,7 @@ function warnDuplicateH1s(viewportData) {
   }
 }
 
-function parseViewportContent(el) {
+export function parseViewportContent(el) {
   const children = [...el.children];
   const content = {};
   const delimiterEls = [];
