@@ -145,6 +145,7 @@ const lingoActive = () => false;
 const getGeoLocalePrefix = () => Promise.resolve(null);
 const getPlaceholderPaths = () => [];
 const getGeoIpWarmSheet = () => undefined;
+const getGeoIpNumbersUrl = () => null;
 const geoIpSiteKey = ({ base, prefix } = {}) => (base ?? (prefix ?? '').replace('/', '')) || 'en';
 const normCountryCode = (country) => {
   if (typeof country !== 'string') return undefined;
@@ -214,6 +215,7 @@ export {
   getGeoLocalePrefix,
   getPlaceholderPaths,
   getGeoIpWarmSheet,
+  getGeoIpNumbersUrl,
   geoIpSiteKey,
   normCountryCode,
   resolveDetectedMarketCountry,

@@ -61,6 +61,7 @@ export const lingoActive = () => false;
 export const getGeoLocalePrefix = () => Promise.resolve(null);
 export const getPlaceholderPaths = () => [];
 export const getGeoIpWarmSheet = () => undefined;
+export const getGeoIpNumbersUrl = () => null;
 export const geoIpSiteKey = ({ base, prefix } = {}) => (base ?? (prefix ?? '').replace('/', '')) || 'en';
 export const normCountryCode = (country) => {
   if (typeof country !== 'string') return undefined;

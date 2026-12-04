@@ -2,6 +2,7 @@ import {
   customFetch,
   getConfig,
   geoIpSiteKey,
+  getGeoIpNumbersUrl,
   getGeoIpWarmSheet,
   getMetadata,
   lingoActive,
@@ -134,16 +135,59 @@ async function getGeoPlaceholders(config, source) {
   return getGeoIpColumnPlaceholders(config, source);
 }
 
-// Map of `-geo-ip` overrides (or null) for surfaces outside milo's decorateArea pipeline (e.g.
-// C2 gnav); `source` is an optional absolute sheet URL, else derived from config.locale.
-export async function getGeoIpPlaceholders(config = getConfig(), source = undefined) {
-  const geo = await getGeoPlaceholders(config, source);
-  if (!geo) return null;
+const parseGeoIpNumbersJson = (json, columns, out) => {
+  const headers = {};
+  (json.columns ?? Object.keys(json.data?.[0] ?? {})).forEach((c) => {
+    headers[c.toLowerCase()] ??= c;
+  });
+  json.data?.forEach((row) => {
+    const key = cellVal(row[headers.key]);
+    const val = columns.map((c) => cellVal(row[headers[c]])).find(Boolean);
+    if (!key || !val) return;
+    out[key] = val === NONE_SENTINEL ? '' : val;
+  });
+};
+
+// Not Lingo-gated, unlike the text sheets.
+async function getNumbersPlaceholders(config) {
+  const url = getGeoIpNumbersUrl();
+  const sheet = fetchGeoIpSheet(url);
+  const rawCountry = await resolveDetectedMarketCountry();
+  const country = countryToColumn(normCountryCode(rawCountry))?.toLowerCase();
+  const lang = (config.locale?.ietf ?? '').split('-')[0].toLowerCase();
+  const columns = country ? [`${country}_${lang}`, country, 'default'] : ['default'];
+
+  const cacheKey = `${url}#${country}#${lang}`;
+  fetchedPlaceholders[cacheKey] ||= sheet.then((json) => {
+    const out = {};
+    if (!json) return out;
+    try {
+      parseGeoIpNumbersJson(json, columns, out);
+    } catch (e) {
+      window.lana?.log(`Error parsing geo-ip numbers json: ${e.message}`, { tags: 'placeholders', severity: 'error' });
+    }
+    return out;
+  });
+  return fetchedPlaceholders[cacheKey];
+}
+
+const toGeoIpMap = (placeholders) => {
+  if (!placeholders) return null;
   const overrides = new Map();
-  Object.entries(geo).forEach(([key, value]) => {
+  Object.entries(placeholders).forEach(([key, value]) => {
     if (isGeoIpKey(key) && typeof value === 'string') overrides.set(key, value);
   });
   return overrides.size ? overrides : null;
+};
+
+// Map of `-geo-ip` overrides (or null) for surfaces outside milo's decorateArea pipeline (e.g.
+// C2 gnav); `source` is an optional absolute sheet URL, else derived from config.locale.
+export async function getGeoIpPlaceholders(config = getConfig(), source = undefined) {
+  return toGeoIpMap(await getGeoPlaceholders(config, source));
+}
+
+export async function getGeoIpNumbersPlaceholders(config = getConfig()) {
+  return toGeoIpMap(await getNumbersPlaceholders(config));
 }
 
 async function getPlaceholder(key, config, sheet) {
@@ -233,16 +277,21 @@ export async function replaceText(
   }
   const keys = Array.from(matches, (match) => match[1] || match[2]);
   const geoIpKeys = keys.filter(isGeoIpKey);
+  let numbersPlaceholders = null;
   let geoPlaceholders = null;
   if (geoIpKeys.length) {
-    geoPlaceholders = await getGeoPlaceholders(config);
+    [numbersPlaceholders, geoPlaceholders] = await Promise.all([
+      getNumbersPlaceholders(config),
+      getGeoPlaceholders(config),
+    ]);
   }
 
   const resolved = await Promise.all(keys.map(async (key) => {
     if (config.placeholders?.[key]) return config.placeholders[key];
-    if (geoPlaceholders && isGeoIpKey(key)
-      && typeof geoPlaceholders[key] === 'string') {
-      return geoPlaceholders[key];
+    if (isGeoIpKey(key)) {
+      const geoValue = [numbersPlaceholders?.[key], geoPlaceholders?.[key]]
+        .find((value) => typeof value === 'string');
+      if (geoValue !== undefined) return geoValue;
     }
     return getPlaceholder(key, config, sheet);
   }));
