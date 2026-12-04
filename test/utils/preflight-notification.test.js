@@ -4,29 +4,78 @@ import sinon from 'sinon';
 import { setConfig } from '../../libs/utils/utils.js';
 
 document.body.innerHTML = await readFile({ path: './mocks/preflight-notification.html' });
-const { default: showNotification, groupByPriority, hasSettledIssues, isPageSnoozed, snoozePage } = await import('../../libs/utils/preflight-notification.js');
-const SNOOZE_KEY = 'milo-preflight-popup-snooze';
+const {
+  default: showNotification,
+  groupByPriority,
+  hasSettledIssues,
+  isNotificationMuted,
+  isQuietMode,
+  muteNotification,
+  registerDiffControl,
+  setQuietMode,
+  shouldAutoExpand,
+  summarizeIssues,
+  unmuteNotification,
+} = await import('../../libs/utils/preflight-notification.js');
+
+const MUTE_KEY = 'milo-preflight-mute';
 const pressEscapeOn = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-describe('snooze', () => {
-  afterEach(() => localStorage.removeItem(SNOOZE_KEY));
+describe('mute and quiet-mode preferences', () => {
+  afterEach(() => localStorage.removeItem(MUTE_KEY));
 
-  it('hides the pop-up for that page only, for 24 hours', () => {
-    const now = Date.now();
-    snoozePage('/a', now);
-    expect(isPageSnoozed('/a')).to.be.true;
-    expect(isPageSnoozed('/b')).to.be.false;
-    snoozePage('/b', now - (25 * 60 * 60 * 1000));
-    expect(isPageSnoozed('/b')).to.be.false;
-    expect(JSON.parse(localStorage.getItem(SNOOZE_KEY))['/b']).to.equal(now - (25 * 60 * 60 * 1000) + (24 * 60 * 60 * 1000));
+  it('mutes a single page for 24h without affecting other pages and auto-expires', () => {
+    const now = 1_000_000;
+    muteNotification('/a', 60_000, now);
+    expect(isNotificationMuted('/a', now)).to.be.true;
+    expect(isNotificationMuted('/b', now)).to.be.false;
+    expect(isNotificationMuted('/a', now + 60_000)).to.be.false;
+    unmuteNotification('/a', now);
+    expect(isNotificationMuted('/a', now)).to.be.false;
+    expect(localStorage.getItem(MUTE_KEY)).to.be.null;
   });
 
-  it('drops expired pages when saving, and survives bad storage data', () => {
-    localStorage.setItem(SNOOZE_KEY, JSON.stringify({ '/old': Date.now() - 1 }));
-    snoozePage('/new');
-    expect(Object.keys(JSON.parse(localStorage.getItem(SNOOZE_KEY)))).to.deep.equal(['/new']);
-    localStorage.setItem(SNOOZE_KEY, '{not json');
-    expect(isPageSnoozed('/new')).to.be.false;
+  it('toggles quiet mode and controls severity-based auto-expansion', () => {
+    expect(isQuietMode()).to.be.false;
+    expect(shouldAutoExpand({ highestLevel: 'Blocker' })).to.be.true;
+    expect(shouldAutoExpand({ highestLevel: 'Critical' })).to.be.true;
+    expect(shouldAutoExpand({ highestLevel: 'Major' })).to.be.false;
+    expect(shouldAutoExpand({ highestLevel: 'Normal' })).to.be.false;
+
+    setQuietMode(true);
+    expect(isQuietMode()).to.be.true;
+    expect(shouldAutoExpand({ highestLevel: 'Blocker' })).to.be.false;
+    setQuietMode(false);
+    expect(localStorage.getItem(MUTE_KEY)).to.be.null;
+  });
+
+  it('survives corrupt storage data', () => {
+    localStorage.setItem(MUTE_KEY, '{not json');
+    expect(isNotificationMuted('/a')).to.be.false;
+    expect(isQuietMode()).to.be.false;
+  });
+});
+
+describe('summarizeIssues', () => {
+  it('leads with the highest priority level and reports remaining issues', () => {
+    expect(summarizeIssues([
+      { level: 'Blocker', items: ['Navigation', 'Static prices (1)'] },
+      { level: 'Major', items: ['LCP', 'H1 count'] },
+    ])).to.deep.equal({
+      highestLevel: 'Blocker',
+      label: '2 Blockers · 2 more',
+      total: 4,
+    });
+    expect(summarizeIssues([{ level: 'Blocker', items: ['Navigation'] }]))
+      .to.deep.equal({ highestLevel: 'Blocker', label: '1 Blocker', total: 1 });
+    expect(summarizeIssues([{ level: 'Critical', items: ['Accessibility (3)'] }]))
+      .to.deep.equal({ highestLevel: 'Critical', label: '1 Critical', total: 1 });
+    expect(summarizeIssues([{ level: 'Major', items: ['LCP', 'Title size'] }]))
+      .to.deep.equal({ highestLevel: 'Major', label: '2 Major issues', total: 2 });
+    expect(summarizeIssues([{ level: 'Normal', items: ['Icons'] }]))
+      .to.deep.equal({ highestLevel: 'Normal', label: '1 Preflight notice', total: 1 });
+    expect(summarizeIssues([]))
+      .to.deep.equal({ highestLevel: 'Normal', label: 'Preflight issues', total: 0 });
   });
 });
 
@@ -147,7 +196,7 @@ describe('groupByPriority', () => {
   });
 });
 
-describe('preview pop-up', function previewPopupSuite() {
+describe('preview dock notification', function previewDockSuite() {
   this.timeout(10000);
 
   before(() => {
@@ -167,52 +216,114 @@ describe('preview pop-up', function previewPopupSuite() {
   after(() => {
     sinon.restore();
     document.querySelector('.milo-preflight-overlay')?.remove();
-    localStorage.removeItem(SNOOZE_KEY);
+    localStorage.removeItem(MUTE_KEY);
   });
 
-  it('shows the original small toast instead of the pop-up on a snoozed page', async () => {
-    snoozePage();
+  it('skips rendering when the current page is muted', async () => {
+    muteNotification();
     await showNotification();
-    const overlay = document.querySelector('.milo-preflight-overlay');
-    expect(overlay.classList.contains('preflight-popup')).to.be.false;
-    expect(overlay.querySelector('[role="dialog"]')).to.be.null;
-    expect(overlay.textContent).to.include('Content quality checks are failing');
-    expect(overlay.querySelector('.preflight-review-link')).to.exist;
-    expect(overlay.querySelector('.notification-close').getAttribute('aria-label')).to.equal('Close');
-    overlay.remove();
-    localStorage.removeItem(SNOOZE_KEY);
+    expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
+    unmuteNotification();
   });
 
-  it('shows a focused dialog with issue levels in order, without scrolling, and closes on its own Escape', async () => {
+  it('auto-expands for Blocker without stealing focus, supports quiet mode, mute + undo, and unified diff', async () => {
     const focusSpy = sinon.spy(HTMLElement.prototype, 'focus');
     await showNotification();
 
-    const dialog = document.querySelector('.milo-preflight-overlay.preflight-popup [role="dialog"]');
-    expect(dialog).to.exist;
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent)
-      .to.equal('Preflight found issues on this page');
-    expect(document.activeElement.textContent).to.equal('Review issues');
-    expect(focusSpy.calledWith({ preventScroll: true })).to.be.true;
+    const dock = document.querySelector('.milo-preflight-overlay.preflight-dock');
+    expect(Boolean(dock)).to.be.true;
+    expect(dock.getAttribute('role')).to.equal('region');
+    expect(Boolean(dock.querySelector('[role="dialog"]'))).to.be.false;
+    expect(focusSpy.called).to.be.false;
     focusSpy.restore();
-    const levels = [...dialog.querySelectorAll('.notification-group strong')]
-      .map((label) => label.textContent);
-    const order = ['Blocker:', 'Critical:', 'Major:', 'Normal:'];
+
+    // Blocker/Critical issues auto-expand the non-modal popover on load.
+    const summaryBtn = dock.querySelector('.preflight-summary-btn');
+    const popover = dock.querySelector('.preflight-popover');
+    expect(summaryBtn.getAttribute('aria-expanded')).to.equal('true');
+    expect(popover.hidden).to.be.false;
+
+    const levels = [...popover.querySelectorAll('.preflight-level-badge')]
+      .map((badge) => badge.textContent);
+    const order = ['Blocker', 'Critical', 'Major', 'Normal'];
     expect(levels).to.deep.equal([...levels].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
-    const [firstGroup] = dialog.querySelectorAll('.notification-group');
+    const [firstGroup] = popover.querySelectorAll('.preflight-group');
     expect(firstGroup.classList.contains('is-blocker')).to.be.true;
     expect(firstGroup.textContent).to.include('Navigation');
 
-    expect(isPageSnoozed()).to.be.false;
-    dialog.querySelector('.notification-snooze input').checked = true;
-    pressEscapeOn(document.body);
-    expect(document.querySelector('.milo-preflight-overlay')).to.exist;
-    expect(isPageSnoozed()).to.be.false;
-    pressEscapeOn(dialog);
-    expect(isPageSnoozed()).to.be.true;
-    expect(document.querySelector('[role="dialog"]')).to.be.null;
-    const toast = document.querySelector('.milo-preflight-overlay');
-    expect(toast.classList.contains('preflight-popup')).to.be.false;
-    toast.querySelector('.notification-close').click();
-    expect(document.querySelector('.milo-preflight-overlay')).to.be.null;
+    // Header Collapse button folds the popover down and returns focus to summary toggle.
+    dock.querySelector('.preflight-collapse-btn').click();
+    expect(popover.hidden).to.be.true;
+    expect(document.activeElement === summaryBtn).to.be.true;
+
+    // Escape also collapses an expanded popover without dismissing the pill.
+    summaryBtn.click();
+    pressEscapeOn(dock);
+    expect(popover.hidden).to.be.true;
+    expect(Boolean(document.querySelector('.milo-preflight-overlay.preflight-dock'))).to.be.true;
+
+    // Quiet mode collapses popover and persists preference.
+    summaryBtn.click();
+    const quietBtn = dock.querySelector('.preflight-quiet-btn');
+    quietBtn.click();
+    expect(isQuietMode()).to.be.true;
+    expect(popover.hidden).to.be.true;
+    summaryBtn.click();
+    quietBtn.click();
+    expect(isQuietMode()).to.be.false;
+
+    // Mute page (24h) shows an Undo bar that restores the pill when clicked.
+    dock.querySelector('.preflight-mute-page-btn').click();
+    expect(isNotificationMuted()).to.be.true;
+    expect(Boolean(dock.querySelector('.preflight-undo-bar'))).to.be.true;
+    dock.querySelector('.preflight-undo-btn').click();
+    expect(isNotificationMuted()).to.be.false;
+    const restoredDock = document.querySelector('.milo-preflight-overlay.preflight-dock');
+    expect(Boolean(restoredDock)).to.be.true;
+
+    // Registering unpublished-changes highlights merges into the same single pill & popover.
+    let active = true;
+    const onDismiss = sinon.spy();
+    const unregister = registerDiffControl({
+      active,
+      onToggle: () => { active = !active; return active; },
+      onDismiss,
+    });
+    expect(document.querySelectorAll('.milo-preflight-overlay').length).to.equal(1);
+    const diffChip = restoredDock.querySelector('.preflight-diff-chip');
+    expect(Boolean(diffChip)).to.be.true;
+    expect(diffChip.getAttribute('aria-pressed')).to.equal('true');
+
+    diffChip.focus();
+    diffChip.click();
+    expect(active).to.be.false;
+    expect(diffChip.getAttribute('aria-pressed')).to.equal('false');
+    expect(document.activeElement === diffChip).to.be.true;
+
+    // Popover includes a synced Unpublished changes row updated in place (no popover teardown).
+    restoredDock.querySelector('.preflight-summary-btn').click();
+    const openPopover = restoredDock.querySelector('.preflight-popover');
+    const rowBtn = restoredDock.querySelector('.preflight-diff-row-btn');
+    expect(rowBtn.textContent).to.equal('Show');
+    rowBtn.focus();
+    rowBtn.click();
+    expect(active).to.be.true;
+    expect(rowBtn.textContent).to.equal('Hide');
+    expect(restoredDock.querySelector('.preflight-popover') === openPopover).to.be.true;
+    expect(document.activeElement === rowBtn).to.be.true;
+
+    // Muting alerts while diff is active, then pressing Escape on Undo, keeps diff-only pill.
+    restoredDock.querySelector('.preflight-mute-page-btn').click();
+    expect(Boolean(restoredDock.querySelector('.preflight-undo-bar'))).to.be.true;
+    pressEscapeOn(restoredDock);
+    expect(onDismiss.called).to.be.false;
+    expect(Boolean(restoredDock.querySelector('.preflight-diff-only'))).to.be.true;
+    unmuteNotification();
+
+    // Escape on diff-only pill dismisses highlights cleanly.
+    pressEscapeOn(restoredDock);
+    expect(onDismiss.calledOnce).to.be.true;
+    expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
+    unregister();
   });
 });

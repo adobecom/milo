@@ -7,6 +7,7 @@ import loadDelayed, {
   addRUMCampaignTrackingParameters,
   loadPreflightResults,
   isDaPreview,
+  isPreflightAutoDisabled,
   shouldAutoHighlight,
 } from '../../libs/scripts/delayed.js';
 import { getMetadata, getConfig, setConfig, loadIms } from '../../libs/utils/utils.js';
@@ -138,14 +139,13 @@ describe('loadPreflightResults', () => {
     window.history.replaceState(null, '', originalUrl);
     document.querySelector('main')?.remove();
     document.querySelector('.milo-preflight-overlay')?.remove();
-    document.querySelector('.preflight-diff-highlight-control')?.remove();
   });
 
   it('does not fetch content or render highlights on localhost by default', async () => {
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
     await loadPreflightResults();
     expect(fetchStub.called).to.equal(false);
-    expect(document.querySelector('.preflight-diff-highlight-control')).to.be.null;
+    expect(document.querySelector('.milo-preflight-overlay')).to.be.null;
   });
 
   it('does not render the publish notification on local hosts', async () => {
@@ -191,6 +191,24 @@ describe('loadPreflightResults', () => {
     expect(diffFetched).to.equal(false);
     await waitFor(() => bar.dataset.status !== 'checking', 5000, 50);
     bar.querySelector('.notification-close').click();
+  });
+
+  it('skips auto-preflight when metadata or config sets preflight to off', async () => {
+    document.body.innerHTML = '<main></main>';
+    await loadPreflightResults(() => ({ preflight: 'off' }), () => '');
+    expect(fetchStub.called).to.equal(false);
+    await loadPreflightResults(() => ({}), (name) => (name === 'preflight' ? 'OFF' : ''));
+    expect(fetchStub.called).to.equal(false);
+  });
+});
+
+describe('isPreflightAutoDisabled', () => {
+  it('returns true when metadata or config disables preflight', () => {
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'Off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'off' }))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'on' }))).to.be.false;
+    expect(isPreflightAutoDisabled(() => '', () => ({}))).to.be.false;
   });
 });
 

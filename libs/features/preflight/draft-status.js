@@ -102,6 +102,17 @@ function show({ status, text }) {
   bar.querySelector('.notification-message').textContent = text;
 }
 
+const LISTEN_TO_NON_BUBBLING = true;
+const isFragment = (area) => area.matches?.('main *');
+let checkAfterEdits;
+
+function close() {
+  bar.remove();
+  if (checkAfterEdits) {
+    document.removeEventListener(MILO_EVENTS.DEFERRED, checkAfterEdits, LISTEN_TO_NON_BUBBLING);
+  }
+}
+
 async function check() {
   if (!bar.isConnected) return;
   const draft = draftWithoutCursor();
@@ -111,7 +122,11 @@ async function check() {
   clearPreflightCache();
   clearLocalizationCache();
   const counts = await getIssueCounts({ merchDelayMs: MERCH_HYDRATION_MS })
-    .catch((e) => { logFailure(e); checkedDraft = undefined; });
+    .catch((e) => { logFailure(e); checkedDraft = undefined; return undefined; });
+  if (counts === null) {
+    close();
+    return;
+  }
   show(counts ? summarize(counts) : FAILED);
   await refreshOpenReport();
 }
@@ -119,16 +134,9 @@ async function check() {
 let checking = Promise.resolve();
 const runCheck = () => { checking = checking.then(check).catch(logFailure); };
 const recheck = debounce(runCheck, RECHECK_DEBOUNCE_MS);
-const LISTEN_TO_NON_BUBBLING = true;
-const isFragment = (area) => area.matches?.('main *');
-const checkAfterEdits = ({ target }) => {
+checkAfterEdits = ({ target }) => {
   if (!isFragment(target)) recheck();
 };
-
-function close() {
-  bar.remove();
-  document.removeEventListener(MILO_EVENTS.DEFERRED, checkAfterEdits, LISTEN_TO_NON_BUBBLING);
-}
 
 export default function showDraftStatus() {
   if (bar) return;
