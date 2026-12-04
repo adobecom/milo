@@ -1,6 +1,6 @@
 import {
   createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
-  MILO_EVENTS, VIEWPORT_KEYWORDS,
+  loadTemplate, MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './forge-blog-share.js';
@@ -609,6 +609,13 @@ function decorateProgressBar(el, main) {
   update();
 }
 
+// The same reading as milo's getParallelSectionCount, which utils doesn't export.
+function loadsSectionsInParallel() {
+  const value = new URL(window.location.href).searchParams.get('parallel-sections')
+    ?? getMetadata('parallel-sections');
+  return /^\d+$/.test(value?.trim() ?? '') && Number(value) > 0;
+}
+
 export default async function init(el) {
   groupHeader(el);
   const main = el.closest('main');
@@ -647,7 +654,9 @@ export default async function init(el) {
   if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
     // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
     // its first pass, which place the article and reserve the jump section, so it never moves.
-    await loadNavigation();
+    // With parallel sections, milo shows the first sections before it loads the template, whose
+    // CSS sets the rail and article widths, so load it now. Milo's own call finds it loaded.
+    await Promise.all([loadNavigation(), loadsSectionsInParallel() && loadTemplate()]);
   }
 
   return readingTime;
