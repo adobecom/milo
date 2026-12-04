@@ -80,6 +80,7 @@
             await mount();
             expect(root.classList.contains('configurator-v2')).to.be.false;
             expect(root.querySelector('.preview-toolbar')).to.be.null;
+            expect(localStorage.getItem('caasConfiguratorVersion')).to.be.null;
             const switchUrl = new URL(root.querySelector('.config-ui-switch').href);
             expect(switchUrl.searchParams.get('version')).to.equal('v2');
           });
@@ -120,12 +121,28 @@
 
             const switchLink = root.querySelector('.config-ui-switch');
             const switchUrl = new URL(switchLink.href);
-            expect(switchUrl.searchParams.has('version')).to.be.false;
+            expect(switchUrl.searchParams.get('version')).to.equal('classic');
             expect(switchUrl.searchParams.get('caasver')).to.equal('alpha');
             root.addEventListener('click', (event) => event.preventDefault(), { once: true });
             switchLink.click();
             expect(localStorage.getItem('caasConfiguratorVersion')).to.be.null;
             expect(JSON.parse(localStorage.getItem('caasConfiguratorState')).layoutType).to.equal('3up');
+          });
+
+          it('opens Classic UI without relying on the switch click handler', async () => {
+            setQuery('?version=v2&caasver=alpha');
+            await mount();
+            const switchUrl = new URL(root.querySelector('.config-ui-switch').href);
+            expect(localStorage.getItem('caasConfiguratorVersion')).to.equal('v2');
+
+            render(null, root);
+            collection.resetHistory();
+            setQuery(switchUrl.search);
+            await mount();
+            expect(root.classList.contains('configurator-v2')).to.be.false;
+            expect(root.querySelector('.preview-toolbar')).to.be.null;
+            expect(localStorage.getItem('caasConfiguratorVersion')).to.be.null;
+            expect(new URL(window.location.href).searchParams.get('caasver')).to.equal('alpha');
           });
 
           it('updates the imperative preview after configuration changes without losing it on UI changes', async () => {
@@ -198,22 +215,41 @@
             expect(root.classList.contains('is-dark')).to.be.true;
           });
 
-          it('rejects initialization when Modern styles cannot load', async () => {
-            setQuery('?version=v2');
-            const stylesheet = document.createElement('link');
-            stylesheet.href = '/libs/blocks/caas-config/caas-config-v2.css';
-            loadStyle.returns(stylesheet);
-            const initialization = init(root);
-            stylesheet.dispatchEvent(new Event('error'));
-            let error;
-            try {
-              await initialization;
-            } catch (err) {
-              error = err;
-            }
-            expect(error).to.be.instanceOf(Error);
-            expect(error.message).to.equal(`Failed to load configurator styles: ${stylesheet.href}`);
-            expect(root.querySelector('.tool-header')).to.be.null;
+          ['URL', 'localStorage'].forEach((preference) => {
+            it(`falls back to Classic when Modern styles cannot load with a ${preference} preference`, async () => {
+              if (preference === 'URL') {
+                setQuery('?version=v2');
+              } else {
+                localStorage.setItem('caasConfiguratorVersion', 'v2');
+              }
+              const stylesheet = document.createElement('link');
+              stylesheet.href = '/libs/blocks/caas-config/caas-config-v2.css';
+              document.head.append(stylesheet);
+              loadStyle.returns(stylesheet);
+              const warning = stub(console, 'warn');
+              try {
+                const mounting = mount();
+                expect(root.querySelector('.tool-header')).to.be.null;
+                stylesheet.dispatchEvent(new Event('error'));
+                await mounting;
+                expect(root.classList.contains('configurator-v2')).to.be.false;
+                expect(root.querySelector('.preview-toolbar')).to.be.null;
+                expect(root.querySelector('.tool-header')).to.not.be.null;
+                expect(root.querySelector('.copy-config')).to.not.be.null;
+                expect(root.querySelector('.test-collection-card')).to.not.be.null;
+                expect(root.querySelector('[role="alert"]')).to.be.null;
+                expect(localStorage.getItem('caasConfiguratorVersion')).to.be.null;
+                expect(stylesheet.isConnected).to.be.false;
+                expect(warning.calledOnceWithExactly(
+                  `Failed to load ${stylesheet.href}; falling back to Classic UI.`,
+                )).to.be.true;
+                const retryUrl = new URL(root.querySelector('.config-ui-switch').href);
+                expect(retryUrl.searchParams.get('version')).to.equal('v2');
+              } finally {
+                warning.restore();
+                stylesheet.remove();
+              }
+            });
           });
         });
       });
