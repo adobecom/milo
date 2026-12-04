@@ -228,19 +228,22 @@ export default async function init(el) {
   const fetchAUPSDKInstance = initAupSdk({ imsReady, unavEnabled });
 
   const placeholdersPromise = (async () => {
-    const { fetchPlaceholders, getGeoIpPlaceholders } = await import('../../../features/placeholders.js');
-    // Federal does a flat token swap with no geo decoration, so merge geo-IP overrides
-    // here or {{…-geo-ip}} tokens resolve to the base value. The sheet is federal-owned
-    // (parallel to federal's placeholders.json), authored once for every site.
+    const {
+      fetchPlaceholders,
+      getGeoIpPlaceholders,
+      getGeoIpNumbersPlaceholders,
+    } = await import('../../../features/placeholders.js');
+    // Federal does a flat token swap, so merge geo-IP overrides (text sheet + numbers file) here.
     const geoIpSource = `${federalDomain}/globalnav/placeholders-geo-ip.json`;
-    const [placeholders, geoIp] = await Promise.all([
+    const [placeholders, geoIp, geoIpNumbers] = await Promise.all([
       fetchPlaceholders({ config }),
       isLingo ? getGeoIpPlaceholders(config, geoIpSource) : null,
+      getGeoIpNumbersPlaceholders(config),
     ]);
     const map = new Map(Object.entries(placeholders));
     geoIp?.forEach((value, key) => map.set(key, value));
-    // MEP manifest "placeholders" sheet overrides win last, matching getPlaceholder
-    // precedence (config.placeholders beats geo-IP in placeholders.js).
+    geoIpNumbers?.forEach((value, key) => map.set(key, value));
+    // MEP placeholders win last, matching replaceText precedence over geo-IP.
     Object.entries(config.placeholders ?? {}).forEach(([key, value]) => map.set(key, value));
     return map;
   })();
