@@ -180,15 +180,19 @@ describe('forge-blog-article template: blocks in the article', () => {
       range.setEnd(node, match.index + match[0].length);
       return range;
     });
+    const lineHeight = parseFloat(css(link.parentElement).lineHeight);
     for (const width of [375, 1440]) {
       await setViewport({ width, height: 800 });
       // The block lays a cell's paragraph out as a flex row; the link became a column of its own.
       expect(css(link).display, `at ${width}px`).to.equal('inline');
-      // The link starts on the line the text before it ends on, right after it.
-      const last = words(text).at(-1).getClientRects();
+      // The link carries on from the text before it: right after it on its line, or on the next
+      // line. Where the line breaks depends on the fonts installed, which differ between systems.
+      const last = [...words(text).at(-1).getClientRects()].at(-1);
       const first = link.getClientRects()[0];
-      expect(first.top, `at ${width}px`).to.be.closeTo(last[last.length - 1].top, 1);
-      expect(first.left, `at ${width}px`).to.be.at.least(last[last.length - 1].right);
+      const lines = Math.round((first.top - last.top) / lineHeight);
+      expect(lines, `at ${width}px`).to.be.oneOf([0, 1]);
+      expect(first.top - last.top, `at ${width}px`).to.be.closeTo(lines * lineHeight, 1);
+      if (!lines) expect(first.left, `at ${width}px`).to.be.at.least(last.right);
       [...words(text), ...words(link.firstChild)].forEach((range) => {
         expect(range.getClientRects().length, `"${range}" at ${width}px`).to.equal(1);
       });
