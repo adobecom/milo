@@ -1,5 +1,5 @@
 import { createTag } from '../../../utils/utils.js';
-import { announceStatus, prepareStatusRegion } from '../../../utils/decorate.js';
+import { announceStatus, prepareStatusRegion, USE_ARIA_PRESSED } from '../../../utils/decorate.js';
 
 const SET_COUNT = 3;
 const MAX_SCROLL_DELTA = 100;
@@ -31,7 +31,7 @@ function buildPlayPauseButton(pauseLabel) {
   return createTag('button', {
     class: 'logo-ticker-play-pause is-playing',
     'aria-label': pauseLabel,
-    'aria-pressed': 'true',
+    ...(USE_ARIA_PRESSED && { 'aria-pressed': 'true' }),
   }, `${PLAY_SVG}${PAUSE_SVG}`);
 }
 
@@ -43,7 +43,7 @@ function initPlayPause(button, el, playLabel, pauseLabel) {
     isPlaying = playing;
     el.style.setProperty('--logo-ticker-play-state', playing ? 'running' : 'paused');
     button.setAttribute('aria-label', playing ? pauseLabel : playLabel);
-    button.setAttribute('aria-pressed', String(playing));
+    if (USE_ARIA_PRESSED) button.setAttribute('aria-pressed', String(playing));
     button.classList.toggle('is-playing', playing);
   };
 

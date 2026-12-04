@@ -337,6 +337,8 @@ export function getVideoAttrs(hash, dataset) {
   return `${globalAttrs} controls`;
 }
 
+// TEMP (MWPW-217700): ?aria-press=off previews toggles without aria-pressed for a11y review.
+export const USE_ARIA_PRESSED = new URLSearchParams(window.location.search).get('aria-press') !== 'off';
 let statusRegion = null;
 let lastStatus = '';
 let clearStatusTimer;
@@ -378,7 +380,7 @@ export function syncPausePlayIcon(video, event) {
   const ariaLabel = `${changedLabel} ${indexOfVideo}`.trim();
   playPauseBtn.setAttribute('title', `${ariaLabel}`);
   playPauseBtn.setAttribute('aria-label', ariaLabel);
-  playPauseBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+  if (USE_ARIA_PRESSED) playPauseBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
   const daaLL = playPauseBtn.getAttribute('daa-ll');
   if (daaLL) playPauseBtn.setAttribute('daa-ll', daaLL.replace(oldLabel, changedLabel));
 }
@@ -393,7 +395,7 @@ export function addAccessibilityControl(videoString, videoAttrs, indexOfVideo, t
   }
 
   const fedRoot = getFederatedContentRoot();
-  const labels = `title='${videoLabels.pauseMotion}' aria-label='${videoLabels.pauseMotion}' tabindex=${tabIndex} aria-pressed=true video-index=${indexOfVideo}`;
+  const labels = `title='${videoLabels.pauseMotion}' aria-label='${videoLabels.pauseMotion}' tabindex=${tabIndex}${USE_ARIA_PRESSED ? ' aria-pressed=true' : ''} video-index=${indexOfVideo}`;
   const icons = `
     <div class='offset-filler'>
       <img class='accessibility-control pause-icon' alt='${videoLabels.pauseIcon}' src='${fedRoot}/federal/assets/svgs/accessibility-pause.svg'/>
