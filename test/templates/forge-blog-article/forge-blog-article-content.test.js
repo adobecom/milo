@@ -171,6 +171,30 @@ describe('forge-blog-article template: blocks in the article', () => {
     sections.forEach((section) => section.style.removeProperty('display'));
   });
 
+  it('keeps a link inside a table cell in its sentence, without breaking words', async () => {
+    const link = narrow.querySelector('.table-cell a');
+    const text = link.parentElement.firstChild;
+    const words = (node) => [...node.textContent.matchAll(/\S+/g)].map((match) => {
+      const range = document.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      return range;
+    });
+    for (const width of [375, 1440]) {
+      await setViewport({ width, height: 800 });
+      // The block lays a cell's paragraph out as a flex row; the link became a column of its own.
+      expect(css(link).display, `at ${width}px`).to.equal('inline');
+      // The link starts on the line the text before it ends on, right after it.
+      const last = words(text).at(-1).getClientRects();
+      const first = link.getClientRects()[0];
+      expect(first.top, `at ${width}px`).to.be.closeTo(last[last.length - 1].top, 1);
+      expect(first.left, `at ${width}px`).to.be.at.least(last[last.length - 1].right);
+      [...words(text), ...words(link.firstChild)].forEach((range) => {
+        expect(range.getClientRects().length, `"${range}" at ${width}px`).to.equal(1);
+      });
+    }
+  });
+
   it('shows a single group without its toggle row, even when it is authored closed', () => {
     expect(css(table.querySelector('.table-column-header')).display).to.equal('none');
     expect(css(table.querySelector('.table-body')).display).to.equal('block');

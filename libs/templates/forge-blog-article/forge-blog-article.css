@@ -766,6 +766,12 @@ main .comparison-table-c2 .table-row .table-row-header :is(p, strong, b) {
   letter-spacing: inherit;
 }
 
+/* The block lays a cell's paragraph out as a flex row, which puts a link beside its sentence as
+   a column of its own and breaks the words around it. The cell centres the text instead. */
+main .comparison-table-c2 .table-row .table-cell p {
+  display: block;
+}
+
 /* The second selector outranks the block's dark rule, which sets every cell to gray-900. */
 main .comparison-table-c2 .table-container :not(a),
 :is(.dark main, main .dark) .comparison-table-c2 .table-container :not(a) {
