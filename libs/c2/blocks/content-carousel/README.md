@@ -109,3 +109,8 @@ authoring, labels, controls and styles. Quick Actions can use this core
 without adopting the connected-section authoring model.
 The core observes both track and slide sizing and refreshes after layout,
 including when an initially hidden carousel is revealed or its styles arrive.
+If the browser has not updated the scroll range yet, it reapplies the initial
+position on the next frame, without a loading timer or per-frame layout reads.
+For peeking, the caller's CSS maps `--carousel-clip-start` and
+`--carousel-clip-end` to physical sides using the track's `is-clipped` and
+`is-rtl` classes, as shown in this block's stylesheet.

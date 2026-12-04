@@ -23,10 +23,17 @@
     overscroll-behavior-x: contain;
     overflow-anchor: none;
     touch-action: pan-y pinch-zoom;
-    clip-path: var(--carousel-clip, none);
     scrollbar-width: none;
 
     &::-webkit-scrollbar { display: none; }
+
+    &.is-clipped {
+      clip-path: inset(0 var(--carousel-clip-end, 0) 0 var(--carousel-clip-start, 0));
+
+      &.is-rtl {
+        clip-path: inset(0 var(--carousel-clip-start, 0) 0 var(--carousel-clip-end, 0));
+      }
+    }
 
     /* Reserve a scroll runway without cloning any slide content. */
     &::after {

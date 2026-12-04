@@ -19,8 +19,12 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
   let peek = 0;
   let peekOrigin;
   let peekRevealed = false;
+  let clipStart;
+  let clipEnd;
+  let clipped = false;
   let firstSlot;
   let looping = false;
+  let isRtl = false;
   let motion;
   let frame;
   let resizeFrame;
@@ -33,22 +37,30 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
   let measuredSlideWidth = 0;
   let lastPosition = 0;
 
-  const rtl = () => getComputedStyle(track).direction === 'rtl';
   const step = () => (page ? visible : 1);
   const last = () => (looping ? Math.floor((slides.length - 1) / step()) * step() : 0);
-  const position = () => (rtl() ? -1 : 1) * track.scrollLeft;
+  const position = () => (isRtl ? -1 : 1) * track.scrollLeft;
   const updatePeekClip = (offset = position()) => {
     let progress = 0;
     if (peekRevealed) progress = 1;
-    else if (peekOrigin !== undefined) {
+    else if (peekOrigin !== undefined && stride) {
       progress = Math.min(Math.abs(offset - peekOrigin) / stride, 1);
     }
     const start = inset - peek * progress;
     const end = inset - peek;
-    const left = rtl() ? end : start;
-    const right = rtl() ? start : end;
-    track.style.setProperty('--carousel-clip', left || right
-      ? `inset(0 ${right}px 0 ${left}px)` : 'none');
+    if (start !== clipStart) {
+      track.style.setProperty('--carousel-clip-start', `${start}px`);
+      clipStart = start;
+    }
+    if (end !== clipEnd) {
+      track.style.setProperty('--carousel-clip-end', `${end}px`);
+      clipEnd = end;
+    }
+    const needsClip = Boolean(start || end);
+    if (needsClip !== clipped) {
+      track.classList.toggle('is-clipped', needsClip);
+      clipped = needsClip;
+    }
   };
   // Recycling grid columns can slightly change floating-point measurements.
   const resized = () => track.clientWidth !== measuredWidth
@@ -93,13 +105,17 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
   const scroll = (offset, reset = false) => {
     place(offset, reset);
     updatePeekClip(offset);
-    track.scrollTo({ left: (rtl() ? -1 : 1) * offset, behavior: 'instant' });
+    track.scrollTo({ left: (isRtl ? -1 : 1) * offset, behavior: 'instant' });
+  };
+  const clearSettleTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
   };
   const cancelMotion = () => {
     cancelAnimationFrame(frame);
     motion = null;
     queued = 0;
-    clearTimeout(timer);
+    clearSettleTimer();
   };
   const rebase = () => {
     if (!looping) return;
@@ -108,7 +124,7 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
     if (shift) {
       scroll(offset - shift, true);
       if (drag) {
-        drag.scroll -= (rtl() ? -1 : 1) * shift;
+        drag.scroll -= (isRtl ? -1 : 1) * shift;
         drag.start -= shift;
       }
     }
@@ -134,7 +150,7 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
   };
   const animate = (target) => {
     cancelAnimationFrame(frame);
-    clearTimeout(timer);
+    clearSettleTimer();
     const from = position();
     if (!peekRevealed && peekOrigin === undefined) peekOrigin = from;
     if (reducedMotion() || Math.abs(target - from) < 0.5) {
@@ -161,7 +177,7 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
     animate((Math.round(position() / (stride * step())) + direction) * stride * step());
   };
   const settle = () => {
-    clearTimeout(timer);
+    clearSettleTimer();
     // Resizing can emit scrollend before the new slide geometry is measured.
     if (motion || drag || !stride || resized()) return;
     animate(Math.round(position() / (stride * step())) * stride * step());
@@ -181,6 +197,7 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
     track.style.setProperty('--carousel-visible', visible);
     track.style.setProperty('--carousel-extent', looping ? length * 3 : slides.length);
     const style = getComputedStyle(track);
+    isRtl = style.direction === 'rtl';
     gap = parseFloat(style.columnGap) || 0;
     measuredSlideWidth = slides[0].getBoundingClientRect().width;
     stride = measuredSlideWidth + gap;
@@ -190,36 +207,56 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
     peekOrigin = undefined;
     measuredWidth = track.clientWidth;
     index = looping ? (Math.floor(Math.min(index, slides.length - 1) / step()) * step()) : 0;
+    track.classList.toggle('is-rtl', isRtl);
     track.tabIndex = looping ? 0 : -1;
-    scroll(looping ? (length + index) * stride : 0, true);
+    const target = looping ? (length + index) * stride : 0;
+    scroll(target, true);
     lastPosition = position();
+    // Chrome can update scroll overflow one frame after revealing a hidden grid.
+    if (measuredWidth && measuredSlideWidth && Math.abs(lastPosition - target) > 1) {
+      frame = requestAnimationFrame(() => {
+        scroll(target, true);
+        lastPosition = position();
+      });
+    }
     publish(false);
+  };
+  const syncDirection = () => {
+    if ((getComputedStyle(track).direction === 'rtl') === isRtl) return false;
+    refresh();
+    return true;
   };
 
   listen(track, 'scroll', () => {
-    if (!motion && stride) {
-      if (!peekRevealed && peekOrigin === undefined) peekOrigin = lastPosition;
-      place(position());
-      if (!drag) rebase();
+    const offset = position();
+    if (motion || drag) {
+      lastPosition = offset;
+      return;
     }
+    if (!stride || offset === lastPosition || (timer === undefined && syncDirection())) return;
+    if (!peekRevealed && peekOrigin === undefined) peekOrigin = lastPosition;
+    place(offset);
+    rebase();
     updatePeekClip();
     lastPosition = position();
-    clearTimeout(timer);
+    clearSettleTimer();
     timer = setTimeout(settle, 160);
   }, { passive: true });
-  listen(track, 'scrollend', settle);
+  listen(track, 'scrollend', () => { if (timer !== undefined) settle(); });
   listen(track, 'keydown', (event) => {
     if (event.target !== track || event.altKey || event.ctrlKey || event.metaKey) return;
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
+    syncDirection();
     if (event.key === 'Home') goTo(0);
     else if (event.key === 'End') goTo(last());
-    else advance((event.key === 'ArrowRight') !== rtl() ? 1 : -1);
+    else advance((event.key === 'ArrowRight') !== isRtl ? 1 : -1);
   });
   // Mouse, touch and pen share one drag path; CSS leaves vertical panning to the browser.
   listen(track, 'pointerdown', (event) => {
     if (drag || !event.isPrimary || event.button !== 0
       || event.target.closest(INTERACTIVE) || !looping) return;
+    syncDirection();
     cancelMotion();
     drag = {
       id: event.pointerId,
@@ -243,7 +280,7 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
       track.classList.add('is-dragging');
     }
     event.preventDefault();
-    const offset = (rtl() ? -1 : 1) * (drag.scroll - dx);
+    const offset = (isRtl ? -1 : 1) * (drag.scroll - dx);
     scroll(offset);
     rebase();
   });
@@ -257,7 +294,7 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
       announcing = true;
     }
     if (active && event.type === 'pointerup' && Math.abs(event.clientX - x) > 40) {
-      const distance = (x - event.clientX) * (rtl() ? -1 : 1);
+      const distance = (x - event.clientX) * (isRtl ? -1 : 1);
       const steps = Math.max(1, Math.round(Math.abs(distance) / (stride * step())));
       animate((Math.round(start / (stride * step())) + Math.sign(distance) * steps)
         * stride * step());
@@ -275,7 +312,10 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
     event.stopPropagation();
   }, { capture: true });
   listen(track, 'dragstart', (event) => { if (drag) event.preventDefault(); });
-  listen(track, 'wheel', () => { if (motion) cancelMotion(); }, { passive: true });
+  listen(track, 'wheel', () => {
+    if (motion) cancelMotion();
+    syncDirection();
+  }, { passive: true });
 
   const visibility = new IntersectionObserver((entries) => {
     entries.forEach((entry) => { if (!entry.isIntersecting) pause(entry.target); });
@@ -299,8 +339,8 @@ export default function createCarousel({ track, slides, onChange, onPause = () =
   resize.observe(slides[0]);
 
   return {
-    next: () => advance(1),
-    previous: () => advance(-1),
+    next: () => { syncDirection(); advance(1); },
+    previous: () => { syncDirection(); advance(-1); },
     refresh,
     destroy: () => {
       controller.abort();

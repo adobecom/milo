@@ -305,6 +305,24 @@ describe('Content Carousel', () => {
     await at(block, 1);
   });
 
+  [390, 1440].forEach((width) => {
+    it(`recovers when the initial scroll range is not ready at ${width}px`, async () => {
+      await setViewport({ width, height: 900 });
+      const pendingStyles = document.createElement('style');
+      pendingStyles.textContent = '.content-carousel-track { overflow: clip !important; }';
+      document.head.append(pendingStyles);
+      let block;
+      try {
+        block = build('show-3');
+      } finally {
+        pendingStyles.remove();
+      }
+      await at(block, 0);
+      carousel.next();
+      await at(block, 1);
+    });
+  });
+
   it('restores authored tablet counts inside a Mobile/Desktop-only authoring group', async () => {
     const block = document.querySelector('.content-carousel');
     block.innerHTML = `
@@ -332,6 +350,23 @@ describe('Content Carousel', () => {
     carousel.previous();
     await at(block, 0);
     expect(getComputedStyle(track(block)).clipPath).to.equal('none');
+  });
+
+  it('updates inherited direction before keyboard navigation without losing position', async () => {
+    const block = build('show-3');
+    block.style.direction = 'rtl';
+    track(block).focus();
+    await sendKeys({ press: 'Home' });
+    await at(block, 0);
+    expect(getComputedStyle(track(block)).clipPath).to.match(/^inset\(0px 24px 0px 0px\)$/);
+    await sendKeys({ press: 'ArrowLeft' });
+    await at(block, 1);
+    expect(track(block).scrollLeft).to.be.below(0);
+
+    block.style.direction = 'ltr';
+    await sendKeys({ press: 'ArrowRight' });
+    await at(block, 2);
+    expect(track(block).scrollLeft).to.be.above(0);
   });
 
   it('mirrors RTL navigation and page wrapping', async () => {
@@ -532,6 +567,52 @@ describe('Content Carousel', () => {
     await sendMouse({ type: 'move', position: [origin[0] - 150, origin[1]] });
     await sendMouse({ type: 'up' });
     await at(block, 0);
+  });
+
+  it('keeps a paused drag in place until the pointer is released', async () => {
+    const block = build('show-3');
+    const rect = slots(block)[0].getBoundingClientRect();
+    const origin = [rect.left + 200, rect.top + 30].map(Math.round);
+    await sendMouse({ type: 'move', position: origin });
+    await sendMouse({ type: 'down' });
+    await sendMouse({ type: 'move', position: [origin[0] - 150, origin[1]] });
+    const position = track(block).scrollLeft;
+    await wait(250);
+    expect(track(block).scrollLeft).to.be.closeTo(position, 1);
+    await sendMouse({ type: 'up' });
+    await at(block, 1);
+  });
+
+  it('settles an interrupted button animation from the drag position', async () => {
+    const block = build('show-3');
+    const viewport = track(block);
+    const stride = slots(block)[0].getBoundingClientRect().width + 16;
+    carousel.next();
+    await wait(80);
+    const rect = viewport.getBoundingClientRect();
+    const origin = [rect.left + 200, rect.top + 30].map(Math.round);
+    await sendMouse({ type: 'move', position: origin });
+    await sendMouse({ type: 'down' });
+    const destination = (Math.round(viewport.scrollLeft / stride) + 1) % slots(block).length;
+    await sendMouse({ type: 'move', position: [origin[0] - 150, origin[1]] });
+    await sendMouse({ type: 'up' });
+    await at(block, destination);
+    await wait(200);
+    await at(block, destination);
+  });
+
+  [false, true].forEach((rtl) => {
+    it(`settles native scrolling and wraps in ${rtl ? 'RTL' : 'LTR'}`, async () => {
+      if (rtl) document.documentElement.dir = 'rtl';
+      const block = build('show-3');
+      const viewport = track(block);
+      const stride = slots(block)[0].getBoundingClientRect().width + 16;
+      const direction = rtl ? -1 : 1;
+      viewport.scrollBy({ left: direction * stride * 0.7, behavior: 'instant' });
+      await at(block, 1);
+      viewport.scrollBy({ left: direction * stride * -2, behavior: 'instant' });
+      await at(block, 7);
+    });
   });
 
   it('keeps wrapped slides in visual reading and keyboard order without moving their nodes', async () => {
