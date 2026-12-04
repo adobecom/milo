@@ -7,6 +7,15 @@
   --forge-blog-header-divider-gap: var(--s2a-spacing-md);
 }
 
+/* The template keeps the phone margin below 1024px, where C2's grid widens it from 768px. milo loads the template's
+   stylesheet after the first section shows, so the header sets that margin first and nothing moves when it lands. */
+@media (width < 1024px) {
+  :where(main:has(.forge-blog-header)) {
+    --grid-margin-width: var(--forge-blog-page-margin-sm, var(--s2a-spacing-lg));
+    --grid-margin-width-target: var(--forge-blog-page-margin-sm, var(--s2a-spacing-lg));
+  }
+}
+
 /* The header, and the navigation and related content placed beside it, share one element in the first section
    (milo's preflight asks for one block there). It draws no box, so layout is as if it were not there. */
 .blog-header-group {

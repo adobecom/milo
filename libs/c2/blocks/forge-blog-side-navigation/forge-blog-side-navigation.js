@@ -5,6 +5,7 @@ import { getBlogSections, groupHeader } from '../forge-blog-header/forge-blog-ut
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
 const pendingInitializations = new WeakMap();
+const deferredInitializations = new WeakSet();
 const pendingMeasures = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
 // Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
@@ -576,7 +577,19 @@ function moveToHeaderSection(block, header) {
   header.after(block, ...(related ? [related] : []));
 }
 
+// Whether the article's sections are still loading, so the navigation can't measure them yet.
+// One at a time, they wait as pending. With parallel sections, milo decorates them alongside the
+// navigation and keeps each hidden, with its status, until it shows. The navigation's own
+// section is the one loading it.
+function isArticleLoading(main, headerSection, block, ownSection) {
+  return !!main.querySelector(':scope > .section[data-status="pending"]')
+    || getArticleSections(headerSection, block)
+      .some((section) => section !== ownSection && section.dataset.status);
+}
+
 export default async function init(el) {
+  // By milo's deferred event every section has loaded, or failed and keeps its status for good.
+  const deferred = deferredInitializations.delete(el);
   sectionTrackers.get(el)?.();
   pendingMeasures.get(el)?.();
   const main = el.closest('main');
@@ -590,9 +603,10 @@ export default async function init(el) {
     return;
   }
 
+  const ownSection = el.closest('.section');
   moveToHeaderSection(el, header);
   const headerSection = header.closest('.section');
-  if (main.querySelector(':scope > .section[data-status="pending"]')) {
+  if (!deferred && isArticleLoading(main, headerSection, el, ownSection)) {
     // Place the article sections now, while they are still hidden, so they reveal in their
     // final column instead of jumping once the navigation is ready.
     el.classList.add('is-pending');
@@ -606,8 +620,10 @@ export default async function init(el) {
     reservePending(el, pendingHeadings, pendingSections);
     if (pendingInitializations.has(el)) return;
     const retry = () => {
+      if (pendingInitializations.get(el) !== retry) return;
       pendingInitializations.delete(el);
       if (!el.isConnected) return;
+      deferredInitializations.add(el);
       init(el).catch((error) => {
         window.lana?.log(`Blog side navigation failed to initialize: ${error.message}`, {
           tags: 'forge-blog-side-navigation',
@@ -617,6 +633,8 @@ export default async function init(el) {
     };
     pendingInitializations.set(el, retry);
     document.addEventListener(MILO_EVENTS.DEFERRED, retry, { once: true });
+    // A navigation built after milo's deferred event has already missed it.
+    window.milo?.deferredPromise?.then(retry);
     return;
   }
 

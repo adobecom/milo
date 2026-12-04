@@ -1373,6 +1373,122 @@ describe('forge-blog-side-navigation section list', () => {
     }
   });
 
+  it('keeps the article in place on mobile while milo loads the first sections in parallel', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const frame = () => new Promise(requestAnimationFrame);
+    const style = document.createElement('style');
+    style.textContent = ARTICLE_CSS;
+    document.head.append(style);
+    // Where the article and its text moved once the navigation was built, for each case that moved.
+    const moves = {};
+    try {
+      await setViewport({ width: 412, height: 823 });
+      for (const ownSection of [false, true]) {
+        for (const summary of [false, true]) {
+          const name = `${ownSection ? 'in its own section' : 'in the header section'}`
+            + `${summary ? ', after a summary' : ''}`;
+          const { main, block } = buildArticle('<p>Intro</p><h2>First section</h2><p>Copy</p>'
+            + '<h2>Second section</h2><p>Copy</p>');
+          const [headerSection, articleSection] = main.children;
+          if (summary) {
+            articleSection.insertAdjacentHTML('afterbegin', '<div class="forge-ai-summary" style="height: 300px"></div>');
+          }
+          const sections = [...main.children];
+          if (ownSection) {
+            const navigationSection = document.createElement('div');
+            navigationSection.className = 'section';
+            navigationSection.append(block);
+            headerSection.after(navigationSection);
+            sections.splice(1, 0, navigationSection);
+          }
+          // Milo decorates the first sections at once, so none is pending, and shows each once it
+          // and the ones before it have loaded.
+          sections.forEach((section) => { section.dataset.status = 'decorated'; });
+          await init(block);
+          for (const section of sections) {
+            delete section.dataset.status;
+            await Promise.resolve();
+          }
+          const text = articleSection.querySelector('.content');
+          const tops = () => [articleSection, text].map((item) => item.getBoundingClientRect().top);
+          const shown = tops();
+          await frame();
+          await frame();
+          document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
+          await waitFor(() => block.querySelectorAll('nav a').length === 2);
+          await frame();
+          await frame();
+          const built = tops();
+          if (built.some((top, index) => Math.abs(top - shown[index]) > 1)) {
+            moves[name] = `${shown.join(', ')} to ${built.join(', ')}`;
+          }
+          main.remove();
+        }
+      }
+      expect(moves).to.deep.equal({});
+    } finally {
+      style.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('builds the navigation once milo has loaded, even when a section loaded in parallel failed', async () => {
+    const { main, block } = buildArticle('<h2>First section</h2><p>Copy</p><h2>Second section</h2>');
+    const [headerSection, articleSection] = main.children;
+    // Milo keeps a section that failed to load hidden, with its status, and loads the rest.
+    main.insertAdjacentHTML('beforeend', '<div class="section" data-status="decorated">'
+      + '<div class="text">Failed</div></div>');
+    headerSection.dataset.status = 'decorated';
+    articleSection.dataset.status = 'decorated';
+    await init(block);
+    expect(block.classList.contains('is-pending')).to.equal(true);
+    delete headerSection.dataset.status;
+    delete articleSection.dataset.status;
+    document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
+    await waitFor(() => block.querySelectorAll('nav a').length === 2);
+    expect(block.classList.contains('is-pending')).to.equal(false);
+  });
+
+  it('builds a navigation that loads after milo has loaded, even when a section failed', async () => {
+    const { main, block } = buildArticle('<h2>First section</h2><p>Copy</p><h2>Second section</h2>');
+    main.insertAdjacentHTML('beforeend', '<div class="section" data-status="decorated">'
+      + '<div class="text">Failed</div></div>');
+    // The header builds its navigation on milo's deferred event when it didn't need one sooner.
+    const { deferredPromise } = window.milo;
+    window.milo.deferredPromise = Promise.resolve(true);
+    try {
+      await init(block);
+      await waitFor(() => block.querySelectorAll('nav a').length === 2);
+      expect(block.classList.contains('is-pending')).to.equal(false);
+    } finally {
+      window.milo.deferredPromise = deferredPromise;
+    }
+  });
+
+  it('builds the navigation once when milo sends its deferred event and then resolves its promise', async () => {
+    const { main, block } = buildArticle('<h2>First section</h2><p>Copy</p><h2>Second section</h2>');
+    block.innerHTML = '<div><div>On this page</div></div>';
+    const [headerSection, articleSection] = main.children;
+    const { deferredPromise } = window.milo;
+    let resolveDeferred;
+    window.milo.deferredPromise = new Promise((resolve) => { resolveDeferred = resolve; });
+    try {
+      headerSection.dataset.status = 'decorated';
+      articleSection.dataset.status = 'decorated';
+      await init(block);
+      delete headerSection.dataset.status;
+      delete articleSection.dataset.status;
+      document.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
+      const panel = block.firstElementChild;
+      expect(block.querySelectorAll('nav a').length).to.equal(2);
+      resolveDeferred(true);
+      await window.milo.deferredPromise;
+      expect(block.firstElementChild).to.equal(panel);
+    } finally {
+      window.milo.deferredPromise = deferredPromise;
+    }
+  });
+
   it('hides internal scrollbars without clipping long navigation or keyboard focus', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     const style = document.createElement('style');
