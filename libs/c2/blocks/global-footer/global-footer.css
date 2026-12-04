@@ -858,6 +858,7 @@ span.feds-footer-privacyLink-divider {
   }
 
   .global-footer:not(.mobile):has(.market-selector-c2, .language-selector-c2) .feds-footer-options > .feds-footer-miscLinks-legal {
+    align-items: center;
     gap: var(--s2a-spacing-xl);
   }
 
