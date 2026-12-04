@@ -243,6 +243,11 @@ describe('preview dock notification', function previewDockSuite() {
     expect(summaryBtn.getAttribute('aria-expanded')).to.equal('true');
     expect(popover.hidden).to.be.false;
 
+    const groupList = popover.querySelector('.preflight-groups');
+    expect(groupList.getAttribute('tabindex')).to.equal('0');
+    expect(groupList.getAttribute('role')).to.equal('region');
+    expect(Boolean(groupList.getAttribute('aria-label'))).to.be.true;
+
     const levels = [...popover.querySelectorAll('.preflight-level-badge')]
       .map((badge) => badge.textContent);
     const order = ['Blocker', 'Critical', 'Major', 'Normal'];
@@ -336,5 +341,80 @@ describe('preview dock notification', function previewDockSuite() {
     expect(onDismiss.calledOnce).to.be.true;
     expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
     unregister();
+
+    // Late registerDiffControl after explicit dismiss must stay dismissed and clean up overlays.
+    const lateDismiss = sinon.spy();
+    registerDiffControl({ active: true, onToggle: () => true, onDismiss: lateDismiss });
+    expect(lateDismiss.calledOnce).to.be.true;
+    expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
+  });
+
+  it('preserves focus when slow SEO checks settle and never reverts to Checking Preflight', async () => {
+    const { clearPreflightCache } = await import('../../libs/blocks/preflight/checks/preflightApi.js');
+    clearPreflightCache();
+
+    let releaseLinkCheck;
+    const linkPending = new Promise((resolve) => { releaseLinkCheck = resolve; });
+    const link = document.createElement('a');
+    link.href = `${window.location.origin}/slow-seo-link`;
+    link.textContent = 'Slow link';
+    document.body.append(link);
+
+    window.fetch.withArgs(sinon.match('/slow-seo-link')).callsFake(() => linkPending);
+
+    const modUrl = '../../libs/utils/preflight-notification.js?slow-seo';
+    const { default: showSlow, registerDiffControl: regDiff } = await import(modUrl);
+    const unregister = regDiff({ active: true, onToggle: () => true, onDismiss: () => {} });
+
+    const showPromise = showSlow();
+    await new Promise((resolve) => {
+      const poll = () => {
+        if (document.querySelector('.preflight-dock .preflight-collapse-btn')) resolve();
+        else setTimeout(poll, 20);
+      };
+      poll();
+    });
+
+    const dock = document.querySelector('.milo-preflight-overlay.preflight-dock');
+    const collapseBtn = dock.querySelector('.preflight-collapse-btn');
+    collapseBtn.focus();
+    expect(document.activeElement === collapseBtn).to.be.true;
+
+    // Settle the slow SEO check while focus is inside the dock: focus must stay on collapseBtn.
+    releaseLinkCheck({ ok: false, status: 404 });
+    await showPromise;
+    expect(document.activeElement === collapseBtn).to.be.true;
+    unregister();
+    dock.remove();
+
+    // Also verify hiding while a slow SEO check is STILL pending never shows "Checking Preflight…".
+    clearPreflightCache();
+    let releaseSecond;
+    const secondPending = new Promise((resolve) => { releaseSecond = resolve; });
+    window.fetch.withArgs(sinon.match('/slow-seo-link')).callsFake(() => secondPending);
+
+    const modUrl2 = '../../libs/utils/preflight-notification.js?hide-during-seo';
+    const { default: showSlow2, registerDiffControl: regDiff2 } = await import(modUrl2);
+    const unregister2 = regDiff2({ active: true, onToggle: () => true, onDismiss: () => {} });
+    const showPromise2 = showSlow2();
+    await new Promise((resolve) => {
+      const poll = () => {
+        if (document.querySelector('.preflight-dock .preflight-mute-page-btn')) resolve();
+        else setTimeout(poll, 20);
+      };
+      poll();
+    });
+
+    const dock2 = document.querySelector('.milo-preflight-overlay.preflight-dock');
+    dock2.querySelector('.preflight-mute-page-btn').click();
+    pressEscapeOn(dock2);
+    expect(Boolean(dock2.querySelector('.preflight-diff-only'))).to.be.true;
+    expect(Boolean(dock2.querySelector('.preflight-checking-chip'))).to.be.false;
+
+    releaseSecond({ ok: false, status: 404 });
+    await showPromise2;
+    unregister2();
+    unmuteNotification();
+    link.remove();
   });
 });

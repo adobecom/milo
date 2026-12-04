@@ -148,6 +148,7 @@ function removeDock() {
 
 function dismissIssuesOnly() {
   state.issues = null;
+  state.checking = false;
   state.wasDismissed = true;
   if (linkCheckListener) {
     window.removeEventListener('preflightLinksComplete', linkCheckListener);
@@ -434,7 +435,7 @@ function showMuteConfirmation(dock, savedIssues, savedLinkResults, focusUndo = f
     unmuteNotification();
     state.wasDismissed = false;
     state.issues = savedIssues;
-    if (savedLinkResults) setupLinkCheckListener?.(savedLinkResults);
+    if (savedLinkResults) setupLinkCheckListener(savedLinkResults);
     renderDock();
   });
 
@@ -526,7 +527,12 @@ function buildUnifiedDock(dock) {
     popoverMeta,
     collapseBtn,
   ]);
-  const groupList = createTag('div', { class: 'preflight-groups' }, buildIssueGroupNodes(groups));
+  const groupList = createTag('div', {
+    class: 'preflight-groups',
+    tabindex: '0',
+    role: 'region',
+    'aria-label': 'Preflight issues list',
+  }, buildIssueGroupNodes(groups));
   const diffRow = buildDiffPopoverRow();
 
   const quiet = isQuietMode();
@@ -597,6 +603,25 @@ function buildUnifiedDock(dock) {
   document.addEventListener('pointerdown', outsideClickListener);
 }
 
+function updateUnifiedDockIssues(dock) {
+  const { groups, summary } = state.issues;
+  dock.dataset.level = summary.highestLevel.toLowerCase();
+  const summaryText = dock.querySelector('.preflight-summary-text');
+  if (summaryText) summaryText.textContent = summary.label;
+  const count = dock.querySelector('.preflight-popover-count');
+  if (count) count.textContent = pluralize(summary.total, 'issue');
+  const groupList = dock.querySelector('.preflight-groups');
+  if (groupList) groupList.replaceChildren(...buildIssueGroupNodes(groups));
+  const popover = dock.querySelector('.preflight-popover');
+  const summaryBtn = dock.querySelector('.preflight-summary-btn');
+  if (popover) popover.hidden = !state.expanded;
+  dock.classList.toggle('is-expanded', state.expanded);
+  if (summaryBtn) {
+    summaryBtn.setAttribute('aria-expanded', String(state.expanded));
+    summaryBtn.title = state.expanded ? 'Collapse issue list' : 'Expand issue list';
+  }
+}
+
 renderDock = () => {
   if (!state.issues && !state.diff) {
     removeDock();
@@ -604,9 +629,25 @@ renderDock = () => {
   }
 
   ensureStyles();
-  clearActiveListeners();
 
   let dock = document.querySelector('.milo-preflight-overlay.preflight-dock');
+  if (
+    dock
+    && state.issues
+    && !finishUndo
+    && dock.querySelector('.preflight-popover')
+    && Boolean(dock.querySelector('.preflight-diff-chip')) === Boolean(state.diff)
+  ) {
+    updateUnifiedDockIssues(dock);
+    return;
+  }
+
+  const focusedClass = dock?.contains(document.activeElement)
+    ? [...document.activeElement.classList].find((cls) => cls.startsWith('preflight-'))
+    : null;
+
+  clearActiveListeners();
+
   if (!dock) {
     dock = createTag('div', {
       class: 'milo-preflight-overlay preflight-dock',
@@ -636,15 +677,20 @@ renderDock = () => {
 
   if (state.issues) {
     buildUnifiedDock(dock);
-    return;
+  } else {
+    dock.dataset.level = 'diff';
+    dock.classList.remove('is-expanded');
+    dock.replaceChildren(state.checking ? buildCheckingUnifiedPill() : buildDiffOnlyPill());
   }
 
-  dock.dataset.level = 'diff';
-  dock.classList.remove('is-expanded');
-  dock.replaceChildren(state.checking ? buildCheckingUnifiedPill() : buildDiffOnlyPill());
+  if (focusedClass) dock.querySelector(`.${focusedClass}`)?.focus({ preventScroll: true });
 };
 
 export function registerDiffControl(control) {
+  if (state.wasDismissed) {
+    control?.onDismiss?.();
+    return () => {};
+  }
   state.diff = control;
   if (!finishUndo) renderDock();
   return function unregister() {
@@ -793,7 +839,9 @@ export default async function show() {
     const results = await preflightPromise;
     if (!results) return;
 
-    if (await hasSettledIssues(results.runChecks)) {
+    const hasIssues = await hasSettledIssues(results.runChecks);
+    state.checking = false;
+    if (hasIssues) {
       await createPreflightNotification(results);
     } else {
       setupLinkCheckListener(results);
