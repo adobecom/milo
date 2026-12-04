@@ -3,6 +3,11 @@ import { loadStyle, loadLink } from '../utils/utils.js';
 // Replaced with true by build.mjs; native ES modules load stylesheet links instead.
 const isBundled = import.meta.standaloneNavBundle === true;
 
+// Settles once the header is in the DOM (or failed to load). Unlike header.onReady,
+// C2 resolves this only after Federal renders, so consumers can decorate gnav elements.
+let resolveGnavRendered;
+export const gnavRendered = new Promise((resolve) => { resolveGnavRendered = resolve; });
+
 const blockConfig = [
   {
     key: 'header',
@@ -210,6 +215,7 @@ export default async function loadBlock(configs, customLib) {
     origin,
     allowedOrigins: [...allowedOrigins, origin],
     onFooterReady: footer?.onReady,
+    onGnavRendered: resolveGnavRendered,
     onFooterError: footer?.onError,
     isEvent: footer?.isEvent,
     ...paramConfigs,
@@ -293,10 +299,13 @@ export default async function loadBlock(configs, customLib) {
             ({ default: init, closeGnavOptions, updateGnavActiveLink } = await import('../blocks/global-navigation/global-navigation.js'));
           }
           await bootstrapBlock(init, gnavConfigs);
+          // C1 init resolves after rendering; C2 resolves gnavRendered itself.
+          if (!isC2Gnav) resolveGnavRendered();
           if (closeGnavOptions) window.closeGnav = closeGnavOptions;
           if (updateGnavActiveLink) window.updateGnavActiveLink = updateGnavActiveLink;
           configBlock.onReady?.();
         } catch (e) {
+          resolveGnavRendered();
           configBlock.onError?.(e);
           window.lana?.log(`${e.message} | gnav-source: ${gnavSource} | href: ${window.location.href}`, {
             clientId: 'feds-milo',
