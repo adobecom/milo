@@ -15,7 +15,8 @@
     z-index: 2;
     pointer-events: none;
 
-    .play-pause-button {
+    .play-pause-button,
+    video[controls] {
       pointer-events: auto;
     }
 

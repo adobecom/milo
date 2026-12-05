@@ -17,6 +17,7 @@ const DEFAULT_LABELS = {
   'carousel description': 'carousel',
   'slide description': 'slide',
 };
+let carouselCount = 0;
 const format = (template, values) => template.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
 
 function visibleCount(variants) {
@@ -78,7 +79,8 @@ export default function init(el) {
   const tabletUp = window.matchMedia(VIEWPORT_QUERIES['mobile-tablet'].tablet);
   const viewport = createTag('div', { class: 'content-carousel-viewport' });
   const track = createTag('div', { class: 'content-carousel-track', role: 'group' });
-  const id = `content-carousel-${crypto.randomUUID()}`;
+  carouselCount += 1;
+  const id = `content-carousel-${carouselCount}`;
   const slides = sections.map((section, i) => {
     const slot = createTag('div', {
       class: 'content-carousel-slide',

@@ -74,20 +74,25 @@ slide labels are announced in visual order instead of an ambiguous range.
   are supported. Child links, form keys and media controls keep their normal behavior.
 - All inputs use the same continuous loop. Mouse, touch and pen dragging share
   one pointer handler (`touch-action: pan-y` leaves vertical page scrolling to
-  the browser); touchpad and wheel scrolling stay native. Original slides are recycled outside the visible area,
+  the browser). A horizontal touchpad or wheel gesture advances one step.
+  The track is not a scroll container: it moves with a CSS transform.
+  Original slides are reassigned grid columns outside the visible area,
   without cloning or moving their DOM nodes. Drag release animates to its
-  destination rather than enabling native snapping mid-gesture. Repeated
-  button presses are queued; direct manipulation interrupts the animation.
-  Reduced motion disables programmatic animation. Mouse clicks retain normal
-  focus behavior and text remains selectable unless a horizontal drag starts.
+  destination. Repeated button presses are queued; direct manipulation
+  interrupts the animation. Reduced motion disables the CSS transition. Mobile
+  uses a longer transition (`--carousel-duration`) because one slide spans nearly
+  the full screen. Both use the shared C2 `--parallax-easing` curve.
+  Mouse clicks retain normal focus behavior and text remains selectable
+  unless a horizontal drag starts.
 - Single-step navigation keeps every window full across the boundary:
   six slides with `show-3` continue 4-5-6, 5-6-1, 6-1-2, then 1-2-3.
   Page navigation keeps the final group incomplete: eight slides with
   `show-3, advance-page` produce 1-3, 4-6, 7-8, then 1-3.
 - Neighboring slides peek into the gutters, without horizontal page overflow.
-  At initial load the start-side peek is hidden; it reveals smoothly on the
-  first navigation and remains visible afterward. RTL mirrors the hidden side.
-  On small rings, the peek area is limited to the spare slide space so the
+  At initial load the start-side gutter is empty; the first slide moves into
+  it on the first forward move and a peek stays visible afterward. A first
+  backward move shows the leading peek immediately. RTL mirrors the hidden side.
+  On small rings, a peek is shown only where a spare slide exists, so the
   same original slide is never needed at both edges simultaneously.
   RTL reverses horizontal movement and arrows, not the authored slide order.
 - A single CSS grid row equalizes slide-section heights to the tallest content,
@@ -95,22 +100,25 @@ slide labels are announced in visual order instead of an ambiguous range.
   to stretch, restyle child internals or align their CTAs.
 - Only the current full-slide group is keyboard/screen-reader accessible.
   Wrapped groups retain their visual reading and keyboard order.
-  Native videos pause when their slide leaves the scrollport; navigation
+  Native videos pause when their slide is hidden; navigation
   does not automatically resume them. Embedded players are not controlled.
 
 ## Shared core
 
-`libs/utils/carousel.js` accepts a grid-based scroll track, its original slide
+`libs/utils/carousel.js` accepts a single-row grid track, its original slide
 wrappers, `onChange` and optional `onPause(video, wasPlaying)` callbacks. The latter
 also runs for already-paused offscreen media to suppress shared autoplay
 handlers without toggling an already-paused control. It returns `next`,
 `previous`, `refresh({ visible, page })`, and `destroy`. The caller owns
 authoring, labels, controls and styles. Quick Actions can use this core
 without adopting the connected-section authoring model.
-The core observes both track and slide sizing and refreshes after layout,
-including when an initially hidden carousel is revealed or its styles arrive.
-If the browser has not updated the scroll range yet, it reapplies the initial
-position on the next frame, without a loading timer or per-frame layout reads.
-For peeking, the caller's CSS maps `--carousel-clip-start` and
-`--carousel-clip-end` to physical sides using the track's `is-clipped` and
-`is-rtl` classes, as shown in this block's stylesheet.
+The scroll-runway design made initial rendering depend on the browser's
+scroll-range readiness, causing intermittent blank carousels. Natural grid
+placement removes that dependency instead of retrying the initial scroll.
+The core does not measure layout to position slides, so the first paint is
+correct even before the block CSS loads. It sets each slide's `grid-column`,
+`--carousel-visible`, `--carousel-offset` (slots) and `--carousel-shift`
+(drag pixels). It toggles `is-animating` and `is-dragging`. The caller's CSS
+turns these into a `translateX` and a transform transition, and mirrors it
+for `:dir(rtl)`, as shown in this block's stylesheet. Because the track is
+transformed, it is a containing block for `position: fixed` descendants.

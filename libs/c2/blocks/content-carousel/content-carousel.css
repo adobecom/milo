@@ -10,55 +10,46 @@
   }
 
   .content-carousel-track {
-    --carousel-end-space: var(--carousel-inset);
+    --carousel-pad: var(--carousel-inset);
+    --carousel-direction: 1;
+
+    /* Mobile moves a full-width slide, so it runs longer. */
+    --carousel-duration: 500ms;
+    --carousel-easing: var(--parallax-easing, cubic-bezier(0.42, 0, 0, 1));
+
+    /* Percentages here and in the grid both resolve to the track width. */
+    --carousel-stride: calc((100% - 2 * var(--carousel-pad) - (var(--carousel-visible, 1) - 1) * var(--carousel-gap)) / var(--carousel-visible, 1) + var(--carousel-gap));
 
     display: grid;
     grid-template-rows: 1fr;
     grid-auto-flow: column;
     grid-auto-columns: calc((100% - (var(--carousel-visible, 1) - 1) * var(--carousel-gap)) / var(--carousel-visible, 1));
     gap: var(--carousel-gap);
-    padding-inline: var(--carousel-inset);
-    scroll-padding-inline: var(--carousel-inset);
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    overflow-anchor: none;
+    padding-inline: var(--carousel-pad);
     touch-action: pan-y pinch-zoom;
-    scrollbar-width: none;
+    transform: translateX(calc(-1 * var(--carousel-direction) * (var(--carousel-offset, 0) * var(--carousel-stride) + var(--carousel-shift, 0%))));
 
-    &::-webkit-scrollbar { display: none; }
+    &:dir(rtl) { --carousel-direction: -1; }
 
-    &.is-clipped {
-      clip-path: inset(0 var(--carousel-clip-end, 0) 0 var(--carousel-clip-start, 0));
-
-      &.is-rtl {
-        clip-path: inset(0 var(--carousel-clip-start, 0) 0 var(--carousel-clip-end, 0));
-      }
-    }
-
-    /* Reserve a scroll runway without cloning any slide content. */
-    &::after {
-      content: '';
-      grid-column: var(--carousel-extent, 1);
-      grid-row: 1;
-      width: calc(100% + var(--carousel-end-space));
-      pointer-events: none;
-    }
+    &.is-animating { transition: transform var(--carousel-duration) var(--carousel-easing); }
 
     &.is-dragging {
       cursor: grabbing;
       user-select: none;
     }
+
+    /* The track moves, so its focus ring is drawn on the viewport. */
+    &:focus-visible { outline: none; }
   }
 
   &.no-peek {
     .content-carousel-viewport { margin-inline: var(--carousel-inset); }
+    .content-carousel-track { --carousel-pad: 0%; }
+  }
 
-    .content-carousel-track {
-      --carousel-end-space: 0%;
-
-      padding-inline: 0;
-      scroll-padding-inline: 0;
-    }
+  .content-carousel-viewport:has(> .content-carousel-track:focus-visible) {
+    outline: 2px solid currentcolor;
+    outline-offset: -3px;
   }
 
   .content-carousel-slide {
@@ -104,8 +95,16 @@
     .content-carousel-next svg { transform: scaleX(-1); }
   }
 
-  :is(.content-carousel-track, .content-carousel-controls button):focus-visible {
+  .content-carousel-controls button:focus-visible {
     outline: 2px solid currentcolor;
     outline-offset: -3px;
   }
+}
+
+@media (width >= 768px) {
+  .content-carousel .content-carousel-track { --carousel-duration: 450ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-carousel .content-carousel-track.is-animating { transition: none; }
 }

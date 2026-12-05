@@ -12,6 +12,12 @@ async function until(predicate, message = () => 'carousel did not reach its expe
 }
 const slots = (block) => [...block.querySelectorAll('.content-carousel-slide')];
 const track = (block) => block.querySelector('.content-carousel-track');
+const frame = (block) => block.querySelector('.content-carousel-viewport').getBoundingClientRect();
+const hits = (block, x) => slots(block).some((slide) => {
+  const rect = slide.getBoundingClientRect();
+  const bounds = frame(block);
+  return rect.left <= x && rect.right >= x && x >= bounds.left && x <= bounds.right;
+});
 async function movement(slide, action) {
   const frames = [];
   const sample = () => frames.push({
@@ -34,9 +40,9 @@ async function movement(slide, action) {
 function expectSmooth(frames, distance) {
   expect(frames.length).to.be.above(5);
   expect(Math.abs(frames.at(-1).x - frames[0].x)).to.be.closeTo(Math.abs(distance), 2);
-  frames.slice(1).forEach((frame, i) => {
-    const dx = frame.x - frames[i].x;
-    const elapsed = frame.time - frames[i].time;
+  frames.slice(1).forEach((sample, i) => {
+    const dx = sample.x - frames[i].x;
+    const elapsed = sample.time - frames[i].time;
     expect(dx * Math.sign(distance)).to.be.at.least(-1);
     expect(Math.abs(dx)).to.be.at.most((Math.abs(distance) * 3 * (elapsed + 20)) / 360 + 2);
   });
@@ -47,7 +53,7 @@ async function at(block, start) {
     const slides = slots(block);
     const viewport = track(block);
     const style = getComputedStyle(viewport);
-    const rect = viewport.getBoundingClientRect();
+    const rect = frame(block);
     const slide = slides[start].getBoundingClientRect();
     const inset = parseFloat(style.paddingInlineStart);
     const visible = Number(style.getPropertyValue('--carousel-visible'));
@@ -174,48 +180,49 @@ describe('Content Carousel', () => {
     expect(block.scrollWidth).to.be.at.most(document.documentElement.clientWidth);
   });
 
-  it('peeks into the gutter and clips to the grid when no-peek is enabled', () => {
+  it('peeks into the gutter and clips to the grid when no-peek is enabled', async () => {
     const block = build('show-3');
     const before = slots(block)[0].getBoundingClientRect().width;
     const fourth = slots(block)[3].getBoundingClientRect();
     expect(fourth.left).to.be.below(window.innerWidth);
     expect(fourth.right).to.be.above(window.innerWidth);
-    expect(getComputedStyle(track(block)).clipPath).to.match(/inset\(/);
     carousel.next();
-    return at(block, 1).then(() => {
-      expect(getComputedStyle(track(block)).clipPath).to.equal('none');
-      block.classList.add('no-peek');
-      carousel.refresh({ visible: 3, page: false });
-      expect(slots(block)[0].getBoundingClientRect().width).to.be.closeTo(before, 1);
-      expect(track(block).getBoundingClientRect().right).to.equal(window.innerWidth - 24);
-      expect(document.documentElement.scrollWidth).to.equal(window.innerWidth);
-    });
+    await at(block, 1);
+    block.classList.add('no-peek');
+    carousel.refresh({ visible: 3, page: false });
+    await at(block, 1);
+    expect(slots(block)[0].getBoundingClientRect().width).to.be.closeTo(before, 1);
+    expect(frame(block).right).to.equal(window.innerWidth - 24);
+    expect(hits(block, window.innerWidth - 4)).to.be.false;
+    expect(document.documentElement.scrollWidth).to.equal(window.innerWidth);
   });
 
-  it('reveals the start-side peek during the first advance and keeps it across refreshes', async () => {
+  it('keeps the start-side gutter empty until the first advance, then keeps it filled', async () => {
     const block = build('show-3');
-    const readStartClip = () => {
-      const clip = getComputedStyle(track(block)).clipPath.match(/inset\(([^)]+)\)/);
-      return clip ? Number(clip[1].split(/\s+/)[3].replace('px', '')) : 0;
-    };
-    const values = [readStartClip()];
-    const running = (async () => {
-      const deadline = performance.now() + 500;
-      while (performance.now() < deadline) {
-        await new Promise(requestAnimationFrame);
-        values.push(readStartClip());
-      }
-    })();
-    carousel.next();
-    await running;
+    expect(hits(block, 4)).to.be.false;
+    expect(hits(block, window.innerWidth - 4)).to.be.true;
+    const frames = await movement(slots(block)[0], carousel.next);
+    expectSmooth(frames, -(slots(block)[0].getBoundingClientRect().width + 16));
     await at(block, 1);
-    expect(values[0]).to.equal(24);
-    expect(values.some((value) => value > 0 && value < 24)).to.be.true;
-    values.slice(1).forEach((value, i) => expect(value).to.be.at.most(values[i] + 0.1));
-    expect(readStartClip()).to.equal(0);
+    expect(hits(block, 4)).to.be.true;
     carousel.refresh({ visible: 2, page: false });
     await at(block, 1);
-    expect(readStartClip()).to.equal(0);
+    expect(hits(block, 4)).to.be.true;
+  });
+
+  it('paints slides in natural order before any carousel geometry is applied', async () => {
+    styles.disabled = true;
+    let block;
+    try {
+      block = build('show-3');
+      expect(slots(block).map((slide) => slide.style.gridColumn))
+        .to.deep.equal(['1', '2', '3', '4', '5', '6', '7', '8']);
+    } finally {
+      styles.disabled = false;
+    }
+    await at(block, 0);
+    carousel.next();
+    await at(block, 1);
   });
 
   it('keeps controls above an authored section background', async () => {
@@ -288,7 +295,6 @@ describe('Content Carousel', () => {
         display: block !important;
         padding-inline: 0 !important;
         column-gap: normal !important;
-        overflow-x: visible !important;
       }
     `;
     document.head.append(pendingStyles);
@@ -303,24 +309,6 @@ describe('Content Carousel', () => {
     expect(slots(block)[0].getBoundingClientRect().width).to.be.closeTo(390 - 48, 1);
     carousel.next();
     await at(block, 1);
-  });
-
-  [390, 1440].forEach((width) => {
-    it(`recovers when the initial scroll range is not ready at ${width}px`, async () => {
-      await setViewport({ width, height: 900 });
-      const pendingStyles = document.createElement('style');
-      pendingStyles.textContent = '.content-carousel-track { overflow: clip !important; }';
-      document.head.append(pendingStyles);
-      let block;
-      try {
-        block = build('show-3');
-      } finally {
-        pendingStyles.remove();
-      }
-      await at(block, 0);
-      carousel.next();
-      await at(block, 1);
-    });
   });
 
   it('restores authored tablet counts inside a Mobile/Desktop-only authoring group', async () => {
@@ -342,31 +330,32 @@ describe('Content Carousel', () => {
   it('hides the RTL start-side peek until the first navigation', async () => {
     document.documentElement.dir = 'rtl';
     const block = build('show-3');
-    const clip = getComputedStyle(track(block)).clipPath;
-    expect(clip).to.match(/^inset\(0px 24px 0px 0px\)$/);
+    expect(hits(block, window.innerWidth - 4)).to.be.false;
+    expect(hits(block, 4)).to.be.true;
     carousel.next();
     await at(block, 1);
-    expect(getComputedStyle(track(block)).clipPath).to.equal('none');
+    expect(hits(block, window.innerWidth - 4)).to.be.true;
     carousel.previous();
     await at(block, 0);
-    expect(getComputedStyle(track(block)).clipPath).to.equal('none');
+    expect(hits(block, window.innerWidth - 4)).to.be.true;
   });
 
-  it('updates inherited direction before keyboard navigation without losing position', async () => {
+  it('follows a direction change before keyboard navigation without losing position', async () => {
     const block = build('show-3');
-    block.style.direction = 'rtl';
+    block.dir = 'rtl';
     track(block).focus();
     await sendKeys({ press: 'Home' });
     await at(block, 0);
-    expect(getComputedStyle(track(block)).clipPath).to.match(/^inset\(0px 24px 0px 0px\)$/);
+    expect(hits(block, window.innerWidth - 4)).to.be.false;
     await sendKeys({ press: 'ArrowLeft' });
     await at(block, 1);
-    expect(track(block).scrollLeft).to.be.below(0);
+    expect(slots(block)[0].getBoundingClientRect().left).to.be.above(window.innerWidth - 24);
 
-    block.style.direction = 'ltr';
+    block.dir = 'ltr';
+    await at(block, 1);
     await sendKeys({ press: 'ArrowRight' });
     await at(block, 2);
-    expect(track(block).scrollLeft).to.be.above(0);
+    expect(slots(block)[1].getBoundingClientRect().right).to.be.below(24);
   });
 
   it('mirrors RTL navigation and page wrapping', async () => {
@@ -378,7 +367,6 @@ describe('Content Carousel', () => {
     track(block).focus();
     await sendKeys({ press: 'ArrowLeft' });
     await at(block, 3);
-    expect(track(block).scrollLeft).to.be.below(0);
     block.querySelector('.content-carousel-next').click();
     await at(block, 6);
     expect(slots(block).filter((slide) => !slide.inert)).to.have.length(2);
@@ -439,20 +427,16 @@ describe('Content Carousel', () => {
     await at(block, 7);
   });
 
-  it('recycles a small ring only outside its clipped viewport', async () => {
+  it('keeps a small ring continuous without duplicating slides in a wide gutter', async () => {
     [...document.querySelectorAll('main > .section')].slice(8).forEach((section) => section.remove());
     document.querySelector('.content-carousel').style.setProperty('--grid-margin-width', '300px');
     const block = build('show-6');
     const slides = slots(block);
     const rects = slides.map((slide) => slide.getBoundingClientRect());
     const stride = rects[0].width + 16;
-    const bounds = track(block).getBoundingClientRect();
-    expect(track(block).contains(document.elementFromPoint(bounds.left + 200, bounds.top + 50)))
-      .to.be.false;
-    expect(track(block).contains(document.elementFromPoint(bounds.left + 260, bounds.top + 50)))
-      .to.be.false;
-    expect(track(block).contains(document.elementFromPoint(bounds.left + 320, bounds.top + 50)))
-      .to.be.true;
+    expect(hits(block, 200)).to.be.false;
+    expect(hits(block, 260)).to.be.false;
+    expect(hits(block, 320)).to.be.true;
     const frames = await movement(slides[0], carousel.previous);
     expectSmooth(frames, stride);
     await at(block, 6);
@@ -576,24 +560,25 @@ describe('Content Carousel', () => {
     await sendMouse({ type: 'move', position: origin });
     await sendMouse({ type: 'down' });
     await sendMouse({ type: 'move', position: [origin[0] - 150, origin[1]] });
-    const position = track(block).scrollLeft;
+    const position = slots(block)[1].getBoundingClientRect().left;
     await wait(250);
-    expect(track(block).scrollLeft).to.be.closeTo(position, 1);
+    expect(slots(block)[1].getBoundingClientRect().left).to.be.closeTo(position, 1);
     await sendMouse({ type: 'up' });
     await at(block, 1);
   });
 
   it('settles an interrupted button animation from the drag position', async () => {
     const block = build('show-3');
-    const viewport = track(block);
-    const stride = slots(block)[0].getBoundingClientRect().width + 16;
+    const inset = frame(block).left + 24;
     carousel.next();
     await wait(80);
-    const rect = viewport.getBoundingClientRect();
+    const rect = frame(block);
     const origin = [rect.left + 200, rect.top + 30].map(Math.round);
     await sendMouse({ type: 'move', position: origin });
     await sendMouse({ type: 'down' });
-    const destination = (Math.round(viewport.scrollLeft / stride) + 1) % slots(block).length;
+    const distances = slots(block)
+      .map((slide) => Math.abs(slide.getBoundingClientRect().left - inset));
+    const destination = (distances.indexOf(Math.min(...distances)) + 1) % slots(block).length;
     await sendMouse({ type: 'move', position: [origin[0] - 150, origin[1]] });
     await sendMouse({ type: 'up' });
     await at(block, destination);
@@ -602,16 +587,25 @@ describe('Content Carousel', () => {
   });
 
   [false, true].forEach((rtl) => {
-    it(`settles native scrolling and wraps in ${rtl ? 'RTL' : 'LTR'}`, async () => {
+    it(`steps once per horizontal wheel gesture in ${rtl ? 'RTL' : 'LTR'}`, async () => {
       if (rtl) document.documentElement.dir = 'rtl';
       const block = build('show-3');
-      const viewport = track(block);
-      const stride = slots(block)[0].getBoundingClientRect().width + 16;
       const direction = rtl ? -1 : 1;
-      viewport.scrollBy({ left: direction * stride * 0.7, behavior: 'instant' });
+      const swipe = (deltaX) => {
+        const event = new WheelEvent('wheel', { deltaX, deltaY: 2, bubbles: true, cancelable: true });
+        slots(block)[1].dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(swipe(direction * 20)).to.be.true;
+      swipe(direction * 20);
+      swipe(direction * 60);
       await at(block, 1);
-      viewport.scrollBy({ left: direction * stride * -2, behavior: 'instant' });
-      await at(block, 7);
+      await wait(250);
+      swipe(direction * -40);
+      await at(block, 0);
+      const vertical = new WheelEvent('wheel', { deltaX: 5, deltaY: 40, bubbles: true, cancelable: true });
+      track(block).dispatchEvent(vertical);
+      expect(vertical.defaultPrevented).to.be.false;
     });
   });
 
@@ -657,6 +651,27 @@ describe('Content Carousel', () => {
     await at(block, 7);
     expect(block.querySelector('[aria-live]').textContent)
       .to.equal('Karte 8 von 8, Karte 1 von 8, Karte 2 von 8');
+  });
+
+  [false, true].forEach((inCarousel) => {
+    it(`keeps native Base Card video controls interactive ${inCarousel ? 'inside' : 'outside'} a carousel`, async () => {
+      let block;
+      if (inCarousel) block = build('show-3');
+      else document.querySelectorAll('.base-card').forEach(initCard);
+      const video = document.createElement('video');
+      video.controls = true;
+      video.style.cssText = 'width: 240px; height: 160px;';
+      document.querySelector('#story-1 .media').replaceChildren(video);
+      const rect = video.getBoundingClientRect();
+      const point = [rect.left + 24, rect.bottom - 20].map(Math.round);
+      expect(document.elementFromPoint(...point)?.tagName).to.equal('VIDEO');
+      await sendMouse({ type: 'move', position: point });
+      await sendMouse({ type: 'down' });
+      await sendMouse({ type: 'move', position: [point[0] + 80, point[1]] });
+      if (inCarousel) expect(track(block).classList.contains('is-dragging')).to.be.false;
+      await sendMouse({ type: 'up' });
+      if (inCarousel) await at(block, 0);
+    });
   });
 
   it('pauses every native video in an offscreen slide, including late-starting media', async () => {
