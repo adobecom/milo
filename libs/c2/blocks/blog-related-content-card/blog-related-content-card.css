@@ -1,0 +1,185 @@
+.blog-related-content-card {
+  box-sizing: border-box;
+  margin-block: var(--s2a-spacing-md);
+
+  /* The article layout already supplies the page gutter. */
+  .blog-article-section & {
+    padding-inline: 0;
+  }
+
+  .related-content-card-label {
+    margin: 0 0 var(--s2a-spacing-lg);
+    color: var(--s2a-color-content-default);
+    font-family: var(--body-font-family);
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+  }
+
+  .related-content-card-link {
+    position: relative;
+    display: flex;
+    box-sizing: border-box;
+
+    /* Figma's card height; no size token. */
+    min-height: 132px;
+    border-radius: var(--s2a-border-radius-sm);
+    background: var(--s2a-color-background-subtle);
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+
+    /* Figma's stroke sits inside the frame, over the image, so it adds no size. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-border-disabled);
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    &:hover::after,
+    &:focus-visible::after {
+      border-color: var(--s2a-color-gray-500);
+    }
+
+    &:focus-visible {
+      outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+      outline-offset: var(--s2a-border-width-md);
+    }
+  }
+
+  /* On phones the image fills what the copy column leaves. */
+  .related-content-card-image {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+
+    picture {
+      position: absolute;
+      inset: 0;
+    }
+
+    picture,
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .related-content-card-copy {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+
+    /* Figma's copy column on phones; no size token. */
+    flex: 0 0 202px;
+    gap: var(--s2a-spacing-2xs);
+    padding: var(--s2a-spacing-md);
+    min-width: 0;
+  }
+
+  .related-content-card-copy:only-child {
+    flex: 1 1 auto;
+  }
+
+  .related-content-card-eyebrow {
+    margin: 0;
+    color: var(--s2a-color-content-default);
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+  }
+
+  &.no-date .related-content-card-eyebrow {
+    display: none;
+  }
+
+  .related-content-card-title {
+    margin: 0;
+    color: var(--s2a-color-content-default);
+    font-family: var(--heading-font-family);
+    font-weight: var(--s2a-font-weight-heading);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-16);
+    letter-spacing: var(--s2a-font-letter-spacing-5xl);
+
+    /* stylelint-disable-next-line value-no-vendor-prefix */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .related-content-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2a-spacing-xs);
+    margin: 0;
+    color: var(--s2a-color-gray-800);
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+  }
+
+  .related-content-card-separator {
+    color: inherit;
+  }
+}
+
+/* gray-400 and gray-800 do not flip with the theme. */
+.dark .blog-related-content-card {
+  .related-content-card-link::after {
+    border-color: var(--s2a-color-gray-600);
+  }
+
+  .related-content-card-meta {
+    color: var(--s2a-color-content-subtle);
+  }
+}
+
+@media (width >= 1024px) {
+  .blog-related-content-card {
+    .related-content-card-label {
+      font-size: var(--s2a-font-size-lg);
+      line-height: var(--s2a-font-line-height-24);
+    }
+
+    /* Figma's image width from M; no size token. */
+    .related-content-card-image {
+      flex: 0 0 116px;
+    }
+
+    .related-content-card-copy {
+      flex: 1 1 auto;
+      padding: var(--s2a-spacing-lg) var(--s2a-spacing-md);
+    }
+
+    .related-content-card-title {
+      line-height: var(--s2a-font-line-height-18);
+    }
+  }
+}
+
+@media (width >= 1280px) {
+  .blog-related-content-card {
+    .related-content-card-label {
+      font-size: var(--s2a-font-size-xl);
+    }
+
+    .related-content-card-copy {
+      padding: var(--s2a-spacing-lg);
+    }
+
+    .related-content-card-title {
+      font-size: var(--s2a-font-size-lg);
+    }
+  }
+}
