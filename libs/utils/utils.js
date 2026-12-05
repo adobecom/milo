@@ -5,6 +5,7 @@ export const isBot = () => BOT_REGEX.test(navigator.userAgent);
 const MILO_TEMPLATES = [
   '404',
   'featured-story',
+  'blog-article',
 ];
 const C1_BLOCKS = [
   'accordion',
@@ -133,6 +134,12 @@ const C2_BLOCKS = [
   'figure-c2',
   'firefly-globe',
   'floating-cta',
+  'blog-ai-summary',
+  'blog-header-c2',
+  'blog-related-content-c2',
+  'blog-side-navigation-c2',
+  'blog-related-content-card',
+  'blog-tag-cta',
   'global-footer',
   'global-navigation',
   'globe-gallery',
