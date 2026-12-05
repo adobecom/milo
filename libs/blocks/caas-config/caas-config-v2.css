@@ -60,6 +60,7 @@ body:has(.caas-config.is-dark) #tagselect-modal-container {
 
 .caas-config {
   --field-max-size: 100%;
+
   color: var(--config-text);
   background: var(--config-background);
   font-family: var(--body-font-family, adobe-clean, sans-serif);
