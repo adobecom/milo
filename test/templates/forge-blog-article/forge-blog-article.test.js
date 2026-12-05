@@ -343,12 +343,15 @@ describe('forge-blog-article template', () => {
     await setViewport(REST);
   });
 
-  it('keeps the related cards at the block height and title lines, its copy centered between 16px sides', () => {
+  it('leaves the related cards to the block: their height, title lines, frame and copy', () => {
     const card = document.querySelector('.forge-blog-related-content .consonant-Card');
     expect(getComputedStyle(card).height).to.equal('80px');
     expect(getComputedStyle(card.querySelector('.consonant-Card-title')).webkitLineClamp).to.equal('3');
+    // The block draws Figma's rail card; the template adds no edge, fill or copy padding.
+    const box = getComputedStyle(card);
     const content = getComputedStyle(card.querySelector('.consonant-Card-content'));
-    expect([content.padding, content.justifyContent]).to.deep.equal(['0px 16px', 'center']);
+    expect([box.borderTopStyle, box.backgroundColor, content.padding])
+      .to.deep.equal(['none', 'rgba(0, 0, 0, 0)', '0px']);
   });
 
   it('draws the takeaways as a card from 1024 only', async () => {

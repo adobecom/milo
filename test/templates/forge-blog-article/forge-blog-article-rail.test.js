@@ -133,7 +133,7 @@ describe('forge-blog-article rail and page end', () => {
     expect(actual).to.deep.equal(expected);
   });
 
-  it('sets the related cards 68px tall with a 60px image and two 14/18 title lines, 40px below the jump box', async () => {
+  it('sets the related cards 68px tall with a 60px image, an inside hairline and two 14/18 title lines, 40px below the jump box', async () => {
     await setViewport({ width: 1440, height: 800 });
     const related = document.querySelector('.forge-blog-related-content');
     const card = related.querySelector('.consonant-Card');
@@ -141,11 +141,13 @@ describe('forge-blog-article rail and page end', () => {
     expect([
       card.getBoundingClientRect().height,
       card.querySelector('.consonant-Card-header').getBoundingClientRect().width,
-      ...pick(card, ['borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor']),
+      ...pick(card, ['borderTopWidth', 'borderTopLeftRadius', 'backgroundColor', 'padding', 'columnGap']),
+      ...pick(card, ['borderTopWidth', 'borderTopStyle', 'borderTopColor'], '::after'),
       getComputedStyle(card.querySelector('.consonant-Card-content')).padding,
       ...pick(title, ['fontWeight', 'fontSize', 'lineHeight', 'webkitLineClamp']),
       getComputedStyle(related).marginBlockStart,
-    ]).to.deep.equal([68, 60, '1px', 'solid', 'rgba(0, 0, 0, 0.08)', '12px', tokenColor('--s2a-color-background-subtle'), '0px 16px', '400', '14px', '18px', '2', '40px']);
+    ]).to.deep.equal([68, 60, '0px', '12px', tokenColor('--s2a-color-background-subtle'), '0px 16px 0px 0px', '16px',
+      '1px', 'solid', 'rgba(0, 0, 0, 0.08)', '0px', '400', '14px', '18px', '2', '40px']);
   });
 
   it('rounds the sheet into the dark Aside that follows the article, and only that one', async () => {

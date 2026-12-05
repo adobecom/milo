@@ -10,11 +10,10 @@
     display: none;
   }
 
+  /* Its type is the rail label's, which the article template gives it and "Jump to section" alike. */
   > [class*="heading-"] {
     margin-block: 0 var(--s2a-spacing-md);
     margin-inline: 0;
-    font-weight: var(--s2a-font-weight-label);
-    text-transform: uppercase;
   }
 
   .consonant-Wrapper,
@@ -45,22 +44,59 @@
   }
 }
 
-/* CaaS horizontal cards; the same selector as when nested, so specificity holds. */
-.forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card {
+/* CaaS horizontal cards, drawn as Figma's rail card. The block's class twice outranks the article
+   template's `main` rules for these cards and CaaS's own focus ring. */
+.forge-blog-related-content.forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card {
+  position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s2a-spacing-md);
   width: 100%;
   min-width: 0;
 
   /* Figma's card height. */
   height: var(--forge-blog-related-card-height);
   margin: 0;
-  padding: 0;
+  padding-block: 0;
+  padding-inline: 0 var(--s2a-spacing-md);
   overflow: hidden;
-  border: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
+  border: 0;
   border-radius: var(--s2a-border-radius-sm);
-  background: var(--s2a-color-background-default);
+  background-color: var(--s2a-color-background-subtle);
+
+  /* Figma's stroke sits inside the card, over the image, so it adds no size. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-08);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* Figma draws no hover; this is the authored related card's. */
+  &:hover::after,
+  &:has(.consonant-LinkBlocker:focus-visible)::after {
+    border-color: var(--s2a-color-gray-500);
+  }
+
+  /* CaaS's link covers the card. Its ring goes on the card, inside it: the side navigation and
+     CaaS's wrapper clip anything drawn outside the cards. */
+  &:has(.consonant-LinkBlocker:focus-visible) {
+    outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+    outline-offset: calc(-1 * var(--s2a-border-width-md));
+  }
+
+  .consonant-LinkBlocker:focus {
+    border: 0;
+    outline: 0;
+  }
 
   .consonant-Card-header {
+    flex: none;
+
     /* Figma's thumbnail width; no size token. */
     width: 60px;
     min-width: 60px;
@@ -71,10 +107,13 @@
 
   .consonant-Card-content {
     box-sizing: border-box;
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    justify-content: center;
     min-width: 0;
     width: auto;
-    padding: var(--s2a-spacing-xs) var(--s2a-spacing-md);
+    padding: 0;
   }
 
   .consonant-Card-title {
@@ -82,9 +121,11 @@
     margin: 0;
     overflow: hidden;
     color: var(--s2a-color-content-default);
+    font-family: var(--body-font-family);
     font-size: var(--s2a-font-size-sm);
     font-weight: var(--s2a-font-weight-body);
     line-height: var(--s2a-font-line-height-18);
+    text-overflow: ellipsis;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }

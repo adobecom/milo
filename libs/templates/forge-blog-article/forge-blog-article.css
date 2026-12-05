@@ -39,8 +39,6 @@ main {
   --forge-blog-heading-space-below: var(--s2a-spacing-md);
   --forge-blog-section-space: var(--s2a-spacing-3xl);
   --forge-blog-end-spacing: var(--s2a-spacing-lg);
-  --forge-blog-card-radius: var(--s2a-border-radius-sm);
-  --forge-blog-card-padding: 0 var(--s2a-spacing-md);
   --forge-blog-hairline-color: var(--s2a-color-transparent-black-08);
   --forge-blog-toggle-fill: var(--s2a-color-transparent-black-04);
 
@@ -550,25 +548,6 @@ main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
 main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > :nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])):not(.content),
 main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > .content:nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])) > :last-child {
   margin-block-end: 0;
-}
-
-/* The rail's related cards: a subtle card with a hairline edge, its image flush left. */
-main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card {
-  border: var(--s2a-border-width-sm) solid var(--forge-blog-hairline-color);
-  border-radius: var(--forge-blog-card-radius);
-  background-color: var(--s2a-color-background-subtle);
-}
-
-main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card .consonant-Card-content {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: var(--forge-blog-card-padding);
-}
-
-main .forge-blog-related-content .consonant-CardsGrid .consonant-Card.horizontal-card .consonant-Card-header {
-  height: auto;
-  align-self: stretch;
 }
 
 /* figure-c2 caps a tall image's height but keeps its width, which stretches the picture
