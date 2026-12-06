@@ -127,7 +127,7 @@ describe('C2 promo', () => {
 
   it('pads the next section by the part of the parallax promo below the seam', async () => {
     document.body.innerHTML = `
-      <style>.section { position: relative; } .promo.parallax { position: absolute; inset-block-start: -32px; } .next { padding-block-start: 40px; }</style>
+      <style>.section { position: relative; } .promo.parallax { position: absolute; inset-block-start: -32px; } .next { padding-block-start: 40px; } .next.tall { padding-block-start: 1000px; }</style>
       <div class="section"><div class="promo parallax"><div><div><h2>Promo</h2><p style="block-size: 200px">Copy</p></div></div></div></div>
       <div class="section next"><p>Next</p></div>`;
     const block = document.querySelector('.promo');
@@ -141,6 +141,13 @@ describe('C2 promo', () => {
     block.querySelector('p').style.blockSize = '100px';
     await waitFor(clears);
     expect(clears()).to.be.true;
+
+    // Bigger authored padding is kept
+    next.classList.add('tall');
+    block.querySelector('p').style.blockSize = '150px';
+    await waitFor(() => !next.style.paddingBlockStart);
+    expect(next.style.paddingBlockStart).to.equal('');
+    expect(getComputedStyle(next).paddingBlockStart).to.equal('1000px');
   });
 
   it('stops the countdown when the block is removed', async () => {

@@ -24,10 +24,10 @@ export function splitDuration(ms) {
 // pending (before start) hides the timer; remaining always counts to the range end
 export function getCountdownState(now, ranges) {
   const range = ranges.find(({ end }) => now < end);
-  if (!range) return { status: 'ended', range: null, remaining: 0, parts: splitDuration(0) };
+  if (!range) return { status: 'ended', remaining: 0, parts: splitDuration(0) };
   const status = now < range.start ? 'pending' : 'running';
   const remaining = range.end - now;
-  return { status, range, remaining, parts: splitDuration(remaining) };
+  return { status, remaining, parts: splitDuration(remaining) };
 }
 
 // ?instant= shifts the clock to preview scheduled states
@@ -77,6 +77,5 @@ export default function createCountdown(ranges) {
       if (state) listener(state);
       return () => listeners.delete(listener);
     },
-    getState: () => state ?? getCountdownState(now(), ranges),
   };
 }

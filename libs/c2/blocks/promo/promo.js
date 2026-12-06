@@ -141,15 +141,17 @@ function watchParallax(el) {
   window.addEventListener('resize', update, { passive: true });
 }
 
-// The promo overlays the next section, so pad that section by the part of the promo below the seam
+// The promo overlays the next section, so pad that section by the part of the promo below the seam,
+// unless its authored padding is already bigger
 function clearNextSection(el) {
   const section = el.closest('.section');
   const next = section?.nextElementSibling;
   if (!next) return;
   new ResizeObserver(([entry]) => {
-    const height = entry.borderBoxSize[0].blockSize + el.offsetTop - section.offsetHeight;
-    if (height > 0) next.style.paddingBlockStart = `${height}px`;
-    else next.style.removeProperty('padding-block-start');
+    const overlap = entry.borderBoxSize[0].blockSize + el.offsetTop - section.offsetHeight;
+    next.style.removeProperty('padding-block-start');
+    const authored = parseFloat(getComputedStyle(next).paddingBlockStart);
+    if (overlap > authored) next.style.paddingBlockStart = `${overlap}px`;
   }).observe(el);
 }
 
