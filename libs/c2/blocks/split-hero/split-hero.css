@@ -216,8 +216,6 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
     gap: var(--s2a-spacing-sm);
     position: relative;
 
-    > p,
-    .mas-description,
     .mas-short-description {
       font-size: var(--s2a-typography-font-size-body-sm);
       line-height: var(--s2a-typography-line-height-body-sm);
