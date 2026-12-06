@@ -12,7 +12,7 @@ const nextId = (prefix) => {
 };
 
 function decorateHeading(heading, nodesBefore) {
-  heading.id = nextId('promo-heading');
+  heading.id ||= nextId('promo-heading');
   const picture = heading.querySelector('picture')
     ?? nodesBefore.map((node) => (node.matches('picture') ? node : node.querySelector('picture')))
       .find(Boolean);
@@ -89,16 +89,23 @@ async function startCountdown(el, state, ranges) {
     if (live) card.append(live);
     return addTimer(main, countdown, labels);
   });
-  const hasLive = views.some(({ live }) => live);
+  let wasConnected = false;
   countdown.subscribe(({ status }) => {
+    // Stop once the block is removed from the page
+    if (el.isConnected) wasConnected = true;
+    else if (wasConnected) {
+      countdown.stop();
+      return;
+    }
     el.classList.toggle('has-timer', status === 'running');
-    el.classList.toggle('is-live', status === 'ended' && hasLive);
+    // Per card, since viewports without live content keep their main content
+    views.forEach(({ card, live }) => card.classList.toggle('is-live', status === 'ended' && !!live));
   });
   countdown.start();
 }
 
 function parseDates(dates) {
-  const ranges = parseRanges(dates ?? '');
+  const ranges = parseRanges(dates);
   if (!ranges) {
     window.lana?.log(`Invalid promo countdown: ${dates}`, { tags: 'promo', severity: 'warning' });
   }
@@ -109,10 +116,11 @@ function parseDates(dates) {
 // instead of adding the C1 timer; these dates win over page sources.
 function watchMasCountdown(el, state) {
   const applyMasDates = (dates) => {
-    if (dates === state.masDates) return;
-    state.masDates = dates;
+    if (!dates || dates === state.masDates) return;
     const ranges = parseDates(dates);
-    if (ranges) startCountdown(el, state, ranges);
+    if (!ranges) return;
+    state.masDates = dates;
+    startCountdown(el, state, ranges);
   };
   el.addEventListener('milo:mas-countdown', ({ detail: { dates } }) => applyMasDates(dates));
   // Fields inside the block load before its init, so their event has usually fired already
@@ -122,20 +130,39 @@ function watchMasCountdown(el, state) {
 
 function watchParallax(el) {
   if (!el.classList.contains('parallax')) return;
-  // Sections are hidden while decorating, so measure on the first scroll.
-  window.addEventListener('scroll', () => {
-    const top = el.getBoundingClientRect().top + window.scrollY;
+  const update = () => {
+    // Layout position, so the parallax translate doesn't move the measurement
+    let top = 0;
+    for (let node = el; node; node = node.offsetParent) top += node.offsetTop;
     el.classList.toggle('below-fold', top > window.innerHeight);
-  }, { once: true, passive: true });
+  };
+  // Sections are hidden while decorating, so measure on the first scroll, then on resize
+  window.addEventListener('scroll', update, { once: true, passive: true });
+  window.addEventListener('resize', update, { passive: true });
+}
+
+// The promo overlays the next section, so pad that section by the part of the promo below the seam
+function clearNextSection(el) {
+  const section = el.closest('.section');
+  const next = section?.nextElementSibling;
+  if (!next) return;
+  new ResizeObserver(([entry]) => {
+    const height = entry.borderBoxSize[0].blockSize + el.offsetTop - section.offsetHeight;
+    if (height > 0) next.style.paddingBlockStart = `${height}px`;
+    else next.style.removeProperty('padding-block-start');
+  }).observe(el);
 }
 
 export default async function init(el) {
   const state = { views: [], timers: [], countdown: null, masDates: null };
   decorateViewportContent(el, (block) => decorate(block, state));
   watchParallax(el);
+  if (el.classList.contains('parallax')) clearNextSection(el);
   watchMasCountdown(el, state);
   if (!el.classList.contains('countdown-timer')) return;
-  const { default: getCountdownDates } = await import('../../utils/countdown-dates.js');
-  const ranges = parseDates(getCountdownDates());
+  const { getCountdownDates } = await import('../../../features/personalization/promo-utils.js');
+  const dates = getCountdownDates();
+  if (!dates) return;
+  const ranges = parseDates(dates);
   if (ranges && !state.masDates) await startCountdown(el, state, ranges);
 }

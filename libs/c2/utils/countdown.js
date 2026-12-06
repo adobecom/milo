@@ -3,16 +3,13 @@ const UNITS = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
 // Parsed exactly like the C1 countdown timer: dates without an offset use the visitor's local time
 export const parseDate = (text = '') => Date.parse(text.trim());
 
-// "end" or "start, end[, start, end…]" with ranges in chronological order
+// "start, end[, start, end…]" like the C1 countdown timer, which also accepts ranges in any order
 export function parseRanges(text = '') {
   const dates = text.split(',').map(parseDate);
-  if (dates.some(Number.isNaN)) return null;
-  if (dates.length === 1) return [{ start: -Infinity, end: dates[0] }];
-  if (dates.length % 2) return null;
+  if (dates.some(Number.isNaN) || dates.length % 2) return null;
   const ranges = [];
   for (let i = 0; i < dates.length; i += 2) ranges.push({ start: dates[i], end: dates[i + 1] });
-  const isOrdered = ({ start, end }, i) => start < end && (!i || start >= ranges[i - 1].end);
-  return ranges.every(isOrdered) ? ranges : null;
+  return ranges.sort((a, b) => a.start - b.start);
 }
 
 export function splitDuration(ms) {
@@ -24,12 +21,12 @@ export function splitDuration(ms) {
   });
 }
 
-// remaining counts down to the next status change: the range start if pending, its end if running
+// pending (before start) hides the timer; remaining always counts to the range end
 export function getCountdownState(now, ranges) {
   const range = ranges.find(({ end }) => now < end);
   if (!range) return { status: 'ended', range: null, remaining: 0, parts: splitDuration(0) };
   const status = now < range.start ? 'pending' : 'running';
-  const remaining = (status === 'pending' ? range.start : range.end) - now;
+  const remaining = range.end - now;
   return { status, range, remaining, parts: splitDuration(remaining) };
 }
 
@@ -56,6 +53,8 @@ export default function createCountdown(ranges) {
   function tick() {
     state = getCountdownState(now(), ranges);
     listeners.forEach((listener) => listener(state));
+    // A listener may have stopped the countdown
+    if (!controller) return;
     if (state.status === 'ended') stop();
     // Tick just after the displayed second changes so early or late timers never skip a digit
     else if (!document.hidden) timeout = setTimeout(tick, (state.remaining % 1000) + 10);

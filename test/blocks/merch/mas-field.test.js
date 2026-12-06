@@ -1261,9 +1261,10 @@ describe('mas-field', () => {
         expect(timer).to.exist;
       });
 
-      it('sends the dates to the block instead of adding the C1 timer on C2 pages', async () => {
+      it('sends the dates to a C2 promo block instead of adding the C1 timer', async () => {
         document.head.innerHTML = '<meta name="foundation" content="c2">';
         const container = document.createElement('div');
+        container.classList.add('promo');
         const mf = buildCountdownField();
         container.append(mf);
         document.body.append(container);
@@ -1278,6 +1279,24 @@ describe('mas-field', () => {
         expect(mf.dataset.countdownDates).to.equal(dates);
         expect([...mf.querySelectorAll('a')].some((a) => a.textContent.trim() === 'countdown-timer')).to.be.false;
         expect(container.querySelector('.countdown-timer')).to.not.exist;
+      });
+
+      it('adds the C1 timer in other C2 blocks', async () => {
+        document.head.innerHTML = '<meta name="foundation" content="c2">';
+        const container = document.createElement('div');
+        const mf = buildCountdownField();
+        container.append(mf);
+        document.body.append(container);
+        let dates;
+        container.addEventListener('milo:mas-countdown', ({ detail }) => { ({ dates } = detail); });
+
+        mf.dispatchEvent(new CustomEvent('mas:ready', { bubbles: true, composed: true }));
+        const timer = await waitFor(() => container.querySelector('.timer-label'));
+        document.head.innerHTML = '';
+
+        expect(timer).to.exist;
+        expect(dates).to.be.undefined;
+        expect(mf.dataset.countdownDates).to.be.undefined;
       });
 
       it('keeps the sentinel link when the resolved fragment has no cdtStart/cdtEnd', async () => {

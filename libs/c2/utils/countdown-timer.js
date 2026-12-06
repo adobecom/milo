@@ -1,12 +1,12 @@
 import { createTag, getConfig } from '../../utils/utils.js';
 
-// Same unit placeholders as the C1 countdown timer, plus seconds
-const UNIT_KEYS = { day: 'cdt-days', hour: 'cdt-hours', minute: 'cdt-mins', second: 'cdt-secs' };
+// Same placeholders as the C1 countdown timer, plus seconds
+const LABEL_KEYS = { endsIn: 'cdt-ends-in', day: 'cdt-days', hour: 'cdt-hours', minute: 'cdt-mins', second: 'cdt-secs' };
 
 export async function getCountdownLabels() {
   const { replaceKeyArray } = await import('../../features/placeholders.js');
-  const labels = await replaceKeyArray(Object.values(UNIT_KEYS), getConfig());
-  return Object.fromEntries(Object.keys(UNIT_KEYS).map((unit, i) => [unit, labels[i]]));
+  const labels = await replaceKeyArray(Object.values(LABEL_KEYS), getConfig());
+  return Object.fromEntries(Object.keys(LABEL_KEYS).map((key, i) => [key, labels[i]]));
 }
 
 // Default DD:HH:MM:SS display for a countdown from ./countdown.js; blocks can render their own
@@ -34,7 +34,8 @@ export default function createCountdownTimer(countdown, labels, className = 'cou
       }
       [...text].forEach((digit, d) => { values[i].children[d].textContent = digit; });
     });
-    label.textContent = parts.map(({ unit, value }) => `${value} ${labels[unit]}`).join(' ');
+    const units = parts.map(({ unit, value }) => `${value} ${labels[unit]}`);
+    label.textContent = [labels.endsIn, ...units].filter(Boolean).join(' ');
   };
 
   return { el, destroy: countdown.subscribe(render) };

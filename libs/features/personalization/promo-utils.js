@@ -1,4 +1,4 @@
-import { getMetadata, getConfig } from '../../utils/utils.js';
+import { getMetadata, getConfig, getMepEnablement } from '../../utils/utils.js';
 
 const GMTStringToLocalDate = (gmtString) => new Date(`${gmtString}+00:00`);
 
@@ -65,4 +65,14 @@ export default function getPromoManifests(manifestNames, searchParams) {
     searchParams,
   );
   return [...promoManifests, ...globalPromoManifests];
+}
+
+// Countdown dates shared by the C1 and C2 countdown timers: the last active MEP promo
+// with cdtStart/cdtEnd wins, otherwise the countdown-timer page metadata
+export function getCountdownDates() {
+  const { searchParams } = new URL(window.location.href);
+  const manifests = getPromoManifests(getMepEnablement('manifestnames', 'promo'), searchParams);
+  const { event } = manifests.findLast(({ disabled, event: e }) => !disabled
+    && e.cdtStart && e.cdtEnd) ?? {};
+  return event ? `${event.cdtStart},${event.cdtEnd}` : getMetadata('countdown-timer');
 }

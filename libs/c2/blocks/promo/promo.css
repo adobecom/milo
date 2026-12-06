@@ -1,10 +1,14 @@
 .promo {
   --promo-background: var(--s2a-color-gray-75);
   --promo-callout-background: var(--s2a-color-transparent-black-04);
+  --promo-callout-border: var(--s2a-border-width-md);
+  --promo-copy-max-width: 395px;
   --promo-logo-height: 18px;
+  --promo-overlap: var(--s2a-spacing-xl);
+  --promo-parallax-rise: var(--s2a-spacing-80);
+  --promo-parallax-range: 240px;
 
   box-sizing: border-box;
-  inline-size: 100%;
   max-inline-size: var(--grid-max-width-default);
   margin-inline: auto;
   padding-inline: var(--s2a-spacing-xs);
@@ -13,7 +17,9 @@
   .dark & {
     --promo-background: var(--s2a-color-gray-900);
     --promo-callout-background: var(--s2a-color-transparent-white-04);
+  }
 
+  &.dark {
     background-color: transparent;
   }
 
@@ -22,7 +28,6 @@
     padding: var(--s2a-spacing-3xl) var(--s2a-spacing-lg);
     border-radius: var(--s2a-border-radius-xl);
     background-color: var(--promo-background);
-    animation: promo-load-in 500ms var(--parallax-easing) both;
   }
 
   .promo-content {
@@ -33,8 +38,9 @@
     text-align: center;
   }
 
-  &:not(.is-live) .promo-content.live,
-  &.is-live .promo-content:not(.live) {
+  /* Per card, since a viewport without live content keeps its main content */
+  .promo-card:not(.is-live) .promo-content.live,
+  .promo-card.is-live .promo-content:not(.live) {
     display: none;
   }
 
@@ -76,62 +82,68 @@
   .promo-timer {
     display: none;
     white-space: nowrap;
+
+    .countdown-digits {
+      display: flex;
+      gap: var(--s2a-spacing-3xs);
+    }
+
+    /* The heading font has no tabular figures, so give each digit a fixed slot to stop the timer jittering */
+    .countdown-value {
+      display: flex;
+    }
+
+    .countdown-digit {
+      inline-size: 1ch;
+      text-align: center;
+    }
   }
 
   &.has-timer .promo-timer {
     display: block;
     padding-block-start: var(--s2a-spacing-xs);
   }
-
-  .promo-timer .countdown-digits {
-    display: flex;
-    gap: var(--s2a-spacing-3xs);
-  }
-
-  /* The heading font has no tabular figures, so give each digit a fixed slot to stop the timer jittering */
-  .promo-timer .countdown-value {
-    display: flex;
-  }
-
-  .promo-timer .countdown-digit {
-    inline-size: 1ch;
-    text-align: center;
-  }
 }
 
-.section:has(> .promo.parallax) {
+/* Sits over the seam between the sections around it; promo.js pads the next section to clear it.
+   The doubled class outranks the styles.css z-index: 1 on sections before a garage-door section,
+   which would otherwise tie and let the next section paint over the promo. */
+.section.section:has(> .promo.parallax) {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .promo.parallax {
   position: absolute;
   inset-inline: 0;
-  inset-block-start: calc(-1 * var(--s2a-spacing-xl));
+  inset-block-start: calc(-1 * var(--promo-overlap));
 }
 
-/* Rises faster than the page as it scrolls. A promo below the fold on load
-   (.below-fold, set in promo.js) rises as it scrolls into view. */
-@supports (animation-timeline: view()) {
-  /* stylelint-disable property-no-unknown */
-  @media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
+  .promo .promo-card {
+    animation: promo-load-in 500ms var(--parallax-easing) both;
+  }
+
+  /* Rises faster than the page as it scrolls. A promo below the fold on load
+     (.below-fold, set in promo.js) rises as it scrolls into view. */
+  @supports (animation-timeline: view()) {
+    /* stylelint-disable property-no-unknown */
     .promo.parallax {
       animation: promo-parallax var(--parallax-easing) both;
       animation-timeline: scroll(root block);
-      animation-range: 0 240px;
+      animation-range: 0 var(--promo-parallax-range);
 
       &.below-fold {
         animation-timeline: view();
-        animation-range: cover 0% cover 240px;
+        animation-range: cover 0% cover var(--promo-parallax-range);
       }
     }
+    /* stylelint-enable property-no-unknown */
   }
+}
 
-  @keyframes promo-parallax {
-    from { translate: 0 0; }
-    to { translate: 0 calc(-1 * var(--s2a-spacing-80)); }
-  }
-  /* stylelint-enable property-no-unknown */
+@keyframes promo-parallax {
+  to { translate: 0 calc(-1 * var(--promo-parallax-rise)); }
 }
 
 @media (width >= 768px) {
@@ -143,8 +155,6 @@
     }
 
     .promo-callout {
-      --promo-callout-border: var(--s2a-border-width-md);
-
       flex-direction: row;
       gap: var(--s2a-spacing-2xl);
 
@@ -159,7 +169,7 @@
 
       > :not(.promo-actions) {
         /* Figma copy width; stops the pill from squeezing the heading */
-        max-inline-size: 395px;
+        max-inline-size: var(--promo-copy-max-width);
       }
     }
 
@@ -199,12 +209,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .promo .promo-card {
-    animation: none;
-  }
-}
-
 @keyframes promo-load-in {
-  from { transform: translateY(var(--s2a-spacing-xl)); }
+  from { translate: 0 var(--s2a-spacing-xl); }
 }

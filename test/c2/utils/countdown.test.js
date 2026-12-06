@@ -11,7 +11,7 @@ import createCountdownTimer from '../../../libs/c2/utils/countdown-timer.js';
 const START = Date.parse('2026-11-01T00:00:00Z');
 const END = Date.parse('2026-11-02T01:01:01Z');
 const FAKE = ['Date', 'setTimeout', 'clearTimeout'];
-const LABELS = { day: 'days', hour: 'hours', minute: 'mins', second: 'secs' };
+const LABELS = { endsIn: 'Ends in', day: 'days', hour: 'hours', minute: 'mins', second: 'secs' };
 
 describe('countdown helper', () => {
   let clock;
@@ -31,22 +31,15 @@ describe('countdown helper', () => {
   });
 
   describe('parseRanges', () => {
-    it('treats a single date as the end date', () => {
-      expect(parseRanges('2026-11-02T01:01:01Z')).to.deep.equal([{ start: -Infinity, end: END }]);
+    it('parses several ranges and sorts them by start date', () => {
+      const nextRange = { start: Date.parse('2026-11-03T00:00:00Z'), end: Date.parse('2026-11-04T00:00:00Z') };
+      expect(parseRanges('2026-11-03T00:00:00Z, 2026-11-04T00:00:00Z, 2026-11-01T00:00:00Z, 2026-11-02T01:01:01Z'))
+        .to.deep.equal([{ start: START, end: END }, nextRange]);
     });
 
-    it('parses several ranges in order', () => {
-      expect(parseRanges('2026-11-01T00:00:00Z, 2026-11-02T01:01:01Z, 2026-11-03, 2026-11-04'))
-        .to.deep.equal([
-          { start: START, end: END },
-          { start: Date.parse('2026-11-03T00:00:00Z'), end: Date.parse('2026-11-04T00:00:00Z') },
-        ]);
-    });
-
-    it('rejects invalid, reversed, overlapping or unpaired dates', () => {
+    it('rejects invalid or unpaired dates like the C1 countdown timer', () => {
       expect(parseRanges('soon')).to.be.null;
-      expect(parseRanges('2026-11-02, 2026-11-01')).to.be.null;
-      expect(parseRanges('2026-11-01, 2026-11-03, 2026-11-02, 2026-11-04')).to.be.null;
+      expect(parseRanges('2026-11-02T01:01:01Z')).to.be.null;
       expect(parseRanges('2026-11-01, 2026-11-02, 2026-11-03')).to.be.null;
     });
   });
@@ -56,14 +49,14 @@ describe('countdown helper', () => {
     expect(splitDuration(-5000).every(({ value }) => value === 0)).to.be.true;
   });
 
-  it('reports time to the next status change across ranges', () => {
+  it('reports status and time to the range end across ranges', () => {
     const ranges = [
       { start: START, end: START + 10000 },
       { start: START + 20000, end: START + 30000 },
     ];
-    expect(getCountdownState(START - 2000, ranges)).to.include({ status: 'pending', remaining: 2000 });
+    expect(getCountdownState(START - 2000, ranges)).to.include({ status: 'pending', remaining: 12000 });
     expect(getCountdownState(START + 4000, ranges)).to.include({ status: 'running', remaining: 6000 });
-    expect(getCountdownState(START + 15000, ranges)).to.include({ status: 'pending', remaining: 5000 });
+    expect(getCountdownState(START + 15000, ranges)).to.include({ status: 'pending', remaining: 15000 });
     expect(getCountdownState(START + 30000, ranges)).to.include({ status: 'ended', remaining: 0 });
   });
 
@@ -76,7 +69,7 @@ describe('countdown helper', () => {
     const seconds = () => listener.lastCall.args[0].parts.at(-1).value;
 
     clock.tick(510);
-    expect(listener.lastCall.args[0]).to.include({ status: 'pending', remaining: 990 });
+    expect(listener.lastCall.args[0]).to.include({ status: 'pending', remaining: 2990 });
     clock.tick(1000);
     expect(listener.lastCall.args[0].status).to.equal('running');
     expect(seconds()).to.equal(1);
@@ -85,6 +78,14 @@ describe('countdown helper', () => {
     clock.tick(1000);
     expect(listener.lastCall.args[0].status).to.equal('ended');
     expect(listener.callCount).to.equal(5);
+    expect(clock.countTimers()).to.equal(0);
+  });
+
+  it('stays stopped when a listener stops it', () => {
+    clock = sinon.useFakeTimers({ now: START, toFake: FAKE });
+    const countdown = createCountdown([{ start: START, end: END }]);
+    countdown.subscribe(() => countdown.stop());
+    countdown.start();
     expect(clock.countTimers()).to.equal(0);
   });
 
@@ -121,7 +122,7 @@ describe('countdown helper', () => {
     expect(first.getAttribute('role')).to.equal('timer');
     expect(first.querySelector('.countdown-digits').hasAttribute('dir')).to.be.false;
     expect(first.querySelector('.countdown-digits').textContent).to.equal('01:01:01:01');
-    expect(first.querySelector('.sr-only').textContent).to.equal('1 days 1 hours 1 mins 1 secs');
+    expect(first.querySelector('.sr-only').textContent).to.equal('Ends in 1 days 1 hours 1 mins 1 secs');
     expect(second.className).to.equal('custom');
 
     timers[1].destroy();
