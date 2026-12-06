@@ -18,7 +18,7 @@ Two rows, read by position. The left cell is merged down across both rows and sp
 - **media-bg**: image, video, or a CSS color/gradient as plain text. It fills the media area.
 - **media**: optional image or video, centered over the media-bg. It is the last cell of the second row.
 
-The media comes before the media-bg in the DOM, so keyboard focus reaches the media first. A video media-bg keeps its pause button above the media, and `media-v-end` moves that button to the top left.
+The media comes before the media-bg in the DOM, so keyboard focus reaches the media first. A video media-bg keeps its pause button above the media, and `media-v-end` and the bleeding variants move that button to the top left.
 
 Empty cells render nothing.
 
@@ -26,8 +26,10 @@ Empty cells render nothing.
 
 - `short`: from 900px, the block is at least 600px tall instead of 820px. It still grows with its content.
 - `content-sm`, `content-md`, `content-lg`: the content takes 4, 5, or 6 columns; the media area takes the rest after a 1-column gap. `content-md` is the default.
-- `media-bg-full-height`: from 900px, the media-bg runs from the top of the screen, behind the nav, to the bottom of the block, and to the edge of the block's grid. The media stays below the nav. The media-bg has square corners at every viewport; without this variant (or `media-bg-full-width`) it has rounded corners.
+- `media-bg-full-height`: from 900px, the media-bg runs from the top of the screen, behind the nav, to the bottom of the block, and to the edge of the block's grid. The media stays below the nav.
 - `media-bg-full-width`: like `media-bg-full-height`, but the media-bg always runs to the right edge of the screen.
+- `media-bg-bleeding-right`: the media-bg runs past the right edge of the screen. Add `glassy` for a framed product shot.
+- `media-bg-bleeding-bottom-right`: like `media-bg-bleeding-right`, and also past the bottom of the block.
 - `media-md`, `media-lg`, `media-xl`, `media-full`: the media is 33% (`media-md`, the default, same as no variant), 50%, 75%, or 100% of the media area wide, and at least 250px (never wider than the media area). The media never grows the media area: a media taller than the area scales down to fit it and stays against the edge set by its placement variants.
 - `media-v-start`, `media-v-end`, `media-h-start`, `media-h-end`: place the media at the start or end of the media-bg, vertically or horizontally. Combine one of each for a corner. The media is centered on any axis without a variant.
 - `headline-wrap-balance`, `headline-wrap-pretty`, `subcopy-wrap-balance`, `subcopy-wrap-pretty`: set `text-wrap` on the heading or the subcopy (the paragraphs of the text cell other than the eyebrow). Without them the heading balances and the subcopy is pretty.

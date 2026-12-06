@@ -272,6 +272,30 @@ describe('hero-c2', () => {
       expect(await placement('media-v-end media-h-start')).to.deep.equal(['end', 'start']);
     });
 
+    it('pins the media image to the start edge and mirrors it in RTL', async () => {
+      await setViewport({ width: 1280, height: 800 });
+      const position = async () => {
+        const block = await build('media-h-start', row(COPY, IMAGE), row('', IMAGE));
+        return getComputedStyle(block.querySelector('.hero-c2-media img')).objectPosition;
+      };
+      expect(await position()).to.equal('0% 50%');
+      document.documentElement.dir = 'rtl';
+      const rtl = await position();
+      document.documentElement.removeAttribute('dir');
+      expect(rtl).to.equal('100% 50%');
+    });
+
+    it('bleeds the media-bg off the right edge, and off the bottom for bleeding-bottom-right', async () => {
+      await setViewport({ width: 1280, height: 800 });
+      const right = await build('media-bg-bleeding-right', row(COPY, IMAGE));
+      expect(right.querySelector('.hero-c2-media-area').getBoundingClientRect().width).to.equal(1060);
+      expect(right.querySelector('.hero-c2-media-bg').getBoundingClientRect().right).to.be.above(window.innerWidth);
+      const bottom = await build('media-bg-bleeding-bottom-right', row(COPY, IMAGE));
+      const overflow = bottom.querySelector('.hero-c2-media-bg').getBoundingClientRect().bottom
+        - bottom.getBoundingClientRect().bottom;
+      expect(Math.round(overflow)).to.equal(24);
+    });
+
     it('frames the background only in the glassy variant', async () => {
       await setViewport({ width: 1280, height: 800 });
       const shadow = async (classes) => {
@@ -287,15 +311,15 @@ describe('hero-c2', () => {
       const glass = async () => {
         const block = await build('glassy', row(COPY, IMAGE));
         const style = getComputedStyle(block.querySelector('.hero-c2-media-bg'));
-        return [style.borderTopColor, style.backgroundImage];
+        return [style.boxShadow, style.backgroundImage];
       };
       const [lightEdge, lightFill] = await glass();
-      expect(lightEdge).to.equal('rgba(255, 255, 255, 0.04)');
+      expect(lightEdge).to.contain('rgba(255, 255, 255, 0.04) 0px 0px 0px 1px inset');
       expect(lightFill).to.contain('rgba(0, 0, 0, 0.16)');
       document.body.classList.add('dark');
       const [darkEdge, darkFill] = await glass();
       document.body.classList.remove('dark');
-      expect(darkEdge).to.equal('rgba(255, 255, 255, 0.16)');
+      expect(darkEdge).to.contain('rgba(255, 255, 255, 0.16) 0px 0px 0px 1px inset');
       expect(darkFill).to.not.contain('rgba(0, 0, 0, 0.16)');
     });
 
