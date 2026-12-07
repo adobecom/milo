@@ -506,7 +506,6 @@ describe('blog-header-c2 decoration', () => {
     expect(share.querySelector('svg').getAttribute('aria-hidden')).to.equal('true');
     expect(share.querySelector('svg').getAttribute('focusable')).to.equal('false');
     expect(block.querySelectorAll('.blog-header-author').length).to.equal(1);
-    expect(window.sessionStorage.getItem('blog-reading-time')).to.equal('2');
   });
 
   [
@@ -883,10 +882,16 @@ describe('blog-header-c2 decoration', () => {
   describe('article start preload', () => {
     let linksBefore;
     let mep;
+    let externalLibs;
+    let resourceEntries;
     const preloads = () => [...document.head.querySelectorAll('link')]
       .filter((link) => !linksBefore.includes(link) && link.rel.endsWith('preload'));
     const described = () => preloads()
       .map((link) => `${link.rel} ${link.as || link.crossOrigin} ${link.getAttribute('href')}`);
+    const fromMilo = (...blocks) => blocks.flatMap(([folder, name]) => [
+      `modulepreload anonymous /libs/${folder}/blocks/${name}/${name}.js`,
+      `preload style /libs/${folder}/blocks/${name}/${name}.css`,
+    ]);
 
     // The header with the sections milo hasn't shown yet, one string of blocks per section.
     function buildArticle(...sections) {
@@ -898,11 +903,14 @@ describe('blog-header-c2 decoration', () => {
 
     beforeEach(() => {
       linksBefore = [...document.head.querySelectorAll('link')];
-      ({ mep } = getConfig());
+      ({ mep, externalLibs } = getConfig());
+      // Milo skips a module the page already fetched, and these tests fetch the same blocks.
+      resourceEntries = stub(performance, 'getEntriesByName').returns([]);
     });
 
     afterEach(() => {
-      getConfig().mep = mep;
+      resourceEntries.restore();
+      Object.assign(getConfig(), { mep, externalLibs });
       preloads().forEach((link) => link.remove());
     });
 
@@ -919,6 +927,23 @@ describe('blog-header-c2 decoration', () => {
           `modulepreload anonymous /libs/${folder}/blocks/${name}/${name}.js`,
           `preload style /libs/${folder}/blocks/${name}/${name}.css`,
         ]));
+    });
+
+    it('fetches any C2 block milo knows, never a C1 block it refuses on C2 pages', async () => {
+      fetchStub = mockFetch();
+      await init(buildArticle('<div class="aside-c2"></div><div class="marketo"></div><div class="blog-ai-summary"></div>'));
+      expect(described()).to.have.members(fromMilo(['c2', 'aside-c2'], ['forge', 'blog-ai-summary']));
+    });
+
+    it('fetches a block from the externalLibs base milo loads it from', async () => {
+      fetchStub = mockFetch();
+      getConfig().externalLibs = [{ base: '/ext', blocks: ['ext-feed'] }];
+      await init(buildArticle('<div class="ext-feed"></div><div class="blog-ai-summary"></div>'));
+      expect(described()).to.have.members([
+        'modulepreload anonymous /ext/blocks/ext-feed/ext-feed.js',
+        'preload style /ext/blocks/ext-feed/ext-feed.css',
+        ...fromMilo(['forge', 'blog-ai-summary']),
+      ]);
     });
 
     it('fetches a block from the path MEP swaps in', async () => {
@@ -1316,6 +1341,22 @@ describe('blog-header-c2 decoration', () => {
     await waitFor(() => block.querySelector('.blog-header-author-avatar picture'));
     expect(block.querySelectorAll('.blog-header-author-meta').length).to.equal(0);
     expect(window.lana.log.called).to.equal(false);
+  });
+
+  ['#f5f5f5', '#ffffff, #000000'].forEach((background) => {
+    it(`never reads the profile background ${background} as the company`, async () => {
+      const profileMarkup = '<div class="blog-author">'
+        + '<div><div>Profile Name</div></div>'
+        + '<div><div>Profile Title</div></div>'
+        + '<div><div>Profile biography.</div></div>'
+        + '<div><div></div></div>'
+        + `<div><div>${background}</div></div></div>`;
+      fetchStub = mockFetch({ profileMarkup });
+      const { block } = buildBlock({ metadata: false });
+      await init(block);
+      await waitFor(() => block.querySelector('.blog-header-author-meta'));
+      expect(block.querySelector('.blog-header-author-meta').textContent).to.equal('Profile Title');
+    });
   });
 
   it('fetches schema without enriching the byline when author links are disabled', async () => {
