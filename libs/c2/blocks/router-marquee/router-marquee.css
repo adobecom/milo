@@ -6,8 +6,7 @@
   overflow: hidden;
 }
 
-.router-marquee.heading-1,
-.router-marquee.heading-2 {
+.router-marquee.heading-1 {
   font-family: var(--body-font-family);
   font-size: var(--s2a-typography-font-size-body-md);
   font-weight: var(--s2a-font-weight-body);
@@ -142,10 +141,6 @@
 /* The box takes the video's ratio (set from its metadata); fill it with a mismatched poster. */
 .rm-foreground video {
   object-fit: cover;
-}
-
-.rm-foreground video[controls] {
-  object-fit: contain;
 }
 
 .rm-eyebrow {
@@ -434,8 +429,7 @@
   letter-spacing: var(--s2a-typography-letter-spacing-heading-1);
 }
 
-.router-marquee:not(.heading-1) .rm-title,
-.router-marquee.heading-2 .rm-title {
+.router-marquee:not(.heading-1) .rm-title {
   font-size: var(--s2a-typography-font-size-heading-2);
   line-height: var(--s2a-typography-line-height-heading-2);
   letter-spacing: var(--s2a-typography-letter-spacing-heading-2);
@@ -772,9 +766,6 @@
 @media (width >= 1280px) {
   .router-marquee:not(.layout-6-6, .layout-5-7) .rm-content { grid-column: span 7; }
   .router-marquee:not(.layout-6-6, .layout-5-7) .rm-foreground { grid-column: 8 / -1; }
-
-  .router-marquee.layout-7-5 .rm-content { grid-column: span 7; }
-  .router-marquee.layout-7-5 .rm-foreground { grid-column: 8 / -1; }
 
   .router-marquee.layout-6-6 .rm-content { grid-column: span 6; }
   .router-marquee.layout-6-6 .rm-foreground { grid-column: 7 / -1; }

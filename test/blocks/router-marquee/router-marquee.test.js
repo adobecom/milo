@@ -1044,8 +1044,8 @@ describe('router-marquee approved authoring options', () => {
         section.style.setProperty('--s2a-color-content-default', darkSection ? '#fff' : '#000');
         for (const lightBlock of [false, true]) {
           block.classList.toggle('light', lightBlock);
-          for (const heading of ['', 'heading-1', 'heading-2']) {
-            block.classList.remove('heading-1', 'heading-2');
+          for (const heading of ['', 'heading-1']) {
+            block.classList.remove('heading-1');
             if (heading) block.classList.add(heading);
             checkCards();
             cards.find((card) => card.getAttribute('aria-selected') === 'true').focus();
@@ -1082,11 +1082,11 @@ describe('router-marquee approved authoring options', () => {
         const referenceEyebrow = doc.createElement('p');
         referenceEyebrow.className = 'eyebrow';
         doc.body.append(referenceEyebrow);
-        const referenceTitle = doc.createElement('h1');
+        const referenceTitle = doc.createElement('h2');
         doc.body.append(referenceTitle);
-        for (const heading of ['', 'heading-1', 'heading-2']) {
-          block.classList.remove('heading-1', 'heading-2');
-          referenceTitle.className = heading || 'heading-2';
+        for (const heading of ['', 'heading-1']) {
+          block.classList.remove('heading-1');
+          referenceTitle.className = heading;
           if (heading) block.classList.add(heading);
           const actualBody = win.getComputedStyle(body);
           expect(actualBody.fontFamily).to.equal(defaultBody.fontFamily);
@@ -1634,21 +1634,38 @@ describe('router-marquee approved authoring options', () => {
         outside.textContent = 'Outside the router';
         outside.style.cssText = 'position:fixed;top:10px;left:10px;z-index:10';
         doc.body.append(outside);
-        const cardTop = key === 'PageDown' ? 720 : 690;
+        const pointerY = key === 'PageDown' ? Math.round(win.innerHeight / 2) : 680;
+        let cardTop = 690;
+        if (key === 'PageDown') {
+          await sendMouse({ type: 'click', position: center(outside), button: 'left' });
+          const before = win.scrollY;
+          const scrollEnd = new Promise((resolve) => {
+            doc.addEventListener('scrollend', resolve, { once: true });
+          });
+          await sendKeys({ press: key });
+          await scrollEnd;
+          const distance = win.scrollY - before;
+          expect(distance, 'PageDown scroll distance').to.be.greaterThan(cards[0].offsetHeight);
+          cardTop = pointerY + distance - cards[0].offsetHeight / 2;
+        }
         win.scrollTo(0, cards[0].getBoundingClientRect().top + win.scrollY - cardTop);
         await settle();
         await sendMouse({ type: 'click', position: center(outside), button: 'left' });
-        const point = [center(cards[0])[0], key === 'PageDown' ? 65 : 680];
+        const point = [center(cards[0])[0], pointerY];
         await sendMouse({ type: 'move', position: point });
         expect(doc.activeElement).to.equal(outside);
         expect(selected()).to.equal(1);
         const rootY = win.scrollY;
+        const scrollEnd = key === 'PageDown' && new Promise((resolve) => {
+          doc.addEventListener('scrollend', resolve, { once: true });
+        });
         await sendKeys({ press: key });
+        if (scrollEnd) await scrollEnd;
         if (key === 'a') {
           expect(win.scrollY).to.equal(rootY);
           win.scrollBy(0, 40);
         }
-        await waitFor(() => cards[0].matches(':hover'));
+        await waitFor(() => cards[0].matches(':hover'), 3000);
         await settle();
         expect(win.scrollY).to.be.greaterThan(rootY);
         expect(doc.activeElement).to.equal(outside);
