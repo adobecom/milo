@@ -5,15 +5,16 @@ description: >
   film the same test page before and after under the same device profile and throttling (one cold load
   plus one matched scroll, LCP boxed), render a scorecard drawn only from report.json (CLS, TBT, LCP,
   requests before LCP, initiator stacks), build and screen the video with the pr-short engine, then post
-  it with the perf writeup to the PR (GitHub comment) and its Jira ticket, verifying the hosted bytes.
+  it with the perf writeup to the PR (GitHub comment) and its Jira ticket once the user approves, verifying
+  the hosted bytes.
   Use for "perf short", "record the performance short", "prove no CLS / no new requests on video", or
   after milo-perf-verify when a reviewer-facing proof is wanted. Never commits, merges or marks a PR ready.
 ---
 
 # Milo perf short
 
-The proof that a PR leaves loading alone, or what it changed, in a form a reviewer watches in 20 s. It is
-pr-short (forgeflex) cut to one job: **the numbers come from milo-perf-verify, the film shows the same
+The proof that a PR leaves loading alone, or what it changed, in a form a reviewer watches in 20 s.
+Adapted from Forge's pr-short and cut to one job: **the numbers come from milo-perf-verify, the film shows the same
 page and throttling, the words say nothing the report doesn't.**
 
 `S=.agents/skills/milo-perf-short`. Workspace `W` defaults to `tmp/perf/<slug>-short` (gitignored).
@@ -21,16 +22,20 @@ page and throttling, the words say nothing the report doesn't.**
 | Step | Command | What it does / refuses |
 |---|---|---|
 | measure | **milo-perf-verify** → `tmp/perf/<slug>/report.json` | The numbers. A short without a finished run is refused (record needs report.json). |
-| record | `node $S/record.mjs --work $W --report tmp/perf/<slug> --pr N --ticket MWPW-N --title "..." [--profile mobile] [--scroll-ms 5000]` | Re-uses the run's URLs, local ports and blocked hosts. Per side: a warm-up load, then a filmed cold load, 1.5 s, and one matched smooth scroll of up to three screens. Writes `rec/{before,after}.webm`, `rec/probe.json`, `rec/scorecard.png`, and drafts `short.json`, `story.json`, `comment.md` (never overwritten). |
+| record | `node $S/record.mjs --work $W --report tmp/perf/<slug> --pr N --ticket MWPW-N --title "..." [--scenario <name or number>] [--profile mobile] [--scroll-ms 5000]` | Films one scenario: `--scenario`, else the one whose verdict is the report's. Re-uses that scenario's URLs, local ports, blocked hosts and federal mode, and the commit the run measured (perf.mjs `--repo`). Per side: a warm-up load, then a filmed cold load, 1.5 s, and one matched smooth scroll of up to three screens. Writes `rec/{before,after}.webm`, `rec/probe.json`, `rec/scorecard.png`, and drafts `short.json`, `story.json`, `comment.md` (never overwritten). |
 | write | edit `story.json`, `comment.md` | Fill every `TODO` (lint refuses leftovers). See §2. |
 | build | `node $S/engine/build.mjs $W/story.json` | Lint, synthesize, render, screen → `out/short.mp4`, `sheet.png`, `captions.srt`, `provenance.json`. A draft: look at it (§3). |
-| final | `node $S/engine/build.mjs $W/story.json --final` | Same, plus: refuses if the PR head moved since `record` (or cannot be read), refuses a flagged screen. |
-| publish | `node $S/engine/publish.mjs $W` | Refuses a draft, a flagged screen, an mp4 edited after final, head drift, a `TODO` in `comment.md`, no ticket, or no `JIRA_TOKEN`/`JIRA_PAT`, all before posting anywhere. PR comment = the per-viewport verdict table first, then the video, `comment.md`, the run's `report.md` under "Full perf report", provenance. Jira = the short only: the mp4 attached and embedded, and a link to the PR comment; no perf writeup, so the numbers live in one place. Hosted bytes verified on both; a rerun finishes only the platform still missing. |
+| final | `node $S/engine/build.mjs $W/story.json --final` | Same, plus: refuses if the PR head moved since `record` (or cannot be read), refuses a flagged screen. Records the head and a fingerprint of `story.json`. |
+| publish | `node $S/engine/publish.mjs $W` | **Only after the user approves.** Refuses a draft, a flagged screen, an mp4 or `story.json` edited after final, head drift from the final build's head, a `TODO` in `comment.md`, no ticket, or a Jira token that can't read the ticket, all before posting anywhere. A comment an earlier run posted but couldn't verify is verified where it is, never posted again. PR comment = the per-viewport verdict table first, then the video, `comment.md`, the run's `report.md` under "Full perf report", provenance. Jira = the short only: the mp4 attached and embedded, and a link to the PR comment; no perf writeup, so the numbers live in one place. Hosted bytes verified on both; a rerun finishes only the platform still missing. |
+| publish, ticket only | `node $S/engine/publish.mjs $W --no-github` | Attaches and embeds the short on the ticket, with a link to the PR, and posts nothing on the PR. |
 | publish, PR only | `node $S/engine/publish.mjs $W --no-jira` | Posts the short and the description on the PR and nothing on the ticket. If the report folder has a `fixcheck.md` (milo-perf-verify's fix check), it leads the comment instead of the verdict table. |
 
-The engine (`build.mjs`, `screen.mjs`, `tts.py`, `lint.mjs`) is vendored from forgeflex `pr-short`, and only
-`lint.mjs` changes: a comparison may be the scorecard still when it names `evidence: "report.json"`. Read
-the scene-type reference at the top of `engine/build.mjs`. Fix engine bugs upstream too.
+The engine (`build.mjs`, `screen.mjs`, `tts.py`, `lint.mjs`) is adapted from Forge's pr-short and maintained
+here. Read the scene-type reference at the top of `engine/build.mjs`.
+
+Narration is synthesized by `edge-tts`, which sends the narration text to Microsoft's online voice service.
+Keep anything confidential out of the narration. Whether that service is approved for Adobe use has not been
+checked; ask the user before the first build if they haven't decided.
 
 ## 1. Pick the film
 
@@ -82,8 +87,8 @@ the boxes sit on the LCP element, and nothing is clipped.
 
 ## 4. Publish
 
-A short that passes `final` and your look is posted to both the PR and the ticket without asking, unless
-the user said not to. publish never edits the PR description or ticket fields, never transitions the ticket,
+Show the user the video (`out/short.mp4`) and `comment.md` first. Post only after they approve, and only
+where they say (the PR, the ticket, or both). publish never edits the PR description or ticket fields, never transitions the ticket,
 and never merges.
 
 **No GitHub attachments.** GitHub attaches files only for accounts with write access to adobecom/milo, and an

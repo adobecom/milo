@@ -30,6 +30,9 @@ export const COLLECTOR = () => {
   }));
   obs('paint', (e) => { if (e.name === 'first-contentful-paint') P.fcp = e.startTime; });
   P.lt = [];
+  P.deferredAt = null;
+  // The page's own deferred phase only: fragments dispatch the same event on their own element.
+  document.addEventListener('milo:deferred', (e) => { if (e.target === document) P.deferredAt ??= performance.now(); });
   obs('longtask', (e) => P.lt.push({ t: Math.round(e.startTime), dur: Math.round(e.duration) }));
   // When each block name in <main> first finished init (Milo sets data-block-status="loaded" after `await init`).
   P.ready = {};
@@ -47,11 +50,25 @@ export const COLLECTOR = () => {
       timeOrigin: performance.timeOrigin, now: performance.now(), fcp: P.fcp, lcp: P.lcp.at(-1) || null,
       lcpRect: r ? { x: Math.round(r.x), y: Math.round(r.y + window.scrollY), width: Math.round(r.width), height: Math.round(r.height) } : null,
       shifts: P.shifts.slice(), longtasks: P.lt.slice(), scrollHeight: document.documentElement.scrollHeight,
-      ready: { ...P.ready },
+      ready: { ...P.ready }, deferredAt: P.deferredAt,
     };
   };
 };
 
+// The blocks a page authors, from its server HTML: in EDS a block is a classed <div> directly inside a section,
+// which is a <div> directly inside <main>; the block name is its first class. Deeper divs are block content.
+export const blocksInMain = (html) => {
+  const start = html.indexOf('<main'); const end = html.indexOf('</main>');
+  if (start < 0 || end < 0) return [];
+  const names = new Set(); let depth = 0;
+  for (const t of html.slice(html.indexOf('>', start) + 1, end).matchAll(/<(\/?)div\b([^>]*)>/gi)) {
+    if (t[1]) { depth -= 1; continue; }
+    depth += 1;
+    const name = depth === 2 && t[2].match(/\bclass="([a-z0-9-]+)/i)?.[1];
+    if (name && !name.endsWith('-metadata')) names.add(name);
+  }
+  return [...names];
+};
 // web-vitals CLS: the largest session window (gaps < 1 s, window <= 5 s) of shifts without recent input.
 export function clsOf(shifts) {
   let best = 0; let cur = 0; let first = null; let last = null;
@@ -65,6 +82,9 @@ export function clsOf(shifts) {
 
 const RENDER_KINDS = new Set(['Layout', 'UpdateLayoutTree', 'Paint', 'ParseHTML', 'ParseAuthorStyleSheet', 'PrePaint', 'Layerize', 'CommitLoad', 'HitTest']);
 const SCRIPT_KINDS = new Set(['FunctionCall', 'EvaluateScript', 'v8.evaluateModule', 'v8.compile', 'v8.compileModule', 'TimerFire', 'EventDispatch', 'FireAnimationFrame', 'v8.produceModuleCache', 'XHRReadyStateChange']);
+// Events that only say why script ran (a timer, an event, a frame). The script itself is a FunctionCall nested
+// inside, with its URL; a wrapper is only credited for time none of its children covers.
+const WRAPPER_KINDS = new Set(['TimerFire', 'EventDispatch', 'FireAnimationFrame', 'XHRReadyStateChange']);
 
 // Long tasks on the page's main thread from a Chrome trace, each with its top-level work attributed to a
 // script (function @ file) or a rendering step. Times in ms from navigationStart.
@@ -80,16 +100,25 @@ export function longTasksFromTrace(trace, pageUrl, norm) {
   const tasks = [];
   for (const task of mine.filter((e) => e.name === 'RunTask' && e.dur >= 50000)) {
     const end = task.ts + task.dur; const work = new Map(); let curEnd = task.ts;
+    const wrappers = [];
     for (const c of mine) {
       if (c.ts < task.ts || c.ts >= end || c === task) continue;
       if (!SCRIPT_KINDS.has(c.name) && !RENDER_KINDS.has(c.name)) continue;
       if (c.ts < curEnd) continue; // nested inside an already-counted child
+      const inside = (x) => c.ts >= x.c.ts && c.ts < x.c.ts + (x.c.dur || 0);
+      if (WRAPPER_KINDS.has(c.name)) { if (!wrappers.some(inside)) wrappers.push({ c, covered: 0 }); continue; }
+      const w = wrappers.find(inside);
+      if (w) w.covered += c.dur || 0;
       curEnd = c.ts + (c.dur || 0);
       const d = c.args?.data || {};
       const key = SCRIPT_KINDS.has(c.name)
         ? `${d.functionName || c.name}${d.url ? ` @ ${norm(d.url)}` : ''}`
         : c.name;
       work.set(key, (work.get(key) || 0) + (c.dur || 0) / 1000);
+    }
+    for (const { c, covered } of wrappers) {
+      const rest = (c.dur || 0) - covered;
+      if (rest > 1000) work.set(`${c.name} (no script attributed)`, (work.get(`${c.name} (no script attributed)`) || 0) + rest / 1000);
     }
     const top = [...work.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([key, ms]) => ({ key, ms: Math.round(ms) }));
     tasks.push({ start: Math.round((task.ts - t0) / 1000), dur: Math.round(task.dur / 1000), top });
@@ -154,13 +183,23 @@ const pendingBlocks = (page, names) => page.evaluate((list) => {
 // network), so on a throttled profile the window can close before a single block has run, and the page is then
 // measured empty. With `blocks` (the page's authored names) the window holds until they carry data-block-status,
 // for at most graceMs, so an inert block costs a few seconds instead of the run proving nothing.
-async function settle(page, net, { quietMs = 2000, minMs = 0, capMs = 30000, blocks = null, graceMs = 6000 }) {
+// With waitDelayed, the window also holds until Milo's delayed phase has started: `milo:deferred` fires on the
+// document when every section has loaded, and libs/scripts/delayed.js runs 3 s after it. A page that doesn't fire
+// it during load (later sections that wait for a scroll, not Milo, a navigation error) falls back to the quiet
+// network.
+const DELAYED_AFTER_DEFERRED_MS = 3500;
+async function settle(page, net, { quietMs = 2000, minMs = 0, capMs = 30000, blocks = null, graceMs = 6000, waitDelayed = false }) {
   const start = Date.now();
   let quietAt = null;
   for (;;) {
     const elapsed = Date.now() - start;
     if (elapsed > capMs) return 'cap';
-    const quiet = elapsed >= minMs && Date.now() - net.lastActivity >= quietMs && net.inflight.size === 0;
+    let delayedDone = true;
+    if (waitDelayed) {
+      const pos = await page.evaluate(() => ({ at: window.__perf?.deferredAt ?? null, now: performance.now() })).catch(() => null);
+      delayedDone = !pos || pos.at == null ? elapsed >= minMs : pos.now - pos.at >= DELAYED_AFTER_DEFERRED_MS;
+    }
+    const quiet = delayedDone && elapsed >= minMs && Date.now() - net.lastActivity >= quietMs && net.inflight.size === 0;
     if (!quiet) { quietAt = null; } else {
       quietAt ??= elapsed;
       if (!blocks?.length || !(await pendingBlocks(page, blocks))) return 'quiet';
@@ -179,7 +218,7 @@ async function settle(page, net, { quietMs = 2000, minMs = 0, capMs = 30000, blo
 // (Chrome throttles fulfilled responses), the extra connection and the upstream wait do not. Both sides alike.
 export const FEDERAL_HOST = /^main--federal--adobecom\.aem\.(page|live)$/;
 const federalCache = new Map();
-async function routeFederal(context) {
+export async function routeFederal(context) {
   await context.route((u) => FEDERAL_HOST.test(u.hostname), async (route) => {
     const req = route.request();
     if (req.method() !== 'GET') return route.continue();
@@ -245,8 +284,9 @@ export async function measureRun(browser, opts) {
   try {
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
   } catch (e) { navError = e.message.split('\n')[0]; }
-  // Milo's delayed phase (libs/scripts/delayed.js) starts ~3 s after LCP; wait past it so its work is counted.
-  const settled = await settle(page, net, { quietMs: 2000, minMs: 4500, capMs: 45000, blocks: authoredBlocks });
+  // Milo's delayed phase (libs/scripts/delayed.js) starts 3 s after every section has loaded (`milo:deferred`);
+  // wait past it so its work is counted.
+  const settled = await settle(page, net, { quietMs: 2000, minMs: 4500, capMs: 45000, blocks: authoredBlocks, waitDelayed: true });
   const load = await page.evaluate(() => window.__perf.snapshot());
 
   let afterScroll = null;
@@ -303,6 +343,7 @@ export async function measureRun(browser, opts) {
     url, finalUrl, profile, navError, settled, miloOrigin,
     videoPath, videoOffsetMs: video ? tNav - tCreated : null,
     fcp: load.fcp != null ? Math.round(load.fcp) : null,
+    deferredAt: load.deferredAt != null ? Math.round(load.deferredAt) : null,
     lcp: load.lcp ? { t: Math.round(load.lcp.t), el: load.lcp.el, url: load.lcp.url ? norm(load.lcp.url) : null, size: load.lcp.size, rect: load.lcpRect } : null,
     cls: { load: Number(clsOf(loadShifts).toFixed(4)), withScroll: Number(clsOf(allShifts).toFixed(4)) },
     shifts: allShifts.filter((s) => !s.input).map((s) => ({ ...s, value: Number(s.value.toFixed(5)), phase: s.t <= windowEnd ? 'load' : 'scroll' })),

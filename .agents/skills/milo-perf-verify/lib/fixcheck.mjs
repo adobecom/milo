@@ -6,7 +6,7 @@ import { metricDelta, noiseLimit } from './report.mjs';
 
 const METRICS = [
   ['lcp', 'LCP', 'ms', 0], ['fcp', 'FCP', 'ms', 0], ['tbt', 'TBT', 'ms', 0],
-  ['clsLoad', 'CLS during load', '', 3], ['clsScroll', 'CLS with scroll', '', 3],
+  ['clsLoad', 'CLS during load', '', 3], ['clsScroll', 'CLS with scroll', '', 3], ['blockReady', 'Block ready', 'ms', 0],
 ];
 const federalOf = (meta) => meta.federal ?? 'as-is'; // reports from before --federal measured as is
 
@@ -16,8 +16,19 @@ export function incompatibilities(was, now) {
   if (federalOf(was.meta) !== federalOf(now.meta)) r.push(`federal mode differs (was ${federalOf(was.meta)}, now ${federalOf(now.meta)}): re-run one side with --federal ${federalOf(was.meta)}`);
   const blk = (m) => [...(m.block || [])].sort().join(',');
   if (blk(was.meta) !== blk(now.meta)) r.push(`blocked hosts differ (was ${blk(was.meta) || 'none'}, now ${blk(now.meta) || 'none'})`);
-  const path = (m) => { try { const u = new URL(m.before.url); return u.pathname + u.search; } catch { return m.before.url; } };
-  if (path(was.meta) !== path(now.meta)) r.push(`the page differs (was ${path(was.meta)}, now ${path(now.meta)})`);
+  // The page, without what legitimately differs between a reviewed head and its fix: the Milo selector and a
+  // branch-named preview host (<branch>--milo--adobecom.aem.page).
+  const page = (side) => (m) => {
+    try {
+      const u = new URL(m[side].url);
+      u.searchParams.delete('milolibs');
+      return `${u.hostname.replace(/^[a-z0-9-]+?--(?=[a-z0-9-]+--[a-z0-9-]+\.aem\.)/, '')}${u.pathname}${u.search}`;
+    } catch { return m[side].url; }
+  };
+  for (const side of ['before', 'after']) {
+    if (page(side)(was.meta) !== page(side)(now.meta)) r.push(`the ${side} page differs (was ${page(side)(was.meta)}, now ${page(side)(now.meta)})`);
+  }
+  if ((was.meta.scroll !== false) !== (now.meta.scroll !== false)) r.push('one run scrolled and the other did not (--no-scroll)');
   for (const vp of sharedViewports(was, now)) {
     if (was.meta.profiles?.[vp] !== now.meta.profiles?.[vp]) r.push(`${vp} profile differs`);
   }
@@ -30,6 +41,10 @@ export const sharedViewports = (was, now) => was.meta.viewports.filter((v) => no
 const fmtDelta = (x, unit, dp) => (x == null ? '–' : `${x > 0 ? '+' : ''}${x.toFixed(dp)}${unit ? ` ${unit}` : ''}`);
 
 function metricOutcome(w, n, k) {
+  const meds = [w, n].flatMap((v) => [v.metrics[k]?.before.median, v.metrics[k]?.after.median]);
+  // Block ready not measured in either run (no ready blocks): nothing to say. Any other gap: unknown, never 0.
+  if (meds.every((x) => x == null) && k === 'blockReady') return { k, outcome: 'n/a' };
+  if (meds.some((x) => x == null)) return { k, outcome: 'unknown', base: n.metrics[k]?.before.median ?? null, fix: n.metrics[k]?.after.median ?? null };
   const dw = metricDelta(w, k); const dn = metricDelta(n, k);
   const lw = noiseLimit(w, k); const ln = noiseLimit(n, k);
   const flaggedWas = dw > lw; const flaggedNow = dn > ln;
@@ -64,12 +79,21 @@ function requestOutcomes(w, n) {
   return out;
 }
 
+// The same file requested twice (report.mjs refetch): still there, gone, or new since the review.
+function refetchOutcomes(w, n) {
+  const paths = (v) => new Map((v.refetch?.added || []).filter((f) => f.confirmed !== false).map((f) => [f.path, f]));
+  const pw = paths(w); const pn = paths(n);
+  const out = [...pw].map(([p, f]) => ({ kind: 'twice', key: p, lcp: f.lcp, outcome: pn.has(p) ? 'persists' : 'resolved' }));
+  for (const [p, f] of pn) if (!pw.has(p)) out.push({ kind: 'twice', key: p, lcp: f.lcp, outcome: 'new' });
+  return out;
+}
+
 export function buildFixCheck({ was, now, direct = null, labels = {} }) {
   const viewports = {};
   for (const vp of sharedViewports(was, now)) {
     const w = was.viewports[vp]; const n = now.viewports[vp];
-    const metrics = METRICS.map(([k]) => metricOutcome(w, n, k));
-    const requests = requestOutcomes(w, n);
+    const metrics = METRICS.map(([k]) => metricOutcome(w, n, k)).filter((m) => m.outcome !== 'n/a');
+    const requests = [...requestOutcomes(w, n), ...refetchOutcomes(w, n)];
     const stacks = { was: w.stacks.length, now: n.stacks.length };
     const base = { was: w.metrics.lcp.before.median, now: n.metrics.lcp.before.median };
     // The base ran twice; if its LCP moved by more than the noise, say so (each delta is still within its own run).
@@ -80,18 +104,22 @@ export function buildFixCheck({ was, now, direct = null, labels = {} }) {
     const flagged = all.filter((x) => x.outcome !== 'new');
     const hasNew = all.some((x) => x.outcome === 'new');
     let outcome;
-    if (!flagged.length) outcome = hasNew ? 'new findings' : 'nothing to fix';
+    // Loads where a block or the changed code did not load measure a different page: no outcome either way.
+    const loadProblems = [...(w.loadProblems || []), ...(n.loadProblems || [])];
+    if (metrics.some((m) => m.outcome === 'unknown') || loadProblems.length) outcome = 'not measurable';
+    else if (!flagged.length) outcome = hasNew ? 'new findings' : 'nothing to fix';
     else if (flagged.every((x) => x.outcome === 'resolved')) outcome = hasNew ? 'resolved, with new findings' : 'resolved';
     else if (flagged.some((x) => x.outcome === 'resolved' || x.outcome === 'partly')) outcome = 'partly resolved';
     else outcome = 'not resolved';
     // The element that shifts most after the fix (ties: the most specific selector), for a CLS the base has too.
     const topShift = [...(n.shiftSources || [])].sort((x, y) => (y.after - x.after) || (y.key.length - x.key.length))[0]?.key || null;
-    viewports[vp] = { metrics, requests, stacks, baseDrift, direct: directLcp, outcome, nowFindings: n.findings, topShift };
+    viewports[vp] = { metrics, requests, stacks, baseDrift, direct: directLcp, outcome, nowFindings: n.findings, topShift, loadProblems };
   }
   const outs = Object.values(viewports).map((v) => v.outcome);
   const anyNew = outs.some((o) => /new/.test(o));
   let verdict;
-  if (outs.every((o) => o === 'nothing to fix')) verdict = 'nothing to fix';
+  if (outs.includes('not measurable')) verdict = 'not measurable';
+  else if (outs.every((o) => o === 'nothing to fix')) verdict = 'nothing to fix';
   else if (outs.some((o) => o === 'partly resolved' || o === 'not resolved')) {
     verdict = outs.some((o) => o.startsWith('resolved') || o === 'partly resolved') ? 'partly effective' : 'not effective';
   } else if (outs.some((o) => o.startsWith('resolved'))) verdict = anyNew ? 'effective, with new findings' : 'effective';
@@ -99,8 +127,8 @@ export function buildFixCheck({ was, now, direct = null, labels = {} }) {
   return { kind: 'fixcheck', verdict, labels, meta: { was: was.meta, now: now.meta, direct: direct?.meta || null }, nowVerdict: now.verdict, viewports };
 }
 
-const ICON = { resolved: '✅', partly: '🟡', persists: '❌', new: '🆕', unchanged: '·' };
-const VICON = { effective: '✅', 'effective, with new findings': '⚠️', 'partly effective': '🟡', 'not effective': '❌', 'new findings': '⚠️', 'nothing to fix': '✅' };
+const ICON = { resolved: '✅', partly: '🟡', persists: '❌', new: '🆕', unchanged: '·', unknown: '❔' };
+const VICON = { 'not measurable': '❔', effective: '✅', 'effective, with new findings': '⚠️', 'partly effective': '🟡', 'not effective': '❌', 'new findings': '⚠️', 'nothing to fix': '✅' };
 const code = (s) => `\`${String(s).replace(/`/g, "'")}\``;
 const cap = (s) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
@@ -122,10 +150,19 @@ export function fixPoints(fc) {
   const unit = Object.fromEntries(METRICS.map(([k, , u, dp]) => [k, [u, dp]]));
   const metricRows = (o) => vps.flatMap((v) => fc.viewports[v].metrics.filter((m) => o.includes(m.outcome)).map((m) => ({ ...m, vp: v })));
   // alsoLater: requested on both sides, before LCP only because LCP moved; an effect, not a finding to fix.
-  const reqRows = (o) => vps.flatMap((v) => fc.viewports[v].requests.filter((r) => o.includes(r.outcome) && !r.alsoLater).map((r) => ({ ...r, vp: v })));
+  const reqRows = (o) => vps.flatMap((v) => fc.viewports[v].requests.filter((r) => o.includes(r.outcome) && !r.alsoLater && r.kind !== 'twice').map((r) => ({ ...r, vp: v })));
+  const twiceRows = (o) => vps.flatMap((v) => fc.viewports[v].requests.filter((r) => r.kind === 'twice' && o.includes(r.outcome)).map((r) => ({ ...r, vp: v })));
+  const twiceName = (rows) => list([...new Set(rows.map((r) => (r.lcp ? 'the LCP image' : `\`${short(r.key)}\``)))]);
+  const vpsOf = (rows) => list([...new Set(rows.map((r) => r.vp))]);
   const delta = (m, x) => fmtDelta(x, ...unit[m.k]);
   const byMetric = (rows) => [...new Set(rows.map((m) => m.k))].map((k) => rows.filter((m) => m.k === k));
   const points = [];
+  const blocked = vps.filter((v) => fc.viewports[v].loadProblems?.length);
+  if (blocked.length) points.push(`❔ A block or the changed code did not load in some measured loads (${list(blocked)}); fix the page or the flags and re-run before judging the fix.`);
+  const unknown = metricRows(['unknown']);
+  if (unknown.length) points.push(`❔ Not measured in one of the runs: ${list([...new Set(unknown.map((m) => `${name[m.k]} on ${m.vp}`))])}. Re-run with the same page and flags before judging the fix.`);
+  const twiceOpen = twiceRows(['persists', 'new']);
+  if (twiceOpen.length) points.push(`❌ ${twiceName(twiceOpen)} ${twiceOpen.length > 1 ? 'are' : 'is'} still requested twice (${vpsOf(twiceOpen)}); choose the final URL before the first request starts.`);
   const worse = metricRows(['new', 'persists']);
   if (worse.length) {
     const lead = byMetric(worse)[0];
@@ -141,6 +178,8 @@ export function fixPoints(fc) {
   }
   const partly = metricRows(['partly']);
   if (partly.length) { const g = byMetric(partly)[0]; points.push(`🟡 ${list([...new Set(partly.map((m) => name[m.k]))])} improved but still over the base: ${name[g[0].k]} ${list(g.map((m) => `${delta(m, m.was)} → ${delta(m, m.now)} on ${m.vp}`))}.`); }
+  const twiceFixed = twiceRows(['resolved']);
+  if (twiceFixed.length && !twiceOpen.length) points.push(`✅ ${twiceName(twiceFixed)} ${twiceFixed.length > 1 ? 'are' : 'is'} no longer requested twice (${vpsOf(twiceFixed)}).`);
   const fixed = metricRows(['resolved']);
   if (fixed.length) {
     const lead = byMetric(fixed)[0];
@@ -171,8 +210,8 @@ export function renderFixCheck(fc) {
   L.push('');
   L.push(`| |${vps.map((v) => ` ${cap(v)} |`).join('')}`);
   L.push(`|---|${vps.map(() => '---').join('|')}|`);
-  for (const [k, n, unit, dp] of METRICS.filter(([k]) => k !== 'clsScroll')) {
-    L.push(`| ${k === 'clsLoad' ? 'CLS' : n} |${vps.map((v) => { const m = fc.viewports[v].metrics.find((x) => x.k === k); return ` ${fmt(m.base, unit, dp)} → ${fmt(m.fix, unit, dp)} |`; }).join('')}`);
+  for (const [k, n, unit, dp] of METRICS.filter(([k]) => k !== 'clsScroll' && vps.some((v) => fc.viewports[v].metrics.some((x) => x.k === k)))) {
+    L.push(`| ${k === 'clsLoad' ? 'CLS' : n} |${vps.map((v) => { const m = fc.viewports[v].metrics.find((x) => x.k === k); return m ? ` ${fmt(m.base, unit, dp)} → ${fmt(m.fix, unit, dp)}${m.outcome === 'unknown' ? ' ❔' : ''} |` : ' – |'; }).join('')}`);
   }
   L.push('');
   L.push(...fixPoints(fc).map((p) => `- ${p}`));

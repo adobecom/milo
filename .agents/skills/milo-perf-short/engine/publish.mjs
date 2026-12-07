@@ -1,14 +1,14 @@
 // Publish a FINAL perf short on BOTH platforms: a comment on the PR (GitHub) and a comment on its Jira ticket, each
-// proven to serve the same bytes. Adapted from Adobe-acom/forgeflex .agents/skills/pr-short/engine/publish.mjs
-// @5479db43; milo-perf-short changes: the provenance describes a milo-perf-verify run, the GitHub comment carries
+// proven to serve the same bytes. Adapted from Forge's pr-short engine and maintained here. The provenance
+// describes a milo-perf-verify run, the GitHub comment carries
 // the run's per-viewport verdict table first and report.md under "Full perf report"; the Jira comment carries
 // only the short (embedded) and a link to the PR comment, never the perf writeup itself.
 //   node publish.mjs <work>
 // Refuses unless: out/provenance.json is a --final build whose screen passed, out/short.mp4 is the file that
-// build produced (sha256), the PR head still matches provenance.head, comment.md has no TODO left, the story
-// names a ticket key and a Jira token (JIRA_TOKEN or JIRA_PAT) is set. All checks run before either post, so a
-// refusal never leaves a half-published short. A rerun skips a platform out/published.json already records for
-// this exact mp4, so a failed Jira post is finished by running publish again, never a second PR comment.
+// build produced (sha256), story.json is the one that build rendered, the PR head still matches the head the
+// final build recorded, comment.md has no TODO left, the story names a ticket key, and the Jira token can read
+// that ticket. All checks run before either post. Each post is recorded in out/published.json the moment it
+// succeeds, so a rerun finishes what is missing and never posts a second comment.
 // Comment = the verdict table, the bare asset URL alone in its own paragraph (GitHub renders a player), comment.md's words,
 // then a provenance block generated from provenance.json. Uploads with `gh pr comment --attach` (gh >= 2.99),
 // else the documented user-attachments endpoint. Then reads the comment back by its URL, takes the rendered
@@ -42,10 +42,11 @@ export const videoSrcIn = (html) => html.match(/<video[^>]*\ssrc="(https:\/\/[^"
 export const TICKET_RE = /^[A-Z][A-Z0-9]+-\d+$/;
 export const JIRA_DEFAULT_BASE = 'https://jira.corp.adobe.com';
 
-export function publishRefusals({ prov, mp4Sha, comment, drift, ticket, jiraToken, noJira = false }) {
+export function publishRefusals({ prov, mp4Sha, storySha, comment, drift, ticket, jiraToken, noJira = false }) {
   const r = [];
   if (!prov) return ['out/provenance.json missing: node engine/build.mjs <W>/story.json --final'];
   if (!prov.final) r.push('the last build was a draft: node engine/build.mjs <W>/story.json --final');
+  if (!prov.storySha256 || prov.storySha256 !== storySha) r.push('story.json changed after the final build (or the build predates this check): build --final again');
   if (!prov.screen?.pass) r.push(`screen did not pass: ${(prov.screen?.flags || ['not run']).join('; ')}`);
   if (prov.output?.sha256 !== mp4Sha) r.push('out/short.mp4 is not the file the final build wrote');
   if (drift) r.push(drift);
@@ -94,13 +95,14 @@ export function composeJiraBody({ repo, pr, prUrl, commentUrl, fileName, prov })
   ].join('\n');
 }
 
-async function postGithub({ work, cfg, mp4, comment, prov, reportMd, report, fixMd }) {
+async function postGithub({ work, cfg, mp4, comment, prov, reportMd, report, fixMd, posted = () => {} }) {
   const ghv = sh('gh', ['--version']).match(/gh version ([0-9.]+)/)?.[1] ?? '0';
   const bodyFile = path.join(work, 'out', 'comment-body.md');
   let commentUrl;
   if (versionAtLeast(ghv, ATTACH_MIN)) {
     fs.writeFileSync(bodyFile, composeBody('__ASSET__', comment, prov, reportMd, report, fixMd));
     commentUrl = sh('gh', ['pr', 'comment', String(cfg.pr), '--repo', cfg.repo, '--body-file', bodyFile, '--attach', mp4]);
+    posted(commentUrl);
   } else {
     const repoId = sh('gh', ['api', `repos/${cfg.repo}`, '--hostname', 'github.com', '--jq', '.id']);
     if (!/^\d+$/.test(repoId)) throw new Error(`no repository id for ${cfg.repo}`);
@@ -112,7 +114,13 @@ async function postGithub({ work, cfg, mp4, comment, prov, reportMd, report, fix
     if (!assetUrlIn(url || '')) throw new Error(`upload failed: HTTP ${res.status}`);
     fs.writeFileSync(bodyFile, composeBody(url, comment, prov, reportMd, report, fixMd));
     commentUrl = sh('gh', ['pr', 'comment', String(cfg.pr), '--repo', cfg.repo, '--body-file', bodyFile]);
+    posted(commentUrl);
   }
+  return verifyGithub({ cfg, commentUrl, comment, prov, reportMd, report, fixMd });
+}
+
+// Read a posted comment back, put the asset URL in its own paragraph, and compare the hosted video's bytes.
+export async function verifyGithub({ cfg, commentUrl, comment, prov, reportMd, report, fixMd }) {
   const id = commentUrl.match(/issuecomment-(\d+)/)?.[1];
   if (!id) throw new Error(`posted, but no comment URL came back (${commentUrl}); find the comment before retrying`);
   const read = () => JSON.parse(sh('gh', ['api', `repos/${cfg.repo}/issues/comments/${id}`, '-H', 'Accept: application/vnd.github.full+json']));
@@ -132,7 +140,17 @@ async function postGithub({ work, cfg, mp4, comment, prov, reportMd, report, fix
   return { commentUrl, asset, sha256: sha(hosted), bytes: hosted.length, hostedMatches: sha(hosted) === prov.output.sha256 };
 }
 
-async function postJira({ cfg, ticket, token, mp4, prov, commentUrl }) {
+// Read access to the ticket, checked before anything is posted anywhere.
+export async function jiraReachable(ticket, token) {
+  const base = new URL(process.env.JIRA_BASE_URL || JIRA_DEFAULT_BASE);
+  if (base.protocol !== 'https:') return 'JIRA_BASE_URL must be https';
+  try {
+    const res = await fetch(`${base.origin}${base.pathname.replace(/\/$/, '')}/rest/api/2/issue/${ticket}?fields=summary`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    return res.ok ? null : `Jira ${ticket}: cannot read the ticket (HTTP ${res.status}); check the key, the token and VPN`;
+  } catch (e) { return `Jira ${ticket}: ${e.message}`; }
+}
+
+async function postJira({ cfg, ticket, token, mp4, prov, commentUrl, posted = () => {} }) {
   const base = new URL(process.env.JIRA_BASE_URL || JIRA_DEFAULT_BASE);
   if (base.protocol !== 'https:') throw new Error('JIRA_BASE_URL must be https');
   const api = `${base.origin}${base.pathname.replace(/\/$/, '')}/rest/api/2/issue/${ticket}`;
@@ -161,8 +179,10 @@ async function postJira({ cfg, ticket, token, mp4, prov, commentUrl }) {
     headers: { ...auth, 'Content-Type': 'application/json', Accept: 'application/json' } });
   if (!res.ok) throw new Error(`Jira ${ticket}: attachment is up (${fileName}) but the comment failed (HTTP ${res.status}); rerun publish`);
   const { id } = await res.json();
-  return { ticket, attachment: fileName, sha256: sha(hosted), bytes: hosted.length, hostedMatches, commentId: id,
+  const done = { ticket, attachment: fileName, sha256: sha(hosted), bytes: hosted.length, hostedMatches, commentId: id,
     commentUrl: `${base.origin}/browse/${ticket}?focusedCommentId=${id}#comment-${id}` };
+  posted(done);
+  return done;
 }
 
 // --video-on-jira: re-point the Jira comment's link at the PR comment once that exists.
@@ -180,15 +200,20 @@ async function relinkJira({ cfg, ticket, token, prov, jira, commentUrl }) {
 export const jiraVideoLine = (jira, prov) => `🎬 **Perf short (${prov.duration} s)** is on Jira, embedded in [${jira.ticket}](${jira.commentUrl}) `
   + `as \`${jira.attachment}\` (sha256 \`${String(prov.output.sha256).slice(0, 12)}…\`, Adobe sign-in). GitHub attaches files only for accounts with write access to this repo.`;
 
-async function postGithubText({ work, cfg, comment, prov, reportMd, report, fixMd, jira }) {
+async function postGithubText({ work, cfg, comment, prov, reportMd, report, fixMd, jira, posted = () => {} }) {
   const bodyFile = path.join(work, 'out', 'comment-body.md');
   const line = jiraVideoLine(jira, prov);
   fs.writeFileSync(bodyFile, composeBody(line, comment, prov, reportMd, report, fixMd));
   const commentUrl = sh('gh', ['pr', 'comment', String(cfg.pr), '--repo', cfg.repo, '--body-file', bodyFile]);
+  posted(commentUrl);
+  return verifyGithubText({ cfg, commentUrl, prov, jira });
+}
+
+export function verifyGithubText({ cfg, commentUrl, prov, jira }) {
   const id = commentUrl.match(/issuecomment-(\d+)/)?.[1];
   if (!id) throw new Error(`posted, but no comment URL came back (${commentUrl}); find the comment before retrying`);
   const c = JSON.parse(sh('gh', ['api', `repos/${cfg.repo}/issues/comments/${id}`]));
-  if (!ownParagraph(c.body, line)) throw new Error('the Jira video link is not a paragraph of its own in the PR comment');
+  if (!ownParagraph(c.body, jiraVideoLine(jira, prov))) throw new Error('the Jira video link is not a paragraph of its own in the PR comment');
   return { commentUrl, videoOn: 'jira', sha256: prov.output.sha256, linksJira: jira.commentUrl };
 }
 
@@ -204,47 +229,93 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const reportDir = cfg.report ? path.resolve(work, cfg.report) : null;
   const reportMd = reportDir && fs.existsSync(path.join(reportDir, 'report.md')) ? fs.readFileSync(path.join(reportDir, 'report.md'), 'utf8') : '';
   const report = reportDir && fs.existsSync(path.join(reportDir, 'report.json')) ? JSON.parse(fs.readFileSync(path.join(reportDir, 'report.json'), 'utf8')) : null;
-  // --no-jira (milo-perf-short): the PR only; nothing is posted to the ticket.
+  // --no-jira: the PR only. --no-github: the ticket only (the Jira comment links the PR).
   const noJira = process.argv.includes('--no-jira');
+  const noGithub = process.argv.includes('--no-github');
   const fixMd = reportDir && fs.existsSync(path.join(reportDir, 'fixcheck.md')) ? fs.readFileSync(path.join(reportDir, 'fixcheck.md'), 'utf8') : '';
   const jiraToken = process.env.JIRA_TOKEN || process.env.JIRA_PAT || '';
   const head = spawnSync('gh', ['pr', 'view', String(cfg.pr), '--repo', cfg.repo, '--json', 'headRefOid', '-q', '.headRefOid'], { encoding: 'utf8' });
-  let drift = headDrift(story, head.status === 0 ? head.stdout.trim() : null, (head.stderr || '').split('\n')[0]);
+  // The head the final build recorded, not story.json's (which can be edited after the build).
+  const built = { provenance: { head: prov?.facts?.head } };
+  let drift = headDrift(built, head.status === 0 ? head.stdout.trim() : null, (head.stderr || '').split('\n')[0]);
   // milo-perf-short: a head that only ADDS test-only commits (test/, nala/) on top of the recorded one ships
   // the same code the recording measured; publish, and disclose the move in the comment. Anything else refuses.
   let driftNote = '';
   if (drift && head.status === 0) {
     const cur = head.stdout.trim();
-    const cmp = spawnSync('gh', ['api', `repos/${cfg.repo}/compare/${story.provenance.head}...${cur}`, '--jq', '[.status, (.files[].filename)] | .[]'], { encoding: 'utf8' });
+    const cmp = spawnSync('gh', ['api', `repos/${cfg.repo}/compare/${built.provenance.head}...${cur}`, '--jq', '[.status, (.files[].filename)] | .[]'], { encoding: 'utf8' });
     const [status, ...files] = cmp.status === 0 ? cmp.stdout.trim().split('\n') : [];
     if (status === 'ahead' && files.length && files.every((f) => /^(test|nala)\//.test(f))) {
-      driftNote = `The PR head moved to \`${cur.slice(0, 9)}\` after the recording at \`${String(story.provenance.head).slice(0, 9)}\`; it changes only tests (${files.map((f) => `\`${f}\``).join(', ')}), so the shipped code measured here is unchanged.`;
+      driftNote = `The PR head moved to \`${cur.slice(0, 9)}\` after the recording at \`${String(built.provenance.head).slice(0, 9)}\`; it changes only tests (${files.map((f) => `\`${f}\``).join(', ')}), so the shipped code measured here is unchanged.`;
       console.log(`head moved, test-only: ${files.join(', ')}`);
       drift = null;
       comment = `${comment.trim()}\n\n${driftNote}\n`;
     }
   }
-  const refusals = publishRefusals({ prov, mp4Sha: fs.existsSync(mp4) ? sha(fs.readFileSync(mp4)) : null, comment, ticket, jiraToken, drift, noJira });
-  if (refusals.length) { for (const m of refusals) console.error(`REFUSED: ${m}`); process.exit(1); }
+  const storySha = sha(fs.readFileSync(path.join(work, 'story.json')));
+  const refusals = publishRefusals({ prov, mp4Sha: fs.existsSync(mp4) ? sha(fs.readFileSync(mp4)) : null, storySha, comment, ticket, jiraToken, drift, noJira });
+  if (!refusals.length && !noJira) { const j = await jiraReachable(ticket, jiraToken); if (j) refusals.push(j); }
 
   const outFile = path.join(work, 'out', 'published.json');
-  const prior = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : {};
+  if (noJira && noGithub) refusals.push('--no-jira and --no-github together leave nothing to publish');
+  let prior = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : {};
+  if (refusals.length) { for (const m of refusals) console.error(`REFUSED: ${m}`); process.exit(1); }
   const doneFor = (x) => x?.hostedMatches && x.sha256 === prov.output.sha256;
   const save = (r) => fs.writeFileSync(outFile, `${JSON.stringify(r, null, 2)}\n`);
+  // Called the moment a comment exists; cleared once it is verified and recorded.
+  const posted = (where, mode) => (value) => {
+    const cur = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : {};
+    save({ ...cur, unverified: { ...(cur.unverified || {}), [where]: { value, mode } } });
+  };
+  // A comment posted by an earlier run but never verified: verify it where it is, never post it again.
+  const pending = prior.unverified || {};
+  if (pending.jira?.value?.commentUrl) {
+    prior = { ...prior, jira: pending.jira.value };
+    console.log(`recovered the Jira comment posted earlier: ${pending.jira.value.commentUrl}`);
+  }
+  if (pending.github?.value) {
+    const url = pending.github.value;
+    try {
+      const v = pending.github.mode === 'text'
+        ? { github: verifyGithubText({ cfg, commentUrl: url, prov, jira: prior.jira }) }
+        : { ...(await verifyGithub({ cfg, commentUrl: url, comment, prov, reportMd, report, fixMd })), verifiedAt: new Date().toISOString() };
+      if (v.hostedMatches === false) throw new Error('its hosted video does not match out/short.mp4');
+      prior = { ...prior, ...v };
+      console.log(`verified the GitHub comment posted earlier: ${url}`);
+    } catch (e) {
+      console.error(`REFUSED: the GitHub comment posted earlier (${url}) failed verification: ${e.message}. Delete it on GitHub, then remove "unverified.github" from out/published.json and publish again.`);
+      process.exit(1);
+    }
+  }
+  if (pending.jira || pending.github) {
+    const { unverified, ...rest } = prior;
+    prior = rest;
+    save(prior);
+  }
+  // Save a result; a comment whose hosted video matched is no longer unverified.
+  const record = (r, where, ok) => {
+    const cur = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : {};
+    const unverified = { ...(cur.unverified || {}) };
+    if (ok) delete unverified[where];
+    const next = { ...r };
+    if (Object.keys(unverified).length) next.unverified = unverified; else delete next.unverified;
+    save(next);
+    return next;
+  };
 
   if (process.argv.includes('--video-on-jira') && !noJira) {
     const result = { pr: cfg.pr, mode: 'video-on-jira', ...prior };
     if (doneFor(prior.jira) && prior.jira.commentUrl && prior.jira.ticket === ticket) console.log(`${ticket} already has this short: ${prior.jira.commentUrl}`);
     else {
-      result.jira = await postJira({ cfg, ticket, token: jiraToken, mp4, prov, commentUrl: cfg.url || `https://github.com/${cfg.repo}/pull/${cfg.pr}` });
-      save(result);
+      result.jira = await postJira({ cfg, ticket, token: jiraToken, mp4, prov, commentUrl: cfg.url || `https://github.com/${cfg.repo}/pull/${cfg.pr}`, posted: posted('jira', 'comment') });
+      Object.assign(result, record(result, 'jira', result.jira.hostedMatches));
       console.log(`${result.jira.commentUrl}\n${ticket} attachment ${result.jira.attachment}: hosted bytes ${result.jira.hostedMatches ? 'MATCH' : 'DIFFER'}`);
       if (!result.jira.hostedMatches) process.exit(1);
     }
     if (prior.github?.sha256 === prov.output.sha256 && prior.github.linksJira === result.jira.commentUrl) console.log(`PR already links this short: ${prior.github.commentUrl}`);
     else {
-      result.github = await postGithubText({ work, cfg, comment, prov, reportMd, report, fixMd, jira: result.jira });
-      save(result);
+      result.github = await postGithubText({ work, cfg, comment, prov, reportMd, report, fixMd, jira: result.jira, posted: posted('github', 'text') });
+      Object.assign(result, record(result, 'github', true));
       console.log(`${result.github.commentUrl}\nPR comment links the Jira video`);
     }
     if (!result.jira.relinked) {
@@ -255,11 +326,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(0);
   }
 
+  if (noGithub) {
+    const result = { pr: cfg.pr, mode: 'jira-only', ...prior };
+    if (doneFor(prior.jira) && prior.jira.commentUrl && prior.jira.ticket === ticket) console.log(`${ticket} already has this short: ${prior.jira.commentUrl}`);
+    else {
+      result.jira = await postJira({ cfg, ticket, token: jiraToken, mp4, prov, commentUrl: cfg.url || `https://github.com/${cfg.repo}/pull/${cfg.pr}`, posted: posted('jira', 'comment') });
+      Object.assign(result, record(result, 'jira', result.jira.hostedMatches));
+      console.log(`${result.jira.commentUrl ?? ticket}\n${ticket} attachment ${result.jira.attachment}: hosted bytes ${result.jira.hostedMatches ? 'MATCH' : 'DIFFER'}`);
+      if (!result.jira.hostedMatches) process.exit(1);
+    }
+    console.log('--no-github: nothing posted to the PR');
+    process.exit(0);
+  }
+
   let result = { pr: cfg.pr, ...(doneFor(prior) ? prior : {}) };
   if (doneFor(prior)) console.log(`PR already has this short: ${prior.commentUrl}`);
   else {
-    result = { ...result, ...(await postGithub({ work, cfg, mp4, comment, prov, reportMd, report, fixMd })), jira: undefined, verifiedAt: new Date().toISOString() };
-    save(result);
+    result = { ...result, ...(await postGithub({ work, cfg, mp4, comment, prov, reportMd, report, fixMd, posted: posted('github', 'attach') })), jira: doneFor(prior.jira) ? prior.jira : undefined, verifiedAt: new Date().toISOString() };
+    result = record(result, 'github', result.hostedMatches);
     console.log(`${result.commentUrl}\n${result.asset}\nPR hosted bytes ${result.hostedMatches ? 'MATCH' : 'DIFFER'} (${result.bytes} B, sha256 ${result.sha256.slice(0, 12)}…)`);
     if (!result.hostedMatches) process.exit(1);
   }
@@ -267,8 +351,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (noJira) console.log('--no-jira: nothing posted to the ticket');
   else if (doneFor(prior.jira) && prior.jira.commentUrl && prior.jira.ticket === ticket) console.log(`${ticket} already has this short: ${prior.jira.commentUrl}`);
   else {
-    result.jira = await postJira({ cfg, ticket, token: jiraToken, mp4, prov, commentUrl: result.commentUrl });
-    save(result);
+    result.jira = await postJira({ cfg, ticket, token: jiraToken, mp4, prov, commentUrl: result.commentUrl, posted: posted('jira', 'comment') });
+    result = record(result, 'jira', result.jira.hostedMatches);
     console.log(`${result.jira.commentUrl ?? ticket}\n${ticket} attachment ${result.jira.attachment}: hosted bytes ${result.jira.hostedMatches ? 'MATCH' : 'DIFFER'}`);
     if (!result.jira.hostedMatches) process.exit(1);
   }

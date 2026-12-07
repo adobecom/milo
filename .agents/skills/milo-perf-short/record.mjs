@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Film a perf short's evidence and draft its story, from a finished milo-perf-verify run.
 //   node .agents/skills/milo-perf-short/record.mjs --work <W> --report <perf out dir> \
-//     [--profile mobile] [--scroll-ms 5000] [--pr 7243 --repo adobecom/milo --ticket MWPW-1 --title "..."]
+//     [--scenario <name or number>] [--profile mobile] [--scroll-ms 5000] [--pr 7243 --repo adobecom/milo --ticket MWPW-1 --title "..."] [--head <sha>]
 // Re-uses the report's own before/after URLs, local ports and blocked hosts (report.json meta), so the film is
 // the same page under the same device profile and throttling as the numbers. Writes:
 //   <W>/rec/{before,after}.webm   one cold load per side, then one matched smooth scroll (warm-up load first)
@@ -13,8 +13,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { PROFILES, describeProfile, routeLocalLibs, throttle } from '../milo-perf-verify/lib/profiles.mjs';
-import { COLLECTOR, clsOf } from '../milo-perf-verify/lib/measure.mjs';
+import { COLLECTOR, clsOf, routeFederal } from '../milo-perf-verify/lib/measure.mjs';
+import { rowDirection } from '../milo-perf-verify/lib/report.mjs';
 
+const log0 = (m) => process.stdout.write(`${m}\n`);
 function args(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 1) {
@@ -30,14 +32,23 @@ const W = resolve(a.work); const REC = join(W, 'rec'); mkdirSync(REC, { recursiv
 const reportDir = resolve(a.report);
 const report = JSON.parse(readFileSync(join(reportDir, 'report.json'), 'utf8'));
 const { meta } = report;
+// The scenario to film: --scenario <name or 1-based number>, else the one whose verdict is the report's.
+const scenarios = report.scenarios || [{ name: 'Test page', viewports: report.viewports, verdict: report.verdict }];
+const pick = a.scenario != null
+  ? scenarios.findIndex((x, i) => x.name === String(a.scenario) || String(i + 1) === String(a.scenario))
+  : Math.max(0, scenarios.findIndex((x) => x.verdict === report.verdict));
+if (pick < 0) { process.stderr.write(`no scenario ${a.scenario}; the report has: ${scenarios.map((x, i) => `${i + 1} ${x.name}`).join(', ')}\n`); process.exit(2); }
+const scenario = scenarios[pick];
+const sides = meta.scenarios?.[pick] || { before: meta.before, after: meta.after };
+if (scenarios.length > 1) log0(`filming scenario ${pick + 1}: ${scenario.name} (${scenario.verdict})`);
 const profile = a.profile || (meta.viewports.includes('mobile') ? 'mobile' : meta.viewports[0]);
 if (!PROFILES[profile]) { process.stderr.write(`unknown profile ${profile}\n`); process.exit(2); }
 const scrollMs = Number(a['scroll-ms'] || 5000);
 const vp = PROFILES[profile].context.viewport;
-const log = (m) => process.stdout.write(`${m}\n`);
+const log = log0;
 
 async function film(browser, side, video) {
-  const s = meta[side];
+  const s = sides[side];
   const ctxOpts = { ...PROFILES[profile].context, serviceWorkers: 'block' };
   if (video) ctxOpts.recordVideo = { dir: join(REC, '_raw'), size: vp };
   const context = await browser.newContext(ctxOpts);
@@ -46,9 +57,21 @@ async function film(browser, side, video) {
   await page.addInitScript(COLLECTOR);
   await routeLocalLibs(page, s.port);
   for (const host of meta.block || []) await context.route((u) => u.hostname === host, (r) => r.abort('blockedbyclient'));
+  // Federal content served the way the measurement served it (measure.mjs routeFederal).
+  if ((meta.federal ?? 'as-is') === 'same-origin') await routeFederal(context);
   await throttle(context, page, profile);
   const tNav = Date.now();
   await page.goto(s.url, { waitUntil: 'load', timeout: 120000 });
+  // The page's LCP can land well after `load`, and an early candidate can hold for seconds before the real one
+  // paints. Wait until the page is past the LCP the run measured for this side (its median, plus 500 ms) and the
+  // latest LCP has held for 2 s, capped at 30 s, so the film's box and label are the page's real LCP.
+  const expectMs = (scenario.viewports[profile]?.metrics.lcp[side]?.median ?? 0) + 500;
+  for (let held = 0, last = -1, waited = 0; waited < 30000; waited += 250) {
+    await page.waitForTimeout(250);
+    const { n, now } = await page.evaluate(() => ({ n: window.__perf.lcp.length, now: performance.now() }));
+    if (n > 0 && n === last) held += 250; else { held = 0; last = n; }
+    if (held >= 2000 && now >= expectMs) break;
+  }
   await page.waitForTimeout(1500);
   const load = await page.evaluate(() => window.__perf.snapshot());
   const scrollAt = (Date.now() - tNav) / 1000;
@@ -92,25 +115,28 @@ for (const side of ['before', 'after']) {
 // ---------- scorecard, from report.json only ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const med = (m) => m.median;
-const cell = (m, unit, dp, worseUp = true) => {
+// Colours come from the report's own decision (rowDirection), so the card never disagrees with report.md.
+const cell = (v, row, key, unit, dp) => {
+  const m = v.metrics[key];
   const b = med(m.before); const f = med(m.after);
   if (b == null || f == null) return '<td>–</td>';
-  const d = f - b; const lim = Math.max(m.before.iqr, m.after.iqr, unit === ' ms' ? 30 : 0.001);
-  const cls = Math.abs(d) <= lim ? 'same' : (d > 0) === worseUp ? 'bad' : 'ok';
+  const d = f - b; const dir = rowDirection(v, row);
+  const cls = dir === 0 ? 'same' : dir > 0 ? 'bad' : 'ok';
   const sign = d > 0 ? '+' : d < 0 ? '−' : '±';
   return `<td><span class="v">${b.toFixed(dp)} → ${f.toFixed(dp)}${unit}</span><span class="d ${cls}">${sign}${Math.abs(d).toFixed(dp)}</span></td>`;
 };
-const rows = Object.entries(report.viewports).map(([name, v]) => `<tr><th>${esc(name)}</th>
-  ${cell(v.metrics.clsScroll, '', 3)}${cell(v.metrics.tbt, ' ms', 0)}${cell(v.metrics.lcp, ' ms', 0)}${cell(v.metrics.preLcpRequests, '', 0)}</tr>`).join('');
-const first = Object.values(report.viewports);
+const clsKey = meta.scroll === false ? 'clsLoad' : 'clsScroll';
+const rows = Object.entries(scenario.viewports).map(([name, v]) => `<tr><th>${esc(name)}</th>
+  ${cell(v, 'cls', clsKey, '', 3)}${cell(v, 'tbt', 'tbt', ' ms', 0)}${cell(v, 'lcp', 'lcp', ' ms', 0)}${cell(v, 'preLcpRequests', 'preLcpRequests', '', 0)}</tr>`).join('');
+const first = Object.values(scenario.viewports);
 const short = (k) => k.replace(/^\{(milo|site)\}/, '').replace(/\?.*$/, '');
 const removed = [...new Map(first.flatMap((v) => v.preLcp.removed).map((x) => [x.key, x])).values()];
 const added = [...new Map(first.flatMap((v) => v.preLcp.added).map((x) => [x.key, x])).values()];
 const moved = [...new Map(first.flatMap((v) => v.preLcp.moved).map((x) => [x.to, x])).values()];
 const stackChanges = first.reduce((n, v) => n + v.stacks.length, 0);
 const common = Math.min(...first.map((v) => v.commonCount));
-const verdictWord = { improved: 'Improved', neutral: 'Neutral', watch: 'Watch', regression: 'Regression', 'trade-off': 'Trade-off' }[report.verdict];
-const chipColour = { improved: '#13804b', neutral: '#6e6e6e', watch: '#b86e00', 'trade-off': '#b86e00' }[report.verdict] || '#c62f3b';
+const verdictWord = { improved: 'Improved', neutral: 'Neutral', watch: 'Watch', regression: 'Regression', 'trade-off': 'Trade-off' }[scenario.verdict];
+const chipColour = { improved: '#13804b', neutral: '#6e6e6e', watch: '#b86e00', 'trade-off': '#b86e00' }[scenario.verdict] || '#c62f3b';
 const list = (xs, f) => xs.slice(0, 4).map((x) => `<li>${esc(f(x))}</li>`).join('') + (xs.length > 4 ? `<li class="dim">and ${xs.length - 4} more</li>` : '');
 const html = `<!doctype html><meta charset="utf-8"><style>
   body{margin:0;width:1920px;height:1080px;background:#f6f1e7;color:#1d1b16;font:28px/1.35 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;box-sizing:border-box;padding:70px 90px}
@@ -125,7 +151,7 @@ const html = `<!doctype html><meta charset="utf-8"><style>
   code{font:22px ui-monospace,Menlo,monospace}
 </style>
 <h1>Performance before → after<span class="chip">${esc(verdictWord)}</span></h1>
-<div class="sub">${esc(meta.before.label)} → ${esc(meta.after.label)} · median of ${meta.runs} interleaved cold loads per viewport${meta.block?.length ? ` · blocked on both sides: ${esc(meta.block.join(', '))}` : ''}</div>
+<div class="sub">${scenarios.length > 1 ? `${esc(scenario.name)} · ` : ''}${esc(sides.before.label)} → ${esc(sides.after.label)} · median of ${meta.runs} interleaved cold loads per viewport${meta.block?.length ? ` · blocked on both sides: ${esc(meta.block.join(', '))}` : ''}</div>
 <table><thead><tr><th></th><th>CLS (load + scroll)</th><th>TBT</th><th>LCP</th><th>Requests before LCP</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="cols">
   <div class="box"><h2>No longer requested before LCP</h2><ul>${removed.length ? list(removed, (x) => `${short(x.key)}${x.alsoLater ? ' (now after LCP)' : ''}`) : '<li class="dim">none</li>'}</ul></div>
@@ -143,7 +169,11 @@ writeFileSync(join(REC, 'probe.json'), JSON.stringify({ profile, describe: descr
 const gh = (q) => { const r = spawnSync('gh', q, { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
 const repo = a.repo || 'adobecom/milo';
 const pr = a.pr ? Number(a.pr) : 0;
-const head = a.head || (pr ? gh(['pr', 'view', String(pr), '--repo', repo, '--json', 'headRefOid', '-q', '.headRefOid']) : null);
+const prHead = pr ? gh(['pr', 'view', String(pr), '--repo', repo, '--json', 'headRefOid', '-q', '.headRefOid']) : null;
+// The measured commit (perf.mjs --repo) is the truth; build --final then refuses if the PR moved past it.
+const head = a.head || meta.afterHead || prHead;
+if (meta.afterHead && prHead && !prHead.startsWith(meta.afterHead.slice(0, 7))) log(`warning: the run measured ${meta.afterHead.slice(0, 9)}, the PR head is ${prHead.slice(0, 9)}; build --final will refuse until they match`);
+if (!a.head && !meta.afterHead) log('warning: the run does not record which commit it measured (pass --repo to perf.mjs); using the current PR head');
 const clamp = (r) => {
   if (!r) return null;
   const x = Math.max(0, r.x); const y = Math.max(0, r.y);
@@ -162,14 +192,14 @@ const story = {
   sources: { before: 'rec/before.webm', after: 'rec/after.webm', scorecard: 'rec/scorecard.png' },
   ui: { surface: `the test page in Chrome, ${profile} profile (${describeProfile(profile)})`, sources: ['before', 'after'], probe: 'rec/probe.json' },
   provenance: {
-    head: head || 'TODO PR head SHA the after side serves', before: meta.before.label, after: meta.after.label,
-    page: meta.after.url, report: reportDir, runs: meta.runs, profiles: meta.profiles, blocked: meta.block, fetchedAt: meta.startedAt,
+    head: head || 'TODO PR head SHA the after side serves', before: sides.before.label, after: sides.after.label,
+    page: sides.after.url, scenario: scenario.name, report: reportDir, runs: meta.runs, profiles: meta.profiles, blocked: meta.block, fetchedAt: meta.startedAt,
   },
   scenes: [
     { beat: 'context', type: 'card', key: a.ticket || 'TODO', title: a.title || 'TODO the PR title, readable', lines: ['TODO what the change does to loading, in one plain sentence'], say: 'TODO what the change does, in ordinary words' },
     { beat: 'comparison', type: 'split', minDur: 7, say: 'TODO what the filmed loads show: when each side paints, any shift; quote LCP only if it moved beyond the report ranges', left: panel('before', `BEFORE · ${profile}`), right: panel('after', `AFTER · ${profile}`) },
     { beat: 'comparison', type: 'still', src: 'scorecard', evidence: 'report.json', from: [0, 0, 1920, 1080], to: [60, 40, 1800, 1012], minDur: 5, say: 'TODO the scorecard: CLS, TBT, requests before LCP, stacks' },
-    ...(['improved', 'neutral'].includes(report.verdict) ? [] : [{ beat: 'verdict', type: 'verdict', title: 'Open before merge', rows: [{ state: report.verdict === 'regression' ? 'block' : 'open', t: 'TODO the regression to fix, in a few words' }], say: 'TODO what has to change before merge' }]),
+    ...(['improved', 'neutral'].includes(scenario.verdict) ? [] : [{ beat: 'verdict', type: 'verdict', title: 'Open before merge', rows: [{ state: scenario.verdict === 'regression' ? 'block' : 'open', t: 'TODO the regression to fix, in a few words' }], say: 'TODO what has to change before merge' }]),
   ],
 };
 const put = (f, body) => { const p = join(W, f); if (existsSync(p)) log(`kept existing ${f}`); else { writeFileSync(p, body); log(`wrote ${f}`); } };

@@ -55,10 +55,12 @@ export async function routeLocalLibs(page, port) {
   });
 }
 
-// A page URL with milolibs (and martech) set, keeping everything else.
-export function withMilolibs(pageUrl, milolibs, martech = 'off') {
+// A page URL with milolibs set, keeping everything else. martech: an explicit --martech value wins; otherwise a
+// martech parameter already on the page is kept, and only a page without one gets martech=off.
+export function withMilolibs(pageUrl, milolibs, martech = null) {
   const u = new URL(pageUrl);
   if (milolibs) u.searchParams.set('milolibs', milolibs);
   if (martech) u.searchParams.set('martech', martech);
+  else if (!u.searchParams.has('martech')) u.searchParams.set('martech', 'off');
   return u.toString();
 }

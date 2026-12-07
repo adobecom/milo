@@ -19,7 +19,7 @@ import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PROFILES, withMilolibs, describeProfile } from './lib/profiles.mjs';
-import { measureRun } from './lib/measure.mjs';
+import { blocksInMain, measureRun } from './lib/measure.mjs';
 import { buildReport, renderMarkdown } from './lib/report.mjs';
 import { acquireLock, cpuCount, hostLoad, skillFingerprint } from './lib/host.mjs';
 
@@ -48,7 +48,7 @@ if (a.rerender) {
   process.stdout.write(`verdict: ${report.verdict.toUpperCase()}  ${report.summary}\n`);
   process.exit(0);
 }
-const martech = a.martech ?? 'off';
+const martech = typeof a.martech === 'string' ? a.martech : null;
 // A scenario is one before/after pair of URLs. --scenarios <file.json> lists several (each { name, page } or
 // { name, before, after }; the --milolibs-* and --local-*-port flags apply to every `page`); otherwise the
 // command line describes one.
@@ -73,9 +73,16 @@ for (const s of scenarios) {
     process.exit(2);
   }
 }
-const runs = Number(a.runs || 5);
+const runs = Number(a.runs ?? 5);
 const warmup = Number(a.warmup ?? 1);
-const viewports = String(a.viewports || 'mobile,tablet,desktop').split(',').filter((v) => PROFILES[v]);
+const viewports = String(a.viewports || 'mobile,tablet,desktop').split(',').map((v) => v.trim()).filter(Boolean);
+const badArgs = [
+  ...viewports.filter((v) => !PROFILES[v]).map((v) => `unknown viewport "${v}" (known: ${Object.keys(PROFILES).join(', ')})`),
+  ...(viewports.length ? [] : ['no viewport to measure']),
+  ...(Number.isInteger(runs) && runs >= 1 ? [] : [`--runs must be a whole number of at least 1 (got ${a.runs})`]),
+  ...(Number.isInteger(warmup) && warmup >= 0 ? [] : [`--warmup must be a whole number of at least 0 (got ${a.warmup})`]),
+];
+if (badArgs.length) { process.stderr.write(`${badArgs.join('\n')}\n`); process.exit(2); }
 const out = resolve(a.out || `tmp/perf/${Date.now()}`);
 mkdirSync(out, { recursive: true });
 const port = (side) => (a[`local-${side}-port`] ? Number(a[`local-${side}-port`]) : null);
@@ -100,12 +107,13 @@ const all = {
   runs: [],
 };
 
-// The blocks the page authors (first class of each div with a class in <main>; EDS markup has no other).
-// A block that was refused or never loaded changes the page's height, requests and shifts: not measurable.
+// The blocks the page authors (blocksInMain). A block that was refused or never loaded changes the page's height,
+// requests and shifts: not measurable.
 const authoredOf = async (url) => {
-  const html = await (await fetch(url)).text();
-  const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
-  return [...new Set([...main.matchAll(/<div class="([a-z0-9-]+)/g)].map((x) => x[1]))].filter((n) => !n.endsWith('-metadata'));
+  let res;
+  try { res = await fetch(url); } catch (e) { return { error: `cannot fetch ${url}: ${e.message}` }; }
+  if (!res.ok) return { error: `${url} answers HTTP ${res.status}${res.status === 401 ? ' (needs sign-in; perf.mjs cannot sign in: use a milo draft or a published page)' : ''}` };
+  return { blocks: blocksInMain(await res.text()) };
 };
 const allowUnloaded = String(a['allow-unloaded'] || '').split(',').filter(Boolean);
 // --changed <git range> (run in --repo, the after side's checkout): every changed libs/ JS or CSS file must be
@@ -120,7 +128,13 @@ if (a.changed) {
 const allowUnexercised = String(a['allow-unexercised'] || '').split(',').map((s) => s.trim().replace(/^\/+/, '')).filter(Boolean);
 const expectRequests = String(a['expect-request'] || '').split(',').map((s) => s.trim()).filter(Boolean);
 all.meta.expectRequests = expectRequests;
-const requested = (r, p) => r.requests.some((q) => { try { return new URL(q.url).pathname === p; } catch { return false; } });
+const requested = (r, p) => r.requests.some((q) => {
+  try {
+    const u = new URL(q.url);
+    return !!r.miloOrigin && u.pathname === p && u.origin === r.miloOrigin
+      && !q.failed && q.endMs != null && q.status != null && q.status >= 200 && q.status < 400;
+  } catch { return false; }
+});
 // A verdict is only about this PR if the code under test actually ran. Prove it from the diff (--changed, needs
 // the after side checked out) or from explicit URLs (--expect-request, which also works in remote mode), or say
 // out loud that nothing was asserted (--no-changed) and let the report carry that warning. args() reads any
@@ -130,7 +144,17 @@ if (!changedFiles.length && !expectRequests.length && a.changed !== false) {
   await browser.close();
   process.exit(2);
 }
+if (warmup < 1 && (changedFiles.length || expectRequests.length)) {
+  process.stderr.write('--warmup 0 skips the warm-up load that proves the changed code ran; use --warmup 1 or more.\n');
+  await browser.close();
+  process.exit(2);
+}
 const mustRun = [...changedFiles.filter((f) => !allowUnexercised.some((x) => f.includes(x))).map((f) => `/${f}`), ...expectRequests];
+// The commit the after side measured, when its checkout is known: a perf short binds its video to it.
+if (a.repo) {
+  const { execFileSync } = await import('node:child_process');
+  try { all.meta.afterHead = execFileSync('git', ['-C', resolve(a.repo), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
+}
 all.meta.changed = { range: a.changed || null, files: changedFiles, allowed: allowUnexercised, asserted: !!(a.changed || expectRequests.length), expectedRequests: expectRequests };
 // "Block ready": the blocks whose code the PR changes (libs/blocks/<x>/, libs/c2/blocks/<x>/), or --ready-blocks.
 const blockOfPath = (p) => p.match(/(?:^|\/)libs\/(?:c2\/)?blocks\/([^/]+)\//)?.[1];
@@ -139,7 +163,11 @@ all.meta.readyBlocks = a['ready-blocks']
   : [...new Set([...changedFiles, ...expectRequests].map(blockOfPath).filter(Boolean))];
 for (const s of scenarios) {
   s.blocks = {};
-  for (const side of ['before', 'after']) s.blocks[side] = await authoredOf(s.sides[side].url);
+  for (const side of ['before', 'after']) {
+    const got = await authoredOf(s.sides[side].url);
+    if (got.error) { process.stderr.write(`not measurable: ${s.name}, ${side}: ${got.error}\n`); await browser.close(); process.exit(2); }
+    s.blocks[side] = got.blocks;
+  }
 }
 all.meta.blocks = scenarios[0].blocks;
 all.meta.scenarios = scenarios.map((s) => ({ name: s.name, before: s.sides.before, after: s.sides.after, blocks: s.blocks }));

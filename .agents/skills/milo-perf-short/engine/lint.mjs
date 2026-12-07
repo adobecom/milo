@@ -1,16 +1,12 @@
-// Script lint + anti-repetition ledger for pr-short (SKILL.md §3).
-// Vendored from Adobe-acom/forgeflex .agents/skills/pr-short/engine @5479db43. milo-perf-short: changes are marked
-// `milo-perf-short:`; the ledger is shared with pr-short on purpose (one writer's tics across all shorts).
+// Script lint for a perf short's story (milo-perf-short SKILL.md §2). Adapted from Forge's pr-short engine and
+// maintained here.
 //   node lint.mjs <story.json>        prints errors/warnings; exit 1 on any error
 // Imported by build.mjs, which refuses to build on an error unless --force.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const LEDGER = process.env.PR_SHORTS_LEDGER || path.join(os.homedir(), '.cache', 'pr-short', 'ledger.jsonl');
-
-// Phrases that make narration sound generated or padded (SKILL.md §3.4). Case-insensitive, whole phrase.
+// Phrases that make narration sound generated or padded. Case-insensitive, whole phrase.
 export const BANNED = [
   'seamless', 'seamlessly', "let's dive in", 'dive into', 'deep dive', 'game-changer', 'game changer', 'in this video',
   'in this pr', 'this pr introduces', 'this pull request', 'robust', 'leverage', 'leverages', 'ever wondered',
@@ -28,7 +24,6 @@ export const MAX_SECONDS = 30;
 export const ANGLES = ['side-by-side', 'root-cause', 'number', 'boundary', 'walkthrough', 'honest-gap', 'myth', 'reverse'];
 
 const words = (t) => t.split(/\s+/).filter(Boolean);
-const opener = (s, n) => words(s.toLowerCase().replace(/[^a-z0-9\s']/g, '')).slice(0, n).join(' ');
 
 export function lintStory(story) {
   const errors = []; const warnings = [];
@@ -47,14 +42,14 @@ export function lintStory(story) {
     const nb = words(scenes.filter((sc) => sc.beat === b).map((sc) => sc.say || '').join(' ')).length;
     if (nb > BEAT_WORDS[b]) errors.push(`beat "${b}" has ${nb} words; budget ${BEAT_WORDS[b]} (~${Math.round(BEAT_WORDS[b] / 3)} s)`);
   }
-  // UI provenance (SKILL.md §2): the change is shown on the real page it affects.
+  // UI provenance: the change is shown on the real page it affects.
   const ui = story.ui || {};
   const uiKeys = ui.sources || [];
   if (!ui.surface && !ui.none && !ui.blocker) {
     errors.push('ui missing: set ui.surface + ui.sources (real page recordings), ui.none (why the change has no UI), or ui.blocker (what stopped the real UI after a page probe)');
   } else if (ui.surface) {
     if (!uiKeys.length || uiKeys.some((k) => !(story.sources || {})[k])) errors.push('ui.sources must name keys in sources that are real page recordings');
-    if (!ui.probe) errors.push('ui.probe missing: record the page probe that showed before and after differ (SKILL.md §2.0)');
+    if (!ui.probe) errors.push('ui.probe missing: record the page probe that showed before and after differ (record.mjs writes rec/probe.json)');
     // milo-perf-short: a comparison may also be the scorecard still, rendered by record.mjs from the measured
     // report.json; it must name that file in `evidence` (numbers on screen come from a run, never typed in).
     for (const sc of scenes.filter((s) => s.beat === 'comparison' && !(s.type === 'still' && s.evidence))) {
@@ -147,46 +142,12 @@ export function headDrift(story, current, why = '') {
   return null;
 }
 
-function readLedger() {
-  try { return fs.readFileSync(LEDGER, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
-}
-const shape = (story) => (story.scenes || []).map((s) => s.type).join('>');
-
-export function ledgerCheck(story, recent = 12) {
-  const errors = []; const warnings = [];
-  const prior = readLedger().filter((e) => e.id !== story.id).slice(-recent);
-  if (!prior.length) return { errors, warnings };
-  const hook3 = opener(story.scenes?.[0]?.say || '', 3);
-  if (prior.some((e) => e.hook3 === hook3)) warnings.push(`opening matches a recent short ("${hook3}"); keep it only if it explains this ticket precisely`);
-  const recentSay = new Set(prior.flatMap((e) => e.phrases || []));
-  const mine = phrases(story);
-  const reused = mine.filter((p) => recentSay.has(p));
-  if (reused.length >= 2) warnings.push(`check repeated wording for specificity: ${reused.slice(0, 3).map((p) => `"${p}"`).join(', ')}`);
-  return { errors, warnings };
-}
-
-// Distinctive 4-word phrases, to catch a writer's tics across shorts.
-function phrases(story) {
-  const w = words((story.scenes || []).map((s) => s.say).join(' ').toLowerCase().replace(/[^a-z0-9\s']/g, ' '));
-  const out = new Set();
-  for (let i = 0; i + 4 <= w.length; i += 1) out.add(w.slice(i, i + 4).join(' '));
-  return [...out];
-}
-
-export function ledgerAppend(story, prov) {
-  fs.mkdirSync(path.dirname(LEDGER), { recursive: true });
-  const entry = { id: story.id, pr: story.pr, at: prov.builtAt, angle: story.angle, palette: story.palette,
-    hook3: opener(story.scenes?.[0]?.say || '', 3), shape: shape(story), duration: prov.duration, phrases: phrases(story) };
-  const rest = readLedger().filter((e) => e.id !== story.id);
-  fs.writeFileSync(LEDGER, [...rest, entry].map((e) => JSON.stringify(e)).join('\n') + '\n');
-}
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const story = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-  const a = lintStory(story); const b = ledgerCheck(story);
-  for (const m of [...a.warnings, ...b.warnings]) console.log(`warn: ${m}`);
-  for (const m of [...a.errors, ...b.errors]) console.log(`FAIL: ${m}`);
+  const a = lintStory(story);
+  for (const m of a.warnings) console.log(`warn: ${m}`);
+  for (const m of a.errors) console.log(`FAIL: ${m}`);
   const words2 = (story.scenes || []).map((s) => s.say).join(' ').split(/\s+/).filter(Boolean).length;
   console.log(`${story.scenes?.length ?? 0} scenes, ${words2} words; build checks duration, comparison share and silent padding`);
-  process.exit(a.errors.length + b.errors.length ? 1 : 0);
+  process.exit(a.errors.length ? 1 : 0);
 }

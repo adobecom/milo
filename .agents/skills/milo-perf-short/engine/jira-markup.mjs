@@ -1,6 +1,5 @@
 // Jira wiki-markup escaping for text this skill files into Jira (comments only).
-// Vendored from Adobe-acom/forgeflex src/utils/jira-markup.js @5479db43 (cap .. wikiLink, unchanged except the
-// default cap, which came from forgeflex's constants). Text is posted as the token's owner, so a raw `[~user]`,
+// Adapted from Forge's Jira helpers and maintained here. Text is posted as the token's owner, so a raw `[~user]`,
 // `[label|url]` or `{color}` in it would act as them: always escape through fixCell / wikiLink.
 const MAX_FIELD_CHARS = 1000;
 
@@ -12,9 +11,7 @@ export function cap(text, max) {
 /**
  * Escape Jira wiki markup's structural tokens in ATTACKER-AUTHORABLE text.
  *
- * Necessary for the same reason `escapeMrkdwn` exists in slack.js: the comment
- * body is written by one reviewer and read by another inside an Adobe-bot-created
- * ticket. Jira renders `{code}`, `{color:red}` and `[text|url]` as markup, so an
+ * The comment body is written by one person and read by others on the ticket. Jira renders `{code}`, `{color:red}` and `[text|url]` as markup, so an
  * unescaped body could close the context block this description opens and inject
  * its own formatted content — including a link with attacker-chosen anchor text.
  *
@@ -24,8 +21,7 @@ export function cap(text, max) {
  * brace/bracket with a backslash, which Jira renders literally.
  */
 export function escapeWiki(text) {
-  // forgeflex: W5.6c, a typed backslash first becomes U+FF3C (as handoff-core.mjs escInline does): otherwise `\[` typed
-  // by a person reads `\\[` once escaped, Jira's forced line break and then a live `[`. Written as an escape (see ZWSP).
+  // A typed backslash first becomes U+FF3C: otherwise `\[` typed by a person reads `\\[` once escaped, Jira's forced line break and then a live `[`. Written as an escape (see ZWSP).
   return String(text ?? '')
     .replace(/\\/g, '\uFF3C')
     .replace(/([{}[\]|])/g, '\\$1');

@@ -117,6 +117,7 @@ function refetchesOf(B, A) {
     wasted: fs.filter((f) => !f.aborted).length,
     runs: fs.length,
     lcp: fs.filter((f) => f.lcp).length >= STABLE * fs.length,
+    confirmed: fs.filter((f) => f.aborted).length >= STABLE * fs.length,
   });
   const added = []; const removed = [];
   for (const [p, fs] of ma) if (share(fs, A) >= STABLE && share(mb.get(p) || [], B) < STABLE) added.push(entry(p, fs, 'after'));
@@ -235,12 +236,15 @@ function compareViewport(B, A, readyBlocks = []) {
     .sort((p, q) => q.after - p.after);
 
   const lcpEl = { before: mostCommon(B.map((r) => r.lcp?.el)), after: mostCommon(A.map((r) => r.lcp?.el)) };
-  // Classes added to the same element (a decorated picture) are not a new LCP element.
-  const bare = (sel) => String(sel ?? '').replace(/\.[\w-]+/g, '');
+  // Classes added to the same element (a decorated picture) are not a new LCP element, but another block is:
+  // keep each element's first class, which for a Milo block is its name.
+  const bare = (sel) => String(sel ?? '').replace(/(\.[\w-]+)(\.[\w-]+)+/g, '$1');
   lcpEl.same = bare(lcpEl.before) === bare(lcpEl.after);
   const lcpRect = { before: B.find((r) => r.lcp?.el === lcpEl.before)?.lcp?.rect || null, after: A.find((r) => r.lcp?.el === lcpEl.after)?.lcp?.rect || null };
   const errors = [...B, ...A].filter((r) => r.navError || r.traceError).map((r) => `${r.side} #${r.run + 1}: ${r.navError || r.traceError}`);
-  return { metrics: m, preLcp: preDiff, requests: allDiff, refetch, stacks, commonCount, tasks, shiftSources, lcpEl, lcpRect, errors };
+  // Measured loads where an authored block failed or never loaded, or the changed code was not requested.
+  const loadProblems = [...B, ...A].filter((r) => r.blockProblems?.length).map((r) => `${r.side} #${r.run + 1}: ${r.blockProblems.join('; ')}`);
+  return { metrics: m, preLcp: preDiff, requests: allDiff, refetch, stacks, commonCount, tasks, shiftSources, lcpEl, lcpRect, errors, loadProblems };
 }
 
 // The smallest median delta that counts as a change, per metric: a floor, a share of the base, or the spread.
@@ -288,15 +292,23 @@ function judge(v) {
   const newBeforeLcp = v.preLcp.added.filter((x) => !x.alsoLater && !x.replaces);
   const crossedBeforeLcp = v.preLcp.added.filter((x) => x.alsoLater);
   if (newBeforeLcp.length) findings.push({ level: 'regression', what: `${newBeforeLcp.length} new request(s) before LCP` });
+  // Only a cancelled first request proves the page swapped the URL. Two renditions that both finish can be two
+  // elements using the same image, so they are a watch for the LCP image and information otherwise.
   const refetched = v.refetch?.added || [];
-  if (refetched.length) findings.push({ level: 'regression', what: `${refetched.some((f) => f.lcp) ? 'LCP image' : `${refetched.length} file(s)`} requested twice` });
-  if (v.refetch?.removed.length) findings.push({ level: 'improvement', what: `${v.refetch.removed.length} file(s) no longer requested twice` });
+  const confirmed = refetched.filter((f) => f.confirmed !== false);
+  const unconfirmed = refetched.filter((f) => f.confirmed === false);
+  if (confirmed.length) findings.push({ level: 'regression', what: `${confirmed.some((f) => f.lcp) ? 'LCP image' : `${confirmed.length} file(s)`} requested twice` });
+  if (unconfirmed.some((f) => f.lcp)) findings.push({ level: 'watch', what: 'LCP image fetched under two URLs, first not cancelled: check it is a URL swap, not two elements' });
+  else if (unconfirmed.length) findings.push({ level: 'info', what: `${unconfirmed.length} file(s) fetched under two URLs (first not cancelled)` });
+  const goneConfirmed = (v.refetch?.removed || []).filter((f) => f.confirmed !== false);
+  if (goneConfirmed.length) findings.push({ level: 'improvement', what: `${goneConfirmed.length} file(s) no longer requested twice` });
   if (crossedBeforeLcp.length) findings.push({ level: 'info', what: `${crossedBeforeLcp.length} request(s) both sides make crossed LCP earlier` });
   if (v.preLcp.removed.length) findings.push({ level: 'improvement', what: `${v.preLcp.removed.length} fewer request(s) before LCP` });
   if (v.preLcp.borderline?.length) findings.push({ level: 'info', what: `${v.preLcp.borderline.length} request(s) at the LCP line (±${BORDER_MS} ms), not counted` });
   if (v.preLcp.moved.length) findings.push({ level: 'info', what: `${v.preLcp.moved.length} renamed/moved` });
   if (!v.lcpEl.same) findings.push({ level: 'watch', what: 'LCP element changed' });
   if (v.errors.length) findings.push({ level: 'watch', what: `${v.errors.length} run error(s)` });
+  if (v.loadProblems?.length) findings.push({ level: 'watch', what: `${v.loadProblems.length} load(s) where a block or the changed code did not load` });
   return findings;
 }
 
@@ -425,6 +437,7 @@ export function suggestFixes(r) {
   for (const { f, dropped, grew } of refetches.values()) {
     const who = changedFiles.length === 1 ? changedFiles[0] : 'The page';
     out.push(`- **${f.lcp ? 'The LCP image is' : `${code(shortKey(f.path))} is`} requested twice.** ${who} changes its \`<source>\`s after ${callerOf(f.startedBy)} has requested it.`
+      + `${f.confirmed === false ? ' The first request was not cancelled, so first check this is one element changing its URL and not two elements using the same image.' : ''}`
       + ` Fix: ${f.lcp ? 'choose the rendition before `loadLCPImage` runs (for example in the authored markup). Or skip images that have `loading="eager"` or `fetchpriority="high"` (Milo has already requested them), though then the change never reaches the LCP image' : 'choose the final URL before the first request, or leave an element that is already loading alone'}.`);
     if (dropped.size && grew.length) {
       // A file that grows while its width shrinks is the clean evidence that the dropped parameter did it.
@@ -540,7 +553,7 @@ export function draftWhy(r) {
     const vps = r.meta.viewports.map((vp) => [vp, sc.viewports[vp]]);
     const pre = many ? `${sc.name}: ` : '';
     // Cause first, when the evidence has one: the LCP image requested twice.
-    const twice = vps.filter(([, v]) => (v.refetch?.added || []).some((f) => f.lcp)).map(([vp]) => vp);
+    const twice = vps.filter(([, v]) => (v.refetch?.added || []).some((f) => f.lcp && f.confirmed !== false)).map(([vp]) => vp);
     if (twice.length) out.push(`${pre}${files.length ? files.join(', ') : 'The change'} changes the LCP image's \`<source>\`s after Milo has requested it, so the browser requests the image twice on ${andList(twice)}.`);
     const fixed = vps.filter(([, v]) => (v.refetch?.removed || []).some((f) => f.lcp)).map(([vp]) => vp);
     if (fixed.length) out.push(`${twice.length ? '' : pre}The LCP image is no longer requested twice on ${andList(fixed)}.`);
@@ -583,7 +596,7 @@ export function renderMarkdown(r, { why } = {}) {
     for (const vp of meta.viewports) {
       const v = sc.viewports[vp];
       const moved = movedOn(v, meta);
-      const twice = (v.refetch?.added || []).map((f) => `${f.lcp ? 'LCP image' : code(shortKey(f.path))} requested twice`);
+      const twice = (v.refetch?.added || []).map((f) => `${f.lcp ? 'LCP image' : code(shortKey(f.path))} ${f.confirmed === false ? 'fetched under two URLs' : 'requested twice'}`);
       twice.push(...(v.refetch?.removed || []).map((f) => `${f.lcp ? 'LCP image' : code(shortKey(f.path))} no longer requested twice`));
       // A move that is only borderline gets 🟡, as in the table.
       const dirs = TABLE.map(([k]) => (k !== 'cls' && rowDirection(v, k) && borderline(v, k) ? 0 : rowDirection(v, k)));
@@ -610,7 +623,8 @@ export function renderMarkdown(r, { why } = {}) {
     L.push(`**${sc.name}**  `);
     L.push(`Before: ${sc.before.label} (${code(sc.before.url)})  `);
     L.push(`After: ${sc.after.label} (${code(sc.after.url)})  `);
-    if (sc.blocks?.after) L.push(`Blocks on the page (all loaded on both sides): ${sc.blocks.after.map(code).join(', ')}.`);
+    const problems = meta.viewports.flatMap((vp) => sc.viewports[vp].loadProblems || []);
+    if (sc.blocks?.after) L.push(`Blocks on the page: ${sc.blocks.after.map(code).join(', ')}${problems.length ? ` (⚠️ not all loaded in ${problems.length} measured load(s); see the viewport details)` : ' (all loaded on both sides)'}.`);
     L.push('');
   }
   L.push(...methodOf(meta));
@@ -671,7 +685,8 @@ function viewportDetail(meta, sc, vp) {
       L.push(`**${title}** (the same file under a second URL in one load; the page uses the second; medians per load on the ${title === 'Requested twice' ? 'PR' : 'base'} side):\n`);
       for (const f of list) {
         const wasted = f.runs - (f.aborted || 0);
-        const fate = f.aborted === f.runs ? `cancelled in all ${f.runs} loads` : f.aborted ? `cancelled in ${f.aborted} of ${f.runs} loads, downloaded unused in ${wasted}` : `downloaded unused in all ${f.runs} loads`;
+        // A first copy that finished may be in use by another element; only a cancelled one is proven wasted.
+        const fate = f.aborted === f.runs ? `cancelled in all ${f.runs} loads` : f.aborted ? `cancelled in ${f.aborted} of ${f.runs} loads, finished in ${wasted} (maybe used by another element)` : `finished in all ${f.runs} loads (maybe used by another element, not proven wasted)`;
         const qd = queryDiff(f.from, f.to);
         L.push(`- ${f.lcp ? 'LCP image ' : ''}${code(dispKey(f.from))} → ${code(dispKey(f.to))}${qd ? ` (${qd})` : ''}  \n  first request at ${Math.round(f.firstStart)} ms by ${byWho(f.startedBy)}, ${fate}; second request ${Math.round(f.lostMs)} ms after it, by ${byWho(f.swappedBy)}`);
       }
@@ -704,6 +719,7 @@ function viewportDetail(meta, sc, vp) {
       L.push('');
     } else L.push('Layout shifts: none above 0.001 on either side.\n');
     if (v.errors.length) L.push(`Run errors: ${v.errors.map(code).join(', ')}\n`);
+    if (v.loadProblems?.length) L.push(`⚠️ **Loads where a block or the changed code did not load** (these loads still count in the medians):\n\n${v.loadProblems.map((p) => `- ${p}`).join('\n')}\n`);
   }
   return L;
 }
@@ -712,7 +728,7 @@ function methodOf(meta) {
   const L = ['**Method and caveats**', ''];
   L.push('- Playwright Chromium, fresh context per load, service workers blocked, CPU and network throttled through CDP (Lighthouse lab presets).');
   L.push('- CLS is the web-vitals session-window score of shifts without recent input; "with scroll" adds a scroll to the bottom after load.');
-  L.push('- TBT is computed from the Chrome trace: main-thread tasks ≥ 50 ms between FCP and the end of the load window (network quiet for 2 s and at least 4.5 s, past Milo\'s delayed phase).');
+  L.push('- TBT is blocking time in the measured window, from the Chrome trace: the part of each main-thread task over 50 ms, between FCP and the end of the window. The window ends when the network has been quiet for 2 s and at least 4.5 s after navigation; when Milo fires `milo:deferred` during load (every section loaded), also at least 3.5 s after it, since its delayed phase starts 3 s later. Pages whose later sections wait for a scroll don\'t fire it during load. Lighthouse ends its TBT window at Time to Interactive instead, so compare deltas, not absolute values.');
   L.push('- A request counts as new/removed only if it appears in at least half the loads on one side and fewer than half on the other. URLs are compared with the measured page itself as `{page}`, the Milo origin as `{milo}` and the page origin as `{site}`.');
   L.push(`- A request both sides make whose median start is within ±${BORDER_MS} ms of LCP on both sides is listed "at the LCP line" and never counted: which side of LCP it lands on is chance.`);
   L.push('- Initiator stacks compare the top three frames (function @ file, no line numbers) of the most common stack per request.');

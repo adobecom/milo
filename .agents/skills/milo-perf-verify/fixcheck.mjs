@@ -7,7 +7,8 @@
 //     [--direct tmp/perf/prNNNN-<a>-vs-<b>]   # optional: flagged head (before) vs fix head (after), one run
 //     [--label-was 90d7840 --label-now 597b0a1] [--out <dir>]   # default out: the --now dir
 // Writes fixcheck.json and fixcheck.md. Exits 2 if the runs are not comparable (federal mode, blocked hosts,
-// page or profiles differ), 1 if the fix is not effective, 0 otherwise.
+// pages, scroll mode or profiles differ) or a metric is missing from one run, 1 if the fix is not effective,
+// 0 otherwise.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { buildFixCheck, renderFixCheck, incompatibilities } from './lib/fixcheck.mjs';
@@ -34,4 +35,5 @@ writeFileSync(join(out, 'fixcheck.json'), `${JSON.stringify(fc, null, 2)}\n`);
 const md = renderFixCheck(fc);
 writeFileSync(join(out, 'fixcheck.md'), md);
 process.stdout.write(md);
+if (fc.verdict === 'not measurable') process.exit(2);
 process.exit(/^(not effective|partly effective)$/.test(fc.verdict) ? 1 : 0);

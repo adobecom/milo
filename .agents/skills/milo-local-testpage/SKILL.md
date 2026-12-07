@@ -23,9 +23,10 @@ Every consumer site's head script maps `?milolibs=local` to exactly that address
 **One checkout per side, never `git checkout` in the shared one.** Other sessions use it:
 
 ```sh
-git fetch adobecom <base> <pr-branch>
-git worktree add --detach ../milo-before adobecom/<base>
-git worktree add --detach ../milo-after  adobecom/<pr-branch>
+git remote get-url origin        # must be adobecom/milo; use that remote's name below if yours differs
+git fetch origin <base> <pr-branch>
+git worktree add --detach ../milo-before origin/<base>
+git worktree add --detach ../milo-after  origin/<pr-branch>
 ln -s ../milo/node_modules ../milo-before/node_modules   # aem/playwright come from milo's install
 ln -s ../milo/node_modules ../milo-after/node_modules
 (cd ../milo-before && npx aem up --port=6471 --no-open --livereload=false)   # run in the background
@@ -36,7 +37,7 @@ ln -s ../milo/node_modules ../milo-after/node_modules
   using it: `curl -s -o /dev/null -w '%{http_code}' http://localhost:6472/libs/utils/utils.js` → 200.
 - `--livereload=false` keeps the livereload script out of the page, which would otherwise be a
   request and a websocket that are on one side only if the flags differ.
-- For a PR from a fork, fetch it with `git fetch adobecom pull/<N>/head:pr-<N>`.
+- For a PR from a fork, fetch it with `git fetch origin pull/<N>/head:pr-<N>`.
 - Stop the servers and `git worktree remove` the checkouts when you're done.
 
 ## 2. Find a page that loads the change
@@ -54,10 +55,10 @@ Confirm, don't assume. Open the page and check that the block's files are reques
 
 Common reasons a page doesn't exercise the change:
 
-- **C2 names.** On a page with `<meta name="foundation" content="c2">`, a block loads from
-  `libs/c2/blocks/` only if its name is in `C2_BLOCKS` (`libs/utils/utils.js`). A draft that authors
-  `blog-header` when the block is `forge-blog-header` loads nothing. There's no error, just a 404
-  for `<page-dir>/undefined.js`.
+- **C2 names.** On a page with `<meta name="foundation" content="c2">`, Milo loads a block from
+  `libs/c2/blocks/` only if its name is in `C2_BLOCKS` (`libs/utils/utils.js`). A C1-only name is
+  refused: the block gets `data-failed="true"` and an "is a C1 block" message. Any other name loads
+  from the consumer's own code, which a local Milo doesn't serve. So author `aside-c2`, not `aside`.
 - The block is in a later section, and the page needs a scroll before it decorates.
 - A feature flag or metadata turns it off (`<meta name="...">`, see the block's `getMetadata` calls).
 
@@ -66,20 +67,28 @@ Common reasons a page doesn't exercise the change:
 Test pages live in DA, never in production paths and never in local files. Reviewers can open them,
 and the same page runs the before and after Milo (step 6).
 
-Every call below needs a DA token: `T=$(da-auth-helper token)`. Login: `da-auth-helper login`, Skyline
-profile. A 403 on every path usually means a stale token; log in again. Never print the token.
+Every call below needs a DA token. Pass it through a header file so it never appears in a command line
+(which other processes can read):
+
+```sh
+da_auth() { printf 'Authorization: Bearer %s\n' "$(da-auth-helper token)"; }
+curl -H @<(da_auth) …
+```
+
+Login: `da-auth-helper login`, Skyline profile. A 403 on every path usually means a stale token; log in
+again. Never print the token.
 
 1. **Where.** Take the LDAP from `git config user.email` (the part before `@`) and confirm it with the
    user. Ask which project the page belongs in: `milo`, or the consumer project to test on (`da-cc`,
    `da-bacom`, …). Path: `/drafts/<ldap>/<name>.html`, for example `/drafts/vhargrave/testpage-tabs.html`.
 2. **Check before writing.** Copying silently overwrites.
-   - Source exists: `curl -H "Authorization: Bearer $T" https://admin.da.live/source/<org>/<repo>/<path>.html`
+   - Source exists: `curl -H @<(da_auth) https://admin.da.live/source/<org>/<repo>/<path>.html`
      → 200. A live page can have no DA source left (da-cc `/creativecloud/plans` in Dec 2026); pick another.
    - Destination is free: the same call on the destination → 404. Otherwise pick another name or ask.
 3. **Copy a real page** (preferred: real content, real length):
 
    ```sh
-   curl -X POST -H "Authorization: Bearer $T" \
+   curl -X POST -H @<(da_auth) \
      --form "destination=/<org>/<repo>/drafts/<ldap>/<name>.html" \
      "https://admin.da.live/copy/<org>/<repo>/<source-path>.html"   # → 204
    ```
@@ -89,11 +98,11 @@ profile. A 403 on every path usually means a stale token; log in again. Never pr
    `milo` it loses the fragments, sheets and icons it fetches by path (da-cc `/creativecloud` copied into
    `milo`: 23 requests 404).
    **Or upload a block snippet** when no page uses the block yet: fill in `templates/block-snippet.html`
-   and `curl -X POST -H "Authorization: Bearer $T" -F "data=@page.html;type=text/html" https://admin.da.live/source/<org>/<repo>/drafts/<ldap>/<name>.html`.
+   and `curl -X POST -H @<(da_auth) -F "data=@page.html;type=text/html" https://admin.da.live/source/<org>/<repo>/drafts/<ldap>/<name>.html`.
 4. **Edit if needed.** GET the source, change it, POST it back the same way. Block names are the first
    cell of each block table; metadata is the `Metadata` table.
 5. **Preview only. Never publish**, so nothing reaches `.aem.live` by mistake:
-   `curl -X POST -H "Authorization: Bearer $T" https://admin.hlx.page/preview/<org>/<repo>/main/drafts/<ldap>/<name>`.
+   `curl -X POST -H @<(da_auth) https://admin.hlx.page/preview/<org>/<repo>/main/drafts/<ldap>/<name>`.
    Never call preview or publish on anything outside `/drafts/<ldap>/`, and never write to the source
    page.
 6. **Open it.** Before and after load the same page with different Milo code:
@@ -112,14 +121,14 @@ every block on it is a block of that foundation, including the blocks the change
 
 - On C2 a block name must be in `C2_BLOCKS`, on C1 in `C1_BLOCKS` (`libs/utils/utils.js`). A C1-only
   name on a C2 page is refused (the pink "is a C1 block" box). Pages that author old names (a site's
-  `blog-header` for `forge-blog-header`) need renaming in step 4; say so in the writeup.
+  `aside` for `aside-c2`) need renaming in step 4; say so in the writeup.
 - **Turn off what the PR doesn't touch**, so its noise can't hide the change: `header: off` /
   `footer: off` in the metadata when the gnav isn't in the diff, and `?martech=off`.
 - **Keep what the PR does touch at a realistic size**: the real images, the real copy length, the
   block in the position it has on real pages (the first section, if it's a hero).
 - **One page for both sides.** Before and after differ only in the Milo they load.
 - **Note the page in the PR writeup** (URL and source page), so a reviewer can open it.
-- When testing is done, offer to delete it: `curl -X DELETE -H "Authorization: Bearer $T" https://admin.hlx.page/preview/<org>/<repo>/main/drafts/<ldap>/<name>`,
+- When testing is done, offer to delete it: `curl -X DELETE -H @<(da_auth) https://admin.hlx.page/preview/<org>/<repo>/main/drafts/<ldap>/<name>`,
   then the same on `https://admin.da.live/source/<org>/<repo>/drafts/<ldap>/<name>.html`.
 
 ## 4. Check it before measuring

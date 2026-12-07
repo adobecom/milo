@@ -23,7 +23,7 @@ the case it fixes. It asks:
 
 1. **CLS:** does the page shift more, on mobile, tablet or desktop, during load or while scrolling?
 2. **Requests before LCP:** is anything new fetched before the largest paint, which competes with it?
-3. **TBT:** is there more main-thread blocking (tasks over 50 ms after FCP)?
+3. **TBT:** is there more main-thread blocking (tasks over 50 ms after FCP, until the page settles; past Milo's delayed phase when every section loads without a scroll)?
 4. **Code paths ("stack traces"):** for the requests both sides make, did the JS stack that
    starts them change? Did any script's share of the long tasks change?
 
@@ -34,11 +34,11 @@ only meaningful as a delta.
 ## Before and after every run: `learnings.md`
 
 `learnings.md` (next to this file) is the skill's memory: what past runs got wrong and how to avoid it.
-**Read it before you start a run.** After a run that taught something (a false verdict, a wasted run, a
-flag that didn't do what it says, a page that was hard to build), **add a dated entry** in its format. When
-a fix in code retires an entry, mark it `fixed in <commit>` rather than deleting it, so the next reader
-knows old reports can still carry the symptom. Promote a learning that holds for every run into this file
-and point the entry at it.
+**Read it before you start a run.** When a run teaches something (a false verdict, a wasted run, a flag
+that didn't do what it says, a page that was hard to build), **propose** a dated entry in its format to
+the user. Don't edit the file in the branch you are testing: it would end up in that PR. Add it in its
+own PR. When a fix in code retires an entry, mark it `fixed in <commit>` rather than deleting it, so the
+next reader knows old reports can still carry the symptom.
 
 ## Step 1: pick the scenarios the change targets
 
@@ -108,9 +108,11 @@ Gotchas seen in practice:
   project's draft answers 401 on `.aem.page`. Build the page in `milo` when it doesn't need the
   consumer's fragments or sheets; otherwise measure a published consumer page with `?milolibs=`.
 - On a C2 page (`<meta name="foundation" content="c2">`) only names listed in `C2_BLOCKS`
-  (`libs/utils/utils.js`) load from `libs/c2/blocks/`. A page that authors `blog-header` when the
-  block is `forge-blog-header` loads nothing, silently. A 404 for `<page-dir>/undefined.js` is the tell.
-- Add `martech=off` unless martech is what the PR changes. It removes the biggest source of noise.
+  (`libs/utils/utils.js`) load from `libs/c2/blocks/`. A C1-only name (`aside` instead of `aside-c2`)
+  is refused with `data-failed="true"`, and the run stops as not measurable.
+- `martech=off` is added to `--page` URLs unless the URL already sets `martech` or you pass
+  `--martech <value>`. It removes the biggest source of noise, but it also switches off Target, XLG and
+  AJO, so keep martech on when the PR touches personalization or martech.
 
 ## Step 2: run it
 
@@ -122,6 +124,7 @@ All commands run from the milo repo root (Playwright comes from milo's `node_mod
 node .agents/skills/milo-perf-verify/perf.mjs \
   --page "https://main--da-bacom--adobecom.aem.live/some/page" \
   --milolibs-before stage --milolibs-after <pr-branch> \
+  --expect-request /libs/blocks/<block>/<block>.js \
   --label-before stage --label-after "PR #NNNN" \
   --out tmp/perf/prNNNN
 ```
@@ -140,6 +143,7 @@ git worktree add --detach ../milo-after  <pr-branch>
 node .agents/skills/milo-perf-verify/perf.mjs \
   --before "http://localhost:6471/drafts/<ldap>/<page>?martech=off" \
   --after  "http://localhost:6472/drafts/<ldap>/<page>?martech=off" \
+  --changed origin/<base-branch>...HEAD --repo ../milo-after \
   --block geo2.adobe.com --out tmp/perf/prNNNN
 ```
 
@@ -158,12 +162,13 @@ Options:
 | `--name` | `Test page` | The single scenario's name. |
 | `--ready-blocks a,b` | the changed blocks | Blocks whose ready time (`data-block-status="loaded"`, after `init`) is a row of the table. |
 | `--runs` | 5 | Loads per side per viewport. |
-| `--warmup` | 1 | Discarded loads per side per viewport first, so CDN and disk caches are warm on both sides. |
+| `--warmup` | 1 | Discarded loads per side per viewport first, so CDN and disk caches are warm on both sides. The warm-up also proves the changed code ran, so it must be at least 1 with `--changed` or `--expect-request`. |
 | `--viewports` | `mobile,tablet,desktop` | Profiles in `lib/profiles.mjs`. |
 | `--no-scroll` | scroll on | Skip the scroll-to-bottom pass (lazy sections, sticky elements). |
+| `--martech <value>` | `off` unless the URL sets `martech` | The `martech` parameter for `--page` URLs. Keep martech on for personalization or martech changes. |
 | `--block` | none | Hosts aborted on BOTH sides. Use it for a third party that hangs from your network (`geo2.adobe.com` times out after about 5 s off VPN and gates FCP). Say so in the writeup. |
 | `--federal` | `same-origin` | Federal content (`getFederatedContentRoot`: gnav, icons, footers) comes from `main--federal--adobecom.aem.*` on localhost and `*.aem.*`, but from the page's own origin on production (`www.adobe.com/federal/...`). By default each federal URL is fetched once and replayed under the same throttle, with no extra connection, so a change that starts loading federal content isn't charged a cross-origin cost production never pays. Use `as-is` to measure the preview hosts; the report says which mode ran. |
-| `--changed <range>`, `--repo <dir>` | none | The change under test (`git diff` range, run in `--repo`, the after side's checkout). Requires every changed `libs/` JS or CSS file to be requested on the after side. |
+| `--changed <range>`, `--repo <dir>` | none | The change under test (`git diff` range, run in `--repo`, the after side's checkout). Requires every changed `libs/` JS or CSS file to load successfully from the after side's Milo. `--repo` also records the commit measured, which milo-perf-short checks. |
 | `--expect-request <paths>` | none | Comma-separated URL paths that must be requested on the after side — the same proof as `--changed` when there is no checkout (remote mode). One of the two is required; `--no-changed` waives it and the report says the change was not asserted. |
 | `--allow-unloaded`, `--allow-unexercised` | none | Comma-separated block names or paths excused from the block and changed-code checks. Only for what is provably off the load path; disclose it. |
 | `--rerender <dir>` | | Rebuild report.md/json from a saved `runs.json` without measuring. |
@@ -210,7 +215,8 @@ ranges not to overlap. A scenario takes its worst dot, the PR its worst scenario
 | At the LCP line | both sides make it and its median start is within ±100 ms of LCP on both | info, never counted as new, removed or crossed: which side of LCP it lands on is chance |
 | LCP element changed | most common element differs | watch |
 | Renamed or moved file | same type, same file name, or same JS initiator and size ±5 % | info, not a new request |
-| Requested twice | one load requests the same file (type and path) under two URLs; the first is aborted (`net::ERR_ABORTED`) or downloaded and unused; in ≥ half the after loads, < half the before loads | regression; its second URL is not counted as a new request |
+| Requested twice | one load requests the same file (type and path) under two URLs, in ≥ half the after loads and < half the before loads | regression when the first request was cancelled (`net::ERR_ABORTED`) in most of them. If both finished, it may be two elements using the same image: watch for the LCP image, info otherwise. The second URL is never counted as a new request |
+| A block or the changed code didn't load in a measured load | after the warm-up passed | watch, listed in the viewport details |
 
 Under the tables, **What to change** names the likely cause from the evidence alone:
 
@@ -299,8 +305,10 @@ count. The per-request outcomes are in `fixcheck.json`, not the comment.
 
 It compares the first scenario of each run; for a multi-scenario run, re-measure the scenario that found the issue as its own run (`--name`).
 
-It refuses two reports that differ in federal mode, blocked hosts, page path or profiles; exit 2 means
-they are not comparable. `--direct` adds an optional head-vs-fix run, shown as its own row. Exit 1 means
+It refuses two reports that differ in federal mode, blocked hosts, the before or after page (ignoring
+`milolibs` and a branch-named host), scroll mode or profiles; exit 2 means they are not comparable. A
+metric missing from one run (no LCP, say) gives NOT MEASURABLE and exit 2, never "resolved". It also
+compares files requested twice and block-ready times. `--direct` adds an optional head-vs-fix run, shown as its own row. Exit 1 means
 not effective or partly effective, otherwise exit 0. Post `fixcheck.md` as a reply to the review comment
 that raised the finding.
 
@@ -340,13 +348,14 @@ node .agents/skills/milo-perf-verify/perf.mjs --rerender tmp/perf/prNNNN --why t
 ```
 
 Disclose `--block` hosts, local mode and any test page you built in the Why paragraph or as a link.
-Then post the comment:
+Show the report to the user. Post it only when they ask you to:
 
 ```sh
 gh pr comment <N> -R adobecom/milo --body-file tmp/perf/prNNNN/report.md
 ```
 
-To film the result, run **milo-perf-short** on the same output folder.
+To film the result, run **milo-perf-short** on the same output folder (it is optional, and it also
+posts only when the user asks).
 
 ## Files
 

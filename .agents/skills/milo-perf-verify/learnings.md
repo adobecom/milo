@@ -51,9 +51,8 @@ old `runs.json` doesn't re-normalize URLs.
 - Cause: in local mode the Milo origin is the page origin, and the page key kept the file name, so one
   document read as one new and one removed request.
 - Status: fixed in 8f4a66fe8: `makeNormalizer` keys the measured page itself as `{page}`.
-- Do: on reports made before the fix, ignore a request pair that is just the two page files. Prefer the
-  same file name on both sides (each worktree serves its own `tmp/perf/x.html`) where the pages differ
-  only by the code under test.
+- Do: on reports made before the fix, ignore a request pair that is just the two page files. Use one DA
+  draft under `/drafts/<ldap>/` for both sides, so only the Milo code differs.
 
 ## 2026-12-04: `--allow-unexercised /libs/…` never matched
 

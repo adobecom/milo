@@ -1,16 +1,15 @@
-// Vendored unchanged from Adobe-acom/forgeflex .agents/skills/pr-short/engine @5479db43; fix upstream first.
-// Build a story-driven PR short from a scene list.
-//   node build.mjs <story.json> [--final] [--force]      (run.sh <work> build|final calls this)
-//   --final: the build you publish; refuses PR-head drift and a flagged screen, appends the anti-repetition ledger. --force: build despite lint/ledger failures (recorded).
+// Build a story-driven perf short from a scene list. Adapted from Forge's pr-short engine and maintained here.
+//   node build.mjs <story.json> [--final] [--force]
+//   --final: the build you publish; refuses PR-head drift and a flagged screen. --force: build despite lint failures (recorded).
 // Every scene is synthesized first, so its length is its narration's length (exact sync, no drift).
-// Writes <out>/short.mp4, sheet.png, provenance.json, captions.srt and appends the ledger. See SKILL.md §1-§4.
+// Writes <out>/short.mp4, sheet.png, provenance.json, captions.srt. See milo-perf-short SKILL.md.
 //
 // story.json:
 // { "id": "pr80-lcp", "pr": 80, "ticket": "MWPW-214545", "chip": "MWPW-214545 · LCP image weight",
 //   "angle": "side-by-side", "palette": "paper", "motion": "calm", "out": "out",
 //   "voice": { "name": "en-US-AvaMultilingualNeural", "rate": "-5%", "pitch": "+0Hz" },
 //   "sources": { "after": "rec/after/x.webm", "hero": "ev/hero.png" },    // paths relative to story.json
-//   "ui": { "surface": "Hallmark panel", "sources": ["before", "after"], "probe": "ev/probe.json" }   // or { "none": why } / { "blocker": what }
+//   "ui": { "surface": "the test page in Chrome", "sources": ["before", "after"], "probe": "rec/probe.json" }   // or { "none": why } / { "blocker": what }
 //   "provenance": { "head": "PR head SHA the after side contains (--final checks it)", ... commits, page, fetchedAt, disclosures ... },
 //   "repo": "owner/name" (optional; gh resolves the PR from the cwd otherwise),
 //   "scenes": [ { "type": "...", "say": "narration", ...type fields, "texts": [...], "boxes": [...] } ] }
@@ -24,7 +23,7 @@
 //   still  { src, from: [x,y,w,h], to: [x,y,w,h] }                                Ken Burns between two rects
 //   clip   { src, start, end, from, to }  end-start longer than the scene ⇒ sped up WITH an on-screen "N× speed" badge
 //   split  { left: { src, start, end, rect, label, boxes, still }, right: {...} } matched stable crops; boxes in source pixels
-//   code   { title, lines: [string | { t, color }] }                              real output only (SKILL.md §4)
+//   code   { title, lines: [string | { t, color }] }                              real output only
 // texts: [{ t, at, x, y, size, color, anim: rise|fade (calm) or pop|slam|type (motion: "lively"), box, align }]  (output px)
 // boxes: [{ rect: [x,y,w,h] in SOURCE px, at, color, label }]                   mapped through the scene's final view
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -33,7 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lintStory, lintTiming, ledgerCheck, ledgerAppend, headDrift } from './lint.mjs';
+import { lintStory, lintTiming, headDrift } from './lint.mjs';
 import { screenShort } from './screen.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -60,11 +59,10 @@ if (!pal) throw new Error(`unknown palette ${story.palette}`);
 const CALM = (story.motion || 'calm') !== 'lively';
 const voice = { name: 'en-US-AvaMultilingualNeural', rate: '-5%', pitch: '+0Hz', ...(story.voice || {}) };
 
-// ---------- gates: lint + anti-repetition ledger ----------
+// ---------- gates: lint ----------
 const lint = lintStory(story);
-const repeat = ledgerCheck(story);
-for (const m of [...lint.warnings, ...repeat.warnings]) console.warn(`warn: ${m}`);
-const fails = [...lint.errors, ...repeat.errors];
+for (const m of lint.warnings) console.warn(`warn: ${m}`);
+const fails = [...lint.errors];
 if (isFinal && story.pr) {
   const r = spawnSync('gh', ['pr', 'view', String(story.pr), ...(story.repo ? ['--repo', story.repo] : []), '--json', 'headRefOid', '-q', '.headRefOid'], { encoding: 'utf8' });
   const drift = headDrift(story, r.status === 0 ? r.stdout.trim() : null, (r.stderr || r.error?.message || '').split('\n')[0].slice(0, 160));
@@ -224,9 +222,11 @@ function chrome(i, D, offset, total, scene) {
   return e;
 }
 
-function boxEvents(boxes, view, offX, offY, D, width = W, height = H, px = 0, py = 0) {
+// Box times are in source seconds from the clip's start; a clip played at `speed` shows them speed times sooner.
+function boxEvents(boxes, view, offX, offY, D, width = W, height = H, px = 0, py = 0, speed = 1) {
   const [vx, vy, vw, vh] = view; const kx = width / vw; const ky = height / vh; const e = [];
-  for (const b of boxes || []) {
+  for (const b0 of boxes || []) {
+    const b = { ...b0, at: b0.at != null ? b0.at / speed : b0.at, until: b0.until != null ? b0.until / speed : b0.until };
     const [x, y, w, h] = b.rect; const at = b.at ?? 0.3; const c = assColor(col(b.color || 'accent'));
     const ox = px + (x + offX - vx) * kx; const oy = py + (y + offY - vy) * ky; const ow = w * kx; const oh = h * ky;
     const enter = CALM ? '\\fad(260,0)' : '\\3a&HFF&\\fscx118\\fscy118\\t(0,220,\\fscx100\\fscy100\\3a&H00&)';
@@ -254,12 +254,15 @@ function viewFilter(input, info, from, to, D, ease = true) {
   return { f, view: r1, offX, offY };
 }
 
-function clipInput(scene, D) {
+// sharedSpan: the longest span of the sides of a split, so both play at one speed and stay in step.
+function clipInput(scene, D, sharedSpan = null) {
   if (scene.still) return { args: ['-loop', '1', '-t', D.toFixed(3), '-i', src(scene.src)], pre: 'setpts=PTS-STARTPTS,', speed: 1, file: src(scene.src) };
   const file = src(scene.src); const start = scene.start ?? 0; const span = (scene.end ?? start + D) - start;
-  const speed = span > D + 0.05 ? span / D : 1;
+  const paced = Math.max(span, sharedSpan ?? 0);
+  const speed = paced > D + 0.05 ? paced / D : 1;
   const pre = speed > 1 ? `setpts=(PTS-STARTPTS)/${speed.toFixed(4)},` : 'setpts=PTS-STARTPTS,';
-  const freeze = speed > 1 ? '' : `tpad=stop_mode=clone:stop_duration=${D.toFixed(3)},`;
+  // A side shorter than the shared span holds its last frame.
+  const freeze = speed > 1 && span >= paced - 0.01 ? '' : `tpad=stop_mode=clone:stop_duration=${D.toFixed(3)},`;
   return { args: ['-ss', String(start), '-t', String(Math.min(span, 1e5) + 0.5), '-i', file], pre: `${pre}${freeze}`, speed, file };
 }
 
@@ -269,20 +272,22 @@ function renderScene(i, scene, D, ass, audio) {
   const inputs = []; let fc;
   const ev2 = [];
   if (scene.type === 'still' || scene.type === 'clip') {
-    let pre = ''; let info;
+    let pre = ''; let info; let ci0 = { speed: 1 };
     if (scene.type === 'still') {
       const f = src(scene.src); info = dims(f);
       inputs.push('-loop', '1', '-t', D.toFixed(3), '-i', f);
     } else {
-      const ci = clipInput(scene, D); info = dims(ci.file); inputs.push(...ci.args); pre = ci.pre;
+      const ci = clipInput(scene, D); ci0 = ci; info = dims(ci.file); inputs.push(...ci.args); pre = ci.pre;
       if (ci.speed > 1.05) ev2.push(...kinetic({ t: `${ci.speed.toFixed(ci.speed < 10 ? 1 : 0)}× speed`, x: W - 40, y: 52, align: 9, size: 30, box: 'panel', color: 'fg', anim: 'fade' }, D));
     }
     const v = viewFilter(`[0:v]${pre}`, info, scene.from, scene.to, D);
     fc = `${v.f},trim=duration=${D.toFixed(3)}[base]`;
-    ev2.push(...boxEvents(scene.boxes, v.view, v.offX, v.offY, D));
+    ev2.push(...boxEvents(scene.boxes, v.view, v.offX, v.offY, D, W, H, 0, 0, scene.type === 'clip' ? ci0.speed : 1));
   } else if (scene.type === 'split') {
+    const spanOf = (s) => (s.still ? 0 : (s.end ?? (s.start ?? 0) + D) - (s.start ?? 0));
+    const shared = Math.max(spanOf(scene.left), spanOf(scene.right));
     const sides = ['left', 'right'].map((k, j) => {
-      const s = scene[k]; const ci = clipInput(s, D); const info = dims(ci.file);
+      const s = scene[k]; const ci = clipInput(s, D, shared); const info = dims(ci.file);
       inputs.push(...ci.args);
       const r = s.rect || [0, 0, info[0], info[1]];
       if (r[0] + r[2] > info[0] || r[1] + r[3] > info[1]) throw new Error(`split ${k} crop exceeds source dimensions`);
@@ -295,7 +300,7 @@ function renderScene(i, scene, D, ass, audio) {
       sd.x = (j ? 980 : 40) + Math.round((900 - sd.pw) / 2); sd.y = 160 + Math.round((760 - sd.ph) / 2);
       sd.f = `[${j}:v]${sd.ci.pre}fps=${FPS},crop=${sd.r[2]}:${sd.r[3]}:${sd.r[0]}:${sd.r[1]},scale=${sd.pw}:${sd.ph}:flags=lanczos,setsar=1,trim=duration=${D.toFixed(3)}[p${j}]`;
       ev2.push(...kinetic({ t: sd.s.label || (j ? 'AFTER' : 'BEFORE'), x: j ? 980 : 40, y: 112, align: 4, size: 40, color: sd.s.color || 'fg', anim: 'fade' }, D));
-      ev2.push(...boxEvents(sd.s.boxes, sd.r, 0, 0, D, sd.pw, sd.ph, sd.x, sd.y));
+      ev2.push(...boxEvents(sd.s.boxes, sd.r, 0, 0, D, sd.pw, sd.ph, sd.x, sd.y, sd.ci.speed));
       if (sd.ci.speed > 1.05) ev2.push(...kinetic({ t: `${sd.ci.speed.toFixed(1)}× speed`, x: j ? 1880 : 940, y: 142, align: 6, size: 28, color: 'dim', anim: 'fade' }, D));
     });
     fc = `color=c=${bgHex}:s=${W}x${H}:r=${FPS}:d=${D.toFixed(3)}[bg];${sides[0].f};${sides[1].f};`
@@ -419,8 +424,9 @@ const prov = {
   })),
   sources: Object.fromEntries(Object.keys(story.sources || {}).map((k) => [k, { path: story.sources[k], sha256: sha(src(k)) }])),
   ui: story.ui || null,
-  overriddenFailures: force ? fails : [], lintWarnings: [...lint.warnings, ...repeat.warnings],
-  output: { file: 'short.mp4', sha256: sha(final) }, facts: story.provenance || {},
+  overriddenFailures: force ? fails : [], lintWarnings: [...lint.warnings],
+  // publish checks the story it posts is the one this build rendered, and the head recorded here.
+  output: { file: 'short.mp4', sha256: sha(final) }, facts: story.provenance || {}, storySha256: sha(storyPath),
 };
 let at = 0;
 const screen = screenShort(final, scenes.map((s, i) => ({ beat: s.beat, a: at, b: (at += durs[i]) })));
@@ -430,5 +436,4 @@ prov.screen = screen;
 if (isFinal && !screen.pass && force) prov.overriddenFailures.push(...screen.flags);
 fs.writeFileSync(path.join(out, 'provenance.json'), JSON.stringify(prov, null, 2));
 if (isFinal && !screen.pass && !force) { console.error('FAIL: --final refuses a flagged screen; fix the build (or --force, recorded)'); process.exit(1); }
-if (isFinal) ledgerAppend(story, prov); else console.log('draft: ledger not updated (pass --final for the published build)');
 console.log(`\n${final}\n${finalDur.toFixed(1)} s, ${prov.wordsPerMinute} wpm, ${scenes.length} scenes, longest shot ${Math.max(...durs).toFixed(1)} s`);

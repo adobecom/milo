@@ -1,4 +1,4 @@
-// Vendored unchanged from Adobe-acom/forgeflex .agents/skills/pr-short/engine @5479db43; fix upstream first.
+// Adapted from Forge's pr-short engine and maintained here.
 // Cheap mechanical screen of a BUILT short, before anyone looks at frames (adapted from the video-demo skill's
 // screen.mjs). One ffprobe and three ffmpeg passes; FLAGs:
 //   - format: not 1920x1080 H.264 at 30 fps with an AAC track
