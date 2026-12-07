@@ -147,12 +147,19 @@ function clearNextSection(el) {
   const section = el.closest('.section');
   const next = section?.nextElementSibling;
   if (!next) return;
-  new ResizeObserver(([entry]) => {
-    const overlap = entry.borderBoxSize[0].blockSize + el.offsetTop - section.offsetHeight;
+  let height = 0;
+  const update = () => {
+    const overlap = height + el.offsetTop - section.offsetHeight;
     next.style.removeProperty('padding-block-start');
     const authored = parseFloat(getComputedStyle(next).paddingBlockStart);
     if (overlap > authored) next.style.paddingBlockStart = `${overlap}px`;
+  };
+  new ResizeObserver(([entry]) => {
+    height = entry.borderBoxSize[0].blockSize;
+    update();
   }).observe(el);
+  // The next section's spacing class is added when its section-metadata decorates, often later
+  new MutationObserver(update).observe(next, { attributeFilter: ['class'] });
 }
 
 export default async function init(el) {

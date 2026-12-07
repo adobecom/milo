@@ -142,12 +142,15 @@ describe('C2 promo', () => {
     await waitFor(clears);
     expect(clears()).to.be.true;
 
-    // Bigger authored padding is kept
+    // Bigger authored padding is kept, also when its class is added after the promo is measured
     next.classList.add('tall');
-    block.querySelector('p').style.blockSize = '150px';
     await waitFor(() => !next.style.paddingBlockStart);
     expect(next.style.paddingBlockStart).to.equal('');
     expect(getComputedStyle(next).paddingBlockStart).to.equal('1000px');
+
+    next.classList.remove('tall');
+    await waitFor(clears);
+    expect(clears()).to.be.true;
   });
 
   it('stops the countdown when the block is removed', async () => {
