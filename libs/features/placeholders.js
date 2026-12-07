@@ -121,8 +121,11 @@ async function getGeoIpColumnPlaceholders(config, source) {
   return fetchedPlaceholders[cacheKey];
 }
 
+// QA only (mwpw-217439-qa branch): ?geoipsheet=off skips the placeholders-geo-ip.json text sheet.
+const geoIpSheetOff = () => new URLSearchParams(window.location.search).get('geoipsheet') === 'off';
+
 async function getGeoPlaceholders(config, source) {
-  if (!lingoActive()) return null;
+  if (!lingoActive() || geoIpSheetOff()) return null;
   return getGeoIpColumnPlaceholders(config, source);
 }
 

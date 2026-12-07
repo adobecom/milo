@@ -2506,7 +2506,7 @@ const warmGeoIpSheet = (config, section, isDoc = true) => {
   const tokenInLcp = /-geo-ip(}}|%7D%7D)/.test(section?.innerHTML ?? '');
   if (!tokenInLcp && !(isDoc && getMepEnablement('geo-ip-lcp'))) return;
   fetchGeoIpSheet(getGeoIpNumbersUrl());
-  if (!lingoActive()) return;
+  if (!lingoActive() || PAGE_URL.searchParams.get('geoipsheet') === 'off') return;
   fetchGeoIpSheet(`${config.locale?.contentRoot}/placeholders-geo-ip.json?sheet=${geoIpSiteKey(config.locale)}`);
 };
 
