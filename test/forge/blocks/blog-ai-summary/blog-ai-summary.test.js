@@ -96,6 +96,66 @@ describe('AI Summary', () => {
     });
   });
 
+  describe('authoring shapes', () => {
+    const picture = '<picture><img src="data:," alt="Article overview"></picture>';
+    const text = '<h2>Key takeaways</h2><p>An introduction.</p><ul><li>First takeaway</li></ul>';
+    const decorated = (rows) => {
+      document.body.innerHTML = `<div class="blog-ai-summary">${rows}</div>`;
+      const block = document.querySelector('.blog-ai-summary');
+      init(block);
+      return block.innerHTML;
+    };
+    const oneColumn = () => decorated(`<div><div>${picture}</div></div><div><div>${text}</div></div>`);
+    const oneColumnText = () => decorated(`<div><div>${text}</div></div>`);
+
+    it('decorates the one-column shape as before', () => {
+      expect(oneColumn()).to.equal('<div class="ai-summary-image"><div><picture><img src="data:," alt="Article overview"></picture></div></div>'
+        + '<div class="ai-summary-content"><div class="body-lg"><h2 class="heading-5">Key takeaways</h2>'
+        + '<p class="body-lg">An introduction.</p><ul class="body-lg"><li>First takeaway</li></ul></div></div>');
+    });
+
+    it('renders the C2 shape, text then picture in one row, as the one-column shape', () => {
+      expect(decorated(`<div><div>${text}</div><div>${picture}</div></div>`)).to.equal(oneColumn());
+    });
+
+    it('renders a C2 row with an empty or no media cell as text only', () => {
+      expect(decorated(`<div><div>${text}</div><div></div></div>`)).to.equal(oneColumnText());
+      expect(decorated(`<div><div>${text}</div></div>`)).to.equal(oneColumnText());
+    });
+
+    it('ignores a media cell without a picture, such as a colour', () => {
+      expect(decorated(`<div><div>${text}</div><div>#1a1a1a</div></div>`)).to.equal(oneColumnText());
+    });
+
+    it('decorates C2 viewport rows and swaps them on resize', async () => {
+      const { innerWidth: width, innerHeight: height } = window;
+      document.body.innerHTML = `
+        <div class="blog-ai-summary">
+          <div><div>mobile-viewport</div></div>
+          <div><div><h2>Mobile takeaways</h2><p>Short.</p></div><div></div></div>
+          <div><div>desktop-viewport</div></div>
+          <div><div><h2>Desktop takeaways</h2><p>Long.</p></div><div>${picture}</div></div>
+        </div>`;
+      const block = document.querySelector('.blog-ai-summary');
+      await setViewport({ width: 600, height });
+      try {
+        init(block);
+        expect(block.querySelector('.ai-summary-content h2').textContent).to.equal('Mobile takeaways');
+        expect(block.querySelector('.ai-summary-image')).to.not.exist;
+        await setViewport({ width: 1300, height });
+        await new Promise((resolve) => { requestAnimationFrame(resolve); });
+        expect([...block.children].map((row) => row.className))
+          .to.deep.equal(['ai-summary-image', 'ai-summary-content']);
+        expect(block.querySelector('.ai-summary-image picture')).to.exist;
+        expect(block.querySelector('.ai-summary-content h2').textContent).to.equal('Desktop takeaways');
+        expect(block.querySelector('.ai-summary-content h2').classList.contains('heading-5')).to.be.true;
+        expect(block.querySelector('.ai-summary-content p').classList.contains('body-lg')).to.be.true;
+      } finally {
+        await setViewport({ width, height });
+      }
+    });
+  });
+
   it('supports authored content without an image', () => {
     document.body.innerHTML = `
       <div class="blog-ai-summary">
