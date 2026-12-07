@@ -114,7 +114,7 @@ function initMoveUpFast() {
           scroll - Math.max(0, routerTop + section.offsetHeight - window.innerHeight)
         ) / (window.innerHeight * 0.8)));
         section.style.top = `${Math.min(0, window.innerHeight - section.offsetHeight) - Math.round(window.innerHeight * 0.35 * t)}px`;
-        overlay.style.opacity = 0.75 * t;
+        overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
       };
       new ResizeObserver(() => {
         routerTop = getRouterDocTop(section);
@@ -129,7 +129,7 @@ function initMoveUpFast() {
       const t = Math.max(0, Math.min(1, (scroll - sectionTop) / vh80px));
       const newTop = `${-Math.round(topMaxPx * t)}px`;
       if (section.style.top !== newTop) section.style.top = newTop;
-      overlay.style.opacity = 0.75 * t;
+      overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
     });
     cleanupTasks.push(() => {
       section.style.position = '';

@@ -79,6 +79,74 @@ describe('Section Metdata', () => {
     }
   });
 
+  describe('image renditions', () => {
+    let container;
+    let section;
+    let metadata;
+
+    beforeEach(() => {
+      const picture = `<picture>
+        <source type="image/webp" srcset="./image.jpg?width=750&format=webply">
+        <img src="./image.jpg?width=750&format=jpg" width="4096" height="2160" alt="">
+      </picture>`;
+      container = document.createElement('div');
+      container.innerHTML = `<div class="section">
+        <div class="marquee">${picture}</div>
+        <div class="section-metadata">
+          <div><div>Background</div><div>${picture}</div></div>
+        </div>
+      </div>
+      <div class="section">${picture}</div>`;
+      section = container.firstElementChild;
+      metadata = section.querySelector('.section-metadata');
+    });
+
+    [
+      ['product', 'webp', 'webply', 500],
+      ['2x, product', 'webp', 'webply', 1000],
+      ['3x, photography', 'avif', 'avif', 1500],
+    ].forEach(([options, type, format, mobileWidth]) => {
+      it(`applies ${options} to block and background images within the section`, async () => {
+        metadata.insertAdjacentHTML('beforeend', `<div><div>Images</div><div>${options}</div></div>`);
+        await init(metadata);
+
+        expect(section.querySelector(':scope > picture.section-background')).to.exist;
+        const pictures = section.querySelectorAll('picture');
+        expect(pictures.length).to.equal(2);
+        pictures.forEach((picture) => {
+          expect(picture.classList.contains('large-image-decorated')).to.be.true;
+          const sources = [...picture.querySelectorAll('source')];
+          const mobile = sources.find((source) => !source.hasAttribute('media'));
+          expect(mobile.type).to.equal(`image/${type}`);
+          const params = new URL(mobile.srcset).searchParams;
+          expect(params.get('width')).to.equal(String(mobileWidth));
+          expect(params.get('format')).to.equal(format);
+          const desktop = sources.find((source) => source.media === '(min-width: 1280px)');
+          expect(new URL(desktop.srcset).searchParams.get('width')).to.equal(String(1280 * (mobileWidth / 500)));
+          expect(sources.at(-1).getAttribute('srcset')).to.equal('./image.jpg?width=750&format=webply');
+        });
+        const outsidePicture = container.lastElementChild.querySelector('picture');
+        expect(outsidePicture.classList.contains('large-image-decorated')).to.be.false;
+        expect(outsidePicture.querySelectorAll('source').length).to.equal(1);
+      });
+    });
+
+    [undefined, '', '2x, product, off', 'unknown'].forEach((options) => {
+      it(`preserves original sources with images metadata ${JSON.stringify(options)}`, async () => {
+        if (options !== undefined) {
+          metadata.insertAdjacentHTML('beforeend', `<div><div>Images</div><div>${options}</div></div>`);
+        }
+        await init(metadata);
+
+        section.querySelectorAll('picture').forEach((picture) => {
+          expect(picture.classList.contains('large-image-decorated')).to.be.false;
+          expect(picture.querySelectorAll('source').length).to.equal(1);
+          expect(picture.querySelector('source').getAttribute('srcset')).to.equal('./image.jpg?width=750&format=webply');
+        });
+      });
+    });
+  });
+
   it('gets section metadata', async () => {
     const sec = document.querySelector('.section.sticky-bottom');
     const sm = sec.querySelector('.section-metadata');

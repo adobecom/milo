@@ -2891,6 +2891,7 @@ describe('router-marquee approved authoring options', () => {
       const section = doc.createElement('div');
       section.className = 'section parallax-move-up-fast';
       section.style.height = '1200px';
+      section.style.setProperty('--parallax-dim-max', '0.5');
       section.innerHTML = '<div class="router-marquee"></div>';
       const following = doc.createElement('div');
       following.className = 'section';
@@ -2912,7 +2913,7 @@ describe('router-marquee approved authoring options', () => {
       const overlays = () => [...section.children].filter((child) => child.style.pointerEvents === 'none');
       expect(section.style.position).to.equal('sticky');
       expect(overlay.style.pointerEvents).to.equal('none');
-      expect(Number(overlay.style.opacity), `scrollY=${win.scrollY}, start=${initialStart}, top=${section.style.top}`)
+      expect(Number(win.getComputedStyle(overlay).opacity), `scrollY=${win.scrollY}, start=${initialStart}, top=${section.style.top}`)
         .to.be.greaterThan(0);
 
       frame.style.width = '1281px';
@@ -2922,7 +2923,7 @@ describe('router-marquee approved authoring options', () => {
       await new Promise((resolve) => { setTimeout(resolve, 60); });
       expect(section.style.position).to.equal('sticky');
       expect(overlays().length).to.equal(1);
-      expect(Number(overlay.style.opacity)).to.be.greaterThan(0);
+      expect(Number(win.getComputedStyle(overlay).opacity)).to.be.greaterThan(0);
 
       const previousTop = win.getRouterFallbackDocTop(section);
       preceding.style.height = '2000px';
@@ -2938,8 +2939,8 @@ describe('router-marquee approved authoring options', () => {
       expect(win.lastRouterStart).to.equal(expectedStart);
       expect(win.lastRouterScroll).to.equal(win.scrollY);
       expect(
-        Number(overlay.style.opacity),
-      ).to.be.closeTo(0.75 * expectedProgress, 0.001);
+        Number(win.getComputedStyle(overlay).opacity),
+      ).to.be.closeTo(0.5 * expectedProgress, 0.001);
       const expectedTravel = Math.round(win.innerHeight * 0.35 * expectedProgress);
       expect(section.style.top).to.equal(
         `${Math.min(0, win.innerHeight - section.offsetHeight) - expectedTravel}px`,
@@ -2957,6 +2958,7 @@ describe('router-marquee approved authoring options', () => {
       const section = doc.createElement('div');
       section.className = 'section parallax-move-up-fast';
       section.style.height = '1000px';
+      section.style.setProperty('--parallax-dim-max', '0.75');
       doc.body.append(section);
       const source = await readFile({ path: '../../../libs/c2/scroll-animations.js' });
       const script = doc.createElement('script');
@@ -2967,7 +2969,7 @@ describe('router-marquee approved authoring options', () => {
       win.lenis = null;
       win.initScrollFallback();
       win.scrollTasks[0](section.offsetTop + 100);
-      expect(Number(section.lastElementChild.style.opacity))
+      expect(Number(win.getComputedStyle(section.lastElementChild).opacity))
         .to.be.closeTo((0.75 * 100) / Math.round(907 * 0.8), 0.000001);
     } finally {
       frame.remove();
