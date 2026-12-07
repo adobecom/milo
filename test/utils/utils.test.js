@@ -486,6 +486,24 @@ describe('Utils', () => {
         expect(merch.initService.promise).to.exist;
       });
 
+      it('modulepreloads commerce.js and the merch.js static imports with first-section commerce content', async () => {
+        document.body.innerHTML = '<main><div><div class="merch-card"></div></div></main>';
+        utils.preloadLcpCodeFiles();
+        await waitFor(() => merch.initService.promise, 2000);
+        ['commerce.js', '/utils/decorate.js', '/features/placeholders.js', '/blocks/merch/autoblock.js'].forEach((path) => {
+          expect(document.head.querySelector(`link[rel="modulepreload"][href$="${path}"]`), path).to.exist;
+        });
+      });
+
+      it('starts the service but skips the commerce.js modulepreload when commerce is only in a later parallel section', async () => {
+        document.head.innerHTML = '<meta name="parallel-sections" content="2">';
+        document.body.innerHTML = '<main><div><div class="marquee"></div></div><div><div class="merch-card"></div></div></main>';
+        utils.preloadLcpCodeFiles();
+        await waitFor(() => merch.initService.promise, 2000);
+        expect(document.head.querySelectorAll('link[rel="modulepreload"][href$="commerce.js"]').length).to.equal(0);
+        document.head.innerHTML = '';
+      });
+
       ['preview-token', ''].forEach((token) => {
         [
           ['authored merch block', '<div class="merch-card"></div>'],
@@ -1790,6 +1808,55 @@ describe('Utils', () => {
       observer.observe(header, { attributeFilter: ['class'] });
       await utils.loadArea();
       expect(header.classList.contains('c2-gnav-c1-host')).to.be.false;
+    });
+  });
+
+  describe('reserveCompactOverflow', () => {
+    let header;
+    let mmStub;
+    beforeEach(() => {
+      document.head.innerHTML = head;
+      header = document.createElement('header');
+      header.className = 'global-navigation c2-gnav-c1-host';
+      mmStub = sinon.stub(window, 'matchMedia').returns({ matches: false, addEventListener: () => {} });
+    });
+    afterEach(() => {
+      mmStub.restore();
+      document.head.innerHTML = head;
+    });
+    const withMeta = (content, matches = true) => {
+      if (content !== undefined) {
+        document.head.insertAdjacentHTML('beforeend', `<meta name="gnav-compact-overflow" content="${content}">`);
+      }
+      mmStub.returns({ matches, addEventListener: () => {} });
+      utils.reserveCompactOverflow(header);
+    };
+
+    it('reserves across the compact range by default', () => {
+      withMeta('on', true);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.true;
+      expect(mmStub.calledWith('(min-width: 1024px) and (max-width: 1315px)')).to.be.true;
+    });
+
+    it('does not reserve outside the compact range', () => {
+      withMeta('on', false);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
+    });
+
+    it('honours an author-provided breakpoint width', () => {
+      withMeta('1440', true);
+      expect(mmStub.calledWith('(min-width: 1024px) and (max-width: 1440px)')).to.be.true;
+    });
+
+    it('does nothing without the metadata', () => {
+      withMeta(undefined);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
+      expect(mmStub.called).to.be.false;
+    });
+
+    it('does nothing when the metadata is off', () => {
+      withMeta('off');
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
     });
   });
 
