@@ -1439,6 +1439,8 @@ describe('router-marquee approved authoring options', () => {
             next.focus({ preventScroll: true });
             next.click();
             await settle();
+            strip.scrollTo({ left: 0, behavior: 'instant' });
+            await settle();
             const selected = viewport.querySelector('.rm-card.is-active');
             expect(selected).to.equal(cards[1]);
             expect(strip.scrollWidth).to.be.greaterThan(strip.clientWidth);
@@ -3461,7 +3463,14 @@ describe('router-marquee delivered media and explicit text actions', () => {
     Object.defineProperty(far, 'videoHeight', { value: 1200 });
     far.dispatchEvent(new Event('loadedmetadata'));
     expect(far.style.aspectRatio).to.equal('984 / 1200');
-    expect(getComputedStyle(far).objectFit).to.equal('cover');
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/router-marquee/router-marquee.css' });
+    document.head.append(style);
+    try {
+      expect(getComputedStyle(far).objectFit).to.equal('cover');
+    } finally {
+      style.remove();
+    }
 
     viewport.querySelector('.rm-arrow-next').click();
     viewport.querySelector('.rm-arrow-next').click();

@@ -451,11 +451,6 @@
   text-wrap: pretty;
 }
 
-.router-marquee.wrap-title-default .rm-title,
-.router-marquee.wrap-body-default .rm-body {
-  text-wrap: wrap;
-}
-
 .router-marquee.align-top .rm-content-wrapper {
   align-items: start;
 }
