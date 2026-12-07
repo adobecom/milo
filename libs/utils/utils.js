@@ -2492,6 +2492,7 @@ const STATIC_BLOCK_DEPS = {
     getMasDepUrl('merch-quantity-select.js'),
   ],
   'merch-card-collection-autoblock': [
+    getMasDepUrl('lit-all.min.js'),
     getMasDepUrl('merch-card.js'),
     () => getMerchCardTemplateUrls(),
     getMasDepUrl('merch-quantity-select.js'),

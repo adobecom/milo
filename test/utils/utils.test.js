@@ -288,7 +288,7 @@ describe('Utils', () => {
       document.body.innerHTML = '<main><div><div class="merch-card-collection-autoblock"></div></div></main>';
 
       await utils.loadArea();
-      ['merch-card.js', 'merch-quantity-select.js', 'merch-card-collection.js'].forEach((dep) => {
+      ['lit-all.min.js', 'merch-card.js', 'merch-quantity-select.js', 'merch-card-collection.js'].forEach((dep) => {
         const link = document.head.querySelector(`link[rel="modulepreload"][href$="/${dep}"]`);
         expect(link, dep).to.exist;
         expect(link.hasAttribute('as')).to.be.false;
