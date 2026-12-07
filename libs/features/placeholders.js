@@ -1,9 +1,9 @@
 import {
   customFetch,
+  fetchGeoIpSheet,
   getConfig,
   geoIpSiteKey,
   getGeoIpNumbersUrl,
-  getGeoIpWarmSheet,
   getMetadata,
   lingoActive,
   normCountryCode,
@@ -11,7 +11,6 @@ import {
 } from '../utils/utils.js';
 
 const fetchedPlaceholders = {};
-const fetchedGeoSheets = {};
 window.mph = {};
 
 const getPlaceholdersPath = (config, sheet) => {
@@ -97,14 +96,6 @@ const geoIpSheetPath = (config, source) => {
   const basePath = getGeoIpPlaceholderPath(config, source);
   const lang = geoIpSiteKey(config.locale);
   return `${basePath}${basePath.includes('?') ? '&' : '?'}sheet=${lang}`;
-};
-
-const fetchGeoIpSheet = (path) => {
-  fetchedGeoSheets[path] ||= getGeoIpWarmSheet(path)
-    || customFetch({ resource: path, withCacheRules: true })
-      .then((r) => (r?.ok ? r.json() : null))
-      .catch(() => null);
-  return fetchedGeoSheets[path];
 };
 
 async function getGeoIpColumnPlaceholders(config, source) {

@@ -570,15 +570,23 @@ describe('Utils', () => {
       utils.setConfig({ ...config, contentRoot: '/geoip-pos' });
       document.head.innerHTML = '<meta name="langfirst" content="on">';
       document.body.innerHTML = '<main><div>{{buy-now-geo-ip}}</div></main>';
+      const savedFetch = window.fetch;
+      const fetchStub = mockFetch({ payload: {} });
+      window.fetch = fetchStub;
       utils.preloadLcpCodeFiles();
-      expect(utils.getGeoIpWarmSheet(geoIpUrl()), 'geo-ip sheet warmed').to.exist;
+      window.fetch = savedFetch;
+      expect(fetchStub.calledWith(geoIpUrl()), 'geo-ip sheet warmed').to.be.true;
     });
 
     it('does not warm the geo-ip sheet when lingo is inactive', () => {
       utils.setConfig({ ...config, contentRoot: '/geoip-neg' });
       document.body.innerHTML = '<main><div>{{buy-now-geo-ip}}</div></main>';
+      const savedFetch = window.fetch;
+      const fetchStub = mockFetch({ payload: {} });
+      window.fetch = fetchStub;
       utils.preloadLcpCodeFiles();
-      expect(utils.getGeoIpWarmSheet(geoIpUrl()), 'no geo-ip warm without lingo').to.be.undefined;
+      window.fetch = savedFetch;
+      expect(fetchStub.calledWith(geoIpUrl()), 'no geo-ip warm without lingo').to.be.false;
     });
 
     it('does nothing when there is no first section', () => {
@@ -4396,7 +4404,7 @@ describe('Utils', () => {
     };
 
     // Unique contentRoot per test → unique sheet URL → sidesteps the module-level
-    // warm dedupe cache, so getGeoIpWarmSheet reflects only this test's warm.
+    // sheet cache, so fetch calls reflect only this test's warm.
     const setup = ({ lingo = true, geoLcp = false } = {}) => {
       warmCount += 1;
       utils.setConfig({ ...config, contentRoot: `/geo-warm-${warmCount}` });
@@ -4424,7 +4432,7 @@ describe('Utils', () => {
       setup();
       const url = geoUrl();
       await utils.loadArea(fragmentArea('<div>{{promo-geo-ip}}</div>'));
-      expect(utils.getGeoIpWarmSheet(url)).to.not.be.undefined;
+      expect(window.fetch.calledWith(url)).to.be.true;
     });
 
     it('warms on the geo-ip-lcp opt-in even with no token in the section', async () => {
@@ -4432,28 +4440,36 @@ describe('Utils', () => {
       const url = geoUrl();
       document.body.innerHTML = '<main><div>no token here</div></main>';
       await utils.loadArea();
-      expect(utils.getGeoIpWarmSheet(url)).to.not.be.undefined;
+      expect(window.fetch.calledWith(url)).to.be.true;
     });
 
     it('does not warm when there is no token and no opt-in', async () => {
       setup();
       const url = geoUrl();
       await utils.loadArea(fragmentArea('<div>plain copy</div>'));
-      expect(utils.getGeoIpWarmSheet(url)).to.be.undefined;
+      expect(window.fetch.calledWith(url)).to.be.false;
     });
 
     it('does not warm when lingo is inactive even if a token is present', async () => {
       setup({ lingo: false });
       const url = geoUrl();
       await utils.loadArea(fragmentArea('<div>{{promo-geo-ip}}</div>'));
-      expect(utils.getGeoIpWarmSheet(url)).to.be.undefined;
+      expect(window.fetch.calledWith(url)).to.be.false;
     });
 
     it('does not warm on a bare -geo-ip substring with no token closer', async () => {
       setup();
       const url = geoUrl();
       await utils.loadArea(fragmentArea('<div class="foo-geo-ip-bar">copy</div>'));
-      expect(utils.getGeoIpWarmSheet(url)).to.be.undefined;
+      expect(window.fetch.calledWith(url)).to.be.false;
+    });
+
+    it('reuses an earlier sheet fetch when a later area warms', async () => {
+      setup();
+      const url = geoUrl();
+      await utils.fetchGeoIpSheet(url);
+      await utils.loadArea(fragmentArea('<div>{{promo-geo-ip}}</div>'));
+      expect(window.fetch.getCalls().filter((c) => c.args[0] === url)).to.have.length(1);
     });
   });
 
