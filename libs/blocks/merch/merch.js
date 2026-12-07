@@ -916,6 +916,8 @@ const closeModalWithoutEvent = (modalId) => {
 
   if (!document.querySelectorAll('.modal-curtain').length) {
     document.body.classList.remove('disable-scroll');
+    document.documentElement.classList.remove('disable-scroll');
+    window.lenis?.start();
   }
 
   [...document.querySelectorAll('header, main, footer')]
