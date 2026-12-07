@@ -210,5 +210,5 @@
 }
 
 @keyframes promo-load-in {
-  from { translate: 0 var(--s2a-spacing-xl); }
+  from { translate: 0 var(--promo-overlap); }
 }
