@@ -195,6 +195,7 @@ function handleMasonry(text, section) {
 
 function handleStickyFocus(section) {
   if (!section.classList.contains('parallax-move-up-fast')) return;
+  if (section.querySelector('.router-marquee')) return;
 
   section.addEventListener('focusin', () => {
     setTimeout(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, 0);

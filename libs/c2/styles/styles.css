@@ -1668,6 +1668,18 @@ span.hang-opening-quote {
       animation-range: var(--feds-promo-bar-height, 0px) calc(var(--feds-promo-bar-height, 0px) + 80vh);
       z-index: 2;
     }
+
+    /* stylelint-disable-next-line no-descending-specificity */
+    &:has(:where(.router-marquee)) {
+      top: var(--rm-parallax-sticky-top, 0);
+      /* stylelint-disable property-no-unknown */
+      animation-range: var(--rm-parallax-range-start, 0%) var(--rm-parallax-range-end, 100%);
+
+      &::after {
+        animation-range: var(--rm-parallax-range-start, 0%) var(--rm-parallax-range-end, 100%);
+      }
+      /* stylelint-enable property-no-unknown */
+    }
   }
 
   @keyframes parallax-move-up-fast {

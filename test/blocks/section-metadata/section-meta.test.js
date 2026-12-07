@@ -1,5 +1,6 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
 import { delay } from '../../helpers/waitfor.js';
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
@@ -59,6 +60,23 @@ describe('Section Metdata', () => {
   it('gets section metadata', () => {
     const metadata = getMetadata(document.querySelector('.section.color .section-metadata'));
     expect(metadata.background.text).to.equal('rgb(239, 239, 239)');
+  });
+
+  it('does not reset focus to the page top for router marquee controls', async () => {
+    const section = document.createElement('div');
+    section.className = 'section parallax-move-up-fast';
+    section.innerHTML = '<div class="router-marquee"><button>Next</button></div><div class="section-metadata"></div>';
+    document.body.append(section);
+    const scrollTo = sinon.stub(window, 'scrollTo');
+    try {
+      await init(section.querySelector('.section-metadata'));
+      section.querySelector('button').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await delay(5);
+      expect(scrollTo.called).to.be.false;
+    } finally {
+      scrollTo.restore();
+      section.remove();
+    }
   });
 
   it('gets section metadata', async () => {

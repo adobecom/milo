@@ -8,6 +8,7 @@ const STAGGER_SELECTOR = '[class*="parallax-stagger-ltr"],'
   + '[class*="parallax-stagger-rtl"]';
 
 const scrollTasks = [];
+const routerScrollTasks = [];
 const cleanupTasks = [];
 
 function getDocTop(el) {
@@ -18,6 +19,24 @@ function getDocTop(el) {
     offsetParent = offsetParent.offsetParent;
   }
   return top;
+}
+
+function getRouterDocTop(section) {
+  const originalStyles = ['position', 'top', 'transform'].map((property) => ({
+    property,
+    value: section.style.getPropertyValue(property),
+    priority: section.style.getPropertyPriority(property),
+  }));
+  Object.entries({ position: 'static', top: 'auto', transform: 'none' }).forEach(
+    ([property, value]) => section.style.setProperty(property, value),
+  );
+  try {
+    return getDocTop(section);
+  } finally {
+    originalStyles.forEach(({ property, value, priority }) => {
+      section.style.setProperty(property, value, priority);
+    });
+  }
 }
 
 function getScrollMetrics(scroll, elHeight, docTop, insetTop = 0, insetBottom = 0) {
@@ -87,6 +106,24 @@ function initMoveUpFast() {
     overlay.style.cssText = 'position:absolute;inset:0;background:black;'
       + 'opacity:0;pointer-events:none;z-index:1;';
     section.appendChild(overlay);
+    if (section.querySelector('.router-marquee')) {
+      // Tall router sections start moving once their bottom reaches the viewport bottom.
+      let routerTop = getRouterDocTop(section);
+      const update = (scroll) => {
+        const t = Math.max(0, Math.min(1, (
+          scroll - Math.max(0, routerTop + section.offsetHeight - window.innerHeight)
+        ) / (window.innerHeight * 0.8)));
+        section.style.top = `${Math.min(0, window.innerHeight - section.offsetHeight) - Math.round(window.innerHeight * 0.35 * t)}px`;
+        overlay.style.opacity = 0.75 * t;
+      };
+      new ResizeObserver(() => {
+        routerTop = getRouterDocTop(section);
+        update(window.scrollY);
+      }).observe(document.body, { box: 'border-box' });
+      routerScrollTasks.push(update);
+      return;
+    }
+
     const sectionTop = getDocTop(section);
     scrollTasks.push((scroll) => {
       const t = Math.max(0, Math.min(1, (scroll - sectionTop) / vh80px));
@@ -532,10 +569,12 @@ export default function init() {
   if (window.lenis) {
     window.lenis.on('scroll', ({ scroll }) => {
       scrollTasks.forEach((task) => task(scroll));
+      routerScrollTasks.forEach((task) => task(scroll));
     });
   } else {
     window.addEventListener('scroll', () => {
       scrollTasks.forEach((task) => task(window.scrollY));
+      routerScrollTasks.forEach((task) => task(window.scrollY));
     }, { passive: true });
   }
 }
