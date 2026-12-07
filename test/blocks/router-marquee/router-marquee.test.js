@@ -870,6 +870,28 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
+  it('keeps the design margins on the shared C2 container', async () => {
+    const expected = { 375: 24, 900: 24, 1100: 64, 1440: 64, 2560: 384 };
+    for (const [width, margin] of Object.entries(expected)) {
+      const frame = await createResponsiveFrame(Number(width), { c2Styles: true });
+      try {
+        const { contentDocument: doc, contentWindow: win } = frame;
+        const { block } = responsiveBlock(doc, 3);
+        win.initRouterMarquee(block);
+        const vp = viewports(block).find((v) => win.getComputedStyle(v).display !== 'none');
+        const wrapper = vp.querySelector('.rm-slide.is-active .rm-content-wrapper');
+        const controls = vp.querySelector('.rm-controls');
+        expect(wrapper.classList.contains('container') && controls.classList.contains('container')).to.be.true;
+        expect(vp.querySelector('.rm-slide.is-active .rm-content').getBoundingClientRect().left, `${width}px`)
+          .to.be.closeTo(margin, 1);
+        expect(parseFloat(win.getComputedStyle(controls).paddingInlineStart), `${width}px controls`)
+          .to.be.closeTo(margin, 1);
+      } finally {
+        frame.remove();
+      }
+    }
+  });
+
   it('aligns the content to the start edge in both LTR and RTL media layouts', async () => {
     for (const direction of ['ltr', 'rtl']) {
       const frame = await createResponsiveFrame(1440, { c2Styles: true });
@@ -895,7 +917,7 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
-  it('centers content and foreground by default and supports top and bottom alignment', async () => {
+  it('top-aligns content and foreground by default and supports center and bottom alignment', async () => {
     const frame = await createResponsiveFrame(1440, { c2Styles: true });
     try {
       const { contentDocument: doc, contentWindow: win } = frame;
@@ -911,10 +933,10 @@ describe('router-marquee approved authoring options', () => {
         foreground: foreground.getBoundingClientRect().top - wrapper.getBoundingClientRect().top,
       });
 
-      const center = offsets();
-      block.classList.add('align-top');
       const top = offsets();
-      block.classList.replace('align-top', 'align-bottom');
+      block.classList.add('align-center');
+      const center = offsets();
+      block.classList.replace('align-center', 'align-bottom');
       const bottom = offsets();
 
       expect(top.title).to.be.lessThan(center.title);
@@ -963,7 +985,7 @@ describe('router-marquee approved authoring options', () => {
     const play = sinon.stub(HTMLMediaElement.prototype, 'play').resolves();
     const section = document.createElement('div');
     section.className = 'section';
-    section.innerHTML = `<div class="router-marquee heading-1 wrap-title-balanced wrap-body-pretty layout-6-6 media-bottom align-bottom show-cta actions-stacked">
+    section.innerHTML = `<div class="router-marquee large-heading wrap-title-balanced wrap-body-pretty layout-6-6 media-bottom align-bottom show-cta actions-stacked">
       <div><div>mobile-viewport</div></div>
       <div>
         <div><h2>Long localized headline</h2><p>Body copy</p><p><em><strong><a href="/primary">Buy</a></strong> <a href="/secondary">Learn</a></em> <a href="/details">Details</a></p></div>
@@ -1035,7 +1057,7 @@ describe('router-marquee approved authoring options', () => {
         cards.forEach((card) => {
           const selected = card.getAttribute('aria-selected') === 'true';
           const style = win.getComputedStyle(card);
-          expect(style.backgroundColor).to.equal(selected ? 'rgb(255, 255, 255)' : 'rgba(0, 0, 0, 0.44)');
+          expect(style.backgroundColor).to.equal(selected ? 'rgb(255, 255, 255)' : 'rgba(0, 0, 0, 0.64)');
           expect(style.color).to.equal(selected ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)');
         });
       };
@@ -1044,15 +1066,11 @@ describe('router-marquee approved authoring options', () => {
         section.style.setProperty('--s2a-color-content-default', darkSection ? '#fff' : '#000');
         for (const lightBlock of [false, true]) {
           block.classList.toggle('light', lightBlock);
-          for (const heading of ['', 'heading-1']) {
-            block.classList.remove('heading-1');
-            if (heading) block.classList.add(heading);
-            checkCards();
-            cards.find((card) => card.getAttribute('aria-selected') === 'true').focus();
-            viewport.querySelector('.rm-arrow-next').click();
-            await settle();
-            checkCards();
-          }
+          checkCards();
+          cards.find((card) => card.getAttribute('aria-selected') === 'true').focus();
+          viewport.querySelector('.rm-arrow-next').click();
+          await settle();
+          checkCards();
         }
       }
     });
@@ -1082,21 +1100,32 @@ describe('router-marquee approved authoring options', () => {
         const referenceEyebrow = doc.createElement('p');
         referenceEyebrow.className = 'eyebrow';
         doc.body.append(referenceEyebrow);
+        const referenceLabel = doc.createElement('span');
+        referenceLabel.className = 'label';
+        doc.body.append(referenceLabel);
         const referenceTitle = doc.createElement('h2');
         doc.body.append(referenceTitle);
-        for (const heading of ['', 'heading-1']) {
-          block.classList.remove('heading-1');
+        for (const [largeHeading, heading] of [[false, 'heading-2'], [true, 'heading-1']]) {
+          block.classList.toggle('large-heading', largeHeading);
           referenceTitle.className = heading;
-          if (heading) block.classList.add(heading);
           const actualBody = win.getComputedStyle(body);
           expect(actualBody.fontFamily).to.equal(defaultBody.fontFamily);
           expect(actualBody.fontWeight).to.equal(defaultBody.fontWeight);
           expect(actualBody.letterSpacing).to.equal(defaultBody.letterSpacing);
           expect(actualBody.fontSize).to.equal(bodySize);
           expect(actualBody.lineHeight).to.equal(bodyLineHeight);
-          expect(win.getComputedStyle(eyebrow).letterSpacing)
-            .to.equal(win.getComputedStyle(referenceEyebrow).letterSpacing);
-          expect(win.getComputedStyle(label).fontFamily).to.equal(defaultBody.fontFamily);
+          const actualEyebrow = win.getComputedStyle(eyebrow);
+          const sharedEyebrow = win.getComputedStyle(referenceEyebrow);
+          ['fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'].forEach((prop) => {
+            expect(actualEyebrow[prop], `eyebrow ${prop}`).to.equal(sharedEyebrow[prop]);
+          });
+          expect(actualEyebrow.color).to.equal(win.getComputedStyle(eyebrow.parentElement).color);
+          const actualLabel = win.getComputedStyle(label);
+          const sharedLabel = win.getComputedStyle(referenceLabel);
+          ['fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'].forEach((prop) => {
+            expect(actualLabel[prop], `label ${prop}`).to.equal(sharedLabel[prop]);
+          });
+          expect(actualLabel.fontFamily).to.equal(defaultBody.fontFamily);
           expect(win.getComputedStyle(body.querySelector('strong')).fontWeight)
             .to.equal(win.getComputedStyle(referenceBody.querySelector('strong')).fontWeight);
           expect(win.getComputedStyle(title).fontSize)
@@ -1374,7 +1403,7 @@ describe('router-marquee approved authoring options', () => {
               .to.be.closeTo(viewport.querySelector('.rm-pause-play').getBoundingClientRect().left, 1);
           }
           expect(frame.contentWindow.getComputedStyle(viewport.querySelector('.rm-arrow-next')).backgroundColor)
-            .to.equal('rgba(0, 0, 0, 0.44)');
+            .to.equal('rgba(0, 0, 0, 0.48)');
           const playback = viewport.querySelector('.rm-pause-play');
           const filler = playback.querySelector('.offset-filler');
           [playback, filler].forEach((element) => {

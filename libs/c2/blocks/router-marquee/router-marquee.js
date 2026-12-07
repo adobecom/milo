@@ -222,7 +222,7 @@ const decorateText = (textCol) => {
     ? heading.previousElementSibling
     : [...textCol.querySelectorAll(':scope > p')].find((p) => !excludedMetadata.includes(p));
   if (eyebrow?.matches('p') && !excludedMetadata.includes(eyebrow)) {
-    eyebrow.classList.add('rm-eyebrow');
+    eyebrow.classList.add('rm-eyebrow', 'eyebrow');
   }
   const actualEyebrow = textCol.querySelector('.rm-eyebrow');
   // Direct children only: skip <p>s a mas-field renders inside itself.
@@ -549,7 +549,7 @@ const decorateSlide = (slide, isLight) => {
   imageCol?.classList.add('rm-background');
   normalizeMediaVideos(imageCol);
   textCol.classList.add('rm-content');
-  const contentWrapper = createTag('div', { class: 'rm-content-wrapper' });
+  const contentWrapper = createTag('div', { class: 'rm-content-wrapper container' });
   slide.insertBefore(contentWrapper, textCol);
   const foreground = splitForegroundMedia(imageCol);
   if (foreground) {
@@ -614,7 +614,7 @@ const buildCard = (slide, index) => {
   card.replaceChildren(
     ...(iconSrc ? [createTag('img', { class: 'rm-card-icon', src: iconSrc, loading: 'lazy' })] : []),
     createTag('div', { class: 'rm-card-content' }, [
-      createTag('span', { class: 'rm-card-label' }, pendingLabel ?? labelText),
+      createTag('span', { class: 'rm-card-label label' }, pendingLabel ?? labelText),
       createTag('span', { class: 'rm-card-chevron', 'aria-hidden': 'true' }, CHEVRON_SVG),
     ]),
     createTag('div', { class: 'rm-card-progress' }, [
@@ -1243,7 +1243,7 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   const firstCard = cards.children[firstIdx];
   firstCard?.classList.add('is-active');
   firstCard?.setAttribute('aria-selected', 'true');
-  const controls = createTag('div', { class: 'rm-controls' });
+  const controls = createTag('div', { class: 'rm-controls container' });
   const srHint = createTag('p', { class: 'rm-sr-hint' }, 'Autoplay is on. Use the Pause button for a better experience with a screen reader.');
   controls.append(srHint, createTag('div', { class: 'rm-controls-top' }, [
     buildPlayPause(), buildArrow(),
