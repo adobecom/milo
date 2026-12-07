@@ -265,16 +265,20 @@ export const decorateBlockHrs = (el) => {
   if (hasHr) el.classList.add('has-divider');
 };
 
+// Block variants such as heading-length-md or body-length-xl, not text sizes.
+export const isTextVariant = (cls) => /^(heading|body)-[^-]+-/.test(cls);
+
 function applyTextOverrides(el, override, targetEl) {
   const parts = override.split('-');
   const type = isC2 ? parts[0] : parts[1];
   const modifier = isC2 ? parts[1] : parts[0];
+  const isOfType = (cls) => cls.startsWith(type) && !(isC2 && isTextVariant(cls));
   const scopeEl = targetEl !== false ? targetEl : el;
   const els = [...scopeEl.querySelectorAll('[class]')]
-    .filter((elOfType) => [...elOfType.classList].some((cls) => cls.startsWith(type)));
+    .filter((elOfType) => [...elOfType.classList].some(isOfType));
   if (!els.length) return;
   els.forEach((elem) => {
-    const replace = [...elem.classList].find((i) => i.startsWith(type));
+    const replace = [...elem.classList].find(isOfType);
     elem.classList.replace(replace, `${type}-${modifier}`);
   });
 }
@@ -284,7 +288,7 @@ const textOverridesConfig = isC2 ? ['heading-', 'body-', 'button-'] : ['-heading
 export function decorateTextOverrides(el, options = textOverridesConfig, target = false) {
   const overrides = [...el.classList]
     .filter((elClass) => options.some((ovClass) => (
-      isC2 ? elClass.startsWith(ovClass) : elClass.endsWith(ovClass)
+      isC2 ? elClass.startsWith(ovClass) && !isTextVariant(elClass) : elClass.endsWith(ovClass)
     )));
   if (!overrides.length) return;
   overrides.forEach((override) => {
