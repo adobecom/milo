@@ -2453,9 +2453,11 @@ const STATIC_BLOCK_DEPS = {
     (blockPath) => `${blockPath.slice(0, blockPath.lastIndexOf('/'))}/autoblock.js`,
   ],
   'router-marquee': [
+    () => `${getConfig().base}/utils/decorate.js`,
     () => `${getConfig().base}/martech/attributes.js`,
     () => `${getConfig().base}/utils/action.js`,
   ],
+  'rich-content': [() => `${getConfig().base}/utils/decorate.js`],
   tabs: [() => `${getConfig().base}/martech/attributes.js`],
 };
 

@@ -325,6 +325,15 @@ describe('Utils', () => {
       expect(document.head.querySelector('link[rel="stylesheet"][href*="/libs/blocks/marquee/marquee.css"]')).to.not.exist;
     });
 
+    ['router-marquee', 'rich-content'].forEach((name) => {
+      it(`preloads decorate.js for a first-section ${name}`, () => {
+        document.head.innerHTML = '<meta name="foundation" content="c2">';
+        document.body.innerHTML = `<main><div><div class="${name}"></div></div></main>`;
+        utils.preloadLcpCodeFiles();
+        expect(document.head.querySelector('link[rel="modulepreload"][href$="/libs/utils/decorate.js"]')).to.exist;
+      });
+    });
+
     [
       ['marquee', ['/libs/blocks/marquee/marquee.js', '/libs/utils/decorate.js']],
       ['tabs', ['/libs/blocks/tabs/tabs.js', '/libs/martech/attributes.js']],
