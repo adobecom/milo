@@ -312,6 +312,253 @@ describe('Market selector block', () => {
     }
   });
 
+  it('keeps the footer wordmark behind its content while the drop-up overlaps navigation', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/global-footer/global-footer.css' });
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; z-index: 10; height: 64px"></header>
+      <footer class="global-footer"
+        style="--s2a-color-gray-1000: #000; padding: 0; margin-top: 36px; height: 300px">
+        <div class="feds-footer-wrapper" style="height: 100px; padding: 0">
+          <div class="feds-footer-options" style="margin: 0; height: 20px">
+            <div class="market-selector-c2">
+              <div class="market-selector-dropdown" style="position: relative">
+                <button class="market-selector-button">Market</button>
+                <div class="market-selector-popover overlaps-gnav" data-open="true"
+                  style="position: absolute; z-index: 1000; top: -80px; left: 20px; width: 150px; height: 60px; background: red">
+                  Markets
+                </div>
+              </div>
+            </div>
+            <div class="feds-footer-miscLinks-legal">Legal</div>
+          </div>
+        </div>
+        <div class="feds-footer-logo"
+          style="position: absolute; top: 50px; left: 0; width: 300px; height: 170px; background: white">
+          Adobe
+        </div>
+      </footer>`;
+    try {
+      document.head.append(style);
+      await setViewport({ width: 1000, height: 600 });
+      const wrapper = document.querySelector('.feds-footer-wrapper');
+      const logo = document.querySelector('.feds-footer-logo');
+      const popover = document.querySelector('.market-selector-popover');
+      const button = document.querySelector('.market-selector-button');
+      const { top } = wrapper.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      expect(getComputedStyle(wrapper).zIndex).to.equal('auto');
+      expect(getComputedStyle(wrapper, '::before').backgroundColor).to.equal('rgb(0, 0, 0)');
+      expect(document.elementFromPoint(10, top + 70)).to.equal(wrapper);
+      expect(document.elementFromPoint(10, top + 120)).to.equal(logo);
+      expect(document.elementFromPoint(50, top - 50)).to.equal(popover);
+      expect(document.elementFromPoint(buttonBounds.left + 5, buttonBounds.top + 5))
+        .to.equal(button);
+      popover.classList.remove('overlaps-gnav');
+      expect(getComputedStyle(wrapper).zIndex).to.equal('1');
+    } finally {
+      style.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('fits a C2 drop-up around sticky navigation without moving the page on manual scroll', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const block = document.querySelector('.market-selector');
+    getConfig().marketsConfig.languages.data.push(...Array.from({ length: 12 }, (_, index) => ({
+      prefix: `test-${index}`,
+      nativeName: `Language ${index}`,
+      supportedRegions: 'us',
+      defaultMarket: 'us',
+    })));
+    const header = document.createElement('header');
+    header.className = 'global-navigation';
+    header.style.cssText = 'position: sticky; top: 0; z-index: 10; height: 64px; background: white;';
+    const spacer = document.createElement('div');
+    spacer.style.height = '550px';
+    const tail = document.createElement('div');
+    tail.style.height = '900px';
+    const footer = document.createElement('footer');
+    footer.className = 'global-footer';
+    footer.style.setProperty('--s2a-spacing-xs', '8px');
+    footer.style.setProperty('--s2a-spacing-2xs', '4px');
+    const wrapper = document.createElement('div');
+    wrapper.className = 'feds-footer-wrapper';
+    const style = document.createElement('style');
+    style.textContent = `${await readFile({ path: '../../../libs/c2/blocks/global-footer/global-footer.css' })}
+      ${await readFile({ path: '../../../libs/blocks/market-selector/market-selector.css' })}`;
+    const onCleanup = sinon.spy();
+    block.classList.add('market-selector-c2');
+    block.replaceWith(footer);
+    wrapper.append(block);
+    footer.append(wrapper);
+    document.body.prepend(header, spacer);
+    document.body.append(tail);
+    try {
+      document.head.append(style);
+      await setViewport({ width: 1000, height: 600 });
+      await init(block, {
+        onCleanup,
+        focusOnPointerOpen: false,
+        routeWheelToList: true,
+        fitAboveGnav: true,
+      });
+      const [language, market] = block.querySelectorAll('.market-selector-button');
+      const popover = language.nextElementSibling;
+      const list = popover.querySelector('.market-selector-list');
+      window.scrollBy(0, language.getBoundingClientRect().top - 220);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const beforeOpen = window.scrollY;
+      const scrollTo = sinon.spy(window, 'scrollTo');
+      language.click();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(window.scrollY).to.be.lessThan(beforeOpen);
+      const duringOpen = window.scrollY;
+      await new Promise((resolve) => { setTimeout(resolve, 550); });
+      await new Promise(requestAnimationFrame);
+      expect(scrollTo.calledWithMatch({ behavior: 'instant' })).to.equal(true);
+      expect(window.scrollY).to.be.lessThan(duringOpen);
+      expect(popover.getBoundingClientRect().top)
+        .to.be.at.least(header.getBoundingClientRect().bottom + 7);
+      expect(list.getBoundingClientRect().height).to.be.closeTo(292, 1);
+      expect(popover.classList.contains('overlaps-gnav')).to.equal(false);
+
+      window.scrollBy(0, 260);
+      const manualScroll = window.scrollY;
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(window.scrollY).to.be.closeTo(manualScroll, 1);
+      expect(popover.dataset.open).to.equal('true');
+      expect(list.getBoundingClientRect().height).to.be.lessThan(292);
+      expect(list.getBoundingClientRect().height).to.be.at.least(88);
+      expect(popover.classList.contains('overlaps-gnav')).to.equal(true);
+      expect(getComputedStyle(wrapper).zIndex).to.equal('auto');
+      const bounds = popover.getBoundingClientRect();
+      const x = bounds.left + bounds.width / 2;
+      const y = Math.max(bounds.top + 2, header.getBoundingClientRect().bottom - 4);
+      expect(popover.contains(document.elementFromPoint(x, y))).to.equal(true);
+      list.scrollTop = list.scrollHeight;
+      expect(list.scrollTop).to.be.greaterThan(0);
+
+      window.scrollBy(0, -260);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(popover.classList.contains('overlaps-gnav')).to.equal(false);
+      expect(list.getBoundingClientRect().height).to.be.closeTo(292, 1);
+      expect(getComputedStyle(wrapper).zIndex).to.equal('1');
+      language.click();
+      const beforeReopen = window.scrollY;
+      language.click();
+      await new Promise(requestAnimationFrame);
+      expect(window.scrollY).to.be.closeTo(beforeReopen, 1);
+      language.click();
+      window.scrollBy(0, language.getBoundingClientRect().top - 220);
+      language.click();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      window.dispatchEvent(new WheelEvent('wheel'));
+      window.scrollBy(0, 60);
+      const interruptedScroll = window.scrollY;
+      await new Promise((resolve) => { setTimeout(resolve, 550); });
+      expect(window.scrollY).to.be.closeTo(interruptedScroll, 1);
+      language.click();
+      market.click();
+      expect(popover.dataset.open).to.be.undefined;
+      expect(popover.classList.contains('fit-above-gnav')).to.equal(false);
+
+      await setViewport({ width: 601, height: 600 });
+      await new Promise(requestAnimationFrame);
+      expect(market.nextElementSibling.classList.contains('fit-above-gnav')).to.equal(true);
+      await setViewport({ width: 600, height: 600 });
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(market.nextElementSibling.classList.contains('fit-above-gnav')).to.equal(false);
+      expect(getComputedStyle(market.nextElementSibling).position).to.equal('fixed');
+      expect(getComputedStyle(market.nextElementSibling.querySelector('.market-selector-list'))
+        .maxHeight).to.equal('360px');
+      footer.classList.add('mobile');
+      await setViewport({ width: 1000, height: 600 });
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(market.nextElementSibling.classList.contains('fit-above-gnav')).to.equal(false);
+      expect(getComputedStyle(market.nextElementSibling).position).to.equal('fixed');
+      expect(getComputedStyle(wrapper).zIndex).to.equal('1');
+    } finally {
+      onCleanup.firstCall?.args[0]();
+      style.remove();
+      window.scrollTo(0, 0);
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('scrolls immediately on opening when reduced motion is preferred', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const block = document.querySelector('.market-selector');
+    getConfig().marketsConfig.languages.data.push(...Array.from({ length: 12 }, (_, index) => ({
+      prefix: `test-${index}`,
+      nativeName: `Language ${index}`,
+      supportedRegions: 'us',
+      defaultMarket: 'us',
+    })));
+    const header = document.createElement('header');
+    header.className = 'global-navigation';
+    header.style.cssText = 'position: sticky; top: 0; height: 64px;';
+    const spacer = document.createElement('div');
+    spacer.style.height = '550px';
+    const tail = document.createElement('div');
+    tail.style.height = '900px';
+    const footer = document.createElement('footer');
+    footer.className = 'global-footer';
+    footer.style.setProperty('--s2a-spacing-xs', '8px');
+    footer.style.setProperty('--s2a-spacing-2xs', '4px');
+    const wrapper = document.createElement('div');
+    wrapper.className = 'feds-footer-wrapper';
+    const style = document.createElement('style');
+    style.textContent = `${await readFile({ path: '../../../libs/c2/blocks/global-footer/global-footer.css' })}
+      ${await readFile({ path: '../../../libs/blocks/market-selector/market-selector.css' })}`;
+    const onCleanup = sinon.spy();
+    block.classList.add('market-selector-c2');
+    block.replaceWith(footer);
+    wrapper.append(block);
+    footer.append(wrapper);
+    document.body.prepend(header, spacer);
+    document.body.append(tail);
+    try {
+      document.head.append(style);
+      await setViewport({ width: 1000, height: 600 });
+      await init(block, {
+        onCleanup,
+        focusOnPointerOpen: false,
+        routeWheelToList: true,
+        fitAboveGnav: true,
+      });
+      const language = block.querySelector('.market-selector-button');
+      window.scrollBy(0, language.getBoundingClientRect().top - 220);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const beforeOpen = window.scrollY;
+      const matchMedia = window.matchMedia.bind(window);
+      const motionPreference = sinon.stub(window, 'matchMedia').callsFake((query) => (
+        query === '(prefers-reduced-motion: reduce)' ? { matches: true } : matchMedia(query)
+      ));
+      const scrollBy = sinon.spy(window, 'scrollBy');
+      language.click();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(motionPreference.calledWith('(prefers-reduced-motion: reduce)')).to.equal(true);
+      expect(scrollBy.calledWith(0, sinon.match((distance) => distance < 0))).to.equal(true);
+      expect(window.scrollY).to.be.lessThan(beforeOpen);
+    } finally {
+      onCleanup.firstCall?.args[0]();
+      style.remove();
+      window.scrollTo(0, 0);
+      await setViewport(originalViewport);
+    }
+  });
+
   it('orders C2 market selector footer options on a C1 page', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     const pageFoundation = document.createElement('meta');

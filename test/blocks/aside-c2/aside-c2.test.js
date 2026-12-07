@@ -262,10 +262,15 @@ describe('aside-c2 styles', () => {
     expect(getComputedStyle(img).borderRadius).to.equal('16px');
   });
 
-  it('places media-first content in the mirrored offset columns', () => {
-    const block = getBlock('media-first-offset');
+  it('places media-first content in the mirrored media-lg columns', () => {
+    const block = getBlock('media-first-lg');
     expect(getComputedStyle(block.querySelector('.media')).gridColumnStart).to.equal('1');
     expect(getComputedStyle(block.querySelector('.foreground')).gridColumnStart).to.equal('9');
+  });
+
+  it('insets content-sm-inset content by one column on desktop', () => {
+    const foreground = getBlock('content-sm-inset').querySelector('.foreground');
+    expect(getComputedStyle(foreground).gridColumnStart).to.equal('2');
   });
 
   it('covers the content area with the background without growing the block', () => {
@@ -311,7 +316,7 @@ describe('aside-c2 styles', () => {
     expect(backgroundRect.right).to.be.closeTo(mediaRect.right, 1);
   });
 
-  it('insets all content-boxed content with the card padding', () => {
+  it('insets all boxed content with the card padding', () => {
     const cardInner = getBlock('card').querySelector('.inner');
     const innerRect = cardInner.getBoundingClientRect();
     const fgRect = cardInner.querySelector('.foreground').getBoundingClientRect();
@@ -343,7 +348,7 @@ describe('aside-c2 styles', () => {
     expect(color).to.equal('rgb(0, 0, 0)');
   });
 
-  it('gives a content-boxed block without a background cell the subtle card fill', () => {
+  it('gives a boxed block without a background cell the subtle card fill', () => {
     const cardInner = getBlock('boxed-default').querySelector('.inner');
     const { backgroundColor, borderRadius, paddingTop, paddingLeft } = getComputedStyle(cardInner);
     expect(backgroundColor).to.equal('rgb(248, 248, 248)');
