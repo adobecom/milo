@@ -1,8 +1,7 @@
 /* stylelint-disable selector-class-pattern -- CaaS owns the mixed-case class names. */
 
 .blog-related-content-c2 {
-  /* Figma's card height; no size token. */
-  --blog-c2-related-card-height: 68px;
+  --blog-c2-related-card-height: 68px; /* Figma; no token */
 
   margin-block-start: var(--s2a-spacing-2xl);
 
@@ -10,7 +9,6 @@
     display: none;
   }
 
-  /* Its type is the rail label's, which the article template gives it and "Jump to section" alike. */
   > [class*="heading-"] {
     margin-block: 0 var(--s2a-spacing-md);
     margin-inline: 0;
@@ -37,15 +35,14 @@
     display: none;
   }
 
-  /* CaaS's video icon is a button of its own, with no focus style. */
+  /* CaaS's video icon has no focus style of its own. */
   :is(a, button, .consonant-Card-videoIco):focus-visible {
     outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
     outline-offset: calc(-1 * var(--s2a-border-width-md));
   }
 }
 
-/* CaaS horizontal cards, drawn as Figma's rail card. The block's class twice outranks the article
-   template's `main` rules for these cards and CaaS's own focus ring. */
+/* The doubled class outranks the template's main rules and CaaS's focus ring. */
 .blog-related-content-c2.blog-related-content-c2 .consonant-CardsGrid .consonant-Card.horizontal-card {
   position: relative;
   box-sizing: border-box;
@@ -55,8 +52,6 @@
   gap: var(--s2a-spacing-md);
   width: 100%;
   min-width: 0;
-
-  /* Figma's card height. */
   height: var(--blog-c2-related-card-height);
   margin: 0;
   padding-block: 0;
@@ -66,7 +61,7 @@
   border-radius: var(--s2a-border-radius-sm);
   background-color: var(--s2a-color-background-subtle);
 
-  /* Figma's stroke sits inside the card, over the image, so it adds no size. */
+  /* An inner stroke over the image, adding no size. */
   &::after {
     content: "";
     position: absolute;
@@ -76,14 +71,12 @@
     pointer-events: none;
   }
 
-  /* Figma draws no hover; this is the authored related card's. */
   &:hover::after,
   &:has(.consonant-LinkBlocker:focus-visible)::after {
     border-color: var(--s2a-color-gray-500);
   }
 
-  /* CaaS's link covers the card. Its ring goes on the card, inside it: the side navigation and
-     CaaS's wrapper clip anything drawn outside the cards. */
+  /* The ring goes inside the card: the side navigation and CaaS's wrapper clip outside it. */
   &:has(.consonant-LinkBlocker:focus-visible) {
     outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
     outline-offset: calc(-1 * var(--s2a-border-width-md));
@@ -96,9 +89,7 @@
 
   .consonant-Card-header {
     flex: none;
-
-    /* Figma's thumbnail width; no size token. */
-    width: 60px;
+    width: 60px; /* Figma; no token */
     min-width: 60px;
     height: 100%;
     padding: 0;
@@ -131,8 +122,6 @@
   }
 }
 
-/* Below 1024px the side navigation places the cards at the article's end, a section space under
-   it. The heading stays for screen readers; the design doesn't show it there. */
 .blog-related-content-c2[data-placement="end"] {
   position: relative;
   /* stylelint-disable-next-line property-no-unknown -- Current Stylelint predates container queries. */
@@ -151,9 +140,7 @@
   }
 }
 
-/* At the article's end the cards would push down whatever follows as they arrive, so their place,
-   three cards, is kept from the start: empty while CaaS loads, and its loader held to it. Until a
-   card exists only that place sizes it, not the frames CaaS draws before its cards. */
+/* Three cards' height is kept while CaaS loads, so nothing below moves as they arrive. */
 .blog-related-content-c2[data-placement="end"] .blog-related-content-collection {
   &:not(:has(.consonant-Card)) {
     contain: size;
@@ -170,8 +157,7 @@
   }
 }
 
-/* One column on phones, three in a row from C2's tablet grid step, where the column inside the
-   blog's phone margins is 720px wide. */
+/* 720px: the column inside the blog's phone margins at C2's tablet grid step. */
 /* stylelint-disable-next-line at-rule-no-unknown */
 @container (width >= 720px) {
   .blog-related-content-c2[data-placement="end"] .consonant-CardsGrid {
@@ -183,8 +169,7 @@
   }
 }
 
-/* After the tags ("Explore related resources"), the rule that closes the reading moves from
-   under the tags to under the cards, a section space below them. */
+/* The template's closing rule moves from under the tags to under the cards. */
 main .section .blog-tag-cta:has(+ .blog-related-content-c2[data-placement="end"]:not([hidden])) {
   padding-block-end: 0;
 

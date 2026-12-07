@@ -65,16 +65,14 @@ function getSchemaUrl(value, doc = document, base = window.location.href) {
   return url.href;
 }
 
-// A profile's background: one colour or a two-colour gradient, e.g. "#fff" or "#fff, #000".
 const BACKGROUND_ROW = /^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/;
 
 const isBackgroundRow = (row) => BACKGROUND_ROW.test(row.textContent.trim());
 const hasSocialLink = (row) => [...row.querySelectorAll('a')]
   .some((link) => resolveSocialPlatform(link.href));
 
-// A blog-author profile's rows, photo and background left out: name, title and bio, then social
-// links, then the company. Without social links, the company is the 6th row, or the 5th once a
-// background row is left out.
+// Profile rows without photo and background: name, title and bio, social links, then company.
+// Without social links the company is the 6th row, or the 5th once a background row is left out.
 function getProfileRows(author) {
   const rows = [...author.querySelectorAll(':scope > div > div')]
     .filter((row) => !row.querySelector('picture, img') && !isBackgroundRow(row));
@@ -130,8 +128,6 @@ function injectBlogSchema(type, schema) {
   }
   script.textContent = JSON.stringify({ '@context': 'https://schema.org', ...schema });
 }
-
-/* Author profile resolution */
 
 const profileCache = new Map();
 
@@ -220,7 +216,6 @@ function setAuthorMeta(info, details) {
   meta.textContent = text;
 }
 
-/* An interactive link is only rendered once a usable accessible name exists. */
 function createNameEl(name, href) {
   const el = (href && name)
     ? createTag('a', { class: 'blog-header-author-name label', href })
@@ -264,8 +259,7 @@ async function loadAuthorProfile(profileUrl, data, avatar, info, linkEnabled) {
     info.querySelector('.blog-header-author-name')
       .replaceWith(createNameEl(profile.name, linkEnabled ? data.href : null));
   }
-  // With author links off the byline keeps its authored details;
-  // only the photo and a missing name are filled.
+  // With author links off, only the photo and a missing name are filled.
   if (!linkEnabled) return;
   setAuthorMeta(info, [
     data.details[0] || profile.title,
@@ -321,9 +315,8 @@ function decorateAuthor(data, authorLinkEnabled) {
   return author;
 }
 
-// Dates show month first, MM/DD/YYYY, on every page locale. The parts are the UTC day parseDate
-// read, so neither the browser's locale nor its time zone moves them. A value parseDate can't read
-// shows as authored, as text.
+// MM/DD/YYYY on every page locale, from parseDate's UTC day, so neither the browser's locale nor
+// its time zone moves it. A value parseDate can't read shows as authored.
 function buildDate(value) {
   const date = parseDate(value);
   if (!date) return document.createTextNode(value);
@@ -337,9 +330,8 @@ function buildDate(value) {
 
 function buildEyebrow(config, readingTime) {
   const eyebrow = createTag('p', { class: 'blog-header-eyebrow eyebrow' });
-  // Each part keeps the page's direction, so the bar drawn before the read time stays between
-  // the parts on an RTL page. Only its text is isolated, so English copy such as "7 min read"
-  // keeps its order.
+  // Only each part's text is isolated (bdi), so the bar stays between the parts on an RTL page
+  // and English copy such as "7 min read" keeps its order.
   const addPart = (name) => eyebrow
     .appendChild(createTag('span', { class: `blog-header-eyebrow-${name}` }))
     .appendChild(createTag('bdi'));
@@ -355,8 +347,7 @@ function buildEyebrow(config, readingTime) {
     const start = addPart('start');
     if (published) start.append(buildDate(published));
     if (updated) {
-      // Only an updated date carries a label. The placeholder value carries its own punctuation
-      // (for example "Updated:"), so each locale places its colon.
+      // The placeholder carries its own punctuation ("Updated:"), so each locale places its colon.
       const label = document.createTextNode('');
       start.append(published ? ' [' : '[', label, ' ', buildDate(updated), ']');
       localize(label, { key: 'blog-updated', english: 'Updated:' });
@@ -369,7 +360,6 @@ function buildEyebrow(config, readingTime) {
   return eyebrow;
 }
 
-// Returns the summary row, or null when it is empty and dropped.
 function decorateSummary(row) {
   const cell = row?.querySelector(':scope > div');
   if (!cell) return row;
@@ -385,17 +375,14 @@ function decorateSummary(row) {
   return row;
 }
 
-/* Authored shapes
- * C2: a content row (text: the <h1> and summary; media: optional hero), then one row per
- *     author. Viewport rows may precede each content row.
- * One column, as Forge writes today: the <h1> row, the summary row, then one row per author.
- * A second cell in any row means the C2 shape. */
+// Authored as C2's content row ([h1 and summary | optional hero], viewport rows allowed) or as
+// one-column rows (h1, then summary); author rows follow. A second cell means the C2 shape.
 const isViewportRow = (row) => VIEWPORT_KEYWORDS
   .some((keyword, index) => getViewportContent([row], keyword, index).delimiterIdx === 0);
 const isContentRow = (row) => row.children.length > 1;
 
-// Authors build the byline once, outside the viewport content. In the C2 shape only the rows
-// after the first content row count; authors don't vary by viewport.
+// The byline is built once, outside the viewport content: authors don't vary by viewport. In the
+// C2 shape only the author rows after the first content row count.
 function takeAuthorRows(el) {
   const rows = [...el.children];
   const firstContent = rows.findIndex(isContentRow);
@@ -452,8 +439,8 @@ async function decorateArticleSchema(el, authorsData) {
   const authors = [];
   profiles.forEach((profile, index) => {
     if (!profile?.schema) {
-      // No page, or one that can't describe one person (a combined page): name them as the
-      // byline shows them, unsplit. A byline still showing its link's URL names nobody.
+      // No profile page, or a combined one: name them as the byline shows them, unsplit. A byline
+      // still showing its link's URL names nobody.
       const { name, needsName } = bylineAuthors[index];
       const shown = needsName ? profile?.name : name;
       if (shown && !authors.some((person) => person.name === shown)) {
@@ -511,9 +498,8 @@ function decorateDividers(el) {
 
   disconnectAll();
   const observer = new ResizeObserver(updateFrame);
-  // Sections can be added or removed after load (e.g. personalization), which the
-  // ResizeObserver can miss. Watch direct children of main (childList only, so no
-  // attribute/style churn) and recompute on load so the dividers span the full article.
+  // The ResizeObserver can miss sections added or removed later (personalization), so main's
+  // children are watched too, and the frame is measured again on load.
   const refresh = () => updateFrame([], observer);
   const mutationObserver = new MutationObserver(refresh);
   dividerObservers.set(headerSection, [observer, mutationObserver]);
@@ -524,8 +510,7 @@ function decorateDividers(el) {
   window.addEventListener('load', refresh, { once: true });
 }
 
-// The article ends at its last block that takes up space: one not laid out yet, or hidden at this
-// width, has no height and would end the article above where the reader is.
+// The last block with a height: one not laid out yet, or hidden at this width, would end it early.
 function measureArticleEnd(blocks) {
   for (let i = blocks.length - 1; i > 0; i -= 1) {
     const rect = blocks[i].getBoundingClientRect();
@@ -540,8 +525,7 @@ function decorateProgressBar(el, main) {
   const headerSection = el.closest('.section');
   if (el.classList.contains('no-progress-bar') || !main || !headerSection) return;
 
-  // One bar per page, in the body: a stacking context around the header would otherwise
-  // let the article's images and videos paint over it.
+  // In the body: a stacking context around the header would let the article's media paint over it.
   stopProgressBar?.();
   const bar = createTag('div', { class: 'blog-progress-bar', 'aria-hidden': 'true' });
   document.body.append(bar);
@@ -568,7 +552,7 @@ function decorateProgressBar(el, main) {
     const last = measureArticleEnd(articleBlocks);
 
     const globalNav = document.querySelector('.global-navigation')?.getBoundingClientRect().bottom || 0;
-    // Preserve the reading range: copy starts below global navigation and ends in the viewport.
+    // From the copy's top under the global navigation to its end entering the viewport.
     const start = window.scrollY + first.top - globalNav;
 
     const distance = last.bottom + window.scrollY - window.innerHeight - start;
@@ -612,12 +596,10 @@ function decorateProgressBar(el, main) {
   update();
 }
 
-// With parallel sections, milo shows the first sections before it loads the template, whose CSS
-// sets the rail and article widths from 1024px. On those widths, load it now and hide the
-// sections after the header until it lands (blog-header-c2.css), so the header shows at once
-// and the article never moves. Narrower pages have no rail, and holding them only delays their
-// first paint. loadTemplate settles even when a file fails, so the article always shows. Milo's
-// own call finds it loaded.
+// With parallel sections, milo shows sections before it loads the template, whose CSS sets the
+// rail and article widths from 1024px. There the template loads now and the article waits for it
+// (blog-header-c2.css), so it never moves. loadTemplate settles even when a file fails, and
+// milo's own call finds it loaded.
 function holdsArticleForTemplate() {
   return getParallelSectionCount() > 0 && window.matchMedia('(width >= 1024px)').matches;
 }
@@ -627,9 +609,8 @@ function holdArticleForTemplate(main) {
   loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
 }
 
-// Milo loads one section at a time, so the AI summary's blocks (often the phone LCP) would wait
-// for the sections above it. Preload them while the header loads: only blocks milo knows, as
-// milo's preloadLcpCodeFiles does.
+// The AI summary's blocks (often the phone LCP) would wait for the sections above them, so they
+// preload while the header loads: only blocks milo knows, as milo's preloadLcpCodeFiles does.
 function preloadArticleStart(sections) {
   const end = sections.slice(0, 2)
     .findIndex((section) => section.querySelector(':scope > .blog-ai-summary'));
@@ -658,7 +639,6 @@ export default async function init(el) {
   el.append(content);
   decorateViewportContent(content, decorateContent);
 
-  // Placeholder text swaps in when the sheet answers, so the header paints without waiting for it.
   el.prepend(buildEyebrow(config, readingTime));
   el.append(buildByline(authorsData, config));
   decorateDividers(el);
@@ -679,8 +659,8 @@ export default async function init(el) {
   if (blogSections.some((section) => section.dataset.status)) {
     preloadArticleStart(blogSections);
     if (main && holdsArticleForTemplate()) holdArticleForTemplate(main);
-    // Milo reveals the article once this section has loaded. Wait for the navigation's CSS and
-    // its first pass, which place the article and reserve the jump section, so it never moves.
+    // milo reveals the article once this section loads, so wait for the navigation's first pass,
+    // which places the article and reserves the jump section.
     await loadNavigation();
   }
 

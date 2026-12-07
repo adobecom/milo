@@ -8,21 +8,16 @@ const pendingInitializations = new WeakMap();
 const deferredInitializations = new WeakSet();
 const pendingMeasures = new WeakMap();
 const ARTICLE_CLASSES = ['blog-article-section', 'blog-article-start', 'blog-article-end'];
-// Space kept above a heading scrolled to, as its scroll-margin does (--s2a-spacing-lg).
+// The headings' scroll-margin gap (--s2a-spacing-lg).
 const SCROLL_GAP = 24;
-// A jump has landed once the page holds still this many frames (where there is no scrollend, or
-// the page never moved), or after this many milliseconds at most.
 const STILL_FRAMES = 10;
 const LANDING_LIMIT = 3000;
-// Pixels the page may sit off a jump's path and still count as on it, and a heading from its place.
 const LANDING_SLACK = 2;
 const HEADING_SLACK = 1;
 let latestJump = 0;
-// Section headings: the article's own copy, and the copy blocks that hold article sections.
 const SECTION_HEADINGS = ':scope > .content h2, :scope > .rich-content h2, :scope > .aside-c2 h2';
-// Authored jump labels name the article text's H2s in order, as on C1 pages, so a list written
-// there lands on the same headings. Headings in the copy blocks keep their own text. A section
-// still waiting to load has its text unwrapped.
+// Authored labels name these H2s in order, as on C1 pages; copy blocks' headings keep their text.
+// `:scope > h2` is a heading whose section has not wrapped its content yet.
 const LABELLED_HEADINGS = ':scope > h2, :scope > .content h2';
 
 function getAuthoredConfig(block) {
@@ -61,10 +56,8 @@ function isUniqueId(id, heading) {
 
 const closedBarHeights = new WeakMap();
 
-// The space the sticking navigation takes from the page: the bar's height while it floats,
-// else the bar's least height, as the open section in flow becomes that bar once it sticks.
-// The floating list opens over the page, so while it is open the bar keeps its closed height:
-// opening it moves no heading's margin and keeps the current section.
+// The space the sticky bar takes from the page: its least height in flow, its height while
+// floating. An open floating list covers the page, so the bar keeps its closed height then.
 function getBarHeight(nav) {
   const style = getComputedStyle(nav);
   if (style.position !== 'sticky') return 0;
@@ -78,9 +71,7 @@ function getBarHeight(nav) {
   return closedBarHeights.get(nav) ?? least;
 }
 
-// Lenis, milo's smooth scroll on C2 pages, takes every wheel on the window and scrolls the page,
-// so a rail or an open list taller than the viewport never scrolled with the wheel. A wheel that
-// a scroller in the block can still take stays with it; at the scroller's end it reaches the page.
+// Lenis, milo's smooth scroll on C2 pages, takes every wheel; scrollers in the block keep theirs.
 function keepWheelInScrollers(block) {
   block.addEventListener('wheel', (event) => {
     if (event.ctrlKey || !event.deltaY) return;
@@ -97,14 +88,13 @@ function keepWheelInScrollers(block) {
   }, { passive: true });
 }
 
-// Resolves when the page stops scrolling: at scrollend, or once it holds still for a few frames.
-// Resolves true if a person scrolled, tapped or pressed a key meanwhile.
+// Resolves when the page stops scrolling: true if a person scrolled, tapped or pressed a key.
 function scrollSettled() {
   return new Promise((resolve) => {
     const inputs = ['wheel', 'touchstart', 'mousedown', 'keydown'];
     const started = performance.now();
     const start = window.scrollY;
-    // Where the browser fires scrollend, a page that moved has landed only at scrollend.
+    // Where scrollend fires, a page that moved has landed only at scrollend.
     const ends = 'onscrollend' in window;
     let moved = false;
     let last = start;
@@ -134,24 +124,20 @@ function scrollSettled() {
   });
 }
 
-// Scrolls a heading to its place under the global navigation, the floating bar below 1024px and
-// the gap, and resolves true once it is there. Two things can stop a smooth scroll short of that
-// place: content above the heading that grows on the way (images and videos as they load), and
-// another script's instant scroll (milo's keyboard focus helper centres a focused heading that is
-// still off screen). So once the page stops, one instant scroll covers what is left, unless a
-// person scrolled meanwhile or the page went somewhere off the jump's path.
+// Resolves true once the heading is in place. Content growing above it, or another script's
+// instant scroll (milo's focus helper), can stop a smooth scroll short, so an instant scroll
+// finishes it unless a person scrolled or the page left the jump's path.
 async function scrollToSection(heading, block) {
   latestJump += 1;
   const jump = latestJump;
   const nav = block.querySelector('nav');
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // The global navigation's height, measured as milo's scrollToHashedElement measures it.
+  // As milo's scrollToHashedElement measures it.
   let navigationHeight = document.querySelector('.global-navigation')?.offsetHeight || 0;
   const federal = getConfig().federal?.fedsGlobalNavigation;
   if (federal) navigationHeight = (await federal)?.getGnavHeight?.() ?? navigationHeight;
   const pageTop = () => heading.getBoundingClientRect().top + window.scrollY;
   const target = () => pageTop() - navigationHeight - (getBarHeight(nav) + SCROLL_GAP);
-  // Where the page can go: no higher than its top, no lower than its end.
   const reachable = () => {
     const { scrollHeight, clientHeight } = document.scrollingElement || document.documentElement;
     return Math.max(0, Math.min(target(), scrollHeight - clientHeight));
@@ -163,7 +149,7 @@ async function scrollToSection(heading, block) {
   if (!smooth) return true;
   const interrupted = await scrollSettled();
   if (interrupted || jump !== latestJump || !heading.isConnected) return false;
-  // Scroll anchoring moves the page by what grew above it, so the path stretches by that much.
+  // Scroll anchoring moves the page by what grew above the heading.
   const grown = pageTop() - headingTop;
   const low = Math.min(from, sent) + Math.min(0, grown) - LANDING_SLACK;
   const high = Math.max(from, sent) + Math.max(0, grown) + LANDING_SLACK;
@@ -174,13 +160,12 @@ async function scrollToSection(heading, block) {
   return true;
 }
 
-// A navigation authored in its own section is not part of the article.
 function getArticleSections(headerSection, block) {
   return getBlogSections(headerSection).filter((section) => !section.contains(block));
 }
 
-// The article sections stay where they are in main, so section analytics (daa-lh) and
-// MEP's positional section selectors keep counting them. Classes place them beside the nav.
+// The sections stay in place in main, where section analytics (daa-lh) and MEP's positional
+// selectors count them; classes lay them out beside the nav.
 function markArticle(main, sections) {
   main.querySelectorAll(`:scope > .${ARTICLE_CLASSES[0]}`)
     .forEach((section) => section.classList.remove(...ARTICLE_CLASSES));
@@ -191,8 +176,8 @@ function markArticle(main, sections) {
 
 function addHeadingClasses(sections) {
   sections.forEach((section) => {
-    // A section still waiting to load has its default content unwrapped; decorateContent
-    // later moves these same elements into .content, so the class carries over.
+    // A pending section's content isn't wrapped yet; decorateContent later moves these same
+    // headings into .content, class and all.
     section.querySelectorAll(':scope > h2, :scope > .content > h2').forEach((heading) => {
       if (![...heading.classList].some((name) => name.startsWith('heading-'))) {
         heading.classList.add('heading-3');
@@ -208,7 +193,6 @@ function unmarkArticle(main, block) {
     '--blog-c2-side-navigation-summary-offset', '--blog-c2-side-navigation-pending-rows'].forEach((name) => main.style.removeProperty(name));
 }
 
-// The section headings of sections still loading, whose text may not be wrapped yet.
 function getPendingHeadings(sections) {
   return sections.flatMap((section) => (
     [...section.querySelectorAll(`:scope > h2, ${SECTION_HEADINGS}`)]
@@ -217,14 +201,11 @@ function getPendingHeadings(sections) {
   ));
 }
 
-// The rows the jump section opens with below 1024px: one per section heading, or one when the
-// block is authored collapsed.
 function countPendingRows(block, headings) {
   if (block.classList.contains('collapsed')) return 1;
   return Math.max(1, headings.length);
 }
 
-// The headings the authored labels name, in order.
 function getLabelledHeadings(headings, sections) {
   const labelled = new Set(sections.flatMap((section) => (
     [...section.querySelectorAll(LABELLED_HEADINGS)]
@@ -232,7 +213,6 @@ function getLabelledHeadings(headings, sections) {
   return headings.filter((heading) => labelled.has(heading));
 }
 
-// Each heading's title in the list: its authored label, else its own text.
 function getTitles(headings, labelledHeadings, labels) {
   return headings.map((heading) => {
     const labelIndex = labelledHeadings.indexOf(heading);
@@ -245,7 +225,6 @@ function setSize(element, name, size) {
   if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
 }
 
-// The height the panel takes above the article below 1024px, where its parts stack in flow.
 function getStackedSize(panel) {
   return [...panel.children].reduce((total, child) => {
     if (child.hidden || getComputedStyle(child).display === 'none') return total;
@@ -255,8 +234,7 @@ function getStackedSize(panel) {
   }, 0);
 }
 
-// The jump section the list opens with, to measure while its sections load: the same label,
-// titles and toggle, without links or ids. At the top of the page the first section is current.
+// A stand-in for the panel init builds, measured while the sections load: keep the two in step.
 function buildPendingPanel(block, label, titles) {
   const collapsed = block.classList.contains('collapsed');
   const items = titles.map((title, index) => {
@@ -283,8 +261,6 @@ function buildPendingPanel(block, label, titles) {
   ]);
 }
 
-// Below 1024px the article keeps the jump section's measured height while its sections load,
-// so titles that wrap and authored labels do not move it. Until then it keeps the pending rows.
 function reservePending(block, headings, sections) {
   if (!headings.length) return;
   const main = block.closest('main');
@@ -293,10 +269,10 @@ function reservePending(block, headings, sections) {
   const measure = () => {
     pendingMeasures.delete(block);
     if (!block.isConnected) return;
-    // The label placeholder loads with the list; its fallback takes the same one line.
+    // The label placeholder isn't loaded yet; its fallback takes the same one line.
     const panel = buildPendingPanel(block, heading || 'jump to section', titles);
     const { hidden } = block;
-    // Shown and removed in the same task, so the panel is never painted.
+    // Shown and removed in the same task, so never painted.
     block.hidden = false;
     block.append(panel);
     if (getComputedStyle(panel).display === 'contents' && block.getClientRects().length) {
@@ -320,9 +296,7 @@ function reservePending(block, headings, sections) {
   pendingMeasures.set(block, () => observer.disconnect());
 }
 
-// The related cards sit in the rail from 1024px. Below it they leave the jump section for the
-// article's end: right after the tags ("Explore related resources") where the article has them,
-// else after its last block. The block shows only once placed (see blog-related-content-c2).
+// blog-related-content-c2 stays hidden until this places it.
 function placeRelatedContent(related, panel, stacked) {
   const main = panel.closest('main');
   const end = stacked && main.querySelector(':scope > .blog-article-end');
@@ -337,7 +311,7 @@ function placeRelatedContent(related, panel, stacked) {
       end.append(related);
     }
   }
-  // Set only on a change: the panel's observer sees every attribute write, even of the same value.
+  // Only on a change: the panel's observer sees every attribute write, even of the same value.
   if (related.dataset.placement !== placement) related.dataset.placement = placement;
 }
 
@@ -395,12 +369,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     measure = true;
     schedule();
   };
-  // Below 1024px the navigation is above the article but out of flow, so the article reserves
-  // its height. Set it from the observer, before paint, so the article never shifts.
-  // The track spans from the header section to the end of the article, so the panel can
-  // stick for the whole article whether or not the header draws dividers. A panel taller than
-  // the article extends it, as a grid row would. The article moves with the reserved sizes, so
-  // set them before measuring the track.
+  // The article moves with the reserved sizes, so set them before measuring the track.
   const navSection = block.closest('.section');
   const reserve = () => {
     const stacked = getComputedStyle(panel).display === 'contents';
@@ -411,8 +380,6 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     const size = floating ? inFlowSize : measured;
     inFlowSize = size;
     setSize(main, '--blog-c2-side-navigation-block-size', size);
-    // A key takeaways summary that opens the article stays first below 1024px: the stacked
-    // panel starts under it, and the summary reserves the panel's height below itself.
     const summary = stacked
       && main.querySelector(':scope > .blog-article-start > .blog-ai-summary:first-child');
     const summaryBottom = summary
@@ -424,7 +391,6 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     const articleHeight = end.getBoundingClientRect().bottom - overflow - navBottom;
     let panelBottom = 0;
     if (!stacked) {
-      // Count the gap above the panel and its top margin, not just its height.
       const trackTop = block.getBoundingClientRect().top - navBottom;
       panelBottom = trackTop + panel.offsetTop + panel.offsetHeight
         + parseFloat(getComputedStyle(block).paddingBlockEnd);
@@ -437,8 +403,8 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
     reserve();
     invalidate();
   };
-  // Resizing the page inside a ResizeObserver callback logs a "ResizeObserver loop" error,
-  // so reserve space as soon as the panel's content changes, before the browser lays it out.
+  // Reserve as soon as the panel's content changes, before layout: resizing the page inside a
+  // ResizeObserver callback logs a "ResizeObserver loop" error.
   const panelChangeObserver = new MutationObserver(reserve);
   panelChangeObserver.observe(panel, {
     attributes: true,
@@ -458,8 +424,7 @@ function trackActiveSection(block, headings, collapseControls, relatedContent) {
   });
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', resize);
-  // Not main: the reserved space resizes it, which would loop the observer. The article
-  // sections' content boxes do not change with the space reserved above them.
+  // Not main: the reserved space resizes it, which would loop the observer.
   [navSection, ...main.querySelectorAll(':scope > .blog-article-section')]
     .forEach((section) => observer.observe(section));
   [...panel.children].forEach((child) => observer.observe(child));
@@ -479,15 +444,12 @@ function addCollapseControl(list, label, collapsed, nav) {
     class: 'blog-side-navigation-toggle',
     type: 'button',
     'aria-label': label,
-    // No aria-controls: a collapsed list still shows the current section, so it would point at a
-    // list that is showing while aria-expanded says closed. aria-expanded alone tells the truth.
+    // No aria-controls: a collapsed list still shows its current item.
     'aria-expanded': 'true',
   }, icon);
   const items = [...list.children];
   items[0].append(button);
   const tablet = window.matchMedia('(width >= 1024px)');
-  // Open on load. Below 1024px the bar the links float in has its own state, closed each time
-  // it starts floating; back in flow, the section is as it was.
   const expanded = { tablet: !collapsed, mobile: !collapsed, floating: false };
   let floating = false;
   let activeIndex = 0;
@@ -501,8 +463,7 @@ function addCollapseControl(list, label, collapsed, nav) {
     const focusedElement = document.activeElement;
     const visibleItem = open ? items[0] : items[activeIndex];
     visibleItem.hidden = false;
-    // A list that can't collapse has no toggle at all: a hidden button would still be a focusable
-    // element that never shows.
+    // Removed, not hidden: a hidden button would still be focusable.
     if (!collapsible) {
       button.remove();
     } else if (button.parentElement !== visibleItem) {
@@ -524,7 +485,6 @@ function addCollapseControl(list, label, collapsed, nav) {
     expanded[state] = !expanded[state];
     render();
   });
-  // Escape closes the floating bar's open list from the toggle or any of its links.
   nav.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || getState() !== 'floating' || !expanded.floating) return;
     expanded.floating = false;
@@ -534,7 +494,6 @@ function addCollapseControl(list, label, collapsed, nav) {
   tablet.addEventListener('change', render);
   render();
   return {
-    // Closes the floating bar's list; the list in flow and from 1024px stays as it is.
     collapse() {
       if (getState() !== 'floating') return;
       expanded.floating = false;
@@ -556,10 +515,7 @@ function addCollapseControl(list, label, collapsed, nav) {
   };
 }
 
-// A navigation authored in its own section (the C1 layout) moves next to the header, where the
-// header places the one it builds and draws the rule beside it. Related content authored beside
-// it moves too. Both stay hidden until the navigation is built, as their loading section hid them.
-// One authored in the header's section stays where it stands, inside the header's element.
+// A nav in its own section (the C1 layout) moves next to the header, with its related content.
 function moveToHeaderSection(block, header) {
   const section = block.closest('.section');
   if (section === header.closest('.section')) {
@@ -577,10 +533,8 @@ function moveToHeaderSection(block, header) {
   header.after(block, ...(related ? [related] : []));
 }
 
-// Whether the article's sections are still loading, so the navigation can't measure them yet.
-// One at a time, they wait as pending. With parallel sections, milo decorates them alongside the
-// navigation and keeps each hidden, with its status, until it shows. The navigation's own
-// section is the one loading it.
+// Loaded one at a time, sections wait as pending. Loaded in parallel, milo keeps each hidden,
+// with a status, until it shows; the nav's own section is the one loading it.
 function isArticleLoading(main, headerSection, block, ownSection) {
   return !!main.querySelector(':scope > .section[data-status="pending"]')
     || getArticleSections(headerSection, block)
@@ -607,14 +561,11 @@ export default async function init(el) {
   moveToHeaderSection(el, header);
   const headerSection = header.closest('.section');
   if (!deferred && isArticleLoading(main, headerSection, el, ownSection)) {
-    // Place the article sections now, while they are still hidden, so they reveal in their
-    // final column instead of jumping once the navigation is ready.
+    // Place and size the sections while still hidden, so they reveal in their final column.
     el.classList.add('is-pending');
     const pendingSections = getArticleSections(headerSection, el);
     markArticle(main, pendingSections);
-    // Size the headings before the sections reveal, not after the navigation initializes.
     addHeadingClasses(pendingSections);
-    // Reserve the open jump section, so the article stays put when the navigation renders.
     const pendingHeadings = getPendingHeadings(pendingSections);
     main.style.setProperty('--blog-c2-side-navigation-pending-rows', countPendingRows(el, pendingHeadings));
     reservePending(el, pendingHeadings, pendingSections);
@@ -683,7 +634,7 @@ export default async function init(el) {
   headings.forEach((heading, index) => {
     const title = titles[index];
     let { id } = heading;
-    // Keep an existing anchor so deep links survive, even when the author chose a jump label.
+    // Keep an existing anchor so deep links survive, even under an authored jump label.
     if (!id || !isUniqueId(id, heading)) {
       const slug = title.normalize('NFC').toLowerCase()
         .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-|-$/g, '');
@@ -703,8 +654,8 @@ export default async function init(el) {
   });
 
   const collapseControls = addCollapseControl(list, label, el.classList.contains('collapsed'), nav);
-  // Section analytics skips a block that holds another block, as this one holds the related
-  // content, so the jump links carry their own labels, in the format milo's lists use.
+  // Section analytics skips a block that holds another block (the related content), so the
+  // links get their own labels, in milo's list format.
   import('../../../martech/attributes.js')
     .then(({ analyticsDecorateList }) => [...list.children].forEach(analyticsDecorateList))
     .catch((error) => {
@@ -713,7 +664,6 @@ export default async function init(el) {
         severity: 'error',
       });
     });
-  // Related content authored beside the navigation (the C1 layout) moved with it into this section.
   const relatedContent = el.querySelector('.blog-related-content-c2')
     || el.closest('.section')?.querySelector(':scope > .blog-related-content-c2, :scope > .blog-header-group > .blog-related-content-c2')
     || articleSections.map((section) => section.querySelector('.blog-related-content-c2')).find(Boolean);
@@ -739,14 +689,14 @@ export default async function init(el) {
     if (collapseControls && !window.matchMedia('(width >= 1024px)').matches) {
       sectionTracker.setActiveIndex(index);
       collapseControls.collapse();
-      // Settle the space the jump section reserves before measuring the scroll target.
+      // Settle the reserved space before measuring the scroll target.
       sectionTracker.reserve();
     }
     if (window.location.hash !== link.hash) window.history.pushState(null, '', link.hash);
     if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
     scrollToSection(heading, el).then((landed) => {
-      // The section scrolled to is the current one, whatever the scroll position suggests.
+      // The section jumped to is current, whatever the scroll position suggests.
       if (landed) sectionTracker.setActiveIndex(index);
     }).catch((error) => {
       window.lana?.log(`Blog section scroll failed: ${error.message}`, {
