@@ -9,6 +9,9 @@ work on URLs, content, fragments, indexes, sheets, caching or DA tools.
   published content. Code comes from the branch in the hostname:
   `https://<branch>--<repo>--<owner>.aem.page/`.
   ([anatomy](https://www.aem.live/developer/anatomy-of-a-project))
+- **Test on `.aem.live`.** Most consumer sites' `.aem.page` answers 401 without sign-in,
+  and `main--milo--adobecom.aem.page` has little real content. Use `.aem.page` only for
+  content that isn't published yet (see below).
 - **Branch names.**
   - The whole `<branch>--milo--adobecom` part must be 63 characters or less, so a Milo
     branch name can be at most 47 characters.
@@ -21,6 +24,36 @@ work on URLs, content, fragments, indexes, sheets, caching or DA tools.
   ([markup](https://www.aem.live/developer/markup-sections-blocks))
 - **Metadata.** A page's own `Metadata` block wins over bulk metadata sheets. Milo reads
   it with `getMetadata(name)`. ([metadata](https://www.aem.live/docs/metadata))
+
+## Testing a protected `.aem.page`
+
+In a browser, people sign in with Sidekick. Sidekick doesn't set a cookie; it adds an
+`authorization: token <site token>` header to `*--<repo>--<owner>.aem.page` requests
+([site authentication](https://www.aem.live/docs/authentication-setup-site),
+`adobe/aem-sidekick` `src/extension/auth.js`). Test browsers might not have Sidekick, so use
+the AEM CLI as a signed-in proxy:
+
+1. In an empty folder: `git init`, an empty commit on `main`, and
+   `git remote add origin https://github.com/<owner>/<repo>.git` (the CLI needs all three).
+2. `aem up --url https://main--<repo>--<owner>.aem.page --port <port> --no-open`.
+3. A person opens `http://localhost:<port>/.aem/cli/login` in Chrome or Firefox (not
+   Safari) and signs in. The CLI keeps the token in `.hlx/` and gitignores it; never
+   read or print it.
+4. Test on `http://localhost:<port>/<page>?milolibs=<branch>`, in any browser.
+
+The preview answers 403 to proxied code requests that carry a browser `Origin` header,
+so the consumer's own scripts fail to load. In Playwright, refetch them without it:
+
+```js
+await page.route(`http://localhost:${port}/**`, async (route) => {
+  const headers = { ...route.request().headers() };
+  delete headers.origin;
+  route.fulfill({ response: await route.fetch({ headers }) });
+});
+```
+
+Calls that check the page's origin (pricing, sign-in) still fail on `localhost`; don't
+report those as bugs.
 
 ## Fragments
 
@@ -74,4 +107,9 @@ work on URLs, content, fragments, indexes, sheets, caching or DA tools.
   Milo's are `tools/floodgate.html` and `tools/graybox.html`; #7198 (open) adds
   `tools/project-tracking.html`.
   ([apps and plugins](https://www.aem.live/docs/ew/developing/apps-plugins))
-- Test content goes under the site's `drafts/` folder, never into production paths.
+- Test content goes under the site's `drafts/<ldap>/` folder, never into production paths.
+  Preview it; don't publish it. Steps: the `milo-local-testpage` skill.
+- **Admin API gotchas** (checked 2026-12-07): `POST admin.da.live/copy/<org>/<repo>/<path>`
+  needs `destination=/<org>/<repo>/<path>` (the docs show it without org/repo; that's a
+  400), allows another repo in the same org, and silently overwrites. A live page may
+  have no DA source left, so `GET admin.da.live/source/…` before copying.

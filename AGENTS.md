@@ -71,6 +71,7 @@ npm run nala local test=<file>.test.js     # end-to-end
 ```
 
 Test a branch on a real site: `https://main--da-cc--adobecom.aem.live/<page>?milolibs=<branch>&martech=off`.
+Prefer `.aem.live`: `.aem.page` usually needs sign-in (`.agents/knowledge/eds-and-da.md`).
 
 ## Rules by path
 

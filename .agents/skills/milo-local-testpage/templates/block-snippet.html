@@ -1,26 +1,37 @@
 <!--
-  EDS block markup, as a page author's table becomes HTML: the block is a div with the block name as
-  its first class (variants follow), each table row is a child div, each cell a div inside it.
-  Wrap with make-testpage.mjs:  --html this-file --foundation c2 --out tmp/perf/<block>.html
-  Several blocks in one file become one section; separate sections with a closing and opening </div><div>.
+  A DA test page for a block that no page uses yet (milo-local-testpage, step 3).
+  Each <div> in <main> is a section. A block is a table: the first row is the block name with its
+  variants in brackets, then one row per content row, one cell per column.
+  Keep foundation to one value (c1 or c2) and use block names from that foundation.
 -->
-<div class="my-block variant-one">
-  <div>
-    <div>
-      <h2>A heading at a realistic length, wrapping to two lines on mobile</h2>
-      <p>Body copy as long as the real thing. Short placeholder text hides the layout shifts that real copy causes.</p>
-      <p><a href="https://business.adobe.com/">Call to action</a></p>
-    </div>
-    <div>
-      <picture>
-        <img src="https://stage--da-bacom-blog--adobecom.aem.live/blog/drafts/slavin/media_1115bb57fef8274c2642b960ef61dbbbd2f2a9d0b.png?width=750&format=webply&optimize=medium" alt="" width="2000" height="1000">
-      </picture>
-    </div>
-  </div>
+<body><main>
+<div>
+  <table>
+    <tr><td colspan="2"><p>my-block (variant-one)</p></td></tr>
+    <tr>
+      <td>
+        <h2>A heading at a realistic length, wrapping to two lines on mobile</h2>
+        <p>Body copy as long as the real thing. Short placeholder text hides the layout shifts that real copy causes.</p>
+        <p><a href="https://business.adobe.com/">Call to action</a></p>
+      </td>
+      <td>
+        <picture>
+          <img src="https://stage--da-bacom-blog--adobecom.aem.live/blog/drafts/slavin/media_1115bb57fef8274c2642b960ef61dbbbd2f2a9d0b.png?width=750&format=webply&optimize=medium" alt="" width="2000" height="1000">
+        </picture>
+      </td>
+    </tr>
+  </table>
+  <table>
+    <tr><td colspan="2"><p>section-metadata</p></td></tr>
+    <tr><td>style</td><td>xl spacing</td></tr>
+  </table>
 </div>
-<div class="section-metadata">
-  <div>
-    <div>style</div>
-    <div>xl spacing</div>
-  </div>
+<div>
+  <table>
+    <tr><td colspan="2"><p>metadata</p></td></tr>
+    <tr><td>foundation</td><td>c2</td></tr>
+    <tr><td>header</td><td>off</td></tr>
+    <tr><td>footer</td><td>off</td></tr>
+  </table>
 </div>
+</main></body>

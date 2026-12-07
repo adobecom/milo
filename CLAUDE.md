@@ -77,9 +77,9 @@ Before/after performance check for any PR: CLS on mobile / tablet / desktop, new
 
 ### `milo-local-testpage` (`.agents/skills/`)
 
-Runs Milo locally (one `aem up` per checkout, side by side) and finds or authors a test page under `tmp/` that exercises the changed block.
+Runs Milo locally (one `aem up` per checkout, side by side), finds a page that exercises the changed block, or creates one in DA under `/drafts/<ldap>/` (milo or a consumer project; preview only, never published).
 
-**Outputs:** a local URL per side that loads the PR's code.
+**Outputs:** a URL per side that loads the PR's code.
 
 ---
 

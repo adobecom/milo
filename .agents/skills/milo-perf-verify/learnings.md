@@ -90,13 +90,10 @@ old `runs.json` doesn't re-normalize URLs.
 
 ## 2026-12-04: drafts and DA media answer 401 to the harness
 
-- Symptom: `.aem.page` drafts and `content.da.live` images 401 without a login cookie.
-- Status: practice.
-- Do: rebuild the page from its source document with milo-local-testpage `--from`, swap media for the
-  published URLs from the `.aem.live` `.plain.html` (decode `&#x26;` to `&`), turn the metadata block into
-  `<meta>` tags, and pass `--meta header=off,footer=off,footer-promo-tag=-` unless the chrome is under test.
-  Serve the source pages from a throwaway `python3 -m http.server` (we used 6480), and each side from its
-  own worktree (6471, 6472).
+- Symptom: `.aem.page` drafts and `content.da.live` images 401 without sign-in.
+- Status: superseded 2026-12-07: `milo-local-testpage` no longer builds local `tmp/` pages.
+- Do: build the test page as a DA draft in `milo` (its previews open without sign-in), following
+  `milo-local-testpage`. A consumer project's draft needs sign-in, which `perf.mjs` can't do.
 
 ## 2026-12-04: host load
 

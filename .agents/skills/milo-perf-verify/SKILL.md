@@ -51,8 +51,8 @@ nothing on the default page. Measuring only the PR's one Test URL is how a 5 s L
 2. the same pages in the state the code targets: the deep link, the variant class, the param;
 3. an unchanged case the code also runs (the default tab, an existing block variant), so a win in one
    place doesn't hide a cost in another;
-4. **no page covers a case:** build it with **milo-local-testpage** (from the PR's test mocks, or your own
-   markup) so the result is predictable, and measure in local mode. Say in the comment that you built it.
+4. **no page covers a case:** build one in DA with **milo-local-testpage** (copy a real page, or upload
+   the PR's test markup) so the result is predictable. Say in the comment that you built it.
    A PR's test page often shows only what already existed: on #7236 the 23-chart page had no `bar-line`
    chart, so it read neutral, while the built `bar-line` page showed LCP +2.5 s on mobile.
 
@@ -62,7 +62,7 @@ Put them in a scenarios file and pass `--scenarios`:
 [
   { "name": "Plans, default tab", "page": "https://main--da-cc--adobecom.aem.live/creativecloud/plans" },
   { "name": "Plans, ?tab=plan-2", "page": "https://main--da-cc--adobecom.aem.live/creativecloud/plans?tab=plan-2" },
-  { "name": "Built: bar-line chart", "before": "http://localhost:6471/tmp/perf/x.html", "after": "http://localhost:6472/tmp/perf/x.html" }
+  { "name": "Built: bar-line chart", "before": "https://stage--milo--adobecom.aem.page/drafts/<ldap>/bar-line-chart", "after": "https://<pr-branch>--milo--adobecom.aem.page/drafts/<ldap>/bar-line-chart" }
 ]
 ```
 
@@ -95,19 +95,18 @@ writeup. The report lists the page's blocks and what was exercised.
 Sources, in order:
 
 - The PR body's test URLs. Prefer `.aem.live` over `.aem.page`: `.page` hosts usually answer 401
-  without a login cookie, and the harness has none.
+  without sign-in. For unpublished pages, see "Testing a protected `.aem.page`" in
+  `.agents/knowledge/eds-and-da.md`.
 - A nala spec for the block (`nala/blocks/<block>/*.spec.js` lists its test paths).
 - Milo's docs pages: `https://main--milo--adobecom.aem.live/docs/library/blocks/<block>`.
-- **None of them loads the block, or the page authors an old block name:** build a local test page
-  with the **milo-local-testpage** skill, and measure in local mode (below).
+- **None of them loads the block, or the page authors an old block name:** build a test page in DA
+  with the **milo-local-testpage** skill.
 
 Gotchas seen in practice:
 
-- When building a page with `milo-local-testpage --html`, pass **block** markup (`<div class="my-block">…`),
-  not a section wrapper. `section > div > block` nests the block one level too deep and it silently never
-  decorates — no error, just no `data-block-status`, and the run then exits 2 as not measurable. A fixture
-  written as `<main><div class="section"><div class="block">…` needs the `<main>` **and** the `section`
-  wrapper stripped; `perf.mjs` will tell you the block did not load, but not why.
+- `perf.mjs` can't sign in. A test page under `milo`'s drafts opens without sign-in; a consumer
+  project's draft answers 401 on `.aem.page`. Build the page in `milo` when it doesn't need the
+  consumer's fragments or sheets; otherwise measure a published consumer page with `?milolibs=`.
 - On a C2 page (`<meta name="foundation" content="c2">`) only names listed in `C2_BLOCKS`
   (`libs/utils/utils.js`) load from `libs/c2/blocks/`. A page that authors `blog-header` when the
   block is `forge-blog-header` loads nothing, silently. A 404 for `<page-dir>/undefined.js` is the tell.
@@ -130,18 +129,17 @@ node .agents/skills/milo-perf-verify/perf.mjs \
 `--milolibs-*` takes a branch on adobecom/milo, or `branch--milo--<owner>` for a fork. The
 consumer's head script turns it into `https://<branch>--milo--adobecom.aem.live/libs`.
 
-**Local mode** (a local test page, or an unpushed change). Use one worktree per side, each
-serving the same page from its own port:
+**Local mode** (an unpushed change). Use one worktree per side, each serving Milo from its own
+port. A test page in `milo`'s drafts is served by each checkout itself:
 
 ```sh
 git worktree add --detach ../milo-before <base-branch>
 git worktree add --detach ../milo-after  <pr-branch>
-# same test page in both: tmp/ is gitignored and aem up serves it raw
 (cd ../milo-before && npx aem up --port=6471 --no-open --livereload=false) &
 (cd ../milo-after  && npx aem up --port=6472 --no-open --livereload=false) &
 node .agents/skills/milo-perf-verify/perf.mjs \
-  --before "http://localhost:6471/tmp/perf/<page>.html?martech=off" \
-  --after  "http://localhost:6472/tmp/perf/<page>.html?martech=off" \
+  --before "http://localhost:6471/drafts/<ldap>/<page>?martech=off" \
+  --after  "http://localhost:6472/drafts/<ldap>/<page>?martech=off" \
   --block geo2.adobe.com --out tmp/perf/prNNNN
 ```
 
