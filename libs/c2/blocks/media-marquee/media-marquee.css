@@ -1,6 +1,6 @@
 .media-marquee {
-  --media-marquee-title-max: none;
-  --media-marquee-text-max: none;
+  --media-marquee-heading-length: 24ch;
+  --media-marquee-body-length: 56ch;
   --media-marquee-cols: 12;
   /* stylelint-disable-next-line length-zero-no-unit -- unit needed inside calc() */
   --media-marquee-header-h: 0px;
@@ -10,13 +10,13 @@
   padding-block: calc(var(--media-marquee-header-h) + var(--s2a-section-spacing-xl)) var(--s2a-section-spacing-4xl);
   text-align: center;
 
-  &.max-title-12 { --media-marquee-title-max: 12ch; }
-  &.max-title-16 { --media-marquee-title-max: 16ch; }
-  &.max-title-24 { --media-marquee-title-max: 24ch; }
-  &.max-title-32 { --media-marquee-title-max: 32ch; }
-  &.max-text-48 { --media-marquee-text-max: 48ch; }
-  &.max-text-56 { --media-marquee-text-max: 56ch; }
-  &.max-text-64 { --media-marquee-text-max: 64ch; }
+  &.heading-length-xxs { --media-marquee-heading-length: 12ch; }
+  &.heading-length-xs { --media-marquee-heading-length: 16ch; }
+  &.heading-length-md { --media-marquee-heading-length: 24ch; }
+  &.heading-length-xl { --media-marquee-heading-length: 32ch; }
+  &.body-length-sm { --media-marquee-body-length: 48ch; }
+  &.body-length-md { --media-marquee-body-length: 56ch; }
+  &.body-length-lg { --media-marquee-body-length: 64ch; }
 }
 
 /* main is pulled under the global nav; clear it when the marquee leads the page */
@@ -101,13 +101,11 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
 }
 
 .media-marquee-title {
-  max-inline-size: var(--media-marquee-title-max);
-  text-wrap: balance;
+  max-inline-size: var(--media-marquee-heading-length);
 }
 
 .media-marquee-body {
-  max-inline-size: var(--media-marquee-text-max);
-  text-wrap: pretty;
+  max-inline-size: var(--media-marquee-body-length);
 }
 
 .media-marquee-widget {
@@ -132,7 +130,6 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   font-weight: var(--s2a-font-weight-heading);
   letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
   line-height: var(--s2a-typography-line-height-heading-5);
-  text-wrap: balance;
 }
 
 .media-marquee-widget-text {
