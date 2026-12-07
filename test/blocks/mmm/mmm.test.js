@@ -1,7 +1,12 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { stub } from 'sinon';
-import { DEBOUNCE_TIME, MMM_METADATA_LOCAL_STORAGE_KEY, getLocalStorageFilter } from '../../../libs/blocks/mmm/mmm.js';
+import {
+  DEBOUNCE_TIME,
+  MMM_LOCAL_STORAGE_KEY,
+  MMM_METADATA_LOCAL_STORAGE_KEY,
+  getLocalStorageFilter,
+} from '../../../libs/blocks/mmm/mmm.js';
 import { getConfig } from '../../../libs/utils/utils.js';
 
 const config = getConfig();
@@ -303,5 +308,44 @@ describe('MMM - stored data is rendered as text', () => {
     const copyButtons = results.querySelectorAll('button.mmm-metadata-lookup__button');
     expect(copyButtons.length).to.equal(2);
     copyButtons.forEach((button) => expect(() => JSON.parse(button.dataset.result)).to.not.throw());
+  });
+});
+
+describe('MMM - saved and authored text is shown literally', () => {
+  async function initMmm(body, jsonPath) {
+    await loadJsonAndSetResponse(jsonPath);
+    document.body.innerHTML = body;
+    const module = await import('../../../libs/blocks/mmm/mmm.js');
+    await module.default(document.querySelector('.mmm'));
+  }
+
+  beforeEach(() => localStorage.clear());
+  after(() => localStorage.clear());
+
+  it('restores a saved search filter without decoding entities', async () => {
+    const filter = 'a &amp; <b>b</b>';
+    localStorage.setItem(MMM_LOCAL_STORAGE_KEY, JSON.stringify({ filter }));
+    await initMmm(await readFile({ path: './mocks/body.html' }), './mocks/get-pages.json');
+    expect(document.querySelector('#mmm-search-filter').value).to.equal(filter);
+  });
+
+  it('leaves the metadata filter empty when none is saved', async () => {
+    localStorage.setItem(MMM_METADATA_LOCAL_STORAGE_KEY, JSON.stringify({ selectedRepo: 'cc' }));
+    await initMmm(await readFile({ path: './mocks/bodyMetadataLookup.html' }), './mocks/get-metadata-xss.json');
+    expect(document.querySelector('#mmm-metadata-lookup__filter').value).to.equal('');
+  });
+
+  it('renders authored dropdown labels and options as text', async () => {
+    const body = (await readFile({ path: './mocks/body.html' }))
+      .replace('Top Regions/Geos', 'Top &lt;b&gt;Regions&lt;/b&gt; &amp;amp; Geos')
+      .replace('<div>Japan</div>', '<div>Japan &lt;i&gt;JP&lt;/i&gt;</div>');
+    await initMmm(body, './mocks/get-pages.json');
+    const container = document.querySelector('#mmm-container-dropdown-geos');
+    const label = container.querySelector('label');
+    expect(label.textContent).to.equal('Top <b>Regions</b> &amp; Geos:');
+    expect(label.querySelector('b')).to.be.null;
+    const japan = container.querySelector('option[value="jp"]');
+    expect(japan.textContent).to.equal('Japan <i>JP</i>');
+    expect(japan.querySelector('i')).to.be.null;
   });
 });
