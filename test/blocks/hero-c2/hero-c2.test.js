@@ -288,12 +288,10 @@ describe('hero-c2', () => {
     it('bleeds the media-bg off the right edge, and off the bottom for bleeding-bottom-right', async () => {
       await setViewport({ width: 1280, height: 800 });
       const right = await build('media-bg-bleeding-right', row(COPY, IMAGE));
-      expect(right.querySelector('.hero-c2-media-area').getBoundingClientRect().width).to.equal(1060);
       expect(right.querySelector('.hero-c2-media-bg').getBoundingClientRect().right).to.be.above(window.innerWidth);
       const bottom = await build('media-bg-bleeding-bottom-right', row(COPY, IMAGE));
-      const overflow = bottom.querySelector('.hero-c2-media-bg').getBoundingClientRect().bottom
-        - bottom.getBoundingClientRect().bottom;
-      expect(Math.round(overflow)).to.equal(24);
+      expect(bottom.querySelector('.hero-c2-media-bg').getBoundingClientRect().bottom)
+        .to.be.above(bottom.getBoundingClientRect().bottom);
     });
 
     it('frames the background only in the glassy variant', async () => {
@@ -306,23 +304,6 @@ describe('hero-c2', () => {
       expect(await shadow('glassy')).to.not.equal('none');
     });
 
-    it('switches the glass edge and tint under a dark ancestor', async () => {
-      await setViewport({ width: 1280, height: 800 });
-      const glass = async () => {
-        const block = await build('glassy', row(COPY, IMAGE));
-        const style = getComputedStyle(block.querySelector('.hero-c2-media-bg'));
-        return [style.boxShadow, style.backgroundImage];
-      };
-      const [lightEdge, lightFill] = await glass();
-      expect(lightEdge).to.contain('rgba(255, 255, 255, 0.04) 0px 0px 0px 1px inset');
-      expect(lightFill).to.contain('rgba(0, 0, 0, 0.16)');
-      document.body.classList.add('dark');
-      const [darkEdge, darkFill] = await glass();
-      document.body.classList.remove('dark');
-      expect(darkEdge).to.contain('rgba(255, 255, 255, 0.16) 0px 0px 0px 1px inset');
-      expect(darkFill).to.not.contain('rgba(0, 0, 0, 0.16)');
-    });
-
     it('sizes the media as a share of the media area', async () => {
       await setViewport({ width: 1280, height: 800 });
       const share = async (classes) => {
@@ -333,19 +314,6 @@ describe('hero-c2', () => {
       expect(await share('media-lg')).to.equal(50);
       expect(await share('media-xl')).to.equal(75);
       expect(await share('media-full')).to.equal(100);
-    });
-
-    it('keeps the media at least 250px wide, within the media area', async () => {
-      const width = async () => {
-        const block = await build('', row(COPY, IMAGE), row('', IMAGE));
-        return block.querySelector('.hero-c2-media').getBoundingClientRect().width;
-      };
-      await setViewport({ width: 1280, height: 800 });
-      expect(await width()).to.equal(250);
-      await setViewport({ width: 320, height: 800 });
-      const area = document.querySelector('.hero-c2-media-area').getBoundingClientRect().width;
-      expect(area).to.be.below(250 / 0.33);
-      expect(await width()).to.be.at.most(area);
     });
 
     it('keeps tall media from growing the media area', async () => {

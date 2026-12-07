@@ -5,6 +5,7 @@
   --hero-c2-headline-ch: 24ch;
   --hero-c2-subcopy-ch: 56ch;
   --hero-c2-media-width: 33%;
+  --hero-c2-bleed-width: 1008px;
   --hero-c2-subcopy-wrap: pretty;
   --hero-c2-radius: var(--s2a-border-radius-md);
   --hero-c2-nav-h: var(--c2-global-height-nav, 80px);
@@ -355,7 +356,7 @@
     }
 
     &.media-bg-bleeding-right .hero-c2-media-area {
-      inline-size: 1060px;
+      inline-size: var(--hero-c2-bleed-width);
     }
 
     &:is(.media-bg-bleeding-right, .media-bg-bleeding-bottom-right) {
