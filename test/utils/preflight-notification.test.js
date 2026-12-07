@@ -336,15 +336,68 @@ describe('preview dock notification', function previewDockSuite() {
     expect(onDismiss.called).to.be.false;
     expect(Boolean(restoredDock.querySelector('.preflight-diff-only'))).to.be.true;
 
-    // Clicking the explicit Dismiss button removes highlights and closes the dock.
+    // Clicking the explicit Dismiss button on diff-only removes highlights and closes the dock.
     restoredDock.querySelector('.preflight-dismiss-btn').click();
     expect(onDismiss.calledOnce).to.be.true;
     expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
     unregister();
+  });
 
-    // Late registerDiffControl after explicit dismiss must stay dismissed and clean up overlays.
+  it('keeps focus on Hide on this page when late diff rebuilds the dock, and respects Review/Hide vs × dismiss', async () => {
+    // 1. Late diff arriving while focus is on "Hide on this page (24h)" keeps focus on it.
+    const modFocus = '../../libs/utils/preflight-notification.js?late-diff-focus';
+    const { default: showFocus, registerDiffControl: regFocus } = await import(modFocus);
+    await showFocus();
+    const dock = document.querySelector('.milo-preflight-overlay.preflight-dock');
+    const mutePageBtn = dock.querySelector('.preflight-mute-page-btn');
+    mutePageBtn.focus();
+    expect(document.activeElement === mutePageBtn).to.be.true;
+
+    const unregFocus = regFocus({ active: true, onToggle: () => true, onDismiss: () => {} });
+    const rebuiltMutePageBtn = dock.querySelector('.preflight-mute-page-btn');
+    expect(document.activeElement === rebuiltMutePageBtn).to.be.true;
+    expect(document.activeElement === dock.querySelector('.preflight-quiet-btn')).to.be.false;
+    unregFocus();
+    dock.remove();
+
+    // 2. Late diff arriving after "Hide on this page (24h)" still renders diff-only pill.
+    const modHide = '../../libs/utils/preflight-notification.js?late-diff-after-hide';
+    const { default: showHide, registerDiffControl: regHide } = await import(modHide);
+    await showHide();
+    const hideDock = document.querySelector('.milo-preflight-overlay.preflight-dock');
+    hideDock.querySelector('.preflight-mute-page-btn').click();
+    pressEscapeOn(hideDock);
+    const hideDiffDismiss = sinon.spy();
+    const unregHide = regHide({ active: true, onToggle: () => true, onDismiss: hideDiffDismiss });
+    expect(hideDiffDismiss.called).to.be.false;
+    expect(Boolean(document.querySelector('.preflight-dock .preflight-diff-only'))).to.be.true;
+    unregHide();
+    unmuteNotification();
+
+    // 3. Late diff arriving after clicking Review (custom:preflight) still renders diff-only pill.
+    const modReview = '../../libs/utils/preflight-notification.js?late-diff-after-review';
+    const { default: showReview, registerDiffControl: regReview } = await import(modReview);
+    await showReview();
+    document.querySelector('.preflight-dock .preflight-review-btn').click();
+    expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
+    const reviewDiffDismiss = sinon.spy();
+    const unregReview = regReview({
+      active: true,
+      onToggle: () => true,
+      onDismiss: reviewDiffDismiss,
+    });
+    expect(reviewDiffDismiss.called).to.be.false;
+    expect(Boolean(document.querySelector('.preflight-dock .preflight-diff-only'))).to.be.true;
+    unregReview();
+
+    // 4. Late diff arriving after explicit × (dismissAll) stays dismissed and cleans up overlays.
+    const modDismiss = '../../libs/utils/preflight-notification.js?late-diff-after-x';
+    const { default: showDismiss, registerDiffControl: regDismiss } = await import(modDismiss);
+    await showDismiss();
+    document.querySelector('.preflight-dock .preflight-dismiss-btn').click();
+    expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
     const lateDismiss = sinon.spy();
-    registerDiffControl({ active: true, onToggle: () => true, onDismiss: lateDismiss });
+    regDismiss({ active: true, onToggle: () => true, onDismiss: lateDismiss });
     expect(lateDismiss.calledOnce).to.be.true;
     expect(Boolean(document.querySelector('.milo-preflight-overlay'))).to.be.false;
   });

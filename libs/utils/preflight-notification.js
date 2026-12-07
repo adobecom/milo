@@ -17,6 +17,7 @@ const state = {
   expanded: false,
   userToggled: false,
   wasDismissed: false,
+  diffDismissed: false,
   sidekickBound: false,
 };
 
@@ -171,6 +172,7 @@ function dismissDiffOnly() {
 function dismissAll() {
   const activeDiff = state.diff;
   state.diff = null;
+  state.diffDismissed = true;
   dismissIssuesOnly();
   removeDock();
   activeDiff?.onDismiss?.();
@@ -642,8 +644,11 @@ renderDock = () => {
     return;
   }
 
-  const focusedClass = dock?.contains(document.activeElement)
-    ? [...document.activeElement.classList].find((cls) => cls.startsWith('preflight-'))
+  const focusedSelector = dock?.contains(document.activeElement)
+    ? [...document.activeElement.classList]
+      .filter((cls) => cls.startsWith('preflight-'))
+      .map((cls) => `.${cls}`)
+      .join('')
     : null;
 
   clearActiveListeners();
@@ -683,11 +688,11 @@ renderDock = () => {
     dock.replaceChildren(state.checking ? buildCheckingUnifiedPill() : buildDiffOnlyPill());
   }
 
-  if (focusedClass) dock.querySelector(`.${focusedClass}`)?.focus({ preventScroll: true });
+  if (focusedSelector) dock.querySelector(focusedSelector)?.focus({ preventScroll: true });
 };
 
 export function registerDiffControl(control) {
-  if (state.wasDismissed) {
+  if (state.diffDismissed) {
     control?.onDismiss?.();
     return () => {};
   }
