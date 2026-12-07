@@ -13,9 +13,11 @@
 
       setConfig({ locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } }, miloLibs: '/libs', codeRoot: '/libs' });
 
-      function buildBlock(variant) {
+      const TEXT = '<h2>Key takeaways</h2><ul><li>One</li></ul>';
+
+      function buildBlock(variant, rows = `<div><div>${TEXT}</div></div>`) {
         const main = document.createElement('main');
-        main.innerHTML = `<div class="section"><div class="blog-ai-summary ${variant}"><div><div><h2>Key takeaways</h2><ul><li>One</li></ul></div></div></div></div>`;
+        main.innerHTML = `<div class="section"><div class="blog-ai-summary ${variant}">${rows}</div></div>`;
         document.body.append(main);
         return main.querySelector('.blog-ai-summary');
       }
@@ -48,6 +50,17 @@
             const heading = block.querySelector('h1, h2, h3, h4, h5, h6');
             expect(heading.tagName).to.equal('H2');
             expect(headingClasses(heading)).to.deep.equal(['heading-4']);
+          });
+
+          it('takes an authored heading-4 in the C2 shape, its picture first', async () => {
+            const picture = '<picture><img src="data:," alt=""></picture>';
+            const block = buildBlock('heading-4', `<div><div>${TEXT}</div><div>${picture}</div></div>`);
+            await init(block);
+            const heading = block.querySelector('h1, h2, h3, h4, h5, h6');
+            expect(heading.tagName).to.equal('H2');
+            expect(headingClasses(heading)).to.deep.equal(['heading-4']);
+            expect([...block.children].map((row) => row.className))
+              .to.deep.equal(['ai-summary-image', 'ai-summary-content']);
           });
         });
       });
