@@ -1,9 +1,7 @@
 .blog-tag-cta {
   box-sizing: border-box;
   width: calc(100% - 2 * var(--s2a-spacing-lg));
-
-  /* Figma's measure outside the article; grid widths are column-relative, so none matches it. */
-  max-width: 800px;
+  max-width: 800px; /* Figma; no token */
   margin: 0 auto;
   color: var(--s2a-color-content-default);
   letter-spacing: 0;

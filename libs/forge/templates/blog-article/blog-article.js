@@ -1,10 +1,4 @@
-/*
- * Template: blog-article
- * The template is mostly its stylesheet, blog-article.css; loadTemplate imports this module
- * beside it. Below 900px a comparison table keeps all its columns and scrolls sideways inside its
- * own box when they don't fit. While it scrolls, it takes keyboard focus and the name of the
- * heading before it, so a keyboard can scroll it too.
- */
+// blog-article template script; loadTemplate imports it beside blog-article.css.
 
 const TABLE = 'main .comparison-table-c2';
 const HEADING = 'main :is(h1, h2, h3, h4, h5, h6)';
@@ -29,7 +23,7 @@ function syncTableScroll(table) {
   table.setAttribute('aria-label', name);
 }
 
-// The tables are in the page before their block decorates them, and they resize when it does.
+// The tables exist before their block decorates them, and resize when it does.
 const tables = new ResizeObserver((entries) => {
   entries.forEach(({ target }) => syncTableScroll(target));
 });

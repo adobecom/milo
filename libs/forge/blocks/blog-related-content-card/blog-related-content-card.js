@@ -3,7 +3,6 @@ import { decorateViewportContent } from '../../../utils/decorate.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { copyMedia, getHeadingLevel, getReadingTime, getReadingTimeText, parseDate } from '../blog-header-c2/blog-utils.js';
 
-// Parts of a fetched article that are not its copy, beyond what the header's count skips.
 const LINKED_READING_TIME_EXCLUDE = [
   '.article-header', '.recommended-articles',
   '.related-content-card', '.blog-related-content-card',
@@ -59,7 +58,7 @@ function getLinkedPicture(meta, doc, articleUrl) {
   }
 }
 
-// Counted as the linked article's own header counts it, so the two agree; at least one minute.
+// Must agree with the reading time the linked article's own header shows.
 async function getLinkedReadingTime(doc, config) {
   const main = (doc.querySelector('main') || doc.body).cloneNode(true);
   main.querySelectorAll(LINKED_READING_TIME_EXCLUDE).forEach((el) => el.remove());
@@ -125,7 +124,7 @@ function getAuthoredData(block) {
   };
 }
 
-// createTag parses string content as HTML; authored and fetched copy must stay literal text.
+// createTag parses a string as HTML; authored and fetched copy must stay text.
 function textTag(tag, attrs, text) {
   const el = createTag(tag, attrs);
   el.textContent = text;
@@ -161,7 +160,7 @@ function buildCard({
   return createTag('a', attrs, children);
 }
 
-// replaceKey returns the key with spaces for dashes when no placeholder sheet has the row.
+// Without a placeholder row, replaceKey returns the key with spaces for dashes.
 async function getLabel(config) {
   const key = 'related-content';
   const label = await replaceKey(key, config).catch(() => '');
@@ -186,7 +185,6 @@ function decorate(container, root, config, linkedData, label) {
     date: formatDate(authored.date || linked?.date || '', config),
     readingTime: authored.readingTime || linked?.readingTime || '',
     category: authored.category || linked?.category || '',
-    // An h1-h6 variant sets the title level (default h3); a heading-N variant sets its look.
     level: getHeadingLevel(root),
   });
 
@@ -196,8 +194,7 @@ function decorate(container, root, config, linkedData, label) {
 export default async function init(el) {
   const config = getConfig();
   el.classList.add('container');
-  // Viewport content is decorated synchronously, so fetch the linked articles up front: the
-  // first link of each row, which is the link a viewport container's card resolves.
+  // Viewport content decorates synchronously, so each row's first link is fetched up front.
   const links = [...new Map([...el.children]
     .map((row) => getAuthoredData(row).link).filter(Boolean)
     .map((link) => [link.href, link])).values()];

@@ -57,7 +57,6 @@
   }
 }
 
-/* The takeaways sit on the page on phones; from 1024px they are a card. */
 @media (width >= 1024px) {
   .blog-ai-summary {
     width: 100%;

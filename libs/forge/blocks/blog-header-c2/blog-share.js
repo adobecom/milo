@@ -142,7 +142,6 @@ function buildActionLink(platform, icon, label, data) {
     ...(popup ? { rel: 'noopener noreferrer' } : {}),
   });
   link.setAttribute('aria-label', label);
-  // The icon has no visible text, so its label shows on hover too.
   link.title = label;
   link.setAttribute('href', href(encodeURIComponent(data.url), encodeURIComponent(data.title)));
   link.append(icon);

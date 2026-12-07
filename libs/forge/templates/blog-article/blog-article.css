@@ -1,11 +1,5 @@
-/*
- * Template: blog-article
- * The article layer for blog posts on the C2 foundation: long-form rhythm and a heading scale for
- * the article's text, the frame's guides, and the look of the C2 blog blocks.
- * A page loads it with the metadata `template: blog-article`. Values come from the C2 tokens;
- * the --blog-c2-* properties on main are its controls.
- * Generated from Forge's blog article layer: change it there and port it again.
- */
+/* blog-article template: the article layer for C2 blog posts, loaded by the page metadata
+   `template: blog-article`. Ported from Forge's blog article layer and edited here since. */
 /* stylelint-disable selector-class-pattern -- CaaS owns the mixed-case class names. */
 /* stylelint-disable no-descending-specificity -- each rule outweighs the rule it answers. */
 
@@ -14,8 +8,7 @@ main {
   --blog-c2-title-leading: var(--s2a-font-line-height-32);
   --blog-c2-title-tracking: var(--s2a-font-letter-spacing-3xl);
 
-  /* The frame's dots and rules, on main so every block in the article can draw them: 2px every
-     5px (no s2a token for 5). The sheet's top edge rides up over the header's band. */
+  /* The guides' dots: 2px every 5px (no token for 5). */
   --blog-c2-guide-color: var(--s2a-color-border-subtle);
   --blog-c2-header-divider-dots: var(--blog-c2-guide-color) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 5px;
   --blog-c2-header-divider-rule-image: repeating-linear-gradient(to right, var(--blog-c2-header-divider-dots));
@@ -42,8 +35,7 @@ main {
   --blog-c2-hairline-color: var(--s2a-color-transparent-black-08);
   --blog-c2-toggle-fill: var(--s2a-color-transparent-black-04);
 
-  /* The design's frame: its widest container (the XL frame's 1600 plus its margins) and the
-     article's body copy width; no size tokens. */
+  /* Figma's frame (the XL 1600 plus margins) and text widths; no tokens */
   --blog-c2-container-width: 1920px;
   --blog-c2-text-width: 708px;
   --color-gray-100: var(--s2a-color-gray-50);
@@ -55,11 +47,11 @@ main {
   --color-gray-700: var(--s2a-color-gray-700);
   --color-gray-800: var(--s2a-color-gray-800);
 
-  /* C2's grid widens its margins from 768px; the blog keeps the phone margin below 1024px. */
+  /* C2 widens its grid margins from 768px; the blog keeps the phone margin below 1024px. */
   --grid-margin-width: var(--blog-c2-page-margin-sm);
   --grid-margin-width-target: var(--blog-c2-page-margin-sm);
 
-  /* C1 grid variables, for the C1 blocks an article can hold (accordion, tabs). */
+  /* For the C1 blocks an article can hold (accordion, tabs). */
   --grid-container-width: calc(100% - 2 * var(--blog-c2-page-margin-sm));
   --grid-margins-width: var(--blog-c2-page-margin-sm);
 }
@@ -91,23 +83,18 @@ main {
   }
 }
 
-/* The page grid from 1024px. The guides sit on the grid margins: C2's, or a centred 1920px frame
-   on wider screens. The rail column takes 4 of the grid's 12 columns below 1280px and a third of
-   the space between the guides from 1280px, and the article column the rest, each holding its
-   content a column pad in from its lines, with the rail line between them. The doubled classes
-   set the track, the gap and the line on both the navigation and the article sections,
-   outweighing the header's frame and the navigation's own place. */
+/* From 1024px the guides sit on the grid margins: C2's, or a centred 1920px frame on wider
+   screens. The doubled classes outweigh the header's frame and the nav's own placement. */
 @media (width >= 1024px) {
   main {
     --grid-margin-width: max(var(--grid-margin-width-base), calc((100% - var(--blog-c2-container-width)) / 2));
 
-    /* The phone values above give way: these come from the page again, as on any C2 page. */
+    /* Back to the page's own C2 values. */
     --grid-margin-width-target: inherit;
     --grid-container-width: inherit;
     --grid-margins-width: inherit;
   }
 
-  /* Below 1280px the rail is 4 of the grid's columns and the 3 gutters between them, line to line. */
   main > .blog-article-section.blog-article-section,
   main .blog-side-navigation-c2.blog-side-navigation-c2 {
     --blog-c2-grid-column: calc((100% - 2 * var(--grid-margin-width) - (var(--grid-columns) - 1) * var(--grid-gutter)) / var(--grid-columns));
@@ -121,7 +108,6 @@ main {
   }
 }
 
-/* From 1280px the rail takes a third of the space between the guides. */
 @media (width >= 1280px) {
   main > .blog-article-section.blog-article-section,
   main .blog-side-navigation-c2.blog-side-navigation-c2 {
@@ -139,16 +125,13 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   line-height: var(--blog-c2-body-leading);
 }
 
-/* The body copy stops at the article text's width, a list's indent included, where the article
-   column can be wider: on phones, where the column runs the page's width (975px at 1023px), and
-   from 1441px (912px at 1920px). Headings, tables and the other blocks span the column. */
+/* Body copy stops at the text width where the column is wider: below 1024px and from 1441px. */
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
 main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
   box-sizing: border-box;
   max-inline-size: var(--blog-c2-text-width);
 }
 
-/* From 1024px to 1440px the column is never wider than the text, so the copy fills it. */
 @media (width >= 1024px) {
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
   main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
@@ -157,8 +140,6 @@ main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
   }
 }
 
-/* From 1441px a paragraph that holds an image, a video or an embed spans the column too, as the
-   figure block does. */
 @media (width >= 1441px) {
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
   main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
@@ -203,15 +184,13 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   margin-block-start: var(--blog-c2-heading-space-h3);
 }
 
-/* Every section opens with the same space, whether its heading shares the section with its
-   paragraphs or sits alone in one. */
+/* Same space above an h2, whether it shares its section with paragraphs or sits alone. */
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h2:first-child,
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > h2:first-child,
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > h2:first-child {
   margin-block-start: var(--blog-c2-section-space);
 }
 
-/* The article's start edge is the frame's own space, so whatever opens the article adds none. */
 main > .blog-divider-frame ~ .blog-article-start:not([hidden]) > .content:first-child > :first-child {
   margin-block-start: 0;
 }
@@ -224,10 +203,8 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   font-size: var(--blog-c2-heading-size-minor);
 }
 
-/* The rail's two labels, "Jump to section" and the related content heading, in the heading face.
-   A block heading with the block's default heading class (or none) takes this look. An authored
-   heading-N variant replaces that class, or stays on the block when the content varies by
-   viewport, so its own look wins either way. */
+/* The rail's two labels. Only the block's default heading class (or none) takes this look: an
+   authored heading-N, on the heading or on the block, keeps its own. */
 main .blog-related-content-c2:not([class*="heading-"]) > :is(h1, h2, h3, h4, h5, h6):is(.heading-6, :not([class*="heading-"])),
 main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > p {
   color: var(--s2a-color-content-heading);
@@ -262,8 +239,7 @@ main .blog-header-title h1 {
   line-height: 1;
 }
 
-/* The title's default heading class (or none) takes the article's size; an authored
-   heading-N variant keeps its own. */
+/* Only the title's default heading-2 (or none); an authored heading-N keeps its own size. */
 main .blog-header-content:not([class*="heading-"]) .blog-header-title h1:is(.heading-2, :not([class*="heading-"])) {
   font-size: var(--blog-c2-title-size);
   line-height: var(--blog-c2-title-leading);
@@ -278,8 +254,7 @@ main .dark {
 }
 
 @media (width >= 1024px) {
-  /* The divider gap puts the article's and the rail's first lines a frame space under the sheet's top.
-     From here the guides take the disabled border colour; below 1024 they keep the subtle one. */
+  /* The header's divider gap: first lines a frame space under the sheet's top. */
   main {
     --blog-c2-guide-color: var(--s2a-color-border-disabled);
     --blog-c2-header-divider-gap: calc(var(--blog-c2-frame-space) - var(--blog-c2-sheet-overlap));
@@ -294,8 +269,6 @@ main .dark {
   }
 }
 
-/* The frame's sizes from 1024px: the sheet's padding (the frame space) and the column pad. The
-   article's sections end a column pad in from the end guide, so they span the article column. */
 @media (width >= 1024px) {
   main {
     --blog-c2-frame-space: var(--s2a-spacing-3xl);
@@ -328,7 +301,7 @@ main .blog-related-content-c2 .consonant-Wrapper-inner.consonant-Wrapper-inner {
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo):has(> :not(.metadata, .section-metadata, .card-metadata)):not(:has(~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.metadata, .section-metadata, .card-metadata))) {
-  /* A rail taller than the article extends it, as the navigation measures. */
+  /* A rail taller than the article extends it. */
   padding-block-end: calc(var(--blog-c2-end-spacing) + var(--blog-c2-side-navigation-overflow-size, 0px));
 }
 
@@ -340,9 +313,7 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   }
 }
 
-/* The jump box: a subtle card with a hairline edge, its rows 12px apart and flush with its
-   padding. The doubled class outweighs the block's own box. Below 1024px the bar the links
-   float in shows its one row without the box. */
+/* The doubled class outweighs the block's own box. */
 main .blog-side-navigation-c2.blog-side-navigation-c2 nav:not(.is-floating) > ul {
   display: flex;
   flex-direction: column;
@@ -354,7 +325,6 @@ main .blog-side-navigation-c2.blog-side-navigation-c2 nav:not(.is-floating) > ul
   box-shadow: none;
 }
 
-/* The current row is told by its weight alone: no fill and no bar. */
 main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li,
 main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li:has(> a[aria-current="location"]) {
   gap: 0;
@@ -378,7 +348,7 @@ main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li > a[aria-cur
   font-weight: var(--s2a-font-weight-label);
 }
 
-/* While the toggle shows, every row keeps its column free, so the titles share one measure. */
+/* While the toggle shows, rows without it keep its column free, so titles share one measure. */
 main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul:has(> li > .blog-side-navigation-toggle:not([hidden])) > li:not(:has(> .blog-side-navigation-toggle)) > a {
   padding-inline-end: var(--blog-c2-jump-row-size);
 }
@@ -406,8 +376,7 @@ main .blog-side-navigation-c2.blog-side-navigation-c2 :is(nav a, .blog-side-navi
   outline-offset: var(--s2a-border-width-md);
 }
 
-/* The block sizes the floating bar from its rows, and the space the article keeps for the
-   jump section from its label, rows and box. */
+/* Inputs to the block's floating bar and pending-size calcs. */
 main .blog-side-navigation-c2.blog-side-navigation-c2,
 main > .blog-article-section.blog-article-section {
   --blog-c2-side-navigation-row-size: var(--blog-c2-jump-row-size);
@@ -416,7 +385,6 @@ main > .blog-article-section.blog-article-section {
   --blog-c2-side-navigation-list-chrome: calc(2 * var(--blog-c2-jump-box-padding) + 2 * var(--s2a-border-width-sm));
 }
 
-/* On phones the jump box sits a page margin in from the screen's edges. */
 main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > nav:not(.is-floating) {
   padding-inline: var(--grid-margin-width);
 }
@@ -442,10 +410,8 @@ main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-pane
   }
 }
 
-/* The page's end: when the dark Aside follows the article, as authored or as the footer
-   promotion, the sheet's bottom corners round into its black, and it runs edge to edge on the
-   page grid. The corners paint over the article's last pixels, outside each arc, so nothing
-   moves and the guides still end at the Aside's top. */
+/* A dark Aside after the article (authored or the footer promotion): the sheet's bottom corners
+   round into its black, painted over the article's last pixels so nothing moves. */
 main > .blog-article-end + .section:is(
   :has(> .aside-c2.dark:first-child),
   :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
@@ -494,8 +460,7 @@ main > .blog-article-end + .section:is(
     :has(> .aside-c2.dark:first-child),
     :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
   ) {
-    /* Figma's tablet margin; no spacing token for 106. */
-    --blog-c2-aside-margin: 106px;
+    --blog-c2-aside-margin: 106px; /* Figma; no token */
     --blog-c2-aside-space: var(--s2a-spacing-80);
 
     .aside-c2.content-boxed .inner {
@@ -523,15 +488,12 @@ main > .blog-article-end + .section:is(
     :has(> .aside-c2.dark:first-child),
     :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
   ) {
-    /* 160 in, or the page grid's margin once that is wider, so at 2560 the Aside's columns sit in
-       the centred 1920 frame (SPEC B). Without the grid's margin it stays 160 in. */
+    /* The grid margin wins once wider, as at 2560, keeping the Aside in the centred 1920 frame. */
     --blog-c2-aside-margin: max(var(--s2a-spacing-160), var(--grid-margin-width, 0px));
   }
 }
 
-/* With no dark Aside after the article, the sheet ends where main does and the C2 footer's black
-   follows: the same corners round into that black, painted over main's last pixels outside each
-   arc, so nothing moves. */
+/* With no dark Aside, the same corners round into the C2 footer's black. */
 main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
   > .blog-article-end + .section > .aside-c2.dark:first-child,
   > .blog-article-end + .section > div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child
@@ -558,16 +520,13 @@ main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
   pointer-events: none;
 }
 
-/* The end spacing is all the space under the last block, so the block's own trailing margin goes.
-   Hidden metadata blocks, or a block that hid itself, often follow it, so the last visible child
-   is the one that counts. */
+/* The last visible block's trailing margin goes; hidden metadata often follows it. */
 main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > :nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])):not(.content),
 main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > .content:nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])) > :last-child {
   margin-block-end: 0;
 }
 
-/* figure-c2 caps a tall image's height but keeps its width, which stretches the picture
-   sideways; contain keeps its ratio. Covers the blog until the shared figure fix lands. */
+/* Until figure-c2's fix lands: it caps a tall image's height but not its width, stretching it. */
 main .figure-c2 img {
   object-fit: contain;
 }
@@ -586,8 +545,6 @@ main .accordion .descr-term .accordion-heading .accordion-trigger {
   letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
 }
 
-/* The article column's blocks sit one section space apart, like its sections. The summary keeps
-   its own space above it, under the header. */
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) :is(.figure-c2, .blog-related-content-card, .quote, .comparison-table-c2) {
   margin-block: var(--blog-c2-section-space);
 }
@@ -605,8 +562,6 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   }
 }
 
-/* The quote is a pull quote on the page: no frame, guides or corner dots, the column's width,
-   and the section heading's type. */
 main .quote {
   --quote-content-min-height: auto;
   --quote-gap: var(--s2a-spacing-lg);
@@ -623,7 +578,6 @@ main .quote .quote-frame {
 }
 
 main .quote .quote-copy {
-  /* On phones the quote stops at the article text's width, as the text does. */
   max-inline-size: var(--blog-c2-text-width);
   color: var(--s2a-color-content-default);
   font-family: var(--heading-font-family);
@@ -668,8 +622,6 @@ main .quote .quote-role {
   line-height: var(--s2a-font-line-height-20);
 }
 
-/* The comparison table is a plain card: every cell has its own hairline, the label column is
-   tinted, and the header row stays put (no sticky cards, no fade, no toggle row). */
 main .comparison-table-c2 {
   --blog-c2-table-stroke: var(--s2a-color-transparent-black-04);
   --blog-c2-table-head-size: var(--s2a-font-size-md);
@@ -761,8 +713,7 @@ main .comparison-table-c2 .table-row .table-row-header :is(p, strong, b) {
   letter-spacing: inherit;
 }
 
-/* The block lays a cell's paragraph out as a flex row, which puts a link beside its sentence as
-   a column of its own and breaks the words around it. The cell centres the text instead. */
+/* The block's flex row would split a link from its sentence. */
 main .comparison-table-c2 .table-row .table-cell p {
   display: block;
 }
@@ -773,7 +724,7 @@ main .comparison-table-c2 .table-container :not(a),
   color: var(--s2a-color-content-default);
 }
 
-/* One group needs no toggle: its title repeats the header, so the group always shows. */
+/* One group needs no toggle: its title repeats the header. */
 main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-column-header {
   display: none;
 }
@@ -788,8 +739,7 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   }
 }
 
-/* From 900 the block gives the table auto side margins, which in the article's grid section shrink
-   a table narrower than the column to its content and centre it. It fills the column instead. */
+/* From 900px the block's auto margins shrink a narrow table and centre it; it fills the column. */
 @media (width >= 900px) {
   main .comparison-table-c2 {
     width: auto;
@@ -802,9 +752,8 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   }
 }
 
-/* Below 900 the block stacks each row and trades columns through selects. The blog keeps the
-   grid: every column at least 140 wide, scrolling sideways inside the table's own box when they
-   don't fit, never the page. The module gives a table that scrolls focus and a name. */
+/* Below 900px the block stacks rows and swaps columns through selects; the blog keeps the grid
+   and scrolls inside the table. blog-article.js gives a scrolling table focus and a name. */
 @media (width < 900px) {
   main .comparison-table-c2 {
     display: grid;
@@ -846,7 +795,7 @@ main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-
   }
 }
 
-/* Every column shows at every size, so the block's column picker has nothing to do. */
+/* Every column always shows, so the block's column picker has nothing to do. */
 main .comparison-table-c2 :is(.ct-header-item-card, .accessibility-header-cell).hidden {
   display: block;
 }
@@ -865,8 +814,7 @@ main .comparison-table-c2 .mobile-title-row {
   }
 }
 
-/* A rule under the tags closes the reading, a section space from the tags. Phones draw it solid
-   and edge to edge; from 1024 it takes the guides' dots and spans the article column line to line. */
+/* The rule under the tags: solid and edge to edge on phones, the guides' dots from 1024px. */
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .blog-tag-cta {
   position: relative;
   margin-block: var(--blog-c2-section-space) 0;
@@ -884,7 +832,6 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
 
 @media (width >= 1024px) {
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .blog-tag-cta::after {
-    /* The column's own padding, or the guides' space outside the column where none is set. */
     --blog-c2-tag-rule-pad: var(--blog-c2-column-pad, var(--blog-c2-frame-space, 48px));
 
     inset-inline: calc(-1 * var(--blog-c2-tag-rule-pad));
@@ -893,8 +840,6 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   }
 }
 
-/* The FAQ: a hairline over the list and a subtle one between items (none under the last), the
-   questions in the article's heading type, and the answers in the body's default colour. */
 main .faq {
   border-block-start: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-12);
 }
@@ -917,9 +862,7 @@ main .faq.dark {
   border-block-end-color: var(--s2a-color-transparent-white-12);
 }
 
-/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon,
-   and stops at the block's own 548px (faq.css) once that column is wider. From 1024px it takes
-   the block's 548px alone. */
+/* 548px is faq.css's own cap; on phones the answer also clears the trigger's gap and icon. */
 main .faq-item > .faq-panel {
   max-inline-size: min(calc(548 / 16 * 1rem), calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm)));
   color: var(--s2a-color-content-default);
@@ -934,7 +877,7 @@ main .faq-trigger > .faq-question.heading-5 {
   letter-spacing: var(--s2a-font-letter-spacing-4xl);
 }
 
-/* The FAQ's title is the heading authored right before the list; it starts on the list's edge. */
+/* The FAQ's title is the heading authored right before the list. */
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .rich-content:has(+ .faq) .content {
   max-width: none;
 }

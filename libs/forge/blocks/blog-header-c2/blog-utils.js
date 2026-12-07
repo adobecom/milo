@@ -1,11 +1,10 @@
 import { createTag, getConfig } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 
-// Helpers shared by the C2 blog blocks. Blocks only export init.
+// Helpers shared by the blog blocks, which export only init.
 
-// Resolve relative image URLs against the fetched article URL.
-// Media from a fetched document is copied rather than cloned: only these attributes reach the
-// page, so no inline handler, style or unexpected element from that document comes along.
+// Fetched media is copied, not cloned: only these attributes reach the page, so no inline
+// handler, style or unexpected element comes along.
 const MEDIA_ATTRIBUTES = {
   PICTURE: [],
   SOURCE: ['type', 'media', 'srcset', 'sizes'],
@@ -38,8 +37,8 @@ export function copyMedia(media, baseUrl) {
   return copy;
 }
 
-// Reads YYYY-MM-DD and MM-DD-YYYY (the blog's two authored shapes) as a UTC day, so the date shown
-// does not move with the time zone. Anything else is not a date (the header shows it as authored).
+// YYYY-MM-DD or MM-DD-YYYY (the blog's two authored shapes) as a UTC day, so the time zone can't
+// move it; anything else is null.
 export function parseDate(value) {
   const text = value?.trim() || '';
   const iso = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -51,19 +50,14 @@ export function parseDate(value) {
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
 }
 
-// Japanese, Chinese and Thai are written without spaces between words.
 const UNSPACED_LANGUAGES = /^(?:ja|th|zh)(?:-|$)/i;
 
-// One word counter for every blog reading time (the header's and the card's).
 function getWordCounter(locale) {
   if (!UNSPACED_LANGUAGES.test(locale || '')) return (text) => (text.match(/\S+/g) || []).length;
-  // Count word-like segments only, so punctuation is not a word.
   const segmenter = new Intl.Segmenter(locale, { granularity: 'word' });
   return (text) => [...segmenter.segment(text)].filter((segment) => segment.isWordLike).length;
 }
 
-// What a blog page holds beside the article: the header, the jump list, related content and the
-// tag CTA, authoring metadata, and anything not read.
 const NOT_THE_ARTICLE = [
   '.blog-header-c2', '.blog-side-navigation-c2', '.blog-related-content-c2',
   '.blog-related-content-card', '.blog-tag-cta',
@@ -71,8 +65,7 @@ const NOT_THE_ARTICLE = [
   'script', 'style', 'template', 'nav', '[hidden]', '[aria-hidden="true"]',
 ].join(', ');
 
-// The section the article ends at: the footer promo or a blog-layout-end section. Its style row is
-// read too, since section metadata may not be decorated yet.
+// Reads the section-metadata style row too, as it may not be decorated into a class yet.
 function isArticleEnd(section) {
   const styleRow = [...(section.querySelector(':scope > .section-metadata')?.children || [])]
     .find((row) => row.firstElementChild?.textContent.trim().toLowerCase() === 'style');
@@ -82,7 +75,6 @@ function isArticleEnd(section) {
     || !!styles?.includes('blog-layout-end');
 }
 
-// Counts the article only: the sections before its end, without the blocks beside it.
 export function getReadingTime(main) {
   const content = main.cloneNode(true);
 
@@ -99,7 +91,7 @@ export function getReadingTime(main) {
   return Math.ceil(wordCount / 200);
 }
 
-// The 1-min-read or 5-min-read placeholder with its number replaced, e.g. "6 min read".
+// milo's 1-min-read or 5-min-read placeholder with its number replaced, e.g. "6 min read".
 export function readingTimePlaceholder(minutes) {
   return {
     key: minutes > 1 ? '5-min-read' : '1-min-read',
@@ -112,9 +104,8 @@ export async function getReadingTimeText(minutes, config) {
   return format(await replaceKey(key, config));
 }
 
-// A block that awaits a placeholder can't paint until placeholders.json answers. This writes the
-// English text into the node now, and the sheet's value into the same node when it answers.
-// replaceKey returns the key with spaces for dashes when no sheet has the row: keep the English.
+// Writes the English text now and the sheet's value when placeholders.json answers, so nothing
+// waits on it. replaceKey returns the key with spaces for dashes when no sheet has the row.
 export function setPlaceholderText(node, placeholder, config) {
   const { key, english = key.replaceAll('-', ' '), format = (label) => label } = placeholder;
   node.textContent = format(english);
@@ -124,8 +115,8 @@ export function setPlaceholderText(node, placeholder, config) {
   });
 }
 
-// Milo's preflight asks for one block in the first section. The header shares this element with
-// the navigation and related content placed beside it; the element draws no box of its own.
+// milo's preflight asks for one block in the first section, so the header shares this element
+// with the navigation and related content placed beside it.
 export function groupHeader(header) {
   const section = header.parentElement;
   if (!section?.matches('.section')) return;
@@ -147,8 +138,7 @@ export function getBlogSections(headerSection) {
   return sections;
 }
 
-// The article's blocks in page order, the ones its reading time counts. Copy that is not decorated
-// yet has no class and joins once it does.
+// Copy not decorated yet has no class and joins once it does.
 export function getArticleBlocks(headerSection) {
   return getBlogSections(headerSection).flatMap((section) => [...section.children]
     .filter((child) => child.classList.length && !child.matches(NOT_THE_ARTICLE)));
