@@ -4,3 +4,13 @@
 :where(.iframe:has(> .milo-iframe)) {
   block-size: inherit;
 }
+
+.iframe .iframe-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2a-spacing-sm);
+  padding-block: var(--s2a-spacing-lg);
+  padding-inline: var(--s2a-spacing-lg);
+  text-align: center;
+}

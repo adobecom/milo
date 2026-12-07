@@ -58,6 +58,7 @@ describe('C2 iframe', () => {
     init(block);
 
     expect(block.querySelector('iframe')).to.be.null;
+    expect(block.querySelector(':scope > .iframe-fallback > h2.heading-2')).to.exist;
     expect(block.querySelector('h2.heading-2').textContent).to.equal('View on desktop');
     expect(block.querySelector('p.body-md').textContent).to.equal('This experience works best on desktop.');
     expect(block.querySelector('a').getAttribute('href')).to.equal('/learn-more');
@@ -87,6 +88,7 @@ describe('C2 iframe', () => {
     expect(block.querySelectorAll('iframe')).to.have.lengthOf(1);
     expect(block.querySelector('iframe').src).to.equal(experience('desktop'));
     expect(block.textContent.trim()).to.equal('');
+    expect(block.querySelector('.iframe-fallback')).to.be.null;
   });
 
   it('renders no iframe without a source or fallback content', () => {
@@ -95,6 +97,7 @@ describe('C2 iframe', () => {
 
     expect(block.querySelector('iframe')).to.be.null;
     expect(block.textContent.trim()).to.equal('');
+    expect(block.querySelector('.iframe-fallback')).to.be.null;
   });
 
   it('switches among three sources at C2 breakpoints and when rotating back', async () => {
@@ -138,6 +141,42 @@ describe('C2 iframe', () => {
     expect(block.querySelector('iframe')).to.be.null;
     await resize(1440, () => block.querySelector('iframe')?.src === experience('desktop'));
     expect(block.textContent.trim()).to.equal('');
+  });
+
+  it('pads and centers only the fallback while keeping the iframe full width', async () => {
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = '/libs/c2/styles/styles.css';
+    await new Promise((resolve) => {
+      stylesheet.onload = resolve;
+      document.body.append(stylesheet);
+    });
+    await setViewport({ width: 375, height: 800 });
+    const block = makeBlock(
+      viewport('mobile', '<h2>Best viewed on desktop</h2><p>Please use a larger screen.</p>')
+      + viewport('desktop', source('desktop')),
+    );
+    await loadBlock(block);
+
+    const fallback = block.querySelector(':scope > .iframe-fallback');
+    const style = getComputedStyle(fallback);
+    expect(style.textAlign).to.equal('center');
+    expect(parseFloat(style.paddingInlineStart)).to.be.greaterThan(0);
+    expect(style.paddingInlineStart).to.equal(style.paddingInlineEnd);
+    expect(parseFloat(style.paddingBlockStart)).to.be.greaterThan(0);
+    expect(parseFloat(style.gap)).to.be.greaterThan(0);
+    expect(document.documentElement.scrollWidth).to.equal(window.innerWidth);
+
+    await resize(1440, () => !!block.querySelector('iframe'));
+    expect(block.querySelector('.iframe-fallback')).to.be.null;
+    const frame = block.querySelector('iframe');
+    expect(frame.getBoundingClientRect().width)
+      .to.equal(block.parentElement.getBoundingClientRect().width);
+    expect(getComputedStyle(block).paddingInlineStart).to.equal('0px');
+
+    await resize(375, () => !!block.querySelector('.iframe-fallback'));
+    expect(block.querySelector('.iframe-fallback')).to.equal(fallback);
+    expect(block.querySelector('iframe')).to.be.null;
   });
 
   it('inherits empty viewport cells through normal C2 preprocessing', async () => {

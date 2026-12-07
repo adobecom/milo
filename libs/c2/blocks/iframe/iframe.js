@@ -22,7 +22,13 @@ function decorate(block, root) {
 
   const source = getSource(block);
   if (!source) {
-    decorateBlockText(block);
+    if (!block.textContent.trim()) return;
+    const content = [...block.querySelectorAll(':scope > div > div')]
+      .flatMap((cell) => [...cell.childNodes]);
+    const fallback = createTag('div', null, content);
+    decorateBlockText(fallback);
+    fallback.classList.add('iframe-fallback');
+    block.replaceChildren(fallback);
     return;
   }
 
