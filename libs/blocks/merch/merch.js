@@ -2,10 +2,17 @@ import {
   createTag, getConfig, loadArea, loadScript, loadStyle, localizeLinkAsync, getMetadata,
   shouldAllowKrTrial, getCountry, getValidatedMasLibsUrl, isAupEnabled,
   getAupSelectValue, whenTargetReady, getValidatedMarket, isSupportedMarket,
+  getMerchCardTemplateBundles, MERCH_CARD_TEMPLATE_BUNDLES,
 } from '../../utils/utils.js';
 import { replaceKey, getGeoIpPlaceholders } from '../../features/placeholders.js';
 import { decorateButtons, getBlockSize, getCdtScope, loadCDT } from '../../utils/decorate.js';
 import { localizePreviewLinks, decorateContentLinks } from './autoblock.js';
+
+export {
+  getMerchCardTemplateBundles,
+  MERCH_CARD_TEMPLATE_BUNDLES,
+  MERCH_CARD_TEMPLATE_RULES,
+} from '../../utils/utils.js';
 
 // MAS Component Names
 export const COMMERCE_LIBRARY = 'commerce';
@@ -467,6 +474,38 @@ export function getMasComponentUrl(componentName, masLibsBase, hostname) {
 }
 
 /**
+ * Loads merch-card.js and the page's template bundles in parallel.
+ * Bundle failures never reject: they are ignored with MAS versions that still embed
+ * templates in merch-card.js (no MerchCard.whenTemplate), logged otherwise.
+ * @param {string} cardUrl - merch-card.js URL
+ * @param {string|null} masLibsBase - Base URL from getMasLibs() if available
+ * @param {Object} [options] - hostname, pathname, localePrefix and load overrides
+ * @returns {Promise} Promise resolving to the merch-card module
+ */
+export async function loadMerchCardWithTemplates(cardUrl, masLibsBase, {
+  hostname = window.location.hostname,
+  pathname = window.location.pathname,
+  localePrefix = getConfig().locale?.prefix,
+  load = (url) => import(/* webpackIgnore: true */ url),
+} = {}) {
+  const bundles = getMerchCardTemplateBundles(pathname, localePrefix);
+  if (bundles === MERCH_CARD_TEMPLATE_BUNDLES) {
+    window.lana?.log(`No merch-card template bundle rule for ${pathname}, loading all bundles`, { tags: 'merch', errorType: 'i' });
+  }
+  const templates = Promise.allSettled(
+    bundles.map((bundle) => load(getMasComponentUrl(`templates/${bundle}`, masLibsBase, hostname))),
+  );
+  const [cardModule, results] = await Promise.all([load(cardUrl), templates]);
+  if (typeof customElements.get(MAS_MERCH_CARD)?.whenTemplate === 'function') {
+    results.forEach(({ status, reason }, i) => {
+      if (status !== 'rejected') return;
+      window.lana?.log(`Failed to load merch-card template bundle ${bundles[i]}: ${reason?.message}`, { tags: 'merch', errorType: 'e' });
+    });
+  }
+  return cardModule;
+}
+
+/**
  * Loads a MAS component either from external URL (if masLibs present) or from production CDN
  * @param {string} componentName - Name of the component to load (e.g., 'commerce', 'merch-card')
  * @returns {Promise} Promise that resolves when component is loaded
@@ -492,6 +531,9 @@ export async function loadMasComponent(componentName) {
     }
 
     try {
+      if (componentName === MAS_MERCH_CARD) {
+        return await loadMerchCardWithTemplates(targetUrl, masLibsBase);
+      }
       return await import(/* webpackIgnore: true */ targetUrl);
     } catch (error) {
       failedExternalLoads.add(targetUrl);
