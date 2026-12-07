@@ -83,16 +83,6 @@ Runs Milo locally (one `aem up` per checkout, side by side), finds a page that e
 
 ---
 
-### `milo-perf-short` (`.agents/skills/`)
-
-Optional. A 15–30 s narrated performance short built from a `milo-perf-verify` run: filmed loads on both sides plus a scorecard drawn from `report.json`. Posted with the perf writeup to the PR and/or its Jira ticket only after you approve.
-
-**Requires:** ffmpeg, `edge-tts` (sends the narration text to Microsoft's online voice service), `gh`, `JIRA_PAT`
-
-**Outputs:** `pr<N>-perf-short-*.mp4`, PR comment, Jira attachment + comment.
-
----
-
 ## Common development commands
 
 ```sh

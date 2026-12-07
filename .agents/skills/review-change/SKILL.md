@@ -153,7 +153,7 @@ Write down, for stage 2:
 ### Check each page, before and after
 
 Minimum for any change a page can show: 375, 1024 and 1280 px; Chromium, WebKit and
-Firefox; console, keyboard, axe. Add the other rows and widths when the change can affect them.
+Firefox; console, keyboard, axe; clicking through what the change touches. Add the other rows and widths when the change can affect them.
 
 | Check | How |
 |---|---|
@@ -163,6 +163,7 @@ Firefox; console, keyboard, axe. Add the other rows and widths when the change c
 | Analytics | `daa-lh` / `daa-ll` attributes unchanged unless the ticket changes them |
 | Layout shift | CLS on load and while scrolling, before and after: `milo-perf-verify` (it scrolls each page) |
 | Performance | `milo-perf-verify` on the pages the change affects: IMPROVED or NEUTRAL, or an explained WATCH / TRADE-OFF (#7237, #7240). Any new request before LCP needs a reason |
+| Interactions | Click what the change touches, on both sides: the changed block's buttons, tabs, accordions, menus, carousels, videos and links. It opens, closes, switches, plays or navigates as it should, works again on a second click, and adds no console errors. Leave the rest of the page alone (don't click through the gnav unless the change is in the gnav) |
 | Keyboard | Tab through: visible focus, sensible order, Enter/Space work |
 | Accessibility | axe (`@axe-core/playwright`, already a dev dependency) on the block, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, at 375 px and desktop: no new violations. A clean axe run is not proof of WCAG AA. Click targets at least 24×24 px or spaced as WCAG 2.5.8 allows. Names of buttons and links make sense |
 | Reduced motion | With `prefers-reduced-motion: reduce` (`page.emulateMedia({ reducedMotion: 'reduce' })`): nothing animates or autoplays, elements sit in their final state, manual play works. Scroll animations: also screenshots before, during and after scrolling |

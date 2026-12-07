@@ -9,8 +9,7 @@ description: >
   (green better, red worse, white within jitter) and what to change. Use for "perf check this PR",
   "does this make it faster", "did we add CLS", "any new requests before LCP", "milo-perf-verify",
   or as the perf step of a review.
-  Pair with milo-local-testpage when no page exercises the change, and with milo-perf-short
-  to film the result.
+  Pair with milo-local-testpage when no page exercises the change.
 ---
 
 # Milo performance verification
@@ -168,7 +167,7 @@ Options:
 | `--martech <value>` | `off` unless the URL sets `martech` | The `martech` parameter for `--page` URLs. Keep martech on for personalization or martech changes. |
 | `--block` | none | Hosts aborted on BOTH sides. Use it for a third party that hangs from your network (`geo2.adobe.com` times out after about 5 s off VPN and gates FCP). Say so in the writeup. |
 | `--federal` | `same-origin` | Federal content (`getFederatedContentRoot`: gnav, icons, footers) comes from `main--federal--adobecom.aem.*` on localhost and `*.aem.*`, but from the page's own origin on production (`www.adobe.com/federal/...`). By default each federal URL is fetched once and replayed under the same throttle, with no extra connection, so a change that starts loading federal content isn't charged a cross-origin cost production never pays. Use `as-is` to measure the preview hosts; the report says which mode ran. |
-| `--changed <range>`, `--repo <dir>` | none | The change under test (`git diff` range, run in `--repo`, the after side's checkout). Requires every changed `libs/` JS or CSS file to load successfully from the after side's Milo. `--repo` also records the commit measured, which milo-perf-short checks. |
+| `--changed <range>`, `--repo <dir>` | none | The change under test (`git diff` range, run in `--repo`, the after side's checkout). Requires every changed `libs/` JS or CSS file to load successfully from the after side's Milo. `--repo` also records the commit measured (`meta.afterHead`). |
 | `--expect-request <paths>` | none | Comma-separated URL paths that must be requested on the after side — the same proof as `--changed` when there is no checkout (remote mode). One of the two is required; `--no-changed` waives it and the report says the change was not asserted. |
 | `--allow-unloaded`, `--allow-unexercised` | none | Comma-separated block names or paths excused from the block and changed-code checks. Only for what is provably off the load path; disclose it. |
 | `--rerender <dir>` | | Rebuild report.md/json from a saved `runs.json` without measuring. |
@@ -353,9 +352,6 @@ Show the report to the user. Post it only when they ask you to:
 ```sh
 gh pr comment <N> -R adobecom/milo --body-file tmp/perf/prNNNN/report.md
 ```
-
-To film the result, run **milo-perf-short** on the same output folder (it is optional, and it also
-posts only when the user asks).
 
 ## Files
 

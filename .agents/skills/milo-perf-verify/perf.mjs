@@ -98,7 +98,7 @@ const block = String(a.block || '').split(',').map((s) => s.trim()).filter(Boole
 const federal = a.federal === 'as-is' ? 'as-is' : 'same-origin';
 const all = {
   meta: {
-    // before/after/blocks are the first scenario's, for readers of single-scenario reports (fixcheck, perf-short).
+    // before/after/blocks are the first scenario's, for readers of single-scenario reports (fixcheck).
     before: scenarios[0].sides.before, after: scenarios[0].sides.after,
     runs, warmup, viewports, block, federal, scroll: a.scroll !== false, startedAt: new Date().toISOString(),
     profiles: Object.fromEntries(viewports.map((v) => [v, describeProfile(v)])),
@@ -150,7 +150,7 @@ if (warmup < 1 && (changedFiles.length || expectRequests.length)) {
   process.exit(2);
 }
 const mustRun = [...changedFiles.filter((f) => !allowUnexercised.some((x) => f.includes(x))).map((f) => `/${f}`), ...expectRequests];
-// The commit the after side measured, when its checkout is known: a perf short binds its video to it.
+// The commit the after side measured, when its checkout is known, so a report says which code it is about.
 if (a.repo) {
   const { execFileSync } = await import('node:child_process');
   try { all.meta.afterHead = execFileSync('git', ['-C', resolve(a.repo), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }

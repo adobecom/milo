@@ -336,7 +336,7 @@ export function buildReport(all) {
   });
   const verdict = levelOf(scenarios.flatMap((sc) => Object.values(sc.viewports).flatMap((v) => v.findings)));
   const summary = scenarios.map((sc) => `${sc.name}: ${sc.verdict}`).join('; ');
-  // viewports: the first scenario's, for readers of single-scenario reports (fixcheck, perf-short).
+  // viewports: the first scenario's, for readers of single-scenario reports (fixcheck).
   return { meta: all.meta, verdict, summary, scenarios, viewports: scenarios[0].viewports };
 }
 
@@ -397,7 +397,7 @@ export function scenarioTable(meta, sc) {
   return L;
 }
 
-// Every scenario's heading and table, shared by report.md and the perf short's PR comment.
+// Every scenario's heading and table, for report.md.
 export function verdictTable(r) {
   const L = [];
   for (const sc of r.scenarios || [{ name: 'Test page', viewports: r.viewports, verdict: r.verdict }]) {

@@ -6,7 +6,7 @@ description: >
   with ?milolibs=local, or create a test page in DA under /drafts/<ldap>/ (in milo or a consumer
   project) by copying a real page or uploading a block snippet. Use for "run milo
   locally", "serve both branches side by side", "make a test page for this block", "the test
-  URL doesn't load the block", or as the page step of milo-perf-verify / milo-perf-short.
+  URL doesn't load the block", or as the page step of milo-perf-verify.
 ---
 
 # Launch Milo locally and author a test page

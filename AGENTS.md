@@ -51,7 +51,8 @@ same name. Details: `.agents/knowledge/page-lifecycle.md`.
 4. **Verify in a browser, not only in tests.** For anything visual or interactive:
    before and after on a real page, at mobile, tablet and desktop widths, in Chrome,
    Safari (WebKit) and Firefox. Check the console for errors, check for layout shift,
-   check the keyboard. Use the `review-change` skill (it also reviews the code first).
+   click through the interactive parts the change touches (not the whole page), check the
+   keyboard. Use the `review-change` skill (it also reviews the code first).
 5. **Performance and accessibility are release criteria.** Don't add requests before the
    largest content paints (LCP) unless the LCP element needs them, and say so in the PR
    if you do. Request only what is needed, and load things in parallel rather than one after another if possible.
