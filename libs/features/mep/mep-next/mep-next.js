@@ -1,5 +1,6 @@
 import {
   createTag,
+  createTextSafeTag,
   getConfig,
   getMetadata,
   lingoActive,
@@ -37,15 +38,8 @@ export function safeUrl(url) {
   }
 }
 
-// createTag parses string content as HTML; data-derived text must go through textContent.
-function createTextTag(tag, attrs, text) {
-  const el = createTag(tag, attrs);
-  el.textContent = text == null ? '' : String(text);
-  return el;
-}
-
 function createOption(value, text, selected = false) {
-  const option = createTextTag('option', { value }, text);
+  const option = createTextSafeTag('option', { value }, text);
   if (selected) option.setAttribute('selected', '');
   return option;
 }
@@ -55,17 +49,17 @@ function createCheckbox({
 }) {
   const input = createTag('input', { type: 'checkbox', name, id, value });
   if (checked) input.setAttribute('checked', 'checked');
-  return createTag('div', wrapperAttrs, [input, createTextTag('label', { for: id }, label)]);
+  return createTextSafeTag('div', wrapperAttrs, [input, createTextSafeTag('label', { for: id }, label)]);
 }
 
 function createSummarySection(title, rows) {
   const data = createTag('div', { class: 'mep-section-data' });
   rows.forEach(([label, value, sub]) => {
-    data.append(createTextTag('span', sub ? { class: 'mep-mas-subitem' } : null, label));
-    data.append(createTextTag('span', null, value));
+    data.append(createTextSafeTag('span', sub ? { class: 'mep-mas-subitem' } : null, label));
+    data.append(createTextSafeTag('span', null, value));
   });
-  return createTag('div', { class: 'mep-section' }, [
-    createTextTag('h6', { class: 'mep-section-header' }, title),
+  return createTextSafeTag('div', { class: 'mep-section' }, [
+    createTextSafeTag('h6', { class: 'mep-section-header' }, title),
     data,
   ]);
 }
@@ -377,15 +371,15 @@ function getManifestListDomAndParameter(mepConfig) {
     else if (typeof variantNames === 'string') variantNamesArray = variantNames.split('||');
     const optionName = `${editPath}${pageId}`;
     const select = createTag('select', { name: 'experiences', class: 'mep-manifest-variants' });
-    select.append(createTextTag('option', { name: optionName, value: '', title: 'none' }, "None (Don't add manifest)"));
-    const defaultOption = createTextTag('option', { name: optionName, value: 'default', id: `${optionName}--default`, 'data-manifest': editPath, title: 'Default (control)' }, 'Default (control)');
+    select.append(createTextSafeTag('option', { name: optionName, value: '', title: 'none' }, "None (Don't add manifest)"));
+    const defaultOption = createTextSafeTag('option', { name: optionName, value: 'default', id: `${optionName}--default`, 'data-manifest': editPath, title: 'Default (control)' }, 'Default (control)');
     if (!variantNamesArray.includes(selectedVariantName) && pageId === 0) {
       defaultOption.setAttribute('selected', '');
       manifestParameter.push(`${editUrl}--default`);
     }
     select.append(defaultOption);
     variantNamesArray.forEach((variant) => {
-      const option = createTextTag('option', { name: optionName, value: variant, id: `${optionName}--${variant}`, 'data-manifest': editPath, title: variant }, variant);
+      const option = createTextSafeTag('option', { name: optionName, value: variant, id: `${optionName}--${variant}`, 'data-manifest': editPath, title: variant }, variant);
       if (variant === selectedVariantName) {
         option.setAttribute('selected', '');
         manifestParameter.push(`${manifestPath}--${variant}`);
@@ -399,40 +393,40 @@ function getManifestListDomAndParameter(mepConfig) {
     <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" class="mep-toggle-collapse">
       <path d="M200-440v-80h560v80H200Z"/>
     </svg>`;
-    const editLink = createTextTag('a', { class: 'mep-edit-manifest', href: safeUrl(editUrl), target: '_blank', title: 'Open manifest' }, `${mIdx + 1}. ${getFileName(manifestPath)}`);
-    const title = createTag('div', { class: 'mep-manifest-title' }, [
+    const editLink = createTextSafeTag('a', { class: 'mep-edit-manifest', href: safeUrl(editUrl), target: '_blank', title: 'Open manifest' }, `${mIdx + 1}. ${getFileName(manifestPath)}`);
+    const title = createTextSafeTag('div', { class: 'mep-manifest-title' }, [
       editLink,
       createTag('div', { class: 'mep-manifest-toggle' }, toggleSVGs),
     ]);
 
     const data = createTag('div', { class: 'mep-section-data' });
     const addRow = (label, value) => {
-      data.append(createTextTag('span', null, label));
-      data.append(value instanceof Node ? value : createTextTag('span', null, value));
+      data.append(createTextSafeTag('span', null, label));
+      data.append(value instanceof Node ? value : createTextSafeTag('span', null, value));
     };
-    data.append(createTextTag('span', { class: 'mep-active' }, 'Experience'));
+    data.append(createTextSafeTag('span', { class: 'mep-active' }, 'Experience'));
     data.append(variantNamesArray.includes(selectedVariantName)
-      ? createTextTag('span', { class: 'mep-active mep-selected-variant' }, selectedVariantName)
-      : createTextTag('span', { class: 'mep-active' }, 'default (control)'));
+      ? createTextSafeTag('span', { class: 'mep-active mep-selected-variant' }, selectedVariantName)
+      : createTextSafeTag('span', { class: 'mep-active' }, 'default (control)'));
     addRow('Source', source);
     addRow('Consent req', consentType);
     if (countryRestriction) addRow('Allowed User Countries', countryRestriction.toUpperCase());
     if ((eventStart && eventEnd) || disabled) addRow('Active?', disabled ? 'inactive' : 'active');
     if (manifest.lastSeen) addRow('Last Seen', formatDate(new Date(manifest.lastSeen)));
     if (eventStart && eventEnd) {
-      const instantLink = createTextTag('a', { target: '_blank', href: `?instant=${formatDate(eventStart, 'iso')}` }, 'Instant');
-      addRow('On', createTag('span', null, [document.createTextNode(formatDate(eventStart)), createTag('br'), instantLink]));
+      const instantLink = createTextSafeTag('a', { target: '_blank', href: `?instant=${formatDate(eventStart, 'iso')}` }, 'Instant');
+      addRow('On', createTextSafeTag('span', null, [document.createTextNode(formatDate(eventStart)), createTag('br'), instantLink]));
       addRow('Off', formatDate(eventEnd));
     }
 
     const info = createTag('div', { class: 'mep-manifest-info' });
-    if (targetActivityName) info.append(createTextTag('div', { class: 'target-activity-name' }, targetActivityName));
+    if (targetActivityName) info.append(createTextSafeTag('div', { class: 'target-activity-name' }, targetActivityName));
     info.append(data);
 
-    manifestList.push(createTag('div', {
+    manifestList.push(createTextSafeTag('div', {
       class: 'mep-section',
       title: `Manifest location: ${editUrl}\rAnalytics manifest name: ${analyticsTitle || 'N/A for this manifest type'}`,
-    }, [title, info, createTag('div', { class: 'mep-experience-dropdown' }, select)]));
+    }, [title, info, createTextSafeTag('div', { class: 'mep-experience-dropdown' }, select)]));
   });
 
   return { manifestList, manifestParameter };
@@ -537,7 +531,7 @@ export async function getMepPopup(mepConfig) {
     const { manifestList } = getManifestListDomAndParameter(mepConfig);
     const manifestTag = createTag('div', { class: 'mep-manifest-list' }, '<h6>Manifests</h6>');
     if (manifestList.length) manifestTag.append(...manifestList);
-    else manifestTag.append(createTextTag('div', { class: 'mep-section' }, '(0 manifests found.)'));
+    else manifestTag.append(createTextSafeTag('div', { class: 'mep-section' }, '(0 manifests found.)'));
     mepPopupBody[0].append(manifestTag);
   }
   BuildOptionsManifestList();
@@ -560,8 +554,8 @@ export async function getMepPopup(mepConfig) {
 
   function createLabeledSelect(name, labelText, wrapperClass) {
     const select = createTag('select', { name: `${name}${pageId}`, id: `${name}Select${pageId}`, class: 'mep-manifest-variants' });
-    const label = createTextTag('label', { for: select.id }, labelText);
-    const wrapper = createTag('div', { class: wrapperClass }, [label, select]);
+    const label = createTextSafeTag('label', { for: select.id }, labelText);
+    const wrapper = createTextSafeTag('div', { class: wrapperClass }, [label, select]);
     return { wrapper, select };
   }
 
@@ -631,14 +625,14 @@ export async function getMepPopup(mepConfig) {
       checked: mepMasHighlightChecked,
     });
     masHighlight.append(createTag('div', { class: 'mep-mas-no-content', hidden: '' }, 'No M@S content found on this page.'));
-    const variants = createTag('div', { class: 'mep-manifest-variants' }, [
+    const variants = createTextSafeTag('div', { class: 'mep-manifest-variants' }, [
       createCheckbox({ name: `mepHighlight${pageId}`, id: `mepHighlightCheckbox${pageId}`, label: 'Highlight changes', checked: mepHighlightChecked }),
       createCheckbox({ name: `mepFragments${pageId}`, id: `mepFragmentsCheckbox${pageId}`, label: 'Highlight fragments', checked: mepFragmentsChecked }),
       createCheckbox({ name: `mepCaasHighlight${pageId}`, id: `mepCaasHighlightCheckbox${pageId}`, label: 'Highlight CaaS', checked: mepCaasHighlightChecked }),
       masHighlight,
       createCheckbox({ name: `mepPreviewButtonCheckbox${pageId}`, id: `mepPreviewButtonCheckbox${pageId}`, label: 'Add mepButton=off to preview link', value: 'off' }),
     ]);
-    const mepToggleOptions = createTag('div', { class: 'mep-section' }, [
+    const mepToggleOptions = createTextSafeTag('div', { class: 'mep-section' }, [
       createTag('h6', { class: 'mep-section-header' }, 'Toggles'),
       variants,
       ...[regionDropdown, masMarketToggle, masMarketDropdown].filter(Boolean),

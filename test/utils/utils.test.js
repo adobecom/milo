@@ -6,6 +6,7 @@ import { waitFor, waitForElement } from '../helpers/waitfor.js';
 import { mockFetch, mockRes } from '../helpers/generalHelpers.js';
 import {
   createTag,
+  createTextSafeTag,
   customFetch,
   setConfig,
   norm,
@@ -1687,6 +1688,25 @@ describe('Utils', () => {
     const varTag = document.querySelector('body > var.foo');
     expect(varTag).to.exist;
     expect(varTag.textContent).to.equal('bar');
+  });
+
+  describe('createTextSafeTag', () => {
+    it('treats string content as text, not HTML', () => {
+      const el = createTextSafeTag('div', { class: 'foo' }, '<img src=x onerror=alert(1)>');
+      expect(el.className).to.equal('foo');
+      expect(el.children.length).to.equal(0);
+      expect(el.textContent).to.equal('<img src=x onerror=alert(1)>');
+    });
+
+    it('appends nodes, arrays and falsy primitives', () => {
+      const span = document.createElement('span');
+      expect(createTextSafeTag('div', {}, span).firstChild).to.equal(span);
+      const mixed = createTextSafeTag('div', {}, [document.createElement('b'), '<i>x</i>', 0]);
+      expect(mixed.querySelectorAll('b').length).to.equal(1);
+      expect(mixed.querySelector('i')).to.be.null;
+      expect(mixed.textContent).to.equal('<i>x</i>0');
+      expect(createTextSafeTag('div', {}, null).childNodes.length).to.equal(0);
+    });
   });
 
   describe('personalization', async () => {
