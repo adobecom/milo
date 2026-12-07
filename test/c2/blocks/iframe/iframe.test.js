@@ -28,6 +28,16 @@ async function resize(width, assertContent, height = 800) {
   await waitFor(assertContent);
 }
 
+async function loadC2Styles() {
+  const stylesheet = document.createElement('link');
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = '/libs/c2/styles/styles.css';
+  await new Promise((resolve) => {
+    stylesheet.onload = resolve;
+    document.body.append(stylesheet);
+  });
+}
+
 describe('C2 iframe', () => {
   beforeEach(async () => {
     setConfig({ codeRoot: '/libs' });
@@ -144,13 +154,7 @@ describe('C2 iframe', () => {
   });
 
   it('pads and centers only the fallback while keeping the iframe full width', async () => {
-    const stylesheet = document.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = '/libs/c2/styles/styles.css';
-    await new Promise((resolve) => {
-      stylesheet.onload = resolve;
-      document.body.append(stylesheet);
-    });
+    await loadC2Styles();
     await setViewport({ width: 375, height: 800 });
     const block = makeBlock(
       viewport('mobile', '<h2>Best viewed on desktop</h2><p>Please use a larger screen.</p>')
@@ -177,6 +181,30 @@ describe('C2 iframe', () => {
     await resize(375, () => !!block.querySelector('.iframe-fallback'));
     expect(block.querySelector('.iframe-fallback')).to.equal(fallback);
     expect(block.querySelector('iframe')).to.be.null;
+  });
+
+  it('clears navigation only for a fallback at the start of the page', async () => {
+    await loadC2Styles();
+    await setViewport({ width: 375, height: 800 });
+    const header = document.createElement('header');
+    header.className = 'global-navigation';
+    document.body.prepend(header);
+    const area = document.createElement('main');
+    const fallback = `<div class="iframe">${row('<h2>View on desktop</h2><p>Please use a larger screen.</p>')}</div>`;
+    area.innerHTML = `<div class="section">${fallback}${fallback}</div><div class="section">${fallback}</div>`;
+    document.body.append(area);
+    await Promise.all([...area.querySelectorAll('.iframe')].map(loadBlock));
+
+    const [first, second, third] = area.querySelectorAll('.iframe-fallback');
+    const padding = (el) => parseFloat(getComputedStyle(el).paddingBlockStart);
+    const navHeight = parseFloat(getComputedStyle(header).height);
+    expect(first.querySelector('h2').getBoundingClientRect().top)
+      .to.be.at.least(header.getBoundingClientRect().bottom);
+    expect(padding(first)).to.equal(padding(second) + navHeight);
+    expect(padding(second)).to.equal(padding(third));
+
+    header.remove();
+    expect(padding(first)).to.equal(padding(second));
   });
 
   it('inherits empty viewport cells through normal C2 preprocessing', async () => {

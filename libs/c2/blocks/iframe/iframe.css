@@ -14,3 +14,7 @@
   padding-inline: var(--s2a-spacing-lg);
   text-align: center;
 }
+
+body:has(> header.global-navigation) .iframe:where(main > .section:first-child > :first-child) > .iframe-fallback {
+  padding-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-lg));
+}
