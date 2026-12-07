@@ -9,11 +9,9 @@
 
 /* The template keeps the phone margin below 1024px, where C2's grid widens it from 768px. milo loads the template's
    stylesheet after the first section shows, so the header sets that margin first and nothing moves when it lands. */
-@media (width < 1024px) {
-  :where(main:has(.blog-header-c2)) {
-    --grid-margin-width: var(--blog-c2-page-margin-sm, var(--s2a-spacing-lg));
-    --grid-margin-width-target: var(--blog-c2-page-margin-sm, var(--s2a-spacing-lg));
-  }
+:where(main:has(.blog-header-c2)) {
+  --grid-margin-width: var(--blog-c2-page-margin-sm, var(--s2a-spacing-lg));
+  --grid-margin-width-target: var(--blog-c2-page-margin-sm, var(--s2a-spacing-lg));
 }
 
 /* The header, and the navigation and related content placed beside it, share one element in the first section
@@ -436,15 +434,13 @@ main > .section:has(.blog-header-c2) {
   }
 }
 
-/* The phone dialog runs to 1023, as the card does: Figma SM pads it 24 by 20, and 40 only from 1024. modal.css moves
-   to 40 at 768 and loads after this file, so the dialog's id outranks it, as brand-concierge.css does for its own. */
-@media (width < 1024px) {
-  #blog-share-modal.dialog-modal {
-    padding: var(--s2a-spacing-lg) var(--s2a-spacing-20);
-  }
-}
-
 @media (width >= 1024px) {
+  /* From 1024px main takes C2's margin from the page again. */
+  :where(main:has(.blog-header-c2)) {
+    --grid-margin-width: inherit;
+    --grid-margin-width-target: inherit;
+  }
+
   /* The card's text sits a column pad in from the guides, in line with the rail's and the article's. */
   .blog-header-c2 {
     padding-inline: calc(var(--grid-margin-width) + var(--blog-c2-column-pad, var(--s2a-spacing-3xl)));

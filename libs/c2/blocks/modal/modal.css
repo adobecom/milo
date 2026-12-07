@@ -619,7 +619,8 @@ body:has(.dialog-modal) #adbMsgClientWrapper #adbmsgContainer > * {
   background: var(--s2a-color-gray-50);
   border-radius: var(--s2a-border-radius-sm);
 
-  @media (width >= 768px) {
+  /* The blog's phone dialog runs to 1023px, as its header card does: Figma SM pads it 24 by 20. */
+  @media (width >= 1024px) {
     padding: var(--s2a-spacing-2xl);
   }
 }

@@ -40,6 +40,12 @@ main .blog-side-navigation-c2 {
   block-size: var(--blog-c2-side-navigation-track-size, 0);
   margin: 0;
 
+  /* On phones a key takeaways summary that opens the article comes first, and the navigation
+     stacks under it: the track starts below the summary (the script measures it) plus the gap. */
+  padding-block-start: calc(
+    var(--blog-c2-side-navigation-summary-offset, 0px) + var(--blog-c2-side-navigation-summary-gap, 0px)
+  );
+
   /* The sticky panel stops the article's end spacing above the footer, as the article does. */
   padding-block-end: var(--blog-c2-end-spacing, var(--s2a-spacing-3xl));
   color: var(--s2a-color-content-default);
@@ -348,7 +354,7 @@ main > .blog-article-section {
 /* Below 1024px the article starts under the out-of-flow navigation, whose height the
    navigation sets once rendered; the fallback is its height while it waits for the article. */
 main > .blog-article-start {
-  --blog-c2-side-navigation-offset: var(--s2a-spacing-xl);
+  --blog-c2-side-navigation-offset: var(--s2a-spacing-lg);
 
   margin-block-start: calc(
     var(--blog-c2-side-navigation-block-size, var(--blog-c2-side-navigation-pending-size))
@@ -367,73 +373,60 @@ main > .section[data-status]:has(.blog-header-c2) ~ .blog-article-section {
   display: none;
 }
 
-@media (width < 1024px) {
-  /* A key takeaways summary that opens the article comes first, and the navigation stacks
-     under it: the track starts below the summary (the script measures it) plus the gap. */
-  main .blog-side-navigation-c2 {
-    padding-block-start: calc(
-      var(--blog-c2-side-navigation-summary-offset, 0px) + var(--blog-c2-side-navigation-summary-gap, 0px)
+main:has(
+  > .blog-article-start > .blog-ai-summary:first-child,
+  > .blog-article-start > .blog-related-content-c2:first-child + .blog-ai-summary
+) {
+  --blog-c2-side-navigation-summary-gap: var(--s2a-spacing-3xl);
+}
+
+/* Without a summary first, the jump section opens the article under the header's sheet: its
+   label starts a page margin below the sheet's top edge, with no rule above it. */
+main:has(> .blog-divider-frame .blog-side-navigation-c2):not(:has(
+  > .blog-article-start > .blog-ai-summary:first-child,
+  > .blog-article-start > .blog-related-content-c2:first-child + .blog-ai-summary
+)) {
+  --blog-c2-side-navigation-label-top: calc(var(--s2a-spacing-lg) - var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
+
+  .blog-side-navigation-c2 .blog-side-navigation-panel > p {
+    margin-block-start: var(--blog-c2-side-navigation-label-top);
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+}
+
+/* The jump section draws its own rules, so the rule above the article is not drawn, and the
+   article starts a page margin under it. */
+main > .blog-article-start::before,
+main > .blog-divider-frame ~ .blog-article-start::before {
+  content: none;
+}
+
+/* Related content authored before the summary waits there, hidden, until the navigation
+   takes it. */
+main > .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary) {
+  /* Figma's 56px gap has no size token. */
+  margin-block-start: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
+
+  > .blog-ai-summary:is(:first-child, .blog-related-content-c2:first-child + *) {
+    margin-block-end: calc(
+      var(--blog-c2-side-navigation-block-size, var(--blog-c2-side-navigation-pending-size))
+      + var(--blog-c2-side-navigation-summary-gap) + var(--blog-c2-side-navigation-offset)
     );
   }
+}
 
-  main:has(
-    > .blog-article-start > .blog-ai-summary:first-child,
-    > .blog-article-start > .blog-related-content-c2:first-child + .blog-ai-summary
-  ) {
-    --blog-c2-side-navigation-summary-gap: var(--s2a-spacing-3xl);
-  }
-
-  /* Without a summary first, the jump section opens the article under the header's sheet: its
-     label starts a page margin below the sheet's top edge, with no rule above it. */
-  main:has(> .blog-divider-frame .blog-side-navigation-c2):not(:has(
-    > .blog-article-start > .blog-ai-summary:first-child,
-    > .blog-article-start > .blog-related-content-c2:first-child + .blog-ai-summary
-  )) {
-    --blog-c2-side-navigation-label-top: calc(var(--s2a-spacing-lg) - var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
-
-    .blog-side-navigation-c2 .blog-side-navigation-panel > p {
-      margin-block-start: var(--blog-c2-side-navigation-label-top);
-      padding-block-start: 0;
-      border-block-start: 0;
-    }
-  }
-
-  /* The jump section draws its own rules, so the rule above the article is not drawn, and the
-     article starts a page margin under it. */
-  main > .blog-article-start,
-  main > .blog-divider-frame ~ .blog-article-start {
-    --blog-c2-side-navigation-offset: var(--s2a-spacing-lg);
-
-    &::before {
-      content: none;
-    }
-  }
-
-  /* Related content authored before the summary waits there, hidden, until the navigation
-     takes it. */
-  main > .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary) {
-    /* Figma's 56px gap has no size token. */
-    margin-block-start: calc(var(--s2a-spacing-48) + var(--s2a-spacing-xs));
-
-    > .blog-ai-summary:is(:first-child, .blog-related-content-c2:first-child + *) {
-      margin-block-end: calc(
-        var(--blog-c2-side-navigation-block-size, var(--blog-c2-side-navigation-pending-size))
-        + var(--blog-c2-side-navigation-summary-gap) + var(--blog-c2-side-navigation-offset)
-      );
-    }
-  }
-
-  /* Under the header's sheet the summary starts a page margin below the sheet's top edge. Its
-     own top margin collapses with this one. */
-  main > .blog-divider-frame ~ .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary) {
-    margin-block-start: calc(-1 * var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
-  }
+/* Under the header's sheet the summary starts a page margin below the sheet's top edge. Its
+   own top margin collapses with this one. */
+main > .blog-divider-frame ~ .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary) {
+  margin-block-start: calc(-1 * var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
 }
 
 @media (width >= 1024px) {
   main .blog-side-navigation-c2 {
     inset-inline: var(--grid-margin-width) auto;
     inline-size: var(--blog-c2-side-navigation-column);
+    padding-block-start: 0;
 
     .blog-side-navigation-panel > p {
       margin-block-end: var(--s2a-spacing-lg);
@@ -508,13 +501,34 @@ main > .section[data-status]:has(.blog-header-c2) ~ .blog-article-section {
   }
 
   /* Keeps the article's first margin inside the column, as a column box would. */
-  main > .blog-article-start {
+  main > .blog-article-start,
+  main > .blog-divider-frame ~ .blog-article-start {
     margin-block-start: 0;
 
     &::before {
       content: "";
       display: table;
     }
+  }
+
+  /* Beside the rail the jump section's label, the article and a summary that opens it keep
+     their own places, so the phone placements above give way. */
+  main:has(> .blog-divider-frame .blog-side-navigation-c2):not(:has(
+    > .blog-article-start > .blog-ai-summary:first-child,
+    > .blog-article-start > .blog-related-content-c2:first-child + .blog-ai-summary
+  )) .blog-side-navigation-c2 .blog-side-navigation-panel > p {
+    margin-block-start: 0;
+  }
+
+  main > .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary),
+  main > .blog-divider-frame ~ .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary) {
+    margin-block-start: 0;
+  }
+
+  /* The summary keeps the template's space below it (the block's own until the template loads). */
+  main > .blog-article-start:has(> .blog-ai-summary:first-child, > .blog-related-content-c2:first-child + .blog-ai-summary)
+    > .blog-ai-summary:is(:first-child, .blog-related-content-c2:first-child + *) {
+    margin-block-end: var(--blog-c2-section-space, var(--s2a-spacing-lg));
   }
 }
 
