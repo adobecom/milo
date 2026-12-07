@@ -54,6 +54,14 @@ main {
   --color-gray-600: var(--s2a-color-gray-600);
   --color-gray-700: var(--s2a-color-gray-700);
   --color-gray-800: var(--s2a-color-gray-800);
+
+  /* C2's grid widens its margins from 768px; the blog keeps the phone margin below 1024px. */
+  --grid-margin-width: var(--blog-c2-page-margin-sm);
+  --grid-margin-width-target: var(--blog-c2-page-margin-sm);
+
+  /* C1 grid variables, for the C1 blocks an article can hold (accordion, tabs). */
+  --grid-container-width: calc(100% - 2 * var(--blog-c2-page-margin-sm));
+  --grid-margins-width: var(--blog-c2-page-margin-sm);
 }
 
 @media (width >= 1024px) {
@@ -92,11 +100,18 @@ main {
 @media (width >= 1024px) {
   main {
     --grid-margin-width: max(var(--grid-margin-width-base), calc((100% - var(--blog-c2-container-width)) / 2));
+
+    /* The phone values above give way: these come from the page again, as on any C2 page. */
+    --grid-margin-width-target: inherit;
+    --grid-container-width: inherit;
+    --grid-margins-width: inherit;
   }
 
+  /* Below 1280px the rail is 4 of the grid's columns and the 3 gutters between them, line to line. */
   main > .blog-article-section.blog-article-section,
   main .blog-side-navigation-c2.blog-side-navigation-c2 {
-    --blog-c2-side-navigation-column: calc((100% - 2 * var(--grid-margin-width)) * 0.33 - 2 * var(--blog-c2-column-pad));
+    --blog-c2-grid-column: calc((100% - 2 * var(--grid-margin-width) - (var(--grid-columns) - 1) * var(--grid-gutter)) / var(--grid-columns));
+    --blog-c2-side-navigation-column: calc(4 * var(--blog-c2-grid-column) + 3 * var(--grid-gutter) - 2 * var(--blog-c2-column-pad));
     --blog-c2-side-navigation-column-gap: calc(3 * var(--blog-c2-column-pad));
     --blog-c2-header-divider-inline-space: calc(var(--blog-c2-column-pad) - var(--s2a-border-width-sm));
   }
@@ -106,12 +121,11 @@ main {
   }
 }
 
-/* Below 1280px the rail is 4 of the grid's columns and the 3 gutters between them, line to line. */
-@media (1024px <= width < 1280px) {
+/* From 1280px the rail takes a third of the space between the guides. */
+@media (width >= 1280px) {
   main > .blog-article-section.blog-article-section,
   main .blog-side-navigation-c2.blog-side-navigation-c2 {
-    --blog-c2-grid-column: calc((100% - 2 * var(--grid-margin-width) - (var(--grid-columns) - 1) * var(--grid-gutter)) / var(--grid-columns));
-    --blog-c2-side-navigation-column: calc(4 * var(--blog-c2-grid-column) + 3 * var(--grid-gutter) - 2 * var(--blog-c2-column-pad));
+    --blog-c2-side-navigation-column: calc((100% - 2 * var(--grid-margin-width)) * 0.33 - 2 * var(--blog-c2-column-pad));
   }
 }
 
@@ -126,20 +140,32 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
 }
 
 /* The body copy stops at the article text's width, a list's indent included, where the article
-   column can be wider: below 1024px, where the column runs the page's width (975px at 1023px),
-   and from 1441px (912px at 1920px). Headings, tables and the other blocks span the column.
-   From 1024px to 1440px the column is never wider than the text. */
-@media (width < 1024px), (width >= 1441px) {
+   column can be wider: on phones, where the column runs the page's width (975px at 1023px), and
+   from 1441px (912px at 1920px). Headings, tables and the other blocks span the column. */
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
+  box-sizing: border-box;
+  max-inline-size: var(--blog-c2-text-width);
+}
+
+/* From 1024px to 1440px the column is never wider than the text, so the copy fills it. */
+@media (width >= 1024px) {
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
   main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
-    box-sizing: border-box;
-    max-inline-size: var(--blog-c2-text-width);
+    box-sizing: content-box;
+    max-inline-size: none;
   }
 }
 
 /* From 1441px a paragraph that holds an image, a video or an embed spans the column too, as the
    figure block does. */
 @media (width >= 1441px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+  main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
+    box-sizing: border-box;
+    max-inline-size: var(--blog-c2-text-width);
+  }
+
   main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > p:has(picture, video, iframe) {
     max-inline-size: none;
   }
@@ -296,21 +322,9 @@ main .dark {
   }
 }
 
-@media (width < 1024px) {
-  /* C1 grid variables, for the C1 blocks an article can hold (accordion, tabs). */
-  main {
-    --grid-container-width: calc(100% - 2 * var(--blog-c2-page-margin-sm));
-    --grid-margins-width: var(--blog-c2-page-margin-sm);
-
-    /* C2's grid widens its margins from 768px; the blog keeps the phone margin below 1024px. */
-    --grid-margin-width: var(--blog-c2-page-margin-sm);
-    --grid-margin-width-target: var(--blog-c2-page-margin-sm);
-  }
-
-  main .blog-related-content-c2 .consonant-Wrapper-inner.consonant-Wrapper-inner {
-    width: 100%;
-    margin: 0;
-  }
+main .blog-related-content-c2 .consonant-Wrapper-inner.consonant-Wrapper-inner {
+  width: 100%;
+  margin: 0;
 }
 
 main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo):has(> :not(.metadata, .section-metadata, .card-metadata)):not(:has(~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.metadata, .section-metadata, .card-metadata))) {
@@ -402,14 +416,16 @@ main > .blog-article-section.blog-article-section {
   --blog-c2-side-navigation-list-chrome: calc(2 * var(--blog-c2-jump-box-padding) + 2 * var(--s2a-border-width-sm));
 }
 
-/* Below 1024px the jump box sits a page margin in from the screen's edges. */
-@media (width < 1024px) {
-  main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > nav:not(.is-floating) {
-    padding-inline: var(--grid-margin-width);
-  }
+/* On phones the jump box sits a page margin in from the screen's edges. */
+main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > nav:not(.is-floating) {
+  padding-inline: var(--grid-margin-width);
 }
 
 @media (width >= 1024px) {
+  main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > nav:not(.is-floating) {
+    padding-inline: 0;
+  }
+
   main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > p {
     margin-block-end: var(--s2a-spacing-md);
   }
@@ -607,7 +623,8 @@ main .quote .quote-frame {
 }
 
 main .quote .quote-copy {
-  max-width: none;
+  /* On phones the quote stops at the article text's width, as the text does. */
+  max-inline-size: var(--blog-c2-text-width);
   color: var(--s2a-color-content-default);
   font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
@@ -618,10 +635,9 @@ main .quote .quote-copy {
   text-align: start;
 }
 
-/* Below 1024px the quote stops at the article text's width, as the text does. */
-@media (width < 1024px) {
+@media (width >= 1024px) {
   main .quote .quote-copy {
-    max-inline-size: var(--blog-c2-text-width);
+    max-inline-size: none;
   }
 }
 
@@ -901,7 +917,11 @@ main .faq.dark {
   border-block-end-color: var(--s2a-color-transparent-white-12);
 }
 
+/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon,
+   and stops at the block's own 548px (faq.css) once that column is wider. From 1024px it takes
+   the block's 548px alone. */
 main .faq-item > .faq-panel {
+  max-inline-size: min(calc(548 / 16 * 1rem), calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm)));
   color: var(--s2a-color-content-default);
 }
 
@@ -931,11 +951,9 @@ main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer
   text-align: start;
 }
 
-/* On phones the answer keeps to the question's column, clear of the trigger's gap and 12px icon,
-   and stops at the block's own 548px (faq.css) once that column is wider. */
-@media (width < 1024px) {
+@media (width >= 1024px) {
   main .faq-item > .faq-panel {
-    max-inline-size: min(calc(548 / 16 * 1rem), calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm)));
+    max-inline-size: calc(548 / 16 * 1rem);
   }
 }
 
