@@ -1,6 +1,7 @@
 import {
-  createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
-  loadLink, loadTemplate, MILO_EVENTS, VIEWPORT_KEYWORDS,
+  createTag, getConfig, getFederatedContentRoot, getKnownBlocks, getMetadata,
+  getParallelSectionCount, getViewportContent, loadBlock, loadTemplate, MILO_EVENTS,
+  preloadBlockResources, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './blog-share.js';
@@ -64,17 +65,32 @@ function getSchemaUrl(value, doc = document, base = window.location.href) {
   return url.href;
 }
 
+// A profile's background: one colour or a two-colour gradient, e.g. "#fff" or "#fff, #000".
+const BACKGROUND_ROW = /^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/;
+
+const isBackgroundRow = (row) => BACKGROUND_ROW.test(row.textContent.trim());
+const hasSocialLink = (row) => [...row.querySelectorAll('a')]
+  .some((link) => resolveSocialPlatform(link.href));
+
+// A blog-author profile's rows, photo and background left out: name, title and bio, then social
+// links, then the company. Without social links, the company is the 6th row, or the 5th once a
+// background row is left out.
+function getProfileRows(author) {
+  const rows = [...author.querySelectorAll(':scope > div > div')]
+    .filter((row) => !row.querySelector('picture, img') && !isBackgroundRow(row));
+  const socialIndex = rows.findIndex(hasSocialLink);
+  if (socialIndex < 0) return { textRows: rows, linkRows: rows, companyRow: rows[5] || rows[4] };
+  return {
+    textRows: rows.slice(0, socialIndex),
+    linkRows: rows.slice(socialIndex),
+    companyRow: rows.slice(socialIndex + 1).at(-1),
+  };
+}
+
 function getPersonSchema(author, pageUrl) {
   if (!pageUrl) return null;
-  const decorated = author.querySelector('.blog-author-name');
-  const rows = [...author.querySelectorAll(':scope > div > div')].filter((row) => (
-    !row.querySelector('picture, img')
-    && !/^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/.test(row.textContent.trim())
-  ));
-  const socialIndex = rows.findIndex((row) => [...row.querySelectorAll('a')]
-    .some((link) => resolveSocialPlatform(link.href)));
-  const textRows = socialIndex < 0 ? rows : rows.slice(0, socialIndex);
-  const name = (decorated || textRows[0])?.textContent.trim();
+  const { textRows: [nameRow, titleRow, ...bioRows], linkRows } = getProfileRows(author);
+  const name = nameRow?.textContent.trim();
   if (!name) {
     logSchemaError(`author profile has no name: ${pageUrl}`);
     return null;
@@ -90,19 +106,15 @@ function getPersonSchema(author, pageUrl) {
     '@id': `${pageUrl}#person`,
     worksFor: { '@type': 'Organization', name: 'Adobe' },
   };
-  const title = (decorated ? author.querySelector('.blog-author-title') : textRows[1])
-    ?.textContent.trim();
+  const title = titleRow?.textContent.trim();
   if (title) schema.jobTitle = title;
-  const description = (decorated ? [...author.querySelectorAll('.blog-author-description')]
-    : textRows.slice(2)).map((row) => row.textContent.trim()).filter(Boolean).join(' ');
+  const description = bioRows.map((row) => row.textContent.trim()).filter(Boolean).join(' ');
   if (description) schema.description = description;
   const image = author.querySelector('picture img, img')?.getAttribute('src');
   const imageUrl = image && httpUrl(image, pageUrl);
   if (imageUrl) schema.image = imageUrl.href;
-  const socialLinks = decorated
-    ? author.querySelectorAll('.blog-author-social a:not([hidden])')
-    : rows.slice(Math.max(socialIndex, 0)).flatMap((row) => [...row.querySelectorAll('a')]);
-  const sameAs = [...new Set([...socialLinks].filter((link) => resolveSocialPlatform(link.href))
+  const sameAs = [...new Set(linkRows.flatMap((row) => [...row.querySelectorAll('a')])
+    .filter((link) => resolveSocialPlatform(link.href))
     .map((link) => link.href))];
   if (sameAs.length) schema.sameAs = sameAs;
   return schema;
@@ -145,16 +157,7 @@ function getProfileData(doc, profileUrl) {
       schema: null,
     };
   }
-  const rows = [...author.querySelectorAll(':scope > div > div')].filter((row) => (
-    !row.querySelector('picture, img')
-    && !/^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/.test(row.textContent.trim())
-  ));
-  const socialIndex = rows.findIndex((row) => [...row.querySelectorAll('a')]
-    .some((link) => resolveSocialPlatform(link.href)));
-  const [nameRow, titleRow] = socialIndex < 0 ? rows : rows.slice(0, socialIndex);
-  const companyRow = socialIndex < 0
-    ? rows[5] || rows[4]
-    : rows.slice(socialIndex + 1).at(-1);
+  const { textRows: [nameRow, titleRow], companyRow } = getProfileRows(author);
   let schema = null;
   if (doc.querySelectorAll('.blog-author').length === 1) {
     schema = getPersonSchema(author, getSchemaUrl(new URL(profileUrl).pathname));
@@ -609,13 +612,6 @@ function decorateProgressBar(el, main) {
   update();
 }
 
-// The same reading as milo's getParallelSectionCount, which utils doesn't export.
-function loadsSectionsInParallel() {
-  const value = new URL(window.location.href).searchParams.get('parallel-sections')
-    ?? getMetadata('parallel-sections');
-  return /^\d+$/.test(value?.trim() ?? '') && Number(value) > 0;
-}
-
 // With parallel sections, milo shows the first sections before it loads the template, whose CSS
 // sets the rail and article widths from 1024px. On those widths, load it now and hide the
 // sections after the header until it lands (blog-header-c2.css), so the header shows at once
@@ -623,7 +619,7 @@ function loadsSectionsInParallel() {
 // first paint. loadTemplate settles even when a file fails, so the article always shows. Milo's
 // own call finds it loaded.
 function holdsArticleForTemplate() {
-  return loadsSectionsInParallel() && window.matchMedia('(width >= 1024px)').matches;
+  return getParallelSectionCount() > 0 && window.matchMedia('(width >= 1024px)').matches;
 }
 
 function holdArticleForTemplate(main) {
@@ -631,44 +627,24 @@ function holdArticleForTemplate(main) {
   loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
 }
 
-// The blocks blog articles put in the sections down to the AI summary, and the milo folder each
-// loads from: libs/c2 for C2's blocks, libs/forge for Forge's. Any other block there loads with its
-// section as before, so a block from the site's own code never gets a preload at an address that
-// doesn't exist.
-const ARTICLE_START_BLOCKS = new Map([
-  ['card-metadata', 'c2'], ['comparison-table-c2', 'c2'], ['faq', 'c2'], ['figure-c2', 'c2'],
-  ['martech-metadata', 'c2'], ['quote', 'c2'], ['rich-content', 'c2'],
-  ['blog-ai-summary', 'forge'], ['blog-related-content-c2', 'forge'],
-  ['blog-side-navigation-c2', 'forge'],
-]);
-
-// Milo shows one section at a time and the AI summary sits a section or two under the header, so
-// its blocks only start loading once the sections above it have shown. On phones the summary is
-// often the biggest text on the first screen (the LCP), so fetch those blocks' files while the
-// header loads. These are the URLs milo's getBlockData builds for C2 and Forge blocks, so milo's
-// own loads reuse them, and loadLink skips any milo already preloads for parallel sections.
+// Milo loads one section at a time, so the AI summary's blocks (often the phone LCP) would wait
+// for the sections above it. Preload them while the header loads: only blocks milo knows, as
+// milo's preloadLcpCodeFiles does.
 function preloadArticleStart(sections) {
   const end = sections.slice(0, 2)
     .findIndex((section) => section.querySelector(':scope > .blog-ai-summary'));
   if (end < 0) return;
-  const { miloLibs, codeRoot, mep } = getConfig();
-  const blocks = ':scope > div[class]:not(.content, .hide-block)';
-  const names = new Set(sections.slice(0, end + 1)
-    .flatMap((section) => [...section.querySelectorAll(blocks)])
-    .map((block) => block.classList[0])
-    .filter((name) => ARTICLE_START_BLOCKS.has(name)));
-  names.forEach((name) => {
-    const path = `${mep?.blocks?.[name] ?? `${miloLibs ?? codeRoot}/${ARTICLE_START_BLOCKS.get(name)}/blocks/${name}`}/${name}`;
-    loadLink(`${path}.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
-    loadLink(`${path}.css`, { rel: 'preload', as: 'style' });
-  });
+  const knownBlocks = getKnownBlocks();
+  const blocks = sections.slice(0, end + 1)
+    .flatMap((section) => [...section.querySelectorAll(':scope > div[class]:not(.content)')])
+    .filter((block) => knownBlocks.has(block.classList[0]));
+  preloadBlockResources(blocks, { warmStyles: true });
 }
 
 export default async function init(el) {
   groupHeader(el);
   const main = el.closest('main');
   const readingTime = main ? getReadingTime(main) : 0;
-  window.sessionStorage.setItem('blog-reading-time', readingTime);
 
   const config = getConfig();
 
