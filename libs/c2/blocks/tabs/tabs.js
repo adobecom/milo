@@ -2,7 +2,13 @@
  * tabs - consonant v6
  * https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/Tab_Role
  */
-import { createTag, MILO_EVENTS, getConfig, localizeLinkAsync } from '../../../utils/utils.js';
+import {
+  createTag,
+  MILO_EVENTS,
+  getConfig,
+  localizeLinkAsync,
+  loadSectionsEarly,
+} from '../../../utils/utils.js';
 import { processTrackingLabels } from '../../../martech/attributes.js';
 
 const tabColor = {};
@@ -415,6 +421,13 @@ export async function assignLinkedTabs(linkedTabsList, metaSettings, id, val) {
   }
 }
 
+const isPickedPanel = (el) => {
+  const panel = el?.closest('.tabpanel');
+  if (!panel) return false;
+  return panel !== panel.parentElement.querySelector(':scope > .tabpanel')
+    || isPickedPanel(panel.parentElement);
+};
+
 const init = async (block) => {
   const rootElem = block.closest('.fragment') || document;
   const rows = block.querySelectorAll(':scope > div');
@@ -571,6 +584,10 @@ const init = async (block) => {
   }));
   handleDeferredImages(block);
   initTabs(block, config, rootElem);
+  const openPanel = tabContentContainer.querySelector(':scope > .tabpanel:not([hidden])');
+  if (openPanel && !block.closest('.tabpanel[hidden]') && isPickedPanel(openPanel)) {
+    loadSectionsEarly([...openPanel.querySelectorAll(':scope > .section')]);
+  }
 
   if (tabDropdown) {
     initTabDropdown(tabDropdown);

@@ -713,6 +713,138 @@ describe('Utils', () => {
       await loaded;
       expect(performance.getEntriesByName('Gnav-Start').length).to.equal(1);
     });
+
+    describe('loadSectionsEarly', () => {
+      const rushBlock = (id, rush) => `<div><div class="ps-block" data-id="${id}" data-rush="${rush}"></div></div>`;
+      const nth = (...ns) => ns.map((n) => `main > div:nth-child(${n})`).join(', ');
+      const tabsBlock = (id, tab) => `<div><div class="tabs"><div><div><ul><li>One</li><li>Two</li></ul></div></div>
+        <div><div>id</div><div>${id}</div></div></div>${tab ? `<div class="section-metadata"><div><div>tab</div><div>${tab}</div></div></div>` : ''}</div>`;
+      const tabSection = (id, tab) => `<div><div class="ps-block" data-id="${id}"></div>
+        <div class="section-metadata"><div><div>tab</div><div>${tab}</div></div></div></div>`;
+      const originalUrl = window.location.href;
+      const openTab = (tab) => {
+        const url = new URL(originalUrl);
+        url.searchParams.set('tab', tab);
+        window.history.replaceState(null, '', url);
+      };
+
+      afterEach(() => window.history.replaceState(null, '', originalUrl));
+
+      it('starts the sections a block asks for before their turn and loads each once', async () => {
+        setup(null, [psBlock('a'), rushBlock('b', nth(4)), psBlock('c'), psBlock('d')]);
+        ['b', 'd'].forEach(holdBlock);
+        const loaded = utils.loadArea();
+        await waitFor(() => started().length === 3, 2000, 20);
+        await settle();
+        expect(started()).to.deep.equal(['a', 'b', 'd']);
+        releases.b();
+        releases.d();
+        await loaded;
+        expect(started()).to.deep.equal(['a', 'b', 'd', 'c']);
+      });
+
+      it('skips sections a loader already started', async () => {
+        setup(2, [rushBlock('a', nth(2)), psBlock('b')]);
+        await utils.loadArea();
+        expect(started()).to.deep.equal(['a', 'b']);
+      });
+
+      it('reveals the sections of one request in order', async () => {
+        setup(null, [psBlock('a'), rushBlock('b', nth(3, 4)), psBlock('c'), psBlock('d')]);
+        ['b', 'c', 'd'].forEach(holdBlock);
+        const loaded = utils.loadArea();
+        await waitFor(() => started().length === 4, 2000, 20);
+        releases.d();
+        await waitFor(() => document.querySelector('[data-id="d"]').dataset.blockStatus === 'loaded', 2000, 20);
+        await settle();
+        expect(isHidden('[data-id="d"]')).to.be.true;
+        releases.c();
+        releases.b();
+        await loaded;
+        expect(isHidden('[data-id="d"]')).to.be.false;
+      });
+
+      it('keeps loading later sections when a requested section fails', async () => {
+        setup(null, [psBlock('a'), rushBlock('b', nth(3)), '<div><div class="ps-fail"></div></div>', psBlock('d')]);
+        utils.getConfig().mep = {
+          blocks: new Proxy({}, {
+            get: (target, name) => {
+              if (name === 'ps-fail') throw new Error('boom');
+              return undefined;
+            },
+          }),
+        };
+        const ogLana = window.lana;
+        const lanaLog = sinon.stub();
+        window.lana = { log: lanaLog };
+        const unhandled = sinon.spy();
+        window.addEventListener('unhandledrejection', unhandled);
+        try {
+          await utils.loadArea();
+          await settle();
+          expect(isHidden('[data-id="d"]')).to.be.false;
+          expect(lanaLog.calledWithMatch(/Failed to load section early/)).to.be.true;
+          expect(unhandled.calledWithMatch({ reason: sinon.match.has('message', 'boom') })).to.be.false;
+        } finally {
+          window.lana = ogLana;
+          window.removeEventListener('unhandledrejection', unhandled);
+        }
+      });
+
+      ['', 'c2'].forEach((foundation) => {
+        const tabsSetup = (sections) => {
+          setup(null, sections);
+          if (foundation) document.head.insertAdjacentHTML('beforeend', `<meta name="foundation" content="${foundation}">`);
+        };
+
+        it(`keeps the normal order when the first tab is open (${foundation || 'c1'} tabs)`, async () => {
+          tabsSetup([psBlock('a'), tabsBlock('t'), tabSection('b', 't, 1'), tabSection('c', 't, 2'), tabSection('d', 't, 1')]);
+          holdBlock('b');
+          const loaded = utils.loadArea();
+          await waitFor(() => started().includes('b'), 2000, 20);
+          await settle();
+          expect(started()).to.deep.equal(['a', 'b']);
+          releases.b();
+          await loaded;
+          expect(started()).to.deep.equal(['a', 'b', 'c', 'd']);
+        });
+
+        it(`starts the open tab's sections when another tab is open (${foundation || 'c1'} tabs)`, async () => {
+          openTab('t-2');
+          tabsSetup([psBlock('a'), tabsBlock('t'), tabSection('b', 't, 1'), tabSection('c', 't, 2'), tabSection('d', 't, 2')]);
+          holdBlock('b');
+          const loaded = utils.loadArea();
+          await waitFor(() => started().length === 4, 2000, 20);
+          expect(started()).to.have.members(['a', 'b', 'c', 'd']);
+          releases.b();
+          await loaded;
+          expect(started().length).to.equal(4);
+        });
+
+        it(`starts nested tabs inside the open tab (${foundation || 'c1'} tabs)`, async () => {
+          openTab('t-2');
+          tabsSetup([psBlock('a'), tabsBlock('t'), tabSection('b', 't, 1'), tabsBlock('u', 't, 2'), tabSection('e', 'u, 1')]);
+          holdBlock('b');
+          const loaded = utils.loadArea();
+          await waitFor(() => started().includes('e'), 2000, 20);
+          expect(started()).to.include('b');
+          releases.b();
+          await loaded;
+        });
+
+        it(`does not start sections for tabs inside a hidden tab (${foundation || 'c1'} tabs)`, async () => {
+          tabsSetup([psBlock('a'), tabsBlock('t'), tabsBlock('u', 't, 2'), tabSection('e', 'u, 1'), tabSection('f', 'u, 1')]);
+          holdBlock('e');
+          const loaded = utils.loadArea();
+          await waitFor(() => started().includes('e'), 2000, 20);
+          await settle();
+          expect(started()).to.not.include('f');
+          releases.e();
+          await loaded;
+          expect(started()).to.include('f');
+        });
+      });
+    });
   });
 
   it('renders global navigation when header tag is present', async () => {

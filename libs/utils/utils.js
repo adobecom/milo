@@ -3368,6 +3368,25 @@ async function processSection(section, config, {
   return section.blocks;
 }
 
+const earlyLoads = new WeakMap();
+
+export function loadSectionsEarly(sections) {
+  sections
+    .filter((el) => el.dataset.status === 'pending' && !el.dataset.idx && !earlyLoads.has(el))
+    .slice(0, MAX_PARALLEL_SECTIONS)
+    .forEach((el) => {
+      const idx = [...document.querySelectorAll('main .section')].indexOf(el);
+      const revealAfter = earlyLoads.get(el.previousElementSibling);
+      earlyLoads.set(el, decorateSection(el, idx)
+        .then((section) => processSection(section, getConfig(), { revealAfter }))
+        .catch(async (e) => {
+          window.lana?.log(`Failed to load section early: ${e}`, { tags: 'sections', severity: 'error' });
+          await revealAfter;
+          return [];
+        }));
+    });
+}
+
 function loadLingoIndexes(area = document) {
   const config = getConfig();
   const { locale } = config || {};
@@ -3472,6 +3491,8 @@ export async function loadArea(area = document) {
 
   for (const [idx, htmlSection] of htmlSections.entries()) {
     let sectionBlocks = await parallelSections[idx];
+    if (earlyLoads.has(htmlSection)) sectionBlocks = await earlyLoads.get(htmlSection);
+    earlyLoads.delete(htmlSection);
     if (!sectionBlocks) {
       const section = await decorateSection(htmlSection, idx);
       const isLastSection = section.idx === htmlSections.length - 1;
