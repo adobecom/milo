@@ -406,6 +406,30 @@ describe('Merch Block', () => {
       expect(s.country).to.equal('US');
     });
 
+    [
+      { prefix: '/el', language: 'el', country: 'GR', locale: 'el_GR', market: 'CY' },
+      { prefix: '/zh-hant', language: 'zh', country: 'TW', locale: 'zh_TW', market: 'MO' },
+    ].forEach(({ prefix, language, country, locale, market }) => {
+      it(`should use the commerce language and default market for ${prefix}`, () => {
+        expect(getMiloLocaleSettings({ prefix })).to.deep.equal({ language, country, locale });
+      });
+
+      it(`should preserve the ${prefix} language and locale for expansion markets`, async () => {
+        const previousCountry = sessionStorage.getItem('akamai');
+        const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
+        sessionStorage.setItem('akamai', market);
+        document.head.append(geoDetectionMeta);
+        try {
+          const settings = await getLocaleSettings({ prefix });
+          expect(settings).to.deep.equal({ language, country: market, locale });
+        } finally {
+          if (previousCountry === null) sessionStorage.removeItem('akamai');
+          else sessionStorage.setItem('akamai', previousCountry);
+          geoDetectionMeta.remove();
+        }
+      });
+    });
+
     it('should use geo locale for lang-first sites', async () => {
       sessionStorage.setItem('akamai', 'ES');
       const geoDetectionMeta = document.createElement('meta');
@@ -921,6 +945,28 @@ describe('Merch Block', () => {
       const el = document.createElement('a');
       const params = new URLSearchParams();
       expect(await getCheckoutContext(el, params)).to.be.null;
+    });
+
+    it('keeps Genuine NC params in extraOptions', async () => {
+      const el = document.createElement('a');
+      const params = new URLSearchParams('osi=abc&type=checkoutUrl&closeWindow=1&openBrowser=1&static=0&takeAction=1&exitApp=1');
+      const context = await getCheckoutContext(el, params);
+      expect(JSON.parse(context.extraOptions)).to.deep.equal({ closeWindow: '1', openBrowser: '1', static: '0', takeAction: '1', exitApp: '1' });
+    });
+
+    it('forwards only the authored Genuine NC params', async () => {
+      const el = document.createElement('a');
+      const params = new URLSearchParams('osi=abc&type=checkoutUrl&static=0&exitApp=1');
+      const context = await getCheckoutContext(el, params);
+      expect(JSON.parse(context.extraOptions)).to.deep.equal({ static: '0', exitApp: '1' });
+    });
+
+    it('drops unlisted params and keeps allowed ones', async () => {
+      const el = document.createElement('a');
+      const params = new URLSearchParams('osi=abc&type=checkoutUrl&foo=bar&promoid=test');
+      const extra = JSON.parse((await getCheckoutContext(el, params)).extraOptions);
+      expect(extra.foo).to.be.undefined;
+      expect(extra.promoid).to.equal('test');
     });
   });
 

@@ -274,6 +274,8 @@ describe('Router Marquee', () => {
     expect(source).to.exist;
     expect(source.getAttribute('src')).to.equal('https://www.adobe.com/hero-one.mp4');
     expect(video.getAttribute('poster')).to.equal('https://www.adobe.com/hero-one-poster.jpg');
+    // the poster is mirrored as a background to cover Firefox's poster-to-video gap
+    expect(video.style.backgroundImage).to.equal('url("https://www.adobe.com/hero-one-poster.jpg")');
     // it belongs to the first (active) slide
     expect(video.closest('.rm-slide').classList.contains('is-active')).to.be.true;
   });
@@ -1108,7 +1110,7 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
-  it('fills the viewport while respecting breakpoint minimums and long content', async () => {
+  it('keeps the LCP offset while respecting breakpoint minimums and long content', async () => {
     for (const [width, viewportName, minimumHeight] of [
       [375, 'mobile', 640],
       [1024, 'tablet', 784],
@@ -1125,9 +1127,15 @@ describe('router-marquee approved authoring options', () => {
           });
           const viewport = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"]`);
           expect(viewport.getBoundingClientRect().height, `${width}x${height}`)
-            .to.be.closeTo(Math.max(height, minimumHeight), 1);
+            .to.be.closeTo(Math.max(height - 0.1, minimumHeight), 0.02);
 
           if (height === 1000) {
+            for (let index = 0; index < 2; index += 1) {
+              const background = viewport.querySelector('.rm-slide.is-active .rm-background img');
+              expect(background.getBoundingClientRect().height, `${width}px slide ${index + 1} LCP`)
+                .to.be.closeTo(height - 0.1, 0.02);
+              viewport.querySelector('.rm-arrow-next').click();
+            }
             const body = viewport.querySelector('.rm-slide.is-active .rm-body p');
             body.textContent = 'Long body copy for a localized marquee. '.repeat(300);
             const controls = viewport.querySelector('.rm-controls');
@@ -3147,6 +3155,16 @@ describe('router-marquee promo placeholder slide', () => {
       expect(slides[0].querySelector('video').hasAttribute('poster')).to.be.false;
       expect(slides[1].querySelector('video').hasAttribute('poster')).to.be.true;
     });
+  });
+
+  it('mirrors an existing poster attribute as the video background on load', () => {
+    block = buildBlock(`${slideWithVideo('One')}${slideWithVideo('Two')}`);
+    init(block);
+
+    const video = initializedViewport(block).querySelector('.rm-slide.is-active video');
+    expect(video.dataset.rmPoster).to.be.undefined;
+    expect(video.dataset.loaded).to.equal('true');
+    expect(video.style.backgroundImage).to.include('/media/One.png');
   });
 
   it('keeps analytics slide indexes stable before and after the reveal', () => {
