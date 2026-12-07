@@ -256,7 +256,9 @@
       transform: translateX(-50%);
       list-style: none;
       margin: 0;
-      padding: 0;
+      padding: var(--s2a-spacing-8) var(--s2a-spacing-12);
+      border-radius: var(--s2a-border-radius-round);
+      background: var(--s2a-color-gray-1000);
 
       li.slide-indicator {
         width: var(--s2a-spacing-8);
