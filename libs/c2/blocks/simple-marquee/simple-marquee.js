@@ -29,19 +29,19 @@ function decorateWidget(cell) {
     if (item.matches(`.action-area, ${MAS_CTAS}`)) return;
     stripTypeClasses(item);
     const isPrice = item.matches(`${PRICE}, :has(${PRICE})`);
-    item.classList.add(isPrice ? 'media-marquee-price' : 'media-marquee-widget-text');
+    item.classList.add(isPrice ? 'simple-marquee-price' : 'simple-marquee-widget-text');
   });
-  return createTag('div', { class: 'media-marquee-widget' }, items);
+  return createTag('div', { class: 'simple-marquee-widget' }, items);
 }
 
 function decorateCopy(copy) {
   const headings = copy.querySelectorAll(HEADINGS);
   const [eyebrowHeading, title] = headings.length > 1 ? headings : [null, headings[0]];
   decorateBlockText(copy, { heading: '1', body: 'md', button: 'md' });
-  copy.classList.add('media-marquee-copy');
+  copy.classList.add('simple-marquee-copy');
   if (!title) return;
 
-  title.classList.add('media-marquee-title');
+  title.classList.add('simple-marquee-title');
   const children = [...copy.children];
   const beforeTitle = children.slice(0, children.indexOf(title));
   // Product lockup (icon + name) and the eyebrow above the title both render as eyebrows.
@@ -51,15 +51,15 @@ function decorateCopy(copy) {
 
   children.slice(children.indexOf(title) + 1)
     .filter((child) => !child.classList.contains('action-area'))
-    .forEach((child) => child.classList.add('media-marquee-body'));
+    .forEach((child) => child.classList.add('simple-marquee-body'));
 }
 
 function decorateBackground(block, bg) {
   if (!hasContent(bg)) return null;
-  decorateBlockBg(block, bg, { className: 'media-marquee-background' });
-  if (bg.classList.contains('media-marquee-background')) return bg;
+  decorateBlockBg(block, bg, { className: 'simple-marquee-background' });
+  if (bg.classList.contains('simple-marquee-background')) return bg;
   if (!block.style.background) return null;
-  const colorBg = createTag('div', { class: 'media-marquee-background', style: `background: ${block.style.background}` });
+  const colorBg = createTag('div', { class: 'simple-marquee-background', style: `background: ${block.style.background}` });
   block.style.removeProperty('background');
   return colorBg;
 }
@@ -73,7 +73,7 @@ function decorate(block) {
 
   decorateCopy(copy);
   const widget = widgetCell ? decorateWidget(widgetCell) : null;
-  const foreground = createTag('div', { class: 'media-marquee-foreground container' }, [copy, widget].filter(Boolean));
+  const foreground = createTag('div', { class: 'simple-marquee-foreground container' }, [copy, widget].filter(Boolean));
   const background = decorateBackground(block, bgCell);
   block.replaceChildren(...[background, foreground].filter(Boolean));
   block.querySelectorAll('video:not([controls])').forEach((video) => video.setAttribute('tabindex', '-1'));

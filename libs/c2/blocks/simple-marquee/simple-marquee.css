@@ -1,40 +1,40 @@
-.media-marquee {
-  --media-marquee-heading-length: 24ch;
-  --media-marquee-body-length: 56ch;
-  --media-marquee-cols: 12;
+.simple-marquee {
+  --simple-marquee-heading-length: 24ch;
+  --simple-marquee-body-length: 56ch;
+  --simple-marquee-cols: 12;
   /* stylelint-disable-next-line length-zero-no-unit -- unit needed inside calc() */
-  --media-marquee-header-h: 0px;
+  --simple-marquee-header-h: 0px;
 
   isolation: isolate;
   position: relative;
-  padding-block: calc(var(--media-marquee-header-h) + var(--s2a-section-spacing-xl)) var(--s2a-section-spacing-4xl);
+  padding-block: calc(var(--simple-marquee-header-h) + var(--s2a-section-spacing-xl)) var(--s2a-section-spacing-4xl);
   text-align: center;
 
-  &.heading-length-xxs { --media-marquee-heading-length: 12ch; }
-  &.heading-length-xs { --media-marquee-heading-length: 16ch; }
-  &.heading-length-md { --media-marquee-heading-length: 24ch; }
-  &.heading-length-xl { --media-marquee-heading-length: 32ch; }
-  &.body-length-sm { --media-marquee-body-length: 48ch; }
-  &.body-length-md { --media-marquee-body-length: 56ch; }
-  &.body-length-lg { --media-marquee-body-length: 64ch; }
+  &.heading-length-xxs { --simple-marquee-heading-length: 12ch; }
+  &.heading-length-xs { --simple-marquee-heading-length: 16ch; }
+  &.heading-length-md { --simple-marquee-heading-length: 24ch; }
+  &.heading-length-xl { --simple-marquee-heading-length: 32ch; }
+  &.body-length-sm { --simple-marquee-body-length: 48ch; }
+  &.body-length-md { --simple-marquee-body-length: 56ch; }
+  &.body-length-lg { --simple-marquee-body-length: 64ch; }
 }
 
 /* main is pulled under the global nav; clear it when the marquee leads the page */
-body:has(.global-navigation) main > .section:first-child > .media-marquee:first-child {
-  --media-marquee-header-h: var(--global-height-nav, 80px);
+body:has(.global-navigation) main > .section:first-child > .simple-marquee:first-child {
+  --simple-marquee-header-h: var(--global-height-nav, 80px);
 }
 
-body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:first-child {
-  --media-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--feds-height-breadcrumbs, 33px));
+body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:first-child {
+  --simple-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--feds-height-breadcrumbs, 33px));
 }
 
 @media (width < 1024px) {
-  body:has(header .feds-localnav-bar) main > .section:first-child > .media-marquee:first-child {
-    --media-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--global-height-breadcrumbs, 46px));
+  body:has(header .feds-localnav-bar) main > .section:first-child > .simple-marquee:first-child {
+    --simple-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--global-height-breadcrumbs, 46px));
   }
 }
 
-.media-marquee-background {
+.simple-marquee-background {
   inset: 0;
   position: absolute;
   z-index: -1;
@@ -65,18 +65,18 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
 }
 
 /* Spec container: no max width at any size; only the side margins (24px sm, 8.333% md+) apply. */
-.media-marquee-foreground.container {
+.simple-marquee-foreground.container {
   --grid-content-width: 100%;
 }
 
-.media-marquee-foreground {
+.simple-marquee-foreground {
   align-items: center;
   display: flex;
   flex-direction: column;
   gap: var(--s2a-spacing-lg);
 }
 
-.media-marquee-copy {
+.simple-marquee-copy {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -100,15 +100,15 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   }
 }
 
-.media-marquee-title {
-  max-inline-size: var(--media-marquee-heading-length);
+.simple-marquee-title {
+  max-inline-size: var(--simple-marquee-heading-length);
 }
 
-.media-marquee-body {
-  max-inline-size: var(--media-marquee-body-length);
+.simple-marquee-body {
+  max-inline-size: var(--simple-marquee-body-length);
 }
 
-.media-marquee-widget {
+.simple-marquee-widget {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -123,7 +123,7 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   }
 }
 
-.media-marquee-price {
+.simple-marquee-price {
   color: var(--s2a-color-content-default);
   font-family: var(--heading-font-family);
   font-size: var(--s2a-typography-font-size-heading-5);
@@ -132,7 +132,7 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
   line-height: var(--s2a-typography-line-height-heading-5);
 }
 
-.media-marquee-widget-text {
+.simple-marquee-widget-text {
   color: var(--s2a-color-content-subtle);
   font-size: var(--s2a-typography-font-size-body-md);
   letter-spacing: var(--s2a-typography-letter-spacing-body-md);
@@ -141,7 +141,7 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
 }
 
 @media (width >= 768px) {
-  .media-marquee-background {
+  .simple-marquee-background {
     .mobile-only { display: none; }
     .tablet-only { display: block; }
   }
@@ -150,24 +150,24 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .media-marquee:fi
 /* Content spans all columns below lg; from lg the section grid-width-* sets
    how many of the 12 container columns (8px gutters) the copy spans. */
 @media (width >= 1280px) {
-  .media-marquee-background {
+  .simple-marquee-background {
     .tablet-only:not(.desktop-only) { display: none; }
     .desktop-only { display: block; }
   }
 
-  .section.grid-width-6 .media-marquee,
-  .section.grid-width-8 .media-marquee { --media-marquee-cols: 8; }
-  .section.grid-width-10 .media-marquee { --media-marquee-cols: 10; }
+  .section.grid-width-6 .simple-marquee,
+  .section.grid-width-8 .simple-marquee { --simple-marquee-cols: 8; }
+  .section.grid-width-10 .simple-marquee { --simple-marquee-cols: 10; }
 
-  .media-marquee-copy {
+  .simple-marquee-copy {
     max-inline-size: calc(
-      (100% - 11 * var(--grid-gutter)) * var(--media-marquee-cols) / 12
-      + (var(--media-marquee-cols) - 1) * var(--grid-gutter)
+      (100% - 11 * var(--grid-gutter)) * var(--simple-marquee-cols) / 12
+      + (var(--simple-marquee-cols) - 1) * var(--grid-gutter)
     );
   }
 }
 
 /* The lg spec frame is 1440 wide, so 6 columns starts above it. */
 @media (width > 1440px) {
-  .section.grid-width-6 .media-marquee { --media-marquee-cols: 6; }
+  .section.grid-width-6 .simple-marquee { --simple-marquee-cols: 6; }
 }
