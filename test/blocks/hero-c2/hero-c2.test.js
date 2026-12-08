@@ -208,6 +208,14 @@ describe('hero-c2', () => {
       expect(description.classList.contains('body-lg')).to.be.true;
       expect(description.classList.contains('body-md')).to.be.false;
     });
+
+    it('renders the description at 16px and keeps the short description at 14px', async () => {
+      const SHORT = '<p><mas-field field="shortDescription"></mas-field></p>';
+      const block = await build('merch', row(left(COPY, SHORT + MERCH), ''), row('', IMAGE));
+      const size = (selector) => getComputedStyle(block.querySelector(selector)).fontSize;
+      expect(size('.mas-description')).to.equal('16px');
+      expect(size('.mas-short-description')).to.equal('14px');
+    });
   });
 
   describe('text wrap', () => {
