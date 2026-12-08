@@ -1,11 +1,29 @@
-@import url('../../../styles/iframe.css');
+.milo-iframe {
+  width: 100%;
+  height: 0;
+  position: relative;
+  padding-bottom: 56.25%;
+}
+
+.milo-iframe > iframe {
+  border: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+}
+
+.iframe-calendar {
+  height: 1500px;
+  padding-bottom: 0;
+}
 
 /* Preserve an authored parent height without overriding block sizing variants. */
 :where(.iframe:has(> .milo-iframe)) {
   block-size: inherit;
 }
 
-.iframe .iframe-fallback {
+.iframe-fallback {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -15,6 +33,8 @@
   text-align: center;
 }
 
-body:has(> header.global-navigation) .iframe:where(main > .section:first-child > :first-child) > .iframe-fallback {
+body:has(> header.global-navigation)
+  .iframe:where(main > .section:first-child > :nth-child(1 of :not(.section-background, .background-controls, .section-metadata)))
+  > .iframe-fallback {
   padding-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-lg));
 }
