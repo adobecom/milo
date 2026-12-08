@@ -510,6 +510,19 @@ describe('blog-side-navigation-c2 section list', () => {
       .to.deep.equal(['#new-introduction', '#first-section', '#next-section']);
   });
 
+  it('keeps a wheel in its scrolling list with one listener, however often it inits', async () => {
+    const { block } = buildArticle('<h2>First</h2><h2>Next</h2><h2>Last</h2>');
+    await init(block);
+    await init(block);
+    await init(block);
+    const list = block.querySelector('nav > ul');
+    list.style.cssText = 'display: block; overflow-y: auto; max-block-size: 10px';
+    const wheel = new WheelEvent('wheel', { deltaY: 10, bubbles: true });
+    const stopped = spy(wheel, 'stopPropagation');
+    list.querySelector('a').dispatchEvent(wheel);
+    expect(stopped.callCount).to.equal(1);
+  });
+
   it('scrolls to an encoded translated heading fragment on initial load', async () => {
     mediaStub = stub(window, 'matchMedia').returns({ matches: true });
     window.history.replaceState(null, '', `#${encodeURIComponent('はじめに')}`);

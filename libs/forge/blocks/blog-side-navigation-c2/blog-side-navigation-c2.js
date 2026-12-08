@@ -72,20 +72,18 @@ function getBarHeight(nav) {
 }
 
 // Lenis, milo's smooth scroll on C2 pages, takes every wheel; scrollers in the block keep theirs.
-function keepWheelInScrollers(block) {
-  block.addEventListener('wheel', (event) => {
-    if (event.ctrlKey || !event.deltaY) return;
-    for (let node = event.target; node instanceof Element; node = node.parentElement) {
-      const room = event.deltaY > 0
-        ? node.scrollHeight - node.clientHeight - node.scrollTop >= 1
-        : node.scrollTop >= 1;
-      if (room && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
-        event.stopPropagation();
-        return;
-      }
-      if (node === block) return;
+function keepWheelInScrollers(event) {
+  if (event.ctrlKey || !event.deltaY) return;
+  for (let node = event.target; node instanceof Element; node = node.parentElement) {
+    const room = event.deltaY > 0
+      ? node.scrollHeight - node.clientHeight - node.scrollTop >= 1
+      : node.scrollTop >= 1;
+    if (room && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+      event.stopPropagation();
+      return;
     }
-  }, { passive: true });
+    if (node === event.currentTarget) return;
+  }
 }
 
 // Resolves when the page stops scrolling: true if a person scrolled, tapped or pressed a key.
@@ -672,7 +670,8 @@ export default async function init(el) {
   title.textContent = label;
   const panel = createTag('div', { class: 'blog-side-navigation-panel' }, [createTag('p', null, title), nav]);
   el.replaceChildren(panel);
-  keepWheelInScrollers(el);
+  // One shared handler, so a re-init adds no second listener.
+  el.addEventListener('wheel', keepWheelInScrollers, { passive: true });
   el.hidden = false;
   el.classList.remove('is-pending');
   markArticle(main, articleSections);

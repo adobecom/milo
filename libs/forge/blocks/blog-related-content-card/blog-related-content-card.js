@@ -174,7 +174,6 @@ function decorate(container, root, config, linkedData, label) {
 
   if (!title) {
     if (!authored.link) logError('no title and no link could be resolved');
-    root.classList.add('related-content-card-unresolved');
     return;
   }
 
