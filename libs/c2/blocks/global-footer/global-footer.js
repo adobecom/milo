@@ -413,6 +413,7 @@ class Footer {
     // which have already been created in previous steps
     const tasks = [
       loadBaseStyles,
+      this.decorateDisclosure,
       this.decorateGrid,
       this.decorateProducts,
       this.loadIcons,
@@ -724,6 +725,25 @@ class Footer {
     return this.elements.social;
   };
 
+  decorateDisclosure = () => {
+    this.elements.disclosure = '';
+    const block = this.body.querySelector('.footer-disclosure');
+    if (!block) return this.elements.disclosure;
+
+    this.elements.disclosure = createTag('div', { class: 'feds-footer-disclosure caption' });
+    block.querySelectorAll(':scope > div > div').forEach((cell) => {
+      if (cell.querySelector(':scope > p')) {
+        this.elements.disclosure.append(...cell.childNodes);
+      } else {
+        const paragraph = createTag('p');
+        paragraph.append(...cell.childNodes);
+        this.elements.disclosure.append(paragraph);
+      }
+    });
+    block.remove();
+    return this.elements.disclosure;
+  };
+
   decoratePrivacy = () => {
     this.elements.legal = '';
     // Get the legal links wrapper by looking for the copyright text's parent
@@ -914,6 +934,7 @@ class Footer {
       ${!isEventVersion ? this.elements.social : ''}
       </div>
     </div>`;
+    if (this.elements.disclosure) this.elements.footer.append(this.elements.disclosure);
     const authoredBackround = this.decorateAuthoredBackground();
     if (authoredBackround) {
       const { mobile, tablet, desktop } = authoredBackround;
