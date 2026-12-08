@@ -117,6 +117,31 @@ describe('C2 iframe', () => {
     expect(document.querySelectorAll('iframe')).to.have.lengthOf(1);
   });
 
+  it('preserves the loaded experience when tablet and desktop resolve to the same URL', async () => {
+    const block = makeBlock(
+      viewport('mobile', '<p>View on desktop</p>')
+      + row('tablet-viewport (tablet-active)')
+      + row(`<a href="${experience('shared')}">Tour</a>`)
+      + row('desktop-viewport (desktop-active)') + row(source('shared')),
+    );
+    const loaded = new Promise((resolve) => {
+      block.addEventListener('load', resolve, { capture: true, once: true });
+    });
+    init(block);
+    await loaded;
+    const iframe = block.querySelector('iframe');
+    iframe.contentDocument.querySelector('button').textContent = 'Tour in progress';
+    for (const [width, variant, title] of [
+      [1024, 'tablet-active', 'Interactive experience'],
+      [1440, 'desktop-active', 'shared experience'],
+    ]) {
+      await resize(width, () => block.classList.contains(variant));
+      expect(block.querySelector('iframe')).to.equal(iframe);
+      expect(iframe.title).to.equal(title);
+      expect(iframe.contentDocument.querySelector('button').textContent).to.equal('Tour in progress');
+    }
+  });
+
   it('pads and centers only the fallback while keeping the iframe full width', async () => {
     await loadC2Styles();
     await setViewport({ width: 375, height: 800 });

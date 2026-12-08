@@ -95,6 +95,43 @@ function decorate(block, root) {
   block.replaceChildren(createEmbed(source, root));
 }
 
+function initViewportContent(root) {
+  const content = createTag('div', { class: root.className }, [...root.childNodes]);
+  const viewports = decorateViewportContent(content, (block) => decorate(block, root));
+  if (!viewports.hasViewportVariations) {
+    root.replaceChildren(...content.childNodes);
+    return;
+  }
+
+  const update = () => {
+    root.classList.remove(...viewports.allVariants);
+    root.classList.add(...viewports.allVariants.filter((name) => content.classList.contains(name)));
+    const next = content.querySelector(':scope > .milo-iframe > iframe');
+    const current = root.querySelector(':scope > .milo-iframe > iframe');
+    if (next && current?.src === next.src) {
+      if (next.dataset.authoredTitle) {
+        current.dataset.authoredTitle = next.dataset.authoredTitle;
+        current.title = next.title;
+      } else {
+        delete current.dataset.authoredTitle;
+      }
+      handleLoad({ target: current });
+      return;
+    }
+    // Keep iframe templates detached; the shared helper may swap them freely.
+    const children = [...content.childNodes];
+    root.replaceChildren(...(next ? children.map((node) => node.cloneNode(true)) : children));
+  };
+  update();
+  const options = { childList: true, attributes: true, attributeFilter: ['class'] };
+  const observer = new MutationObserver((_, currentObserver) => {
+    currentObserver.disconnect();
+    update();
+    currentObserver.observe(content, options);
+  });
+  observer.observe(content, options);
+}
+
 export default function init(el) {
   let root = el;
   if (el.matches('a')) {
@@ -103,7 +140,7 @@ export default function init(el) {
     root.append(createEmbed(el, root));
     el.replaceWith(root);
   } else {
-    decorateViewportContent(root, decorate);
+    initViewportContent(root);
   }
   root.addEventListener('load', handleLoad, true);
   // The shared callback is deduplicated across blocks and retains no viewport nodes.
