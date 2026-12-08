@@ -2041,7 +2041,7 @@ describe('blog-header-c2 reading progress', () => {
   const nextFrame = () => new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   });
-  const progress = (bar) => new DOMMatrix(getComputedStyle(bar).transform).a;
+  const progress = (bar) => new DOMMatrix(getComputedStyle(bar, '::before').transform).a;
 
   function mockRect(element, top, bottom) {
     stub(element, 'getBoundingClientRect').callsFake(
@@ -2226,6 +2226,18 @@ describe('blog-header-c2 reading progress', () => {
     window.dispatchEvent(new Event('resize'));
     await nextFrame();
     expect(bar.hidden).to.equal(true);
+  });
+
+  it('keeps the fixed bar transparent and paints the fill on its pseudo-element', async () => {
+    const { block } = buildArticle();
+    await init(block);
+    await scrollTo(1800);
+    const bar = document.querySelector('.blog-progress-bar');
+    const alpha = (color) => (color.match(/rgba?\(([^)]+)\)/)?.[1].split(/[\s,/]+/).filter(Boolean)[3] ?? '1');
+    expect(Number(alpha(getComputedStyle(bar).backgroundColor))).to.be.below(0.1);
+    expect(getComputedStyle(bar).transform).to.equal('none');
+    expect(Number(alpha(getComputedStyle(bar, '::before').backgroundColor))).to.equal(1);
+    expect(progress(bar)).to.equal(1);
   });
 
   it('does not create a bar when no-progress-bar is authored', async () => {

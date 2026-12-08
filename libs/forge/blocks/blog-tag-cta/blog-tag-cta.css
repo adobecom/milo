@@ -50,20 +50,20 @@
     margin: 0;
     list-style: none;
 
-    li {
+    & li {
       max-width: 100%;
       margin: 0;
     }
 
-    a:hover {
+    & a:hover {
       background-color: var(--s2a-color-gray-300);
     }
 
-    a:active {
+    & a:active {
       background-color: var(--s2a-color-gray-400);
     }
 
-    a:focus-visible {
+    & a:focus-visible {
       outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
       outline-offset: var(--s2a-border-width-md);
     }

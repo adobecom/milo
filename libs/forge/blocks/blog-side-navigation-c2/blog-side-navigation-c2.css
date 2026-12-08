@@ -96,12 +96,12 @@ main .blog-side-navigation-c2 {
     -webkit-box-orient: vertical;
   }
 
-  nav > ul > li:has(> .blog-side-navigation-toggle[aria-expanded="false"]) > a > .blog-side-navigation-label {
+  & nav > ul > li:has(> .blog-side-navigation-toggle[aria-expanded="false"]) > a > .blog-side-navigation-label {
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
 
-  nav > ul {
+  & nav > ul {
     margin: 0;
     padding: 0;
     border: 0;
@@ -109,7 +109,7 @@ main .blog-side-navigation-c2 {
     list-style: none;
   }
 
-  nav a {
+  & nav a {
     display: flex;
     align-items: center;
     box-sizing: border-box;
@@ -141,7 +141,7 @@ main .blog-side-navigation-c2 {
     }
   }
 
-  nav li {
+  & nav li {
     margin: 0;
     padding-inline: 0;
   }
@@ -187,7 +187,7 @@ main .blog-side-navigation-c2 .blog-side-navigation-panel > nav.is-floating {
     gap: var(--s2a-spacing-xs);
   }
 
-  a {
+  & a {
     font-size: var(--s2a-font-size-sm);
     line-height: var(--s2a-font-line-height-18);
   }
@@ -406,14 +406,14 @@ main > .blog-divider-frame ~ .blog-article-start:has(> .blog-ai-summary:first-ch
       background: none;
     }
 
-    nav > ul {
+    & nav > ul {
       border: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
       border-radius: var(--s2a-border-radius-sm);
       background: var(--s2a-color-background-default);
       box-shadow: 1px 1px 4px 0 var(--s2a-color-transparent-black-08); /* Figma; no token */
     }
 
-    nav a {
+    & nav a {
       display: block;
       min-block-size: 0;
       font-size: inherit;
