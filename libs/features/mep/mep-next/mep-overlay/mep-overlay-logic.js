@@ -366,7 +366,7 @@ function getTargetIntegration() {
 
 function getLoadTargetFaster() {
   if (!isTargetOn()) return 'n/a';
-  return getMetadata('personalization-v2') ? 'on' : 'off';
+  return getMetadata('personalization-v2') === 'on' ? 'on' : 'off';
 }
 
 function getPromoMetadata() {
