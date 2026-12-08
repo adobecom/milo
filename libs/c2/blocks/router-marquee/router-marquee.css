@@ -145,8 +145,10 @@
   height: auto;
 }
 
-/* The box takes the video's ratio (set from its metadata); fill it with a mismatched poster. */
+/* Reserve Figma's default 16:9 box until the video's own ratio is set from its metadata;
+   fill it with a mismatched poster. */
 .rm-foreground video {
+  aspect-ratio: 16 / 9;
   object-fit: cover;
 }
 
@@ -255,6 +257,7 @@
 :is(.rm-arrow, .rm-card-reset):focus-visible {
   outline: var(--s2a-border-width-2) solid var(--s2a-color-border-knockout);
   outline-offset: var(--s2a-border-width-2);
+  box-shadow: 0 0 0 var(--s2a-border-width-2) var(--s2a-color-border-inverse);
 }
 
 @media (hover: hover) {
@@ -337,10 +340,11 @@
   box-shadow: none;
 }
 
+/* Keyboard focus selects the (white) card, so the dark ring goes inside and the light ring outside. */
 .router-marquee .rm-card:focus-visible {
-  outline: var(--s2a-border-width-2) solid var(--s2a-color-border-knockout);
+  outline: var(--s2a-border-width-2) solid var(--s2a-color-gray-25);
   outline-offset: var(--s2a-border-width-2);
-  box-shadow: 0 0 0 var(--s2a-border-width-4) var(--s2a-color-gray-1000);
+  box-shadow: 0 0 0 var(--s2a-border-width-2) var(--s2a-color-gray-1000);
 }
 
 .rm-card-icon {

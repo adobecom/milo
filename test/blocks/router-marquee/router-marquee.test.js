@@ -3713,6 +3713,7 @@ describe('router-marquee delivered media and explicit text actions', () => {
   });
 
   it('primes every foreground video metadata so a slide arrives at its final size', async () => {
+    const css = await readFile({ path: '../../../libs/c2/blocks/router-marquee/router-marquee.css' });
     const viewport = await mount(
       row(`<p>${picture('first background')}</p>`)
         + row(`<p>${picture('second background')}</p>`)
@@ -3725,14 +3726,16 @@ describe('router-marquee delivered media and explicit text actions', () => {
     expect(far.preload).to.equal('metadata');
     expect(far.dataset.loaded).to.be.undefined;
     expect(far.style.aspectRatio).to.equal('');
-    Object.defineProperty(far, 'videoWidth', { value: 984 });
-    Object.defineProperty(far, 'videoHeight', { value: 1200 });
-    far.dispatchEvent(new Event('loadedmetadata'));
-    expect(far.style.aspectRatio).to.equal('984 / 1200');
     const style = document.createElement('style');
-    style.textContent = await readFile({ path: '../../../libs/c2/blocks/router-marquee/router-marquee.css' });
+    style.textContent = css;
     document.head.append(style);
     try {
+      expect(getComputedStyle(far).aspectRatio).to.equal('16 / 9');
+      Object.defineProperty(far, 'videoWidth', { value: 984 });
+      Object.defineProperty(far, 'videoHeight', { value: 1200 });
+      far.dispatchEvent(new Event('loadedmetadata'));
+      expect(far.style.aspectRatio).to.equal('984 / 1200');
+      expect(getComputedStyle(far).aspectRatio).to.equal('984 / 1200');
       expect(getComputedStyle(far).objectFit).to.equal('cover');
     } finally {
       style.remove();
