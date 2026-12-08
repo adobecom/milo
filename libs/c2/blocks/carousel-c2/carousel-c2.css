@@ -251,9 +251,8 @@
       display: flex;
       gap: var(--carousel-slides-gap);
       position: absolute;
-      left: 50%;
+      inset-inline-start: calc(var(--carousel-hint-slide) + var(--s2a-spacing-64));
       bottom: var(--s2a-spacing-24);
-      transform: translateX(-50%);
       list-style: none;
       margin: 0;
       padding: 0;
@@ -262,7 +261,7 @@
         width: var(--s2a-spacing-8);
         height: var(--s2a-spacing-8);
         border-radius: var(--s2a-border-radius-round);
-        background: var(--s2a-color-gray-500);
+        background: #7b7b7b;
 
         &.active {
           background: var(--s2a-color-gray-25);
@@ -305,6 +304,10 @@
       &:is(.prev, .next) {
         --btn-inset: 40px;
       }
+    }
+
+    ul.indicators-container {
+      inset-inline-start: calc(var(--carousel-hint-slide) + var(--s2a-spacing-80));
     }
   }
 }
