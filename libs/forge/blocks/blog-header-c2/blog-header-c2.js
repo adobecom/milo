@@ -552,7 +552,7 @@ function decorateProgressBar(el, main) {
     if (hidden) return;
     const progress = Math.min(1, Math.max(0, (window.scrollY - start) / distance));
     if (progress !== lastProgress) {
-      bar.style.transform = `scaleX(${progress})`;
+      bar.style.setProperty('--blog-c2-progress', progress);
       lastProgress = progress;
     }
   };

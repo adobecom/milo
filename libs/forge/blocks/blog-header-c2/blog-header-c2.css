@@ -68,14 +68,14 @@
     font-size: var(--s2a-font-size-md);
     line-height: var(--s2a-font-line-height-20);
 
-    p {
+    & p {
       margin-block: 0 var(--s2a-spacing-lg);
       margin-inline: 0;
       font-size: inherit;
       line-height: inherit;
     }
 
-    p:last-child {
+    & p:last-child {
       margin-block-end: 0;
     }
   }
@@ -129,8 +129,8 @@
     overflow: hidden;
     background: var(--s2a-color-gray-100);
 
-    img,
-    picture {
+    & img,
+    & picture {
       display: block;
       width: 100%;
       height: 100%;
@@ -196,7 +196,7 @@
       margin: 0;
     }
 
-    svg {
+    & svg {
       width: 100%;
       height: 100%;
     }
@@ -216,21 +216,29 @@
   }
 }
 
+/* iOS Safari 26 tints its toolbar with the background-color of a fixed element on the screen's
+   edge, so the bar itself stays transparent and the pseudo-element paints the fill. */
 .blog-progress-bar {
   position: fixed;
   inset-block-end: 0;
   inset-inline: 0;
   block-size: var(--s2a-spacing-xs);
-  background: var(--s2a-color-blue-900);
-  transform: scaleX(0);
-  transform-origin: left;
   pointer-events: none;
 
   /* Just under milo's dialogs; the curtain variable exists only once the modal styles load. */
   z-index: calc(var(--modal-z-index-curtain, 101) - 1);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--s2a-color-blue-900);
+    transform: scaleX(var(--blog-c2-progress, 0));
+    transform-origin: left;
+  }
 }
 
-[dir="rtl"] .blog-progress-bar {
+[dir="rtl"] .blog-progress-bar::before {
   transform-origin: right;
 }
 
@@ -301,7 +309,7 @@ main > .section:has(.blog-header-c2) {
   .blog-share-card-title {
     margin: 0;
 
-    strong {
+    & strong {
       font-weight: var(--s2a-font-weight-label);
     }
   }
@@ -320,7 +328,7 @@ main > .section:has(.blog-header-c2) {
     padding: 0;
     list-style: none;
 
-    li {
+    & li {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
@@ -341,7 +349,7 @@ main > .section:has(.blog-header-c2) {
     color: var(--s2a-color-gray-1000);
     cursor: pointer;
 
-    svg {
+    & svg {
       width: 32px; /* Figma; no token */
       height: 32px;
     }
@@ -399,7 +407,7 @@ main > .section:has(.blog-header-c2) {
   box-shadow: 8px 8px 8px var(--s2a-color-transparent-black-08); /* Figma 10% black; no token */
 
   /* Logical insets, so modal.css's physical right yields in both directions. */
-  button.dialog-close {
+  & button.dialog-close {
     box-sizing: border-box;
     inset-block-start: var(--s2a-spacing-xs);
     inset-inline: auto var(--s2a-spacing-xs);

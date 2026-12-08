@@ -33,15 +33,15 @@
   .ai-summary-image {
     display: none;
 
-    p {
+    & p {
       margin: 0;
     }
 
-    picture {
+    & picture {
       display: block;
     }
 
-    img {
+    & img {
       display: block;
       width: 100%;
       height: auto;
