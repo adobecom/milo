@@ -1,7 +1,6 @@
 import {
-  createTag, getConfig, getFederatedContentRoot, getKnownBlocks, getMetadata,
-  getParallelSectionCount, getViewportContent, loadBlock, loadTemplate, MILO_EVENTS,
-  preloadBlockResources, VIEWPORT_KEYWORDS,
+  createTag, getConfig, getFederatedContentRoot, getMetadata, getViewportContent, loadBlock,
+  MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { buildShareButton } from './blog-share.js';
@@ -10,13 +9,7 @@ import {
   readingTimePlaceholder, setPlaceholderText,
 } from './blog-utils.js';
 
-const SOCIAL_PLATFORMS = {
-  'linkedin.com': { name: 'LinkedIn', icon: 'linkedin' },
-  'twitter.com': { name: 'X', icon: 'twitter' },
-  'x.com': { name: 'X', icon: 'twitter' },
-  'facebook.com': { name: 'Facebook', icon: 'facebook' },
-  'instagram.com': { name: 'Instagram', icon: 'instagram' },
-};
+const SOCIAL_HOSTS = ['linkedin.com', 'twitter.com', 'x.com', 'facebook.com', 'instagram.com'];
 
 function logError(message) {
   window.lana?.log(`Blog header: ${message}`, { tags: 'blog-header-c2', errorType: 'e' });
@@ -38,13 +31,11 @@ function httpUrl(value, base) {
   return null;
 }
 
-function resolveSocialPlatform(value) {
+function isSocialLink(value) {
   const url = httpUrl(value);
-  if (!url) return undefined;
-  const domain = Object.keys(SOCIAL_PLATFORMS).find((host) => (
+  return !!url && SOCIAL_HOSTS.some((host) => (
     url.hostname === host || url.hostname.endsWith(`.${host}`)
   ));
-  return SOCIAL_PLATFORMS[domain];
 }
 
 function getSchemaUrl(value, doc = document, base = window.location.href) {
@@ -69,7 +60,7 @@ const BACKGROUND_ROW = /^#[0-9a-fA-F]{3,6}(?:\s*,\s*#[0-9a-fA-F]{3,6})?$/;
 
 const isBackgroundRow = (row) => BACKGROUND_ROW.test(row.textContent.trim());
 const hasSocialLink = (row) => [...row.querySelectorAll('a')]
-  .some((link) => resolveSocialPlatform(link.href));
+  .some((link) => isSocialLink(link.href));
 
 // Profile rows without photo and background: name, title and bio, social links, then company.
 // Without social links the company is the 6th row, or the 5th once a background row is left out.
@@ -112,7 +103,7 @@ function getPersonSchema(author, pageUrl) {
   const imageUrl = image && httpUrl(image, pageUrl);
   if (imageUrl) schema.image = imageUrl.href;
   const sameAs = [...new Set(linkRows.flatMap((row) => [...row.querySelectorAll('a')])
-    .filter((link) => resolveSocialPlatform(link.href))
+    .filter((link) => isSocialLink(link.href))
     .map((link) => link.href))];
   if (sameAs.length) schema.sameAs = sameAs;
   return schema;
@@ -596,32 +587,6 @@ function decorateProgressBar(el, main) {
   update();
 }
 
-// With parallel sections, milo shows sections before it loads the template, whose CSS sets the
-// rail and article widths from 1024px. There the template loads now and the article waits for it
-// (blog-header-c2.css), so it never moves. loadTemplate settles even when a file fails, and
-// milo's own call finds it loaded.
-function holdsArticleForTemplate() {
-  return getParallelSectionCount() > 0 && window.matchMedia('(width >= 1024px)').matches;
-}
-
-function holdArticleForTemplate(main) {
-  main.classList.add('blog-template-pending');
-  loadTemplate().finally(() => main.classList.remove('blog-template-pending'));
-}
-
-// The AI summary's blocks (often the phone LCP) would wait for the sections above them, so they
-// preload while the header loads: only blocks milo knows, as milo's preloadLcpCodeFiles does.
-function preloadArticleStart(sections) {
-  const end = sections.slice(0, 2)
-    .findIndex((section) => section.querySelector(':scope > .blog-ai-summary'));
-  if (end < 0) return;
-  const knownBlocks = getKnownBlocks();
-  const blocks = sections.slice(0, end + 1)
-    .flatMap((section) => [...section.querySelectorAll(':scope > div[class]:not(.content)')])
-    .filter((block) => knownBlocks.has(block.classList[0]));
-  preloadBlockResources(blocks, { warmStyles: true });
-}
-
 export default async function init(el) {
   groupHeader(el);
   const main = el.closest('main');
@@ -655,10 +620,7 @@ export default async function init(el) {
   };
 
   document.addEventListener(MILO_EVENTS.DEFERRED, loadNavigation, { once: true });
-  const blogSections = getBlogSections(el.closest('.section'));
-  if (blogSections.some((section) => section.dataset.status)) {
-    preloadArticleStart(blogSections);
-    if (main && holdsArticleForTemplate()) holdArticleForTemplate(main);
+  if (getBlogSections(el.closest('.section')).some((section) => section.dataset.status)) {
     // milo reveals the article once this section loads, so wait for the navigation's first pass,
     // which places the article and reserves the jump section.
     await loadNavigation();

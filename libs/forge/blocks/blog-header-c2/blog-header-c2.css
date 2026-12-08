@@ -586,8 +586,3 @@ main > .section:has(.blog-header-c2) {
     }
   }
 }
-
-/* Set by blog-header-c2.js while the template's stylesheet loads, so the article shows in place. */
-main.blog-template-pending > .section:has(.blog-header-c2) ~ .section {
-  display: none;
-}

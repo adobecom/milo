@@ -176,6 +176,7 @@ const C2_BLOCKS = [
   'tour',
   'visually-hidden',
 ];
+const C2_PAGE_BLOCKS = [...C2_BLOCKS, ...FORGE_BLOCKS];
 
 const AUTO_BLOCKS = [
   { adobetv: 'tv.adobe.com' },
@@ -1456,9 +1457,8 @@ export async function loadTemplate() {
   const name = template.toLowerCase().replace(/[^0-9a-z]/gi, '-');
   document.body.classList.add(name);
   const { miloLibs, codeRoot } = getConfig();
-  const isForgeTemplate = FORGE_TEMPLATES.includes(name);
   let base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
-  if (isForgeTemplate) base = `${miloLibs ?? codeRoot}/forge`;
+  if (getMetadata('foundation') === 'c2' && FORGE_TEMPLATES.includes(name)) base = `${miloLibs ?? codeRoot}/forge`;
   const styleLoaded = new Promise((resolve) => {
     loadStyle(`${base}/templates/${name}/${name}.css`, resolve);
   });
@@ -2202,9 +2202,9 @@ async function decorateSection(section, idx) {
   const blocks = section.querySelectorAll(':scope > div[class]:not(.content)');
 
   const { doNotInline } = getConfig();
+  const blocksList = getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS;
   const blockLinks = [...blocks].reduce((blkLinks, block) => {
     const blockName = block.classList[0];
-    const blocksList = getMetadata('foundation') === 'c2' ? [...C2_BLOCKS, ...FORGE_BLOCKS] : C1_BLOCKS;
     links.filter((link) => block.contains(link))
       .forEach((link) => {
         if (link.classList.contains('fragment') && link.href.includes('#_replacecell')) {
@@ -2488,10 +2488,7 @@ function preloadModule(href) {
   loadLink(href, { rel: 'modulepreload', crossorigin: 'anonymous' });
 }
 
-export const preloadBlockResources = (
-  blocks = [],
-  { warmStyles = false } = {},
-) => blocks.map((block) => {
+const preloadBlockResources = (blocks = [], { warmStyles = false } = {}) => blocks.map((block) => {
   if (block.classList.contains('hide-block')) return null;
   const { blockPath, hasStyles, name } = getBlockData(block);
   if (['marquee', 'hero-marquee'].includes(name)) {
@@ -2526,20 +2523,12 @@ const warmGeoIpSheet = (config, section, isDoc = true) => {
 
 const MAX_PARALLEL_SECTIONS = 5;
 
-export const getParallelSectionCount = () => {
+const getParallelSectionCount = () => {
   const value = (PAGE_URL.searchParams.get('parallel-sections')
     ?? getMetadata('parallel-sections'))?.trim() ?? '';
   if (!/^\d+$/.test(value)) return 0;
   return Math.min(Number(value), MAX_PARALLEL_SECTIONS);
 };
-
-export function getKnownBlocks() {
-  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? [...C2_BLOCKS, ...FORGE_BLOCKS] : C1_BLOCKS);
-  [].concat(getConfig().externalLibs ?? []).forEach((lib) => {
-    if (Array.isArray(lib?.blocks)) lib.blocks.forEach((name) => knownBlocks.add(name));
-  });
-  return knownBlocks;
-}
 
 export function preloadLcpCodeFiles(area = document) {
   if (getMetadata('disable-mep-perf-optimization') === 'on') return;
@@ -2549,7 +2538,7 @@ export function preloadLcpCodeFiles(area = document) {
   const queryAll = (selector) => sections
     .flatMap((section) => [...section.querySelectorAll(selector)]);
   const config = getConfig();
-  const { base, iconsExcludeBlocks, autoBlocks = AUTO_BLOCKS } = config;
+  const { base, iconsExcludeBlocks, autoBlocks = AUTO_BLOCKS, externalLibs } = config;
   const isMediaVideo = (str) => /media_.*\.mp4/.test(str);
   const getAutoNames = (section) => {
     const names = new Set();
@@ -2574,7 +2563,10 @@ export function preloadLcpCodeFiles(area = document) {
   }));
   const autoNames = new Set(sectionData.flatMap((data) => [...data.autoNames]));
   const isCommerceBlock = (name) => /^merch|^mas-/.test(name);
-  const knownBlocks = getKnownBlocks();
+  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS);
+  [].concat(externalLibs ?? []).forEach((lib) => {
+    if (Array.isArray(lib?.blocks)) lib.blocks.forEach((name) => knownBlocks.add(name));
+  });
   const sectionBlockEls = sectionData.flatMap((data) => data.blockEls);
   const blocks = sectionBlockEls
     .filter((el) => knownBlocks.has(el.classList[0]) && !isCommerceBlock(el.classList[0]));
