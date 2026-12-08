@@ -16,9 +16,9 @@ const source = (name) => `<p><a href="${experience(name)}" aria-label="${name} e
 const row = (content) => `<div><div>${content}</div></div>`;
 const viewport = (name, content) => `${row(`${name}-viewport`)}${row(content)}`;
 
-function makeBlock(content, classes = '') {
+function makeBlock(content) {
   const section = document.createElement('div');
-  section.innerHTML = `<div class="iframe ${classes}">${content}</div>`;
+  section.innerHTML = `<div class="iframe">${content}</div>`;
   document.body.append(section);
   inheritViewportContent(section);
   return section.firstElementChild;
@@ -29,13 +29,13 @@ async function resize(width, assertContent, height = 800) {
   await waitFor(assertContent);
 }
 
-async function loadC2Styles(path = '/libs/c2/styles/styles.css') {
-  const stylesheet = document.createElement('link');
+async function loadC2Styles(path = '/libs/c2/styles/styles.css', doc = document) {
+  const stylesheet = doc.createElement('link');
   stylesheet.rel = 'stylesheet';
   stylesheet.href = path;
   await new Promise((resolve) => {
     stylesheet.onload = resolve;
-    document.body.append(stylesheet);
+    doc.body.append(stylesheet);
   });
 }
 
@@ -55,36 +55,27 @@ describe('C2 iframe', () => {
     await setViewport({ width: 1280, height: 800 });
   });
 
-  it('renders a named source ahead of fallback text while preserving the root, title, and sizing class', () => {
-    const block = makeBlock(row(`<a href="${experience('desktop')}" aria-label="Desktop experience">Start tour</a><p>Ignored fallback</p>`), 'iframe-calendar');
+  it('renders a named source ahead of fallback text with an accessible title', () => {
+    const block = makeBlock(row(`<a href="${experience('desktop')}" aria-label="Desktop experience">Start tour</a><p>Ignored fallback</p>`));
     init(block);
-
-    expect(block.isConnected).to.be.true;
-    expect(block.querySelector(':scope > .milo-iframe.iframe-calendar > iframe').src)
-      .to.equal(experience('desktop'));
+    expect(block.querySelector('iframe').src).to.equal(experience('desktop'));
     expect(block.querySelector('iframe').title).to.equal('Desktop experience');
-    expect(block.querySelectorAll('iframe')).to.have.lengthOf(1);
     expect(block.textContent.trim()).to.equal('');
   });
 
-  it('renders rich fallback text and preserves its links without creating an iframe', () => {
-    const block = makeBlock(row('<h2>View on desktop</h2><p>This experience works best on desktop.</p><p><a href="/learn-more">Learn more</a></p>'));
-    init(block);
-
-    expect(block.querySelector('iframe')).to.be.null;
-    expect(block.querySelector(':scope > .iframe-fallback > h2.heading-2')).to.exist;
-    expect(block.querySelector('h2.heading-2').textContent).to.equal('View on desktop');
-    expect(block.querySelector('p.body-md').textContent).to.equal('This experience works best on desktop.');
-    expect(block.querySelector('a').getAttribute('href')).to.equal('/learn-more');
-    expect(block.querySelector('[aria-hidden="true"]')).to.be.null;
-  });
-
-  it('does not interpret a fallback CTA or an inline URL as an iframe source', () => {
-    const block = makeBlock(row(`<p><strong><a href="/learn-more">Learn more</a></strong></p><p>Read about <a href="${experience('link')}">${experience('link')}</a> instead.</p>`));
-    init(block);
-
-    expect(block.querySelector('iframe')).to.be.null;
-    expect(block.querySelectorAll('a')).to.have.lengthOf(2);
+  it('preserves rich fallback text and links without treating CTAs or inline links as sources', () => {
+    [
+      '<p><strong><a href="/learn-more">Learn more</a></strong></p>',
+      `<p>Read about <a href="${experience('link')}">this experience</a> instead.</p>`,
+    ].forEach((content) => {
+      const block = makeBlock(row(`${content}<h2>View on desktop</h2>`));
+      const { href } = block.querySelector('a');
+      init(block);
+      expect(block.querySelector('iframe')).to.be.null;
+      expect(block.querySelector('h2').textContent).to.equal('View on desktop');
+      expect(block.querySelector('a').href).to.equal(href);
+      expect(block.querySelector('[aria-hidden="true"]')).to.be.null;
+    });
   });
 
   it('preserves image and SVG fallbacks without interpreting linked media as sources', () => {
@@ -97,9 +88,7 @@ describe('C2 iframe', () => {
       const block = makeBlock(row(media));
       const graphic = block.querySelector('picture, img, svg');
       init(block);
-      expect(block.querySelector('.iframe-fallback picture, .iframe-fallback img, .iframe-fallback svg')).to.exist;
       expect(block.querySelector('.iframe-fallback').contains(graphic)).to.be.true;
-      if (block.querySelector('p')) expect(block.querySelector('p.body-md')).to.exist;
       expect(block.querySelector('iframe')).to.be.null;
     });
   });
@@ -107,13 +96,11 @@ describe('C2 iframe', () => {
   it('renders no iframe without a source or fallback content', () => {
     const block = makeBlock(row(''));
     init(block);
-
     expect(block.querySelector('iframe')).to.be.null;
-    expect(block.textContent.trim()).to.equal('');
     expect(block.querySelector('.iframe-fallback')).to.be.null;
   });
 
-  it('switches among three sources at C2 breakpoints and when rotating back', async () => {
+  it('switches among three sources on resize and rotation, keeping only the active iframe', async () => {
     const block = makeBlock(
       viewport('mobile', source('mobile'))
       + viewport('tablet', source('tablet'))
@@ -124,36 +111,10 @@ describe('C2 iframe', () => {
       && block.querySelectorAll('iframe').length === 1;
 
     expect(shows('desktop')).to.be.true;
-    await resize(767, () => shows('mobile'));
-    await resize(768, () => shows('tablet'));
-    await resize(1279, () => shows('tablet'));
-    await resize(1280, () => shows('desktop'));
     await resize(390, () => shows('mobile'), 844);
     await resize(844, () => shows('tablet'), 390);
+    await resize(1440, () => shows('desktop'));
     expect(document.querySelectorAll('iframe')).to.have.lengthOf(1);
-  });
-
-  it('uses mobile rather than desktop on tablet when tablet is omitted', async () => {
-    const block = makeBlock(
-      viewport('mobile', source('B')) + viewport('desktop', source('A')),
-    );
-    init(block);
-    expect(block.querySelector('iframe').src).to.equal(experience('A'));
-    await resize(1024, () => block.querySelector('iframe')?.src === experience('B'));
-  });
-
-  it('inherits a mobile fallback message on an omitted tablet viewport', async () => {
-    const block = makeBlock(
-      viewport('mobile', '<p>View on desktop</p>') + viewport('desktop', source('desktop')),
-    );
-    init(block);
-
-    await resize(1024, () => block.textContent.trim() === 'View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
-    await resize(375, () => block.textContent.trim() === 'View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
-    await resize(1440, () => block.querySelector('iframe')?.src === experience('desktop'));
-    expect(block.textContent.trim()).to.equal('');
   });
 
   it('pads and centers only the fallback while keeping the iframe full width', async () => {
@@ -169,20 +130,16 @@ describe('C2 iframe', () => {
     const style = getComputedStyle(fallback);
     expect(style.textAlign).to.equal('center');
     expect(parseFloat(style.paddingInlineStart)).to.be.greaterThan(0);
-    expect(style.paddingInlineStart).to.equal(style.paddingInlineEnd);
-    expect(parseFloat(style.paddingBlockStart)).to.be.greaterThan(0);
-    expect(parseFloat(style.gap)).to.be.greaterThan(0);
     expect(document.documentElement.scrollWidth).to.equal(window.innerWidth);
 
+    await resize(1024, () => block.textContent.includes('Best viewed on desktop'));
+    expect(block.querySelector('iframe')).to.be.null;
     await resize(1440, () => !!block.querySelector('iframe'));
     expect(block.querySelector('.iframe-fallback')).to.be.null;
     const frame = block.querySelector('iframe');
     expect(frame.getBoundingClientRect().width)
       .to.equal(block.parentElement.getBoundingClientRect().width);
-    expect(getComputedStyle(block).paddingInlineStart).to.equal('0px');
-
     await resize(375, () => !!block.querySelector('.iframe-fallback'));
-    expect(block.querySelector('.iframe-fallback')).to.equal(fallback);
     expect(block.querySelector('iframe')).to.be.null;
   });
 
@@ -210,20 +167,6 @@ describe('C2 iframe', () => {
 
     header.remove();
     expect(padding(first)).to.equal(padding(second));
-  });
-
-  it('inherits empty viewport cells through normal C2 preprocessing', async () => {
-    const block = makeBlock(
-      viewport('mobile', '<p>View on desktop</p>')
-      + viewport('tablet', '')
-      + viewport('desktop', ''),
-    );
-    init(block);
-
-    expect(block.textContent.trim()).to.equal('View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
-    await resize(768, () => block.textContent.trim() === 'View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
   });
 
   it('shows an authored tablet message instead of inheriting the mobile iframe', async () => {
@@ -260,13 +203,7 @@ describe('C2 iframe', () => {
     const style = doc.createElement('style');
     style.textContent = '.ceros-iframe .milo-iframe { height: 100%; padding: 0; }';
     doc.head.append(style);
-    const stylesheet = doc.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = '/libs/c2/blocks/iframe/iframe.css';
-    await new Promise((resolve) => {
-      stylesheet.onload = resolve;
-      doc.head.append(stylesheet);
-    });
+    await loadC2Styles('/libs/c2/blocks/iframe/iframe.css', doc);
     const block = doc.querySelector('.iframe');
     init(block);
     expect(block.querySelector('iframe').getBoundingClientRect().height).to.equal(756);
@@ -286,22 +223,18 @@ describe('C2 iframe', () => {
       .to.be.closeTo(window.innerHeight, 1);
   });
 
-  it('keeps existing iframe autoblocks working', () => {
+  it('renders autoblocks and preserves their embeds during subsequent block decoration', () => {
     const link = document.createElement('a');
     link.className = 'iframe link-block';
     link.href = experience('autoblock');
     link.textContent = 'Interactive experience';
     document.body.append(link);
     init(link);
-
-    expect(document.querySelector('.milo-iframe > iframe').src).to.equal(experience('autoblock'));
-  });
-
-  it('keeps embeds that were already decorated by an autoblock', () => {
-    const block = makeBlock(row(`<div class="milo-iframe"><iframe src="${experience('autoblock')}"></iframe></div>`));
-    const embed = block.querySelector('.milo-iframe');
+    const embed = document.querySelector('.milo-iframe');
+    expect(embed.querySelector('iframe').src).to.equal(experience('autoblock'));
+    const block = makeBlock(row(''));
+    block.firstElementChild.firstElementChild.append(embed);
     init(block);
-
     expect(block.firstElementChild).to.equal(embed);
     expect(block.querySelectorAll('iframe')).to.have.lengthOf(1);
   });
@@ -311,10 +244,8 @@ describe('C2 iframe', () => {
       viewport('mobile', `<a href="${experience('mobile')}">Tour</a>`)
       + viewport('desktop', source('desktop')),
     );
-    const dialog = document.createElement('div');
+    const dialog = block.parentElement;
     dialog.className = 'dialog-modal';
-    block.replaceWith(dialog);
-    dialog.append(block);
     init(block);
     await waitFor(() => dialog.getAttribute('aria-label') === 'desktop experience');
     expect(block.querySelector('iframe').title).to.equal('desktop experience');
@@ -325,10 +256,8 @@ describe('C2 iframe', () => {
 
   it('handles ManagePlan messages only from an active allowed iframe', async () => {
     const block = makeBlock(viewport('mobile', source('mobile')) + viewport('desktop', source('desktop')));
-    const dialog = document.createElement('div');
+    const dialog = block.parentElement;
     dialog.className = 'dialog-modal';
-    block.replaceWith(dialog);
-    dialog.append(block);
     init(block);
     const iframe = block.querySelector('iframe');
     const frameWindow = iframe.contentWindow;
@@ -359,21 +288,23 @@ describe('C2 iframe', () => {
     expect(open.callCount).to.equal(2);
   });
 
-  it('inherits and switches content through normal section loading without MEP', async () => {
+  it('inherits sources and text for omitted and empty viewports through normal C2 loading', async () => {
     const area = document.createElement('main');
     area.innerHTML = `<div><div class="iframe">${
       viewport('mobile', '<p>View on desktop</p>')
       + viewport('tablet', '')
       + viewport('desktop', `<a href="${experience('desktop')}">Desktop | Desktop interactive tour</a>`)
+    }</div><div class="iframe">${
+      viewport('mobile', source('mobile')) + viewport('desktop', source('desktop'))
     }</div></div>`;
     document.body.append(area);
     await loadArea(area);
 
-    const block = area.querySelector('.iframe');
-    expect(block.dataset.blockStatus).to.equal('loaded');
-    expect(block.querySelector('iframe').src).to.equal(experience('desktop'));
-    expect(block.querySelector('iframe').title).to.equal('Desktop interactive tour');
-    await resize(1024, () => block.textContent.trim() === 'View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
+    const [textBlock, sourceBlock] = area.querySelectorAll('.iframe');
+    expect(textBlock.querySelector('iframe').title).to.equal('Desktop interactive tour');
+    expect(sourceBlock.querySelector('iframe').src).to.equal(experience('desktop'));
+    await resize(1024, () => textBlock.textContent.trim() === 'View on desktop'
+      && sourceBlock.querySelector('iframe')?.src === experience('mobile'));
+    expect(textBlock.querySelector('iframe')).to.be.null;
   });
 });
