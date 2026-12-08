@@ -100,9 +100,7 @@
   background: currentcolor;
   display: block;
   flex-shrink: 0;
-  mask-image: var(--icon-chevron);
-  mask-position: center;
-  mask-repeat: no-repeat;
+  mask: var(--icon-chevron) center no-repeat;
   transition: transform var(--faq-transition);
 
   .faq-item[open] & {
