@@ -309,7 +309,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
     padding: var(--s2a-spacing-md);
   }
 
-  &.merch-md .split-hero-merch-content :is(.mas-description, .mas-short-description) {
+  &.merch-md .split-hero-merch-content .mas-short-description {
     font-size: var(--s2a-typography-font-size-body-md);
   }
 
@@ -365,7 +365,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
       padding-block-start: var(--s2a-spacing-sm);
     }
 
-    &.legal .split-hero-merch-content :is(.mas-description, .mas-short-description) {
+    &.legal .split-hero-merch-content .mas-short-description {
       font-size: var(--s2a-typography-font-size-body-md);
     }
 
