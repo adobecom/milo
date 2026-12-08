@@ -229,14 +229,14 @@ describe('hero-c2', () => {
     });
 
     it('lets variants override the wrap of the heading and the subcopy', async () => {
-      const block = await build('headline-wrap-pretty subcopy-wrap-balance', row(COPY, ''));
+      const block = await build('heading-wrap-pretty body-wrap-balance', row(COPY, ''));
       expect(getComputedStyle(block.querySelector('h1')).textWrap).to.equal('pretty');
       expect(getComputedStyle(block.querySelector('.hero-c2-header p:not(.eyebrow)')).textWrap).to.equal('balance');
     });
   });
 
   describe('character caps', () => {
-    it('sets the heading and subcopy caps with char variants', async () => {
+    it('sets the heading and subcopy caps with length variants', async () => {
       const caps = async (classes) => {
         const block = await build(classes, row(COPY, ''));
         return [
@@ -245,10 +245,10 @@ describe('hero-c2', () => {
         ];
       };
       const [heading, subcopy] = await caps('');
-      const [tight] = await caps('headline-char-12');
-      const [wide] = await caps('headline-char-32');
-      const [, narrow] = await caps('subcopy-char-48');
-      const [, broad] = await caps('subcopy-char-64');
+      const [tight] = await caps('heading-length-xxs');
+      const [wide] = await caps('heading-length-xl');
+      const [, narrow] = await caps('body-length-sm');
+      const [, broad] = await caps('body-length-lg');
       expect(tight).to.be.below(heading);
       expect(wide).to.be.above(heading);
       expect(narrow).to.be.below(subcopy);

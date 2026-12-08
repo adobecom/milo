@@ -1,12 +1,12 @@
 /* stylelint-disable property-no-unknown, unit-no-unknown */
 
 .hero-c2 {
-  --hero-c2-headline-wrap: balance;
-  --hero-c2-headline-ch: 24ch;
-  --hero-c2-subcopy-ch: 56ch;
+  --hero-c2-heading-wrap: balance;
+  --hero-c2-heading-ch: 24ch;
+  --hero-c2-body-ch: 56ch;
   --hero-c2-media-width: 33%;
   --hero-c2-bleed-width: 1008px;
-  --hero-c2-subcopy-wrap: pretty;
+  --hero-c2-body-wrap: pretty;
   --hero-c2-radius: var(--s2a-border-radius-md);
   --hero-c2-nav-h: var(--c2-global-height-nav, 80px);
   --hero-c2-pad-top: calc(var(--hero-c2-nav-h) + var(--s2a-spacing-xl));
@@ -43,42 +43,50 @@
     gap: var(--s2a-spacing-xs);
 
     :is(h1, h2, h3, h4, h5, h6) {
-      max-inline-size: var(--hero-c2-headline-ch);
-      text-wrap: var(--hero-c2-headline-wrap);
+      max-inline-size: var(--hero-c2-heading-ch);
+      text-wrap: var(--hero-c2-heading-wrap);
     }
 
     p:not(.eyebrow) {
-      max-inline-size: var(--hero-c2-subcopy-ch);
-      text-wrap: var(--hero-c2-subcopy-wrap);
+      max-inline-size: var(--hero-c2-body-ch);
+      text-wrap: var(--hero-c2-body-wrap);
     }
   }
 
-  &.headline-wrap-pretty {
-    --hero-c2-headline-wrap: pretty;
+  &.heading-wrap-pretty {
+    --hero-c2-heading-wrap: pretty;
   }
 
-  &.subcopy-wrap-balance {
-    --hero-c2-subcopy-wrap: balance;
+  &.body-wrap-balance {
+    --hero-c2-body-wrap: balance;
   }
 
-  &.headline-char-12 {
-    --hero-c2-headline-ch: 12ch;
+  &.heading-length-xxs {
+    --hero-c2-heading-ch: 12ch;
   }
 
-  &.headline-char-16 {
-    --hero-c2-headline-ch: 16ch;
+  &.heading-length-xs {
+    --hero-c2-heading-ch: 16ch;
   }
 
-  &.headline-char-32 {
-    --hero-c2-headline-ch: 32ch;
+  &.heading-length-sm {
+    --hero-c2-heading-ch: 20ch;
   }
 
-  &.subcopy-char-48 {
-    --hero-c2-subcopy-ch: 48ch;
+  &.heading-length-lg {
+    --hero-c2-heading-ch: 28ch;
   }
 
-  &.subcopy-char-64 {
-    --hero-c2-subcopy-ch: 64ch;
+  &.heading-length-xl {
+    --hero-c2-heading-ch: 32ch;
+  }
+
+  &.body-length-sm {
+    --hero-c2-body-ch: 48ch;
+  }
+
+  &.body-length-lg {
+    --hero-c2-body-ch: 64ch;
   }
 
   .hero-c2-media-area {

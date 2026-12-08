@@ -33,8 +33,8 @@ Empty cells render nothing.
   - `media-bg-bleeding-bottom-right`: like `media-bg-bleeding-right`, and also past the bottom of the block.
 - `media-md`, `media-lg`, `media-xl`, `media-full`: the media is 33% (`media-md`, the default, same as no variant), 50%, 75%, or 100% of the media area wide, and at least 250px (never wider than the media area). The media never grows the media area: a media taller than the area scales down to fit it and stays against the edge set by its placement variants.
 - `media-v-start`, `media-v-end`, `media-h-start`, `media-h-end`: place the media at the start or end of the media-bg, vertically or horizontally. Combine one of each for a corner. The media is centered on any axis without a variant.
-- `headline-wrap-balance`, `headline-wrap-pretty`, `subcopy-wrap-balance`, `subcopy-wrap-pretty`: set `text-wrap` on the heading or the subcopy (the paragraphs of the text cell other than the eyebrow). Without them the heading balances and the subcopy is pretty.
-- `headline-char-12`, `headline-char-16`, `headline-char-32`: cap the heading at 12, 16, or 32ch instead of the default 24ch. `subcopy-char-48`, `subcopy-char-64`: cap the subcopy at 48 or 64ch instead of the default 56ch. The cap sits inside the content column, so the text is as wide as the smaller of the two.
+- `heading-wrap-balance`, `heading-wrap-pretty`, `body-wrap-balance`, `body-wrap-pretty`: set `text-wrap` on the heading or the body (the paragraphs of the text cell other than the eyebrow). Without them the heading balances and the body is pretty.
+- `heading-length-xxs`, `-xs`, `-sm`, `-md`, `-lg`, `-xl`: cap the heading at 12, 16, 20, 24 (default), 28, or 32ch. `body-length-sm`, `-md`, `-lg`: cap the body at 48, 56 (default), or 64ch. The cap sits inside the content column, so the text is as wide as the smaller of the two.
 - `glassy`: puts a contained or bleeding media-bg in a translucent, blurred frame with a thin edge, shadow and rounded corners.
 - `merch`, `event`: block-level only. Set them on the block name, not on a viewport marker.
 
