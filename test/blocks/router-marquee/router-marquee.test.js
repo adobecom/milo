@@ -1231,9 +1231,9 @@ describe('router-marquee localized control labels', () => {
     'play-motion': 'Lire',
     'pause-icon': 'Icône Pause',
     'play-icon': 'Icône Lecture',
-    'router-marquee-autoplay-hint': 'La lecture automatique est activée.',
-    'router-marquee-back-to-first': 'Revenir au début',
-    'router-marquee-next-card': 'Carte suivante',
+    'autoplay-screen-reader-hint': 'La lecture automatique est activée.',
+    'back-to-first': 'Revenir au début',
+    'next-card': 'Carte suivante',
   };
   let config;
   let original;
@@ -1271,7 +1271,7 @@ describe('router-marquee localized control labels', () => {
   it('localizes the play/pause, icon alt, screen reader hint and control button labels', async () => {
     const block = await mount();
     const vp = mobileVp(block);
-    await waitFor(() => vp.querySelector('.rm-sr-hint').textContent === localized['router-marquee-autoplay-hint']);
+    await waitFor(() => vp.querySelector('.rm-sr-hint').textContent === localized['autoplay-screen-reader-hint']);
 
     const playPause = vp.querySelector('.rm-pause-play');
     expect(playPause.getAttribute('aria-label')).to.equal('Mettre en pause');
@@ -1288,14 +1288,14 @@ describe('router-marquee localized control labels', () => {
 
   it('keeps the English default when a placeholder is missing from the sheet', async () => {
     // A missing key resolves to the key itself with dashes replaced by spaces.
-    config.placeholders['router-marquee-autoplay-hint'] = 'router marquee autoplay hint';
+    config.placeholders['autoplay-screen-reader-hint'] = 'autoplay screen reader hint';
     try {
       const block = await mount();
       const hint = mobileVp(block).querySelector('.rm-sr-hint');
       await waitFor(() => hint.textContent === 'Autoplay is on. Use the Pause button for a better experience with a screen reader.');
       expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Mettre en pause');
     } finally {
-      config.placeholders['router-marquee-autoplay-hint'] = localized['router-marquee-autoplay-hint'];
+      config.placeholders['autoplay-screen-reader-hint'] = localized['autoplay-screen-reader-hint'];
     }
   });
 });

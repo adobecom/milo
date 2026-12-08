@@ -106,9 +106,9 @@ const LABEL_KEYS = {
   play: 'play-motion',
   pauseIcon: 'pause-icon',
   playIcon: 'play-icon',
-  srHint: 'router-marquee-autoplay-hint',
-  reset: 'router-marquee-back-to-first',
-  next: 'router-marquee-next-card',
+  srHint: 'autoplay-screen-reader-hint',
+  reset: 'back-to-first',
+  next: 'next-card',
 };
 let labels = DEFAULT_LABELS;
 
