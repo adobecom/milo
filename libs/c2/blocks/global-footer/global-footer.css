@@ -946,6 +946,12 @@ span.feds-footer-privacyLink-divider {
   }
 }
 
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .global-footer:not(.mobile):has(.market-selector-c2, .language-selector-c2) .feds-footer-options > .feds-footer-miscLinks-legal {
+    align-items: baseline;
+  }
+}
+
 @media (min-width: 1440px) and (max-width: 1499px) {
   .global-footer:not(.mobile):has(.language-selector-c2) .feds-footer-options {
     grid-template-columns: auto minmax(0, 1fr);
