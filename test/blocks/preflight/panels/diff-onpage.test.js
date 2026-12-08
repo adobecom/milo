@@ -208,8 +208,8 @@ describe('preflight diff-onpage', () => {
     });
 
     afterEach(() => {
+      clearHighlights(root);
       root.remove();
-      document.querySelector('.preflight-diff-highlight-control')?.remove();
       setHighlightsDismissed(false);
       delete window.lana;
       sinon.restore();
@@ -620,7 +620,7 @@ describe('preflight diff-onpage', () => {
     it('rebuilds an identical DOM across repeated Hide/Show of word marks', () => {
       highlightOnPage(changed('Starting at $19.99/mo', preview), root, true);
       const marked = root.innerHTML;
-      const toggle = () => document.querySelector('.preflight-diff-control-hide');
+      const toggle = () => document.querySelector('.preflight-diff-toggle-btn');
       for (let i = 0; i < 5; i += 1) {
         toggle().click();
         expect(root.querySelector('p').innerHTML).to.equal(preview);
@@ -668,29 +668,29 @@ describe('preflight diff-onpage', () => {
     });
 
     afterEach(() => {
+      clearHighlights(root);
       root.remove();
-      document.querySelector('.preflight-diff-highlight-control')?.remove();
       setHighlightsDismissed(false);
       sinon.restore();
     });
 
-    it('injects a toggle control (labelled Hide) when highlights are applied', () => {
+    it('injects a toggle control (labelled Hide) in the unified dock when highlights are applied', () => {
       highlightOnPage(diff, root);
-      const control = document.querySelector('.preflight-diff-highlight-control');
+      const control = document.querySelector('.milo-preflight-overlay.preflight-dock');
       expect(control).to.exist;
-      const toggle = control.querySelector('.preflight-diff-control-hide');
+      const toggle = control.querySelector('.preflight-diff-toggle-btn');
       expect(toggle).to.exist;
       expect(toggle.textContent).to.equal('Hide');
     });
 
     it('does not inject a control when there is nothing to highlight', () => {
       highlightOnPage({ added: [], modified: [] }, root);
-      expect(document.querySelector('.preflight-diff-highlight-control')).to.not.exist;
+      expect(document.querySelector('.milo-preflight-overlay.preflight-dock')).to.not.exist;
     });
 
     it('treats a removed-only diff as nothing to highlight (removed content is not framed on-page)', () => {
       highlightOnPage({ added: [], modified: [], removed: [{ type: 'removed', tag: 'P', path: '/div[1]/p[1]' }] }, root);
-      expect(document.querySelector('.preflight-diff-highlight-control')).to.not.exist;
+      expect(document.querySelector('.milo-preflight-overlay.preflight-dock')).to.not.exist;
       expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
     });
 
@@ -698,16 +698,16 @@ describe('preflight diff-onpage', () => {
       sinon.stub(Storage.prototype, 'setItem').throws(new Error('blocked'));
       expect(() => highlightOnPage(diff, root)).to.not.throw();
       expect(root.querySelector('.preflight-diff-overlay')).to.exist;
-      expect(() => document.querySelector('.preflight-diff-control-hide').click()).to.not.throw();
+      expect(() => document.querySelector('.preflight-diff-toggle-btn').click()).to.not.throw();
       expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
     });
 
     it('clicking Hide clears overlays, keeps the control as a Show toggle, and flips the session flag', () => {
       highlightOnPage(diff, root);
-      document.querySelector('.preflight-diff-control-hide').click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
 
       expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
-      const toggle = document.querySelector('.preflight-diff-highlight-control .preflight-diff-control-hide');
+      const toggle = document.querySelector('.preflight-diff-toggle-btn');
       expect(toggle).to.exist;
       expect(toggle.textContent).to.equal('Show');
       expect(areHighlightsDismissed()).to.equal(true);
@@ -715,42 +715,57 @@ describe('preflight diff-onpage', () => {
 
     it('persists the Hide state to localStorage (carries across pages/tabs until Show)', () => {
       highlightOnPage(diff, root);
-      document.querySelector('.preflight-diff-control-hide').click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
       expect(localStorage.getItem('preflight-diff-hidden')).to.equal('1');
-      document.querySelector('.preflight-diff-control-hide').click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
       expect(localStorage.getItem('preflight-diff-hidden')).to.equal('0');
     });
 
     it('clicking Show re-applies overlays, relabels back to Hide, and clears the session flag', () => {
       highlightOnPage(diff, root);
-      const toggle = document.querySelector('.preflight-diff-control-hide');
-      toggle.click();
-      toggle.click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
 
       expect(root.querySelector('.preflight-diff-overlay.is-added')).to.exist;
-      expect(toggle.textContent).to.equal('Hide');
+      expect(document.querySelector('.preflight-diff-toggle-btn').textContent).to.equal('Hide');
       expect(areHighlightsDismissed()).to.equal(false);
     });
 
     it('clearHighlights removes the injected control', () => {
       highlightOnPage(diff, root);
       clearHighlights(root);
-      expect(document.querySelector('.preflight-diff-highlight-control')).to.not.exist;
+      expect(document.querySelector('.milo-preflight-overlay.preflight-dock')).to.not.exist;
     });
 
     it('flips the label copy to "not highlighted" when hidden and back when shown', () => {
       highlightOnPage(diff, root);
-      const label = document.querySelector('.preflight-diff-highlight-control .preflight-diff-control-label');
-      expect(label).to.exist;
-      expect(label.textContent).to.equal('Unpublished changes highlighted');
-      expect(label.getAttribute('aria-live')).to.equal('polite');
+      const getLabel = () => document.querySelector('.preflight-diff-label');
+      expect(getLabel()).to.exist;
+      expect(getLabel().textContent).to.equal('Unpublished changes highlighted');
+      expect(getLabel().getAttribute('aria-live')).to.equal('polite');
 
-      const toggle = document.querySelector('.preflight-diff-control-hide');
-      toggle.click();
-      expect(label.textContent).to.equal('Unpublished changes not highlighted');
+      document.querySelector('.preflight-diff-toggle-btn').click();
+      expect(getLabel().textContent).to.equal('Unpublished changes not highlighted');
 
-      toggle.click();
-      expect(label.textContent).to.equal('Unpublished changes highlighted');
+      document.querySelector('.preflight-diff-toggle-btn').click();
+      expect(getLabel().textContent).to.equal('Unpublished changes highlighted');
+    });
+
+    it('clicking close clears highlights and removes the banner for this view without permanently banning it', () => {
+      highlightOnPage(diff, root);
+      const closeBtn = document.querySelector('.preflight-dismiss-btn');
+      expect(closeBtn).to.exist;
+      expect(closeBtn.getAttribute('aria-label')).to.equal('Dismiss unpublished changes banner');
+
+      closeBtn.click();
+      expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
+      expect(document.querySelector('.milo-preflight-overlay.preflight-dock')).to.not.exist;
+      expect(areHighlightsDismissed()).to.equal(false);
+
+      // Re-running on next load still surfaces highlights + toggle (MWPW-199318 FA #2).
+      highlightOnPage(diff, root);
+      expect(document.querySelector('.milo-preflight-overlay.preflight-dock')).to.exist;
+      expect(root.querySelector('.preflight-diff-overlay')).to.exist;
     });
   });
 
@@ -778,7 +793,7 @@ describe('preflight diff-onpage', () => {
       setHighlightsDismissed(true);
       highlightOnPage(diff, root);
       expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
-      const toggle = document.querySelector('.preflight-diff-control-hide');
+      const toggle = document.querySelector('.preflight-diff-toggle-btn');
       expect(toggle).to.exist;
       expect(toggle.textContent).to.equal('Show');
     });
@@ -790,10 +805,9 @@ describe('preflight diff-onpage', () => {
 
       expect(root.querySelector('.preflight-diff-overlay.is-added')).to.exist;
       expect(localStorage.getItem('preflight-diff-hidden')).to.equal('1');
-      const toggle = document.querySelector('.preflight-diff-control-hide');
-      toggle.click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
       expect(root.querySelector('.preflight-diff-overlay')).to.not.exist;
-      toggle.click();
+      document.querySelector('.preflight-diff-toggle-btn').click();
       expect(root.querySelector('.preflight-diff-overlay.is-added')).to.exist;
       expect(localStorage.getItem('preflight-diff-hidden')).to.equal('1');
       expect(areHighlightsDismissed()).to.equal(true);
