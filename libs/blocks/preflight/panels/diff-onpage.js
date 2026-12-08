@@ -141,6 +141,31 @@ function ensureOverlayHost(el) {
   return el;
 }
 
+function visibleRect(target) {
+  if (window.getComputedStyle(target).visibility === 'hidden') return null;
+  const rect = target.getBoundingClientRect();
+  const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  let escapesStaticParents = window.getComputedStyle(target).position === 'absolute';
+  for (let el = target.parentElement; el && el !== document.body; el = el.parentElement) {
+    const { position, overflowX, overflowY } = window.getComputedStyle(el);
+    if (!(escapesStaticParents && position === 'static')) {
+      const clip = el.getBoundingClientRect();
+      if (overflowX !== 'visible') {
+        box.left = Math.max(box.left, clip.left);
+        box.right = Math.min(box.right, clip.right);
+      }
+      if (overflowY !== 'visible') {
+        box.top = Math.max(box.top, clip.top);
+        box.bottom = Math.min(box.bottom, clip.bottom);
+      }
+      escapesStaticParents = position === 'absolute';
+    }
+  }
+  const { left, top, right, bottom } = box;
+  if (right <= left || bottom <= top) return null;
+  return { left, top, width: right - left, height: bottom - top };
+}
+
 function createOverlayLayer(root) {
   const layer = createTag('span', { class: OVERLAY_LAYER_CLASS });
   const tracked = [];
@@ -150,12 +175,9 @@ function createOverlayLayer(root) {
     rafId = null;
     const origin = layer.getBoundingClientRect();
     tracked.forEach(({ target, overlay }) => {
-      const rect = target.getBoundingClientRect();
-      if (!rect.width || !rect.height) {
-        overlay.hidden = true;
-        return;
-      }
-      overlay.hidden = false;
+      const rect = visibleRect(target);
+      overlay.hidden = !rect;
+      if (!rect) return;
       overlay.style.left = `${rect.left - origin.left}px`;
       overlay.style.top = `${rect.top - origin.top}px`;
       overlay.style.width = `${rect.width}px`;
@@ -182,9 +204,9 @@ function createOverlayLayer(root) {
   });
 
   return {
-    add(target, overlay, srLabel) {
+    add(target, overlay) {
       overlay.classList.add(ANCHORED_OVERLAY_CLASS);
-      layer.append(overlay, srLabel);
+      layer.append(overlay);
       tracked.push({ target, overlay });
       observer?.observe(target);
       if (target.tagName === 'IMG' && !target.complete) {
@@ -220,6 +242,7 @@ function wordSpots(el) {
       });
       return;
     }
+    if (node.classList?.contains(SR_ONLY_CLASS)) return;
     const inline = INLINE_TAGS.has(node.tagName);
     if (!inline) current = null;
     node.childNodes.forEach(walk);
@@ -317,9 +340,9 @@ export const setHighlightsDismissed = (value) => {
   try { localStorage.setItem(DISMISS_KEY, value ? '1' : '0'); } catch { /* storage may be blocked */ }
 };
 
-function showHighlightControl(root, applyOverlays, forceHighlights) {
+function showHighlightControl(root, applyOverlays, forceHighlights, initiallyDismissed) {
   document.querySelector(`.${CONTROL_CLASS}`)?.remove();
-  let dismissed = !forceHighlights && areHighlightsDismissed();
+  let dismissed = initiallyDismissed;
   const labelText = dismissed ? CONTROL_LABEL_OFF : CONTROL_LABEL_ON;
   const toggleText = dismissed ? 'Show' : 'Hide';
   const label = createTag('span', { class: 'preflight-diff-control-label', 'aria-live': 'polite' }, labelText);
@@ -329,6 +352,7 @@ function showHighlightControl(root, applyOverlays, forceHighlights) {
     { class: CONTROL_CLASS, role: 'region', 'aria-label': 'Unpublished content highlights' },
     [label, toggle],
   );
+  control.dataset.dismissed = dismissed;
   toggle.addEventListener('click', () => {
     if (dismissed) {
       applyOverlays();
@@ -340,12 +364,14 @@ function showHighlightControl(root, applyOverlays, forceHighlights) {
       label.textContent = CONTROL_LABEL_OFF;
     }
     dismissed = !dismissed;
+    control.dataset.dismissed = dismissed;
     if (!forceHighlights) setHighlightsDismissed(dismissed);
   });
   document.body.append(control);
 }
 
 export function highlightOnPage(diff, root, forceHighlights) {
+  const hiddenByUser = document.querySelector(`.${CONTROL_CLASS}`)?.dataset.dismissed === 'true';
   clearHighlights(root);
 
   const applyOverlays = () => {
@@ -392,7 +418,8 @@ export function highlightOnPage(diff, root, forceHighlights) {
       const srLabel = createTag('span', { class: `sr-only ${SR_ONLY_CLASS}` }, SR_LABEL[modifierClass]);
       if (usesAnchoredOverlay(el)) {
         if (!layer) layer = createOverlayLayer(root);
-        layer.add(measureTarget(el), overlay, srLabel);
+        layer.add(measureTarget(el), overlay);
+        frameKey(el).after(srLabel);
       } else {
         ensureOverlayHost(el).append(overlay, srLabel);
       }
@@ -401,8 +428,9 @@ export function highlightOnPage(diff, root, forceHighlights) {
   };
 
   if (diff?.added?.length || diff?.modified?.length) {
-    if (forceHighlights || !areHighlightsDismissed()) applyOverlays();
-    showHighlightControl(root, applyOverlays, forceHighlights);
+    const dismissed = forceHighlights ? hiddenByUser : areHighlightsDismissed();
+    if (!dismissed) applyOverlays();
+    showHighlightControl(root, applyOverlays, forceHighlights, dismissed);
   }
 
   return function cleanup() {

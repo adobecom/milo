@@ -482,6 +482,72 @@ describe('preflight diff-onpage', () => {
       expect(overlay.getBoundingClientRect().height).to.be.closeTo(50, 1);
     });
 
+    it('does not frame an image that sits outside its overflow-hidden parent (carousel slide)', () => {
+      root.innerHTML = '<div><div style="overflow: hidden; width: 200px; height: 50px;"><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" style="display: block; margin-left: 600px; width: 100px; height: 50px;" alt=""></div></div>';
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      expect(root.querySelector('.preflight-diff-overlay').hidden).to.equal(true);
+    });
+
+    it('does not frame an image inside a visibility-hidden parent (hidden tab)', () => {
+      root.innerHTML = '<div><div style="visibility: hidden;"><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" style="display: block; width: 100px; height: 50px;" alt=""></div></div>';
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      expect(root.querySelector('.preflight-diff-overlay').hidden).to.equal(true);
+    });
+
+    it('cuts the frame of a partly clipped image at the clipping parent', () => {
+      root.innerHTML = '<div><div style="overflow: hidden; width: 60px; height: 50px;"><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" style="display: block; width: 100px; height: 50px;" alt=""></div></div>';
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      const overlay = root.querySelector('.preflight-diff-overlay');
+      expect(overlay.hidden).to.equal(false);
+      expect(overlay.getBoundingClientRect().width).to.be.closeTo(60, 1);
+    });
+
+    it('still frames an absolutely positioned image that a static overflow-hidden parent cannot clip', () => {
+      root.innerHTML = '<div style="position: relative; height: 80px;"><div style="overflow: hidden; width: 20px; height: 20px;"><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" style="position: absolute; top: 0; left: 0; width: 100px; height: 50px;" alt=""></div></div>';
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      const overlay = root.querySelector('.preflight-diff-overlay');
+      expect(overlay.hidden).to.equal(false);
+      expect(overlay.getBoundingClientRect().width).to.be.closeTo(100, 1);
+    });
+
+    it('keeps the word marks of a changed paragraph that also holds a framed image', () => {
+      root.innerHTML = '<div><p>Hello big world <img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" width="20" height="10" alt=""></p></div>';
+      const source = (html) => Object.assign(document.createElement('p'), { innerHTML: html });
+      const diff = {
+        added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/p[1]/img[1]' }],
+        modified: [{
+          type: 'modified', kind: 'leaf', tag: 'P', path: '/div[1]/p[1]', liveEl: source('Hello world'), previewEl: source('Hello big world'),
+        }],
+      };
+
+      highlightOnPage(diff, root);
+
+      expect(root.querySelectorAll('p ins.preflight-diff-ins').length).to.equal(1);
+    });
+
+    it('puts the screen-reader label next to a framed image, not at the end of main', () => {
+      root.innerHTML = '<div><p>Before</p><img src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 50%22/>" width="100" height="50" alt=""><p>After</p></div>';
+      const diff = { added: [{ type: 'added', kind: 'leaf', tag: 'IMG', path: '/div[1]/img[1]' }], modified: [] };
+
+      highlightOnPage(diff, root);
+
+      const label = root.querySelector('img + .preflight-diff-sr-only');
+      expect(label.textContent).to.equal('Unpublished — new');
+      expect(root.querySelector('.preflight-diff-overlay-layer .preflight-diff-sr-only')).to.not.exist;
+    });
+
     it('stays visible even when page CSS hides undecorated main > div elements (Milo progressive reveal)', () => {
       const style = document.createElement('style');
       style.textContent = 'main > div:not(.section) { display: none; }';

@@ -178,4 +178,73 @@ describe('preflight auto highlight', () => {
 
     expect(main.querySelector('.preflight-diff-overlay')).to.not.exist;
   });
+
+  it('keeps highlights hidden after the user clicks Hide before dependency results arrive', async () => {
+    let releaseDependencyStatus;
+    const dependencyGate = new Promise((resolve) => { releaseDependencyStatus = resolve; });
+    const liveHtml = '<body><div><p>Old text</p><img src="/icons/new.svg" alt=""></div></body>';
+    sinon.stub(window, 'fetch').callsFake((url) => {
+      const parsed = parseUrl(url);
+      if (parsed.hostname !== 'admin.hlx.page') {
+        const html = parsed.hostname.endsWith('.aem.live') ? liveHtml : PAGE_HTML;
+        return Promise.resolve({ ok: true, text: () => Promise.resolve(html) });
+      }
+      const isDependency = parsed.pathname.endsWith('/new.svg');
+      const live = { lastModified: isDependency ? undefined : LIVE };
+      const json = { preview: { lastModified: PREVIEW }, live };
+      const status = { ok: true, json: () => Promise.resolve(json) };
+      return isDependency ? dependencyGate.then(() => status) : Promise.resolve(status);
+    });
+
+    const run = autoHighlightUnpublished(true);
+    await new Promise((resolve) => {
+      const obs = new MutationObserver(() => {
+        if (main.querySelector('p > .preflight-diff-overlay')) {
+          obs.disconnect();
+          resolve();
+        }
+      });
+      obs.observe(main, { childList: true, subtree: true });
+    });
+    document.querySelector('.preflight-diff-control-hide').click();
+    releaseDependencyStatus();
+    await run;
+
+    expect(main.querySelectorAll('.preflight-diff-overlay').length).to.equal(0);
+    expect(document.querySelector('.preflight-diff-control-hide').textContent).to.equal('Show');
+  });
+
+  it('drops page highlights and skips the dependency paint when popstate fires while dependencies are pending', async () => {
+    let releaseDependencyStatus;
+    const dependencyGate = new Promise((resolve) => { releaseDependencyStatus = resolve; });
+    const liveHtml = '<body><div><p>Old text</p><img src="/icons/new.svg" alt=""></div></body>';
+    sinon.stub(window, 'fetch').callsFake((url) => {
+      const parsed = parseUrl(url);
+      if (parsed.hostname !== 'admin.hlx.page') {
+        const html = parsed.hostname.endsWith('.aem.live') ? liveHtml : PAGE_HTML;
+        return Promise.resolve({ ok: true, text: () => Promise.resolve(html) });
+      }
+      const isDependency = parsed.pathname.endsWith('/new.svg');
+      const live = { lastModified: isDependency ? undefined : LIVE };
+      const json = { preview: { lastModified: PREVIEW }, live };
+      const status = { ok: true, json: () => Promise.resolve(json) };
+      return isDependency ? dependencyGate.then(() => status) : Promise.resolve(status);
+    });
+
+    const run = autoHighlightUnpublished(true);
+    await new Promise((resolve) => {
+      const obs = new MutationObserver(() => {
+        if (main.querySelector('p > .preflight-diff-overlay')) {
+          obs.disconnect();
+          resolve();
+        }
+      });
+      obs.observe(main, { childList: true, subtree: true });
+    });
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    releaseDependencyStatus();
+    await run;
+
+    expect(main.querySelectorAll('.preflight-diff-overlay').length).to.equal(0);
+  });
 });

@@ -11,7 +11,8 @@ function urlOf(el, pageUrl) {
   const raw = el.dataset.path || el.dataset.pdfSrc || el.getAttribute('src') || el.getAttribute('href');
   try {
     const url = new URL(raw, pageUrl);
-    if (url.origin !== pageUrl.origin) return null;
+    const federalFragment = el.dataset.path && isCrossRepo(url.pathname);
+    if (url.origin !== pageUrl.origin && !federalFragment) return null;
     const ext = !el.dataset.path && !el.dataset.pdfSrc && ASSET_EXT[el.tagName];
     if (ext && !ext.test(url.pathname)) return null;
     return url;

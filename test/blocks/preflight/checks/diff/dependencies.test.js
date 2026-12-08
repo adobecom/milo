@@ -100,6 +100,21 @@ describe('preflight dependency changes', () => {
     expect(fetchStub.firstCall.args[0]).to.contain('/status/adobecom/federal/main/federal/promos/sale');
   });
 
+  [
+    'https://main--federal--adobecom.aem.page/federal/promos/sale',
+    'https://www.adobe.com/federal/promos/sale',
+  ].forEach((dataPath) => {
+    it(`checks a cross-repo fragment linked by full URL (${new URL(dataPath).hostname})`, async () => {
+      const fetchStub = stubStatuses({ '/federal/promos/sale': statusOf(NEWER, OLDER) });
+      const root = makeRoot(`<div class="fragment" data-path="${dataPath}"><p>Sale</p></div>`);
+
+      const { modified } = await collectDependencyChanges(root, PAGE_URL);
+
+      expect(modified).to.have.length(1);
+      expect(fetchStub.firstCall.args[0]).to.contain('/status/adobecom/federal/main/federal/promos/sale');
+    });
+  });
+
   it('leaves same-origin fragments to the content diff', async () => {
     const fetchStub = stubStatuses({});
     const root = makeRoot('<div class="fragment" data-path="/fragments/blade"><p>Blade</p></div>');
