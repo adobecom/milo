@@ -451,6 +451,43 @@ describe('router-marquee with MAS fields still loading at decoration', () => {
     expect(card.querySelector('.rm-card-icon').getAttribute('alt')).to.equal('Create at the highest level.');
   });
 
+  it('renders English first, then localizes its UI labels from page placeholders', async () => {
+    block.querySelector('p:has(mas-field[field="callout"])').remove();
+    const config = getConfig();
+    const { placeholders } = config;
+    config.placeholders = {
+      slide: 'Folie',
+      'next-slide': 'Nächste Folie',
+      'back-to-first': 'Zurück zum Anfang',
+      play: 'Abspielen',
+      pause: 'Anhalten',
+    };
+    try {
+      init(block);
+      const vp = mobileVp(block);
+      const card = vp.querySelector('.rm-card');
+      const active = [...block.querySelectorAll('.rm-viewport')]
+        .find((viewport) => viewport.querySelector('.rm-slide[daa-lh]'));
+      const playPause = active.querySelector('.rm-pause-play');
+      expect(card.querySelector('.rm-card-label').textContent).to.equal('Slide 1');
+      expect(playPause.getAttribute('aria-label')).to.equal('Pause');
+
+      await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Folie 1');
+      expect(card.getAttribute('aria-label')).to.equal('Folie 1');
+      expect(playPause.getAttribute('aria-label')).to.equal('Anhalten');
+      block.querySelectorAll('.rm-arrow-next').forEach((arrow) => {
+        expect(arrow.getAttribute('aria-label')).to.equal('Nächste Folie');
+      });
+      block.querySelectorAll('.rm-card-reset').forEach((reset) => {
+        expect(reset.getAttribute('aria-label')).to.equal('Zurück zum Anfang');
+      });
+      playPause.click();
+      expect(playPause.getAttribute('aria-label')).to.equal('Abspielen');
+    } finally {
+      config.placeholders = placeholders;
+    }
+  });
+
   it('takes the card link from a late label link, without nesting it', async () => {
     init(block);
     const card = mobileVp(block).querySelector('.rm-card');
@@ -980,7 +1017,7 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
-  it('keeps an h1, all three CTA types and foreground video while preserving background media', () => {
+  it('keeps the authored heading, all three CTA types and foreground video while preserving background media', () => {
     const load = sinon.stub(HTMLMediaElement.prototype, 'load');
     const play = sinon.stub(HTMLMediaElement.prototype, 'play').resolves();
     const section = document.createElement('div');
@@ -999,7 +1036,7 @@ describe('router-marquee approved authoring options', () => {
 
       viewports(block).forEach((vp) => {
         const slide = vp.querySelector('.rm-slide');
-        expect(slide.querySelector('.rm-title').tagName).to.equal('H1');
+        expect(slide.querySelector('.rm-title').tagName).to.equal('H2');
         expect(slide.querySelectorAll('.rm-ctas > a').length).to.equal(3);
         expect(slide.querySelector('.rm-ctas .rm-cta-text').getAttribute('href')).to.equal('/details');
         expect(slide.querySelector('.rm-foreground video').controls).to.be.false;
@@ -2734,6 +2771,32 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
+  it('keeps all copy as body on heading-less slides', () => {
+    const section = document.createElement('div');
+    section.className = 'section';
+    section.innerHTML = `<div class="router-marquee">
+      <div><div>mobile-viewport</div></div>
+      <div>
+        <div>
+          <p>First paragraph.</p>
+          <p>Second paragraph.</p>
+        </div>
+        <div><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></picture></div>
+      </div>
+    </div>`;
+    document.body.append(section);
+    try {
+      const block = section.querySelector('.router-marquee');
+      init(block);
+      const slide = initializedViewport(block).querySelector('.rm-slide.is-active');
+      expect(slide.querySelector('.rm-eyebrow')).to.not.exist;
+      expect(slide.querySelectorAll('.rm-body p').length).to.equal(2);
+    } finally {
+      section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
+      section.remove();
+    }
+  });
+
   it('fires visible-slide analytics once for slides with and without headings', async () => {
     const frame = await createResponsiveFrame(1280);
     frame.style.position = 'fixed';
@@ -2805,16 +2868,12 @@ describe('router-marquee approved authoring options', () => {
         offsetParent = offsetParent.offsetParent;
       }
       const viewportHeight = window.innerHeight;
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
       const start = Math.max(0, top + section.offsetHeight - viewportHeight);
-      const toRange = (value) => {
-        if (window.CSS.supports('animation-range', '0px 100px')) return `${value}px`;
-        return `${maxScroll ? (Math.min(value, maxScroll) / maxScroll) * 100 : 0}%`;
-      };
-      return [toRange(start), toRange(start + viewportHeight * 0.8)];
+      return [`${start}px`, `${start + viewportHeight * 0.8}px`];
     };
     try {
       init(block);
+      await new Promise((resolve) => { setTimeout(resolve, 80); });
       const [initialStart] = measure();
       expect(section.style.getPropertyValue('--rm-parallax-range-start')).to.equal(initialStart);
 
@@ -2845,7 +2904,6 @@ describe('router-marquee approved authoring options', () => {
       section.classList.add('parallax-move-up-fast');
       window.dispatchEvent(new Event('resize'));
       await new Promise((resolve) => { setTimeout(resolve, 80); });
-      if (!window.CSS.supports('animation-range', '0px 100px')) return;
       const initialStart = px('--rm-parallax-range-start');
       // Even when the page cannot scroll that far yet, the range must not collapse into a jump.
       expect(px('--rm-parallax-range-end') - initialStart)
@@ -2858,6 +2916,24 @@ describe('router-marquee approved authoring options', () => {
     } finally {
       section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
       document.body.style.paddingTop = originalPadding;
+      section.remove();
+    }
+  });
+
+  it('leaves the parallax range to scroll-animations.js without animation-timeline support', async () => {
+    const { supports } = CSS;
+    const stub = sinon.stub(CSS, 'supports')
+      .callsFake((...args) => args[0] !== 'animation-timeline: view()' && supports.apply(CSS, args));
+    const { section, block } = responsiveBlock(document, 2);
+    section.classList.add('parallax-move-up-fast');
+    try {
+      init(block);
+      await new Promise((resolve) => { setTimeout(resolve, 80); });
+      expect(section.style.getPropertyValue('--rm-parallax-range-start')).to.equal('');
+      expect(section.style.getPropertyValue('--rm-parallax-sticky-top')).to.equal('');
+    } finally {
+      stub.restore();
+      section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
       section.remove();
     }
   });
@@ -3463,6 +3539,20 @@ describe('router-marquee delivered media and explicit text actions', () => {
     HTMLMediaElement.prototype.play.resetHistory();
     routerButton.click();
     expect(HTMLMediaElement.prototype.play.calledOn(video)).to.be.true;
+  });
+
+  it('toggles the router control from its state, not its aria-label text', async () => {
+    const viewport = await mount(
+      row(`${posterAnchor}<p>${picture('background')}</p>`)
+        + row(`${posterAnchor}<p>${picture('next background')}</p>`),
+    );
+    const routerButton = viewport.querySelector('.rm-pause-play');
+    const filler = routerButton.querySelector('.offset-filler');
+    routerButton.click();
+    expect(filler.classList.contains('is-playing')).to.be.false;
+    routerButton.setAttribute('aria-label', 'Abspielen');
+    routerButton.click();
+    expect(filler.classList.contains('is-playing')).to.be.true;
   });
 
   it('plays a user-selected slide video unless the router control stopped playback', async () => {

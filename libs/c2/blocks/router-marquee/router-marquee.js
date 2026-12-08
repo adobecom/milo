@@ -9,6 +9,18 @@ import { getMetadata } from '../section-metadata/section-metadata.js';
 let USER_ACTION = false;
 const SLIDE_ANALYTICS = [];
 
+// English renders first; localizeLabels swaps in the page's placeholders per block when present.
+const DEFAULT_LABELS = {
+  slide: 'Slide',
+  'next-slide': 'Next slide',
+  'back-to-first': 'Back to first',
+  play: 'Play',
+  pause: 'Pause',
+};
+const blockLabels = new WeakMap();
+const getLabels = (node) => blockLabels.get(node?.closest('.router-marquee')) ?? DEFAULT_LABELS;
+const slideLabel = (node, index) => `${getLabels(node).slide} ${index + 1}`;
+
 const getViewport = (el) => el.closest('.rm-viewport')?.dataset.viewport;
 const fireAnalytic = (card, index) => {
   if (!card) return;
@@ -70,7 +82,7 @@ const setAnalytics = (slides, cards, container, el) => {
       visible: false,
       label: slide.querySelector('.rm-title')?.textContent.trim()
         || cards.querySelectorAll('.rm-card-label')[index]?.textContent.trim()
-        || `Slide ${index + 1}`,
+        || slideLabel(el, index),
     };
     slide.setAttribute('daa-lh', `b${index + 1}|rm-slide${mepMartech}`);
   });
@@ -81,7 +93,7 @@ const setAnalytics = (slides, cards, container, el) => {
 };
 
 const CHEVRON_SVG = '<svg aria-hidden="true" width="5" height="8" viewBox="0 0 5 8" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const RESET_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none"><g clip-path="url(#clip0_3399_7947)"><rect x="0.333984" y="2" width="1" height="8" rx="0.5" fill="white"/><path d="M7.10412 1.28574C7.36448 1.02559 7.78654 1.02546 8.04682 1.28574C8.30711 1.54602 8.30698 1.96808 8.04682 2.22845L4.94201 5.33327H11.3326C11.7008 5.33327 11.9993 5.63174 11.9993 5.99993C11.9993 6.36812 11.7008 6.6666 11.3326 6.6666H4.94201L8.04682 9.77142C8.30698 10.0318 8.30711 10.4538 8.04682 10.7141C7.78654 10.9744 7.36448 10.9743 7.10412 10.7141L2.86128 6.47129C2.60093 6.21094 2.60093 5.78893 2.86128 5.52858L7.10412 1.28574Z" fill="white"/></g><defs><clipPath id="clip0_3399_7947"><rect width="12" height="12" fill="white"/></clipPath></defs></svg>';
+const RESET_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="0.333984" y="2" width="1" height="8" rx="0.5"/><path d="M7.10412 1.28574C7.36448 1.02559 7.78654 1.02546 8.04682 1.28574C8.30711 1.54602 8.30698 1.96808 8.04682 2.22845L4.94201 5.33327H11.3326C11.7008 5.33327 11.9993 5.63174 11.9993 5.99993C11.9993 6.36812 11.7008 6.6666 11.3326 6.6666H4.94201L8.04682 9.77142C8.30698 10.0318 8.30711 10.4538 8.04682 10.7141C7.78654 10.9744 7.36448 10.9743 7.10412 10.7141L2.86128 6.47129C2.60093 6.21094 2.60093 5.78893 2.86128 5.52858L7.10412 1.28574Z"/></svg>';
 const BREAKPOINTS = ['mobile', 'tablet', 'desktop'];
 const AUTOPLAY_MS = 5000;
 const FIRST_FRAME_FALLBACK_MS = 8000;
@@ -203,14 +215,7 @@ const groupByViewport = (el) => {
 };
 
 const decorateText = (textCol) => {
-  let heading = textCol.querySelector('h1, h2');
-  if (heading && heading.tagName !== 'H1') {
-    const h1 = document.createElement('h1');
-    [...heading.attributes].forEach(({ name, value }) => h1.setAttribute(name, value));
-    h1.replaceChildren(...heading.childNodes);
-    heading.replaceWith(h1);
-    heading = h1;
-  }
+  const heading = textCol.querySelector('h1, h2');
   heading?.classList.add('rm-title');
   const icon = textCol.querySelector('p a[href*=".svg"]');
   const label = textCol.querySelector(':scope > p:has(a[href*=".svg"]) + p');
@@ -218,9 +223,7 @@ const decorateText = (textCol) => {
   const iconParagraph = textCol.querySelector(':scope > p:has(img[src*=".svg"])');
   const labelParagraph = iconParagraph?.nextElementSibling;
   const excludedMetadata = [icon?.closest('p'), label, iconParagraph, labelParagraph, cta];
-  const eyebrow = heading
-    ? heading.previousElementSibling
-    : [...textCol.querySelectorAll(':scope > p')].find((p) => !excludedMetadata.includes(p));
+  const eyebrow = heading?.previousElementSibling;
   if (eyebrow?.matches('p') && !excludedMetadata.includes(eyebrow)) {
     eyebrow.classList.add('rm-eyebrow', 'eyebrow');
   }
@@ -578,7 +581,7 @@ const syncCard = (card, slide, index) => {
   const labelEl = card.querySelector('.rm-card-label');
   if (titleLabelCards.has(card)) {
     labelEl.textContent = slide.querySelector('.rm-title')?.textContent.trim()
-      || `Slide ${index + 1}`;
+      || slideLabel(card, index);
   }
   const labelLink = labelEl.querySelector('a');
   if (labelLink && !card.getAttribute('href')) card.setAttribute('href', labelLink.getAttribute('href'));
@@ -595,7 +598,7 @@ const buildCard = (slide, index) => {
   const label = icon?.nextElementSibling;
   const iconSrc = icon && getFederatedUrl(icon.querySelector('img[src*=".svg"]')?.getAttribute('src'));
   const labelText = (label?.textContent ?? slide.querySelector('.rm-title')?.textContent ?? '').trim()
-    || `Slide ${index + 1}`;
+    || slideLabel(slide, index);
   const href = label?.querySelector('a')?.getAttribute('href') || '';
   const labelField = label?.querySelector('mas-field');
   const pendingLabel = labelField && isPendingField(labelField) ? labelField : null;
@@ -630,7 +633,7 @@ const syncCardAnalytics = (card, slide, index) => {
   const analytics = SLIDE_ANALYTICS[getViewport(slide)]?.[index];
   const label = slide.querySelector('.rm-title')?.textContent.trim()
     || card.querySelector('.rm-card-label')?.textContent.trim()
-    || `Slide ${index + 1}`;
+    || slideLabel(card, index);
   if (!analytics || analytics.label === label) return;
   analytics.label = label;
   card.setAttribute('daa-ll', cardDaaLl(index, label, getConfig()).trim());
@@ -639,7 +642,7 @@ const syncCardAnalytics = (card, slide, index) => {
 const buildReset = () => createTag('button', {
   class: 'rm-card-reset',
   type: 'button',
-  'aria-label': 'Back to first',
+  'aria-label': DEFAULT_LABELS['back-to-first'],
 }, RESET_SVG);
 
 const buildCards = (slides) => {
@@ -663,7 +666,7 @@ const buildPlayPause = () => {
   return createTag('button', {
     class: 'rm-pause-play',
     type: 'button',
-    'aria-label': 'Pause',
+    'aria-label': DEFAULT_LABELS.pause,
   }, createTag('div', { class: 'offset-filler is-playing' }, [
     createTag('img', {
       class: 'accessibility-control pause-icon',
@@ -681,8 +684,28 @@ const buildPlayPause = () => {
 const buildArrow = () => createTag('button', {
   class: 'rm-arrow rm-arrow-next',
   type: 'button',
-  'aria-label': 'Next slide',
+  'aria-label': DEFAULT_LABELS['next-slide'],
 }, RESET_SVG);
+
+// Non-blocking, like comparison-table-c2: a page without the keys keeps the English defaults.
+const localizeLabels = (el, onChange) => import('../../../features/placeholders.js')
+  .then(({ replaceKeyArray }) => replaceKeyArray(Object.keys(DEFAULT_LABELS), getConfig()))
+  .then((values) => {
+    // A missing key comes back as the key itself, with spaces for dashes.
+    const labels = Object.fromEntries(Object.entries(DEFAULT_LABELS).map(([key, fallback], i) => [
+      key, values[i] && values[i] !== key.replaceAll('-', ' ') ? values[i] : fallback,
+    ]));
+    if (Object.keys(labels).every((key) => labels[key] === DEFAULT_LABELS[key])) return;
+    blockLabels.set(el, labels);
+    el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels['back-to-first']));
+    el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels['next-slide']));
+    el.querySelectorAll('.rm-pause-play').forEach((btn) => {
+      const playing = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
+      btn.setAttribute('aria-label', playing ? labels.pause : labels.play);
+    });
+    onChange();
+  })
+  .catch((e) => window.lana?.log(`router-marquee: failed to localize labels: ${e}`, { tags: 'router-marquee', severity: 'info' }));
 
 const animateContentEnter = (content, direction) => {
   if (!content || prefersReducedMotion()) return;
@@ -762,21 +785,17 @@ const getDocumentTop = (el) => {
 };
 
 const updateRouterParallax = (el) => {
+  // Only the @supports (animation-timeline) styles read these vars; scroll-animations.js
+  // handles browsers without it.
+  if (!CSS.supports('animation-timeline: view()')) return;
   const section = el.closest('.section.parallax-move-up-fast');
   if (!section) return;
   const viewportHeight = window.innerHeight;
   const sectionHeight = section.offsetHeight;
   const start = Math.max(0, getDocumentTop(section) + sectionHeight - viewportHeight);
-  const end = start + viewportHeight * 0.8;
-  const toRange = (value) => {
-    if (window.CSS?.supports('animation-range', '0px 100px')) return `${value}px`;
-    // Percentages are relative to the current scroll range, so clamp them to it.
-    const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
-    return `${maxScroll > 0 ? (Math.min(value, maxScroll) / maxScroll) * 100 : 0}%`;
-  };
   section.style.setProperty('--rm-parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);
-  section.style.setProperty('--rm-parallax-range-start', toRange(start));
-  section.style.setProperty('--rm-parallax-range-end', toRange(end));
+  section.style.setProperty('--rm-parallax-range-start', `${start}px`);
+  section.style.setProperty('--rm-parallax-range-end', `${start + viewportHeight * 0.8}px`);
 };
 
 const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true) => {
@@ -851,7 +870,8 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
 
   const setPlayingState = (isPlaying) => {
     filler?.classList.toggle('is-playing', isPlaying);
-    playPauseBtn?.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
+    const labels = getLabels(playPauseBtn);
+    playPauseBtn?.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
     if (srHint) srHint.hidden = !isPlaying;
   };
 
@@ -1091,11 +1111,8 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
 
   playPauseBtn?.addEventListener('click', (e) => {
     e.preventDefault();
-    if (playPauseBtn.getAttribute('aria-label') === 'Play') {
-      resume(true);
-    } else {
-      stopMedia();
-    }
+    if (filler?.classList.contains('is-playing')) stopMedia();
+    else resume(true);
   });
 
   // mobile swipe
@@ -1332,7 +1349,6 @@ export default function init(el) {
   // the incoming one, carrying the outgoing viewport's active slide across so the breakpoints
   // stay in sync instead of each tracking its own index.
   const syncViewportAutoplay = () => {
-    updateRouterParallax(el);
     const activeVp = getActiveViewport();
     if (activeVp === activeVpName) return;
     const outgoing = activeVpName ? controllersByVp.get(activeVpName) : null;
@@ -1393,6 +1409,7 @@ export default function init(el) {
     });
   };
   el.addEventListener('mas:ready', onLateContent);
+  localizeLabels(el, onLateContent);
   retryFailedFields(el);
 
   requestAnimationFrame(updateLayout);
@@ -1401,9 +1418,6 @@ export default function init(el) {
   // video/timer keep running for the whole drag. It no-ops within a breakpoint, so resizes
   // (e.g. the mobile address bar showing/hiding) never restart a paused video.
   window.addEventListener('resize', syncViewportAutoplay);
-  import('../../../utils/action.js').then(({ debounce }) => {
-    window.addEventListener('resize', debounce(updateLayout, 100));
-  }).catch((e) => window.lana?.log(`router-marquee: failed to load debounce: ${e}`, { tags: 'router-marquee', severity: 'info' }));
 
   const nextSection = el.closest('.section')?.nextElementSibling;
   if (nextSection) {

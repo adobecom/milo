@@ -4,6 +4,7 @@
 
   /* C2 ControlButton xl size */
   --rm-control-size: 48px;
+  --rm-icon-size: 20px;
 
   /* Shared C2 .container margins, set to the router-marquee design values */
   --grid-margin-width: var(--s2a-spacing-24);
@@ -28,6 +29,7 @@
   position: relative;
   min-width: 0;
   min-height: max(calc(100vh - var(--rm-lcp-height-offset)), 640px);
+  min-height: max(calc(100svh - var(--rm-lcp-height-offset)), 640px); /* stylelint-disable-line unit-no-unknown */
   overflow: hidden;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(min-content, 1fr) auto;
@@ -68,12 +70,10 @@
 .rm-overlay {
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(108deg, var(--s2a-color-transparent-black-64) 0%, var(--s2a-color-transparent-black-00) 98.86%);
+  background: linear-gradient(var(--rm-overlay-angle, 108deg), var(--s2a-color-transparent-black-64) 0%, var(--s2a-color-transparent-black-00) 98.86%);
 }
 
-[dir="rtl"] .rm-overlay {
-  background: linear-gradient(108deg, var(--s2a-color-transparent-black-72) 45%, var(--s2a-color-transparent-black-00) 98.86%);
-}
+[dir="rtl"] .router-marquee { --rm-overlay-angle: 252deg; }
 
 .rm-background picture {
   display: block;
@@ -123,6 +123,7 @@
   grid-column: span 7;
   min-width: 0;
   min-height: 462px;
+  gap: var(--s2a-spacing-8);
   justify-content: flex-start;
   color: var(--s2a-color-content-knockout);
   width: auto;
@@ -247,7 +248,7 @@
   background: var(--s2a-color-transparent-black-64);
 }
 
-.rm-arrow:focus-visible {
+:is(.rm-arrow, .rm-card-reset):focus-visible {
   outline: var(--s2a-border-width-2) solid var(--s2a-color-border-knockout);
   outline-offset: var(--s2a-border-width-2);
 }
@@ -269,6 +270,7 @@
 .rm-cards {
   display: flex;
   flex: 1 1 auto;
+  gap: var(--s2a-spacing-8);
   min-width: 0;
   width: auto;
   overflow-x: auto;
@@ -286,8 +288,8 @@
 .rm-cards-overflow .rm-cards {
   align-self: stretch;
   width: auto;
-  margin-inline: calc(-1 * var(--rm-controls-pad-start)) calc(-1 * var(--rm-controls-pad-end));
-  padding-inline: var(--rm-controls-pad-start) calc(var(--rm-controls-pad-end) + var(--rm-cards-tail, 0px));
+  margin-inline: calc(-1 * var(--rm-controls-pad-start, 0px)) calc(-1 * var(--rm-controls-pad-end, 0px));
+  padding-inline: var(--rm-controls-pad-start, 0) calc(var(--rm-controls-pad-end, 0px) + var(--rm-cards-tail, 0px));
 }
 
 .rm-cards::-webkit-scrollbar {
@@ -408,6 +410,8 @@
   display: flex;
   justify-content: center;
   align-items: center;
+
+  /* Figma ControlButton 1: 50 × 50 */
   width: 50px;
   height: 50px;
   border-radius: var(--s2a-border-radius-8);
@@ -429,8 +433,8 @@
 }
 
 .rm-pause-play img {
-  width: var(--s2a-spacing-20);
-  height: var(--s2a-spacing-20);
+  width: var(--rm-icon-size);
+  height: var(--rm-icon-size);
 }
 
 .router-marquee.wrap-title-balanced .rm-title,
@@ -441,14 +445,6 @@
 .router-marquee.wrap-title-pretty .rm-title,
 .router-marquee.wrap-body-pretty .rm-body {
   text-wrap: pretty;
-}
-
-.router-marquee.align-center .rm-content-wrapper {
-  align-items: center;
-}
-
-.router-marquee.align-bottom .rm-content-wrapper {
-  align-items: end;
 }
 
 .rm-pause-play .offset-filler.is-playing .play-icon,
@@ -471,19 +467,13 @@
   color: var(--s2a-color-gray-25);
 }
 
-.router-marquee.align-center .rm-content {
-  align-self: center;
-  justify-content: center;
-}
+.router-marquee.align-center :is(.rm-content, .rm-foreground) { align-self: center; }
 
-.router-marquee.align-bottom .rm-content {
-  align-self: end;
-  justify-content: flex-end;
-}
+.router-marquee.align-bottom :is(.rm-content, .rm-foreground) { align-self: end; }
 
-.router-marquee.align-center .rm-foreground { align-self: center; }
+.router-marquee.align-center .rm-content { justify-content: center; }
 
-.router-marquee.align-bottom .rm-foreground { align-self: end; }
+.router-marquee.align-bottom .rm-content { justify-content: flex-end; }
 
 .router-marquee.media-bottom .rm-content { grid-row: 1; }
 
@@ -526,7 +516,6 @@
   .rm-content {
     grid-column: 1;
     grid-row: 2;
-    gap: var(--s2a-spacing-8);
     min-height: 436px;
   }
 
@@ -557,20 +546,12 @@
     transform: scaleX(-1);
   }
 
-  .rm-cards {
-    gap: var(--s2a-spacing-8);
-  }
-
   .section:has(+ .section.parallax-move-up-fast) .rm-controls {
     --grid-margin-width: var(--s2a-spacing-24);
   }
 
   .rm-card {
     flex-shrink: 0;
-  }
-
-  .rm-card-content {
-    gap: var(--s2a-spacing-8);
   }
 
   .rm-card-reset {
@@ -584,7 +565,7 @@
     border: var(--s2a-border-width-1) solid var(--s2a-color-transparent-white-12);
     backdrop-filter: blur(var(--s2a-blur-24));
     -webkit-backdrop-filter: blur(var(--s2a-blur-24));
-    color: var(--s2a-color-transparent-white-72);
+    color: var(--s2a-color-gray-25);
     cursor: pointer;
   }
 }
@@ -596,7 +577,7 @@
 }
 
 /* mobile */
-@media (width <= 767px) {
+@media (width < 768px) {
   .rm-viewport[data-viewport="mobile"] {
     display: grid;
   }
@@ -621,10 +602,6 @@
 
   .router-marquee.show-cta .rm-ctas .con-button {
     flex: 1;
-  }
-
-  .rm-content-wrapper:has(.rm-foreground) {
-    padding-top: var(--s2a-spacing-80);
   }
 
   .router-marquee:not(.media-bottom) .rm-foreground { margin-top: var(--s2a-spacing-24); }
@@ -681,6 +658,7 @@
   .rm-viewport[data-viewport="tablet"] {
     display: grid;
     min-height: max(calc(100vh - var(--rm-lcp-height-offset)), 784px);
+    min-height: max(calc(100svh - var(--rm-lcp-height-offset)), 784px); /* stylelint-disable-line unit-no-unknown */
   }
 
   .rm-foreground {
@@ -698,6 +676,7 @@
   .rm-viewport[data-viewport="desktop"] {
     display: grid;
     min-height: max(calc(100vh - var(--rm-lcp-height-offset)), 784px);
+    min-height: max(calc(100svh - var(--rm-lcp-height-offset)), 784px); /* stylelint-disable-line unit-no-unknown */
   }
 
   .rm-content {
@@ -715,16 +694,9 @@
     padding-inline-end: calc(var(--grid-padding) - (100vw - 100%));
   }
 
-  .rm-cards {
-    gap: var(--s2a-spacing-8);
-  }
-
   .rm-card-content {
     width: auto;
   }
-
-  .router-marquee:not(.layout-6-6, .layout-5-7) .rm-content { grid-column: span 7; }
-  .router-marquee:not(.layout-6-6, .layout-5-7) .rm-foreground { grid-column: 8 / -1; }
 
   .router-marquee.layout-6-6 .rm-content { grid-column: span 6; }
   .router-marquee.layout-6-6 .rm-foreground { grid-column: 7 / -1; }
@@ -747,7 +719,7 @@
   }
 }
 
-@media (768px <= width <= 1023px) {
+@media (768px <= width < 1024px) {
   .rm-content-wrapper {
     min-height: 516px;
   }
