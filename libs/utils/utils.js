@@ -130,6 +130,7 @@ const C2_BLOCKS = [
   'email-collection-c2',
   'explore-card',
   'faq',
+  'figure-c2',
   'firefly-globe',
   'floating-cta',
   'global-footer',
@@ -1942,9 +1943,24 @@ export function isC2GnavOnC1Host() {
   return getMetadata('foundation') !== 'c2' && getMetadata('gnav-foundation') === 'c2';
 }
 
+const DEFAULT_COMPACT_OVERFLOW_MAX = 1315;
+
+export function reserveCompactOverflow(header) {
+  const meta = getMetadata('gnav-compact-overflow');
+  if (!meta || meta === 'off') return;
+  const parsed = Number.parseInt(meta, 10);
+  const maxWidth = Number.isFinite(parsed) ? parsed : DEFAULT_COMPACT_OVERFLOW_MAX;
+  const mq = window.matchMedia(`(min-width: 1024px) and (max-width: ${maxWidth}px)`);
+  header.classList.toggle('c2-reserve-compact', mq.matches);
+  if (header.dataset.compactOverflowBound) return;
+  header.dataset.compactOverflowBound = 'true';
+  mq.addEventListener('change', () => header.classList.toggle('c2-reserve-compact', mq.matches));
+}
+
 function syncC2GnavHost(header) {
   const isHost = header.classList[0] === 'global-navigation' && isC2GnavOnC1Host();
   header.classList.toggle('c2-gnav-c1-host', isHost);
+  if (isHost) reserveCompactOverflow(header);
 }
 
 async function decorateHeader() {
@@ -2542,10 +2558,15 @@ export function preloadLcpCodeFiles(area = document) {
   const allBlocks = [...blocks, ...autoBlockEls];
   if (allBlocks.length) preloadBlockResources(allBlocks, { warmStyles: true });
 
-  const hasCommerceContent = sectionData.some((data) => !data.hasOst
+  const hasCommerce = (data) => !data.hasOst
     && (data.blockEls.some((el) => isCommerceBlock(el.classList[0]))
-      || [...data.autoNames].some(isCommerceBlock)));
-  if (hasCommerceContent) {
+      || [...data.autoNames].some(isCommerceBlock));
+  if (hasCommerce(sectionData[0])) {
+    loadLink(getMasDepUrl('commerce.js'), { rel: 'modulepreload', crossorigin: 'anonymous' });
+    ['utils/decorate.js', 'features/placeholders.js', 'blocks/merch/autoblock.js']
+      .forEach((path) => loadLink(`${base}/${path}`, { rel: 'modulepreload', crossorigin: 'anonymous' }));
+  }
+  if (sectionData.some(hasCommerce)) {
     // Target previews must apply their AUP config before the service initializes.
     const skipInit = new URLSearchParams(window.location.search).has('at_preview_token');
     import(`${base}/blocks/merch/merch.js`)
