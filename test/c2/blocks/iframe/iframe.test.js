@@ -117,9 +117,10 @@ describe('C2 iframe', () => {
     expect(document.querySelectorAll('iframe')).to.have.lengthOf(1);
   });
 
-  it('preserves the loaded experience when tablet and desktop resolve to the same URL', async () => {
+  it('loads on demand and preserves the experience through same-URL views and text fallback', async () => {
+    await setViewport({ width: 375, height: 800 });
     const block = makeBlock(
-      viewport('mobile', '<p>View on desktop</p>')
+      row('mobile-viewport (mobile-active)') + row('<p>View on desktop</p>')
       + row('tablet-viewport (tablet-active)')
       + row(`<a href="${experience('shared')}">Tour</a>`)
       + row('desktop-viewport (desktop-active)') + row(source('shared')),
@@ -128,16 +129,29 @@ describe('C2 iframe', () => {
       block.addEventListener('load', resolve, { capture: true, once: true });
     });
     init(block);
+    expect(block.querySelector('iframe')).to.be.null;
+    await resize(1024, () => !!block.querySelector('iframe'));
     await loaded;
     const iframe = block.querySelector('iframe');
+    const frameWindow = iframe.contentWindow;
     iframe.contentDocument.querySelector('button').textContent = 'Tour in progress';
     for (const [width, variant, title] of [
+      [1440, 'desktop-active', 'shared experience'],
+      [375, 'mobile-active', null],
       [1024, 'tablet-active', 'Interactive experience'],
+      [375, 'mobile-active', null],
       [1440, 'desktop-active', 'shared experience'],
     ]) {
       await resize(width, () => block.classList.contains(variant));
       expect(block.querySelector('iframe')).to.equal(iframe);
-      expect(iframe.title).to.equal(title);
+      expect(iframe.contentWindow).to.equal(frameWindow);
+      expect(iframe.parentElement.hidden).to.equal(!title);
+      if (title) {
+        expect(iframe.title).to.equal(title);
+        expect(block.querySelector('.iframe-fallback')).to.be.null;
+      } else {
+        expect(block.querySelector('.iframe-fallback').textContent).to.equal('View on desktop');
+      }
       expect(iframe.contentDocument.querySelector('button').textContent).to.equal('Tour in progress');
     }
   });
@@ -165,7 +179,7 @@ describe('C2 iframe', () => {
     expect(frame.getBoundingClientRect().width)
       .to.equal(block.parentElement.getBoundingClientRect().width);
     await resize(375, () => !!block.querySelector('.iframe-fallback'));
-    expect(block.querySelector('iframe')).to.be.null;
+    expect(frame.getClientRects()).to.have.lengthOf(0);
   });
 
   it('clears navigation only for first content, including a Section Metadata background', async () => {
@@ -202,7 +216,7 @@ describe('C2 iframe', () => {
     );
     init(block);
     await resize(1024, () => block.textContent.trim() === 'View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
+    expect(block.querySelector('iframe').parentElement.hidden).to.be.true;
     await resize(375, () => block.querySelector('iframe')?.src === experience('mobile'));
   });
 
@@ -223,7 +237,9 @@ describe('C2 iframe', () => {
     const doc = host.contentDocument;
     expect(doc.compatMode).to.equal('CSS1Compat');
     doc.body.innerHTML = `<section class="ceros-iframe" style="height: 756px">
-      <div class="iframe">${row(source('ceros'))}</div>
+      <div class="iframe">${
+  viewport('mobile', '<h2>View on desktop</h2>') + viewport('desktop', source('ceros'))
+}</div>
     </section>`;
     const style = doc.createElement('style');
     style.textContent = '.ceros-iframe .milo-iframe { height: 100%; padding: 0; }';
@@ -231,7 +247,14 @@ describe('C2 iframe', () => {
     await loadC2Styles('/libs/c2/blocks/iframe/iframe.css', doc);
     const block = doc.querySelector('.iframe');
     init(block);
-    expect(block.querySelector('iframe').getBoundingClientRect().height).to.equal(756);
+    const iframe = block.querySelector('iframe');
+    expect(iframe.getBoundingClientRect().height).to.equal(756);
+    await resize(375, () => !!block.querySelector('.iframe-fallback'));
+    expect(block.getBoundingClientRect().height)
+      .to.equal(block.querySelector('.iframe-fallback').getBoundingClientRect().height);
+    await resize(1440, () => !iframe.parentElement.hidden);
+    expect(block.querySelector('iframe')).to.equal(iframe);
+    expect(iframe.getBoundingClientRect().height).to.equal(756);
   });
 
   it('preserves the default widescreen ratio and C2 commerce modal sizing', async () => {
@@ -267,6 +290,7 @@ describe('C2 iframe', () => {
   it('updates iframe and modal titles on load across viewport changes', async () => {
     const block = makeBlock(
       viewport('mobile', `<a href="${experience('mobile')}">Tour</a>`)
+      + viewport('tablet', '<p>View on desktop</p>')
       + viewport('desktop', source('desktop')),
     );
     const dialog = block.parentElement;
@@ -275,12 +299,21 @@ describe('C2 iframe', () => {
     await waitFor(() => dialog.getAttribute('aria-label') === 'desktop experience');
     expect(block.querySelector('iframe').title).to.equal('desktop experience');
 
+    await resize(1024, () => !!block.querySelector('.iframe-fallback'));
+    dialog.setAttribute('aria-label', 'View on desktop');
+    block.querySelector('iframe').dispatchEvent(new Event('load'));
+    expect(dialog.getAttribute('aria-label')).to.equal('View on desktop');
+
     await resize(375, () => block.querySelector('iframe')?.title === 'Interactive experience');
     expect(dialog.getAttribute('aria-label')).to.equal('Interactive experience');
   });
 
   it('handles ManagePlan messages only from an active allowed iframe', async () => {
-    const block = makeBlock(viewport('mobile', source('mobile')) + viewport('desktop', source('desktop')));
+    const block = makeBlock(
+      viewport('mobile', '<p>View on desktop</p>')
+      + viewport('tablet', source('tablet'))
+      + viewport('desktop', source('desktop')),
+    );
     const dialog = block.parentElement;
     dialog.className = 'dialog-modal';
     init(block);
@@ -308,7 +341,12 @@ describe('C2 iframe', () => {
     send('Close');
     expect(close.calledOnce).to.be.true;
     const staleMessage = message('EXTERNAL');
-    await resize(375, () => block.querySelector('iframe') !== iframe);
+    await resize(375, () => iframe.parentElement.hidden);
+    window.dispatchEvent(staleMessage);
+    send('Close');
+    expect(open.callCount).to.equal(2);
+    expect(close.calledOnce).to.be.true;
+    await resize(1024, () => block.querySelector('iframe') !== iframe);
     window.dispatchEvent(staleMessage);
     expect(open.callCount).to.equal(2);
   });
@@ -330,6 +368,6 @@ describe('C2 iframe', () => {
     expect(sourceBlock.querySelector('iframe').src).to.equal(experience('desktop'));
     await resize(1024, () => textBlock.textContent.trim() === 'View on desktop'
       && sourceBlock.querySelector('iframe')?.src === experience('mobile'));
-    expect(textBlock.querySelector('iframe')).to.be.null;
+    expect(textBlock.querySelector('iframe').parentElement.hidden).to.be.true;
   });
 });

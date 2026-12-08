@@ -6,7 +6,7 @@ const PLAN_ORIGINS = ['https://stage.plan.adobe.com', 'https://plan.adobe.com'];
 function handleMessage({ origin, source, data }) {
   if (!PLAN_ORIGINS.includes(origin)) return;
   const iframe = [...document.querySelectorAll('.iframe iframe')]
-    .find((frame) => frame.contentWindow === source
+    .find((frame) => !frame.parentElement.hidden && frame.contentWindow === source
       && PLAN_ORIGINS.includes(new URL(frame.src, window.location.href).origin));
   if (!iframe) return;
 
@@ -28,7 +28,7 @@ function handleMessage({ origin, source, data }) {
 }
 
 function handleLoad({ target: iframe }) {
-  if (iframe.tagName !== 'IFRAME') return;
+  if (iframe.tagName !== 'IFRAME' || iframe.parentElement?.hidden) return;
   let title = iframe.dataset.authoredTitle || iframe.title;
   if (!iframe.dataset.authoredTitle) {
     try {
@@ -108,7 +108,15 @@ function initViewportContent(root) {
     root.classList.add(...viewports.allVariants.filter((name) => content.classList.contains(name)));
     const next = content.querySelector(':scope > .milo-iframe > iframe');
     const current = root.querySelector(':scope > .milo-iframe > iframe');
-    if (next && current?.src === next.src) {
+    if (current && (!next || current.src === next.src)) {
+      const embed = current.parentElement;
+      embed.hidden = !next;
+      // Keep the embed mounted: moving it would reset the iframe.
+      [...root.childNodes].filter((node) => node !== embed).forEach((node) => node.remove());
+      if (!next) {
+        root.append(...content.childNodes);
+        return;
+      }
       if (next.dataset.authoredTitle) {
         current.dataset.authoredTitle = next.dataset.authoredTitle;
         current.title = next.title;

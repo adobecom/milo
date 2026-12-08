@@ -19,7 +19,7 @@
 }
 
 /* Preserve an authored parent height without overriding block sizing variants. */
-:where(.iframe:has(> .milo-iframe)) {
+:where(.iframe:has(> .milo-iframe:not([hidden]))) {
   block-size: inherit;
 }
 
