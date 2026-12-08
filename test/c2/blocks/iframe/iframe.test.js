@@ -308,7 +308,7 @@ describe('C2 iframe', () => {
     expect(dialog.getAttribute('aria-label')).to.equal('Interactive experience');
   });
 
-  it('handles ManagePlan messages only from an active allowed iframe', async () => {
+  it('validates ManagePlan senders and destinations while preserving modal actions', async () => {
     const block = makeBlock(
       viewport('mobile', '<p>View on desktop</p>')
       + viewport('tablet', source('tablet'))
@@ -323,11 +323,16 @@ describe('C2 iframe', () => {
     const open = sinon.stub(window, 'open');
     const close = sinon.spy();
     dialog.addEventListener('iframe:modal:closed', close);
-    const message = (subType, origin = 'https://plan.adobe.com', sender = frameWindow) => (
+    const message = (
+      subType,
+      origin = 'https://plan.adobe.com',
+      sender = frameWindow,
+      externalUrl = '/account',
+    ) => (
       new MessageEvent('message', {
         origin,
         source: sender,
-        data: JSON.stringify({ app: 'ManagePlan', subType, data: { externalUrl: '/account', target: '_blank' } }),
+        data: JSON.stringify({ app: 'ManagePlan', subType, data: { externalUrl, target: '_blank' } }),
       })
     );
     const send = (...args) => window.dispatchEvent(message(...args));
@@ -337,18 +342,33 @@ describe('C2 iframe', () => {
     send('EXTERNAL');
     send('SWITCH');
     expect(open.callCount).to.equal(2);
-    expect(open.alwaysCalledWith('/account', '_blank')).to.be.true;
+    expect(open.alwaysCalledWith(new URL('/account', document.baseURI).href, '_blank')).to.be.true;
+    [
+      ['java', 'script:void(0)'].join(''), ' \tJaVa\nScRiPt:void(0)', 'data:text/html,test',
+      'mailto:test@example.com', 'https://[invalid', { url: '/account' }, ['/account'], 42,
+    ].forEach((url) => {
+      ['EXTERNAL', 'SWITCH'].forEach((subType) => {
+        send(subType, 'https://plan.adobe.com', frameWindow, url);
+      });
+    });
+    expect(open.callCount).to.equal(2);
+    ['https://www.example.com/account?return=%2Fhome', 'http://www.example.com/account']
+      .forEach((url) => {
+        send('EXTERNAL', 'https://plan.adobe.com', frameWindow, url);
+        expect(open.lastCall.args).to.deep.equal([url, '_blank']);
+      });
+    expect(open.callCount).to.equal(4);
     send('Close');
     expect(close.calledOnce).to.be.true;
     const staleMessage = message('EXTERNAL');
     await resize(375, () => iframe.parentElement.hidden);
     window.dispatchEvent(staleMessage);
     send('Close');
-    expect(open.callCount).to.equal(2);
+    expect(open.callCount).to.equal(4);
     expect(close.calledOnce).to.be.true;
     await resize(1024, () => block.querySelector('iframe') !== iframe);
     window.dispatchEvent(staleMessage);
-    expect(open.callCount).to.equal(2);
+    expect(open.callCount).to.equal(4);
   });
 
   it('inherits sources and text for omitted and empty viewports through normal C2 loading', async () => {

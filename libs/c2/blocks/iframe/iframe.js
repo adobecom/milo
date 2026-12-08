@@ -15,7 +15,10 @@ function handleMessage({ origin, source, data }) {
     if (message.app !== 'ManagePlan') return;
     if (['EXTERNAL', 'SWITCH'].includes(message.subType)
       && message.data?.externalUrl && message.data?.target) {
-      window.open(message.data.externalUrl, message.data.target);
+      if (typeof message.data.externalUrl !== 'string') return;
+      const url = new URL(message.data.externalUrl, document.baseURI);
+      if (!['http:', 'https:'].includes(url.protocol)) return;
+      window.open(url.href, message.data.target);
     } else if (message.subType === 'Close') {
       iframe.closest('.dialog-modal')?.dispatchEvent(new Event('iframe:modal:closed'));
     }
