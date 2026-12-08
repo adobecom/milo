@@ -1,6 +1,6 @@
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
 import {
-  createTag, getFederatedUrl, getFederatedContentRoot, getConfig,
+  createTag, getFederatedUrl, getFederatedContentRoot, getConfig, getFedsPlaceholderConfig,
   shouldBlockFreeTrialLinks,
 } from '../../../utils/utils.js';
 import { cloneWithPreviewMetadata } from '../../../utils/decorate.js';
@@ -9,13 +9,17 @@ import { getMetadata } from '../section-metadata/section-metadata.js';
 let USER_ACTION = false;
 const SLIDE_ANALYTICS = [];
 
-// English renders first; localizeLabels swaps in the page's placeholders per block when present.
+// English renders first; localizeLabels swaps in the federal placeholders per block when present,
+// the same sheet and play/pause keys as the shared video controls.
 const DEFAULT_LABELS = {
   slide: 'Slide',
-  'next-slide': 'Next slide',
+  'next-card': 'Next card',
   'back-to-first': 'Back to first',
-  play: 'Play',
-  pause: 'Pause',
+  'play-motion': 'Play',
+  'pause-motion': 'Pause',
+  'play-icon': 'Play icon',
+  'pause-icon': 'Pause icon',
+  'autoplay-screen-reader-hint': 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
 };
 const blockLabels = new WeakMap();
 const getLabels = (node) => blockLabels.get(node?.closest('.router-marquee')) ?? DEFAULT_LABELS;
@@ -118,12 +122,22 @@ const STAGGER_CHILDREN = ['.rm-eyebrow', '.rm-title', '.rm-body', '.rm-ctas'];
 
 // Screen coordinates distinguish pointer movement from movement of the document itself.
 let lastMousePoint;
+let documentEntry;
 const movedMouseEvents = new WeakSet();
 const isPointerEntry = ({ isTrusted, screenX, screenY }) => !isTrusted
   || (!!lastMousePoint && (lastMousePoint.x !== screenX || lastMousePoint.y !== screenY));
+// Firefox and WebKit can report no movement for a first move into the document; its
+// boundary events precede it in the same task. Hover updates without a move expire.
+document.addEventListener('mouseover', (event) => {
+  if (!event.isTrusted || event.relatedTarget || lastMousePoint) return;
+  documentEntry = event;
+  setTimeout(() => { if (documentEntry === event) documentEntry = undefined; });
+}, true);
 document.addEventListener('mousemove', (event) => {
   if (!event.isTrusted) return;
-  if (lastMousePoint ? isPointerEntry(event) : event.movementX || event.movementY) {
+  const entered = !!documentEntry;
+  documentEntry = undefined;
+  if (lastMousePoint ? isPointerEntry(event) : event.movementX || event.movementY || entered) {
     movedMouseEvents.add(event);
   }
   lastMousePoint = { x: event.screenX, y: event.screenY };
@@ -666,16 +680,16 @@ const buildPlayPause = () => {
   return createTag('button', {
     class: 'rm-pause-play',
     type: 'button',
-    'aria-label': DEFAULT_LABELS.pause,
+    'aria-label': DEFAULT_LABELS['pause-motion'],
   }, createTag('div', { class: 'offset-filler is-playing' }, [
     createTag('img', {
       class: 'accessibility-control pause-icon',
-      alt: 'Pause icon',
+      alt: DEFAULT_LABELS['pause-icon'],
       src: `${root}/federal/assets/svgs/accessibility-pause.svg`,
     }),
     createTag('img', {
       class: 'accessibility-control play-icon',
-      alt: 'Play icon',
+      alt: DEFAULT_LABELS['play-icon'],
       src: `${root}/federal/assets/svgs/accessibility-play.svg`,
     }),
   ]));
@@ -684,25 +698,31 @@ const buildPlayPause = () => {
 const buildArrow = () => createTag('button', {
   class: 'rm-arrow rm-arrow-next',
   type: 'button',
-  'aria-label': DEFAULT_LABELS['next-slide'],
+  'aria-label': DEFAULT_LABELS['next-card'],
 }, RESET_SVG);
 
 // Non-blocking, like comparison-table-c2: a page without the keys keeps the English defaults.
 const localizeLabels = (el, onChange) => import('../../../features/placeholders.js')
-  .then(({ replaceKeyArray }) => replaceKeyArray(Object.keys(DEFAULT_LABELS), getConfig()))
+  .then(({ replaceKeyArray }) => replaceKeyArray(
+    Object.keys(DEFAULT_LABELS),
+    getFedsPlaceholderConfig(),
+  ))
   .then((values) => {
-    // A missing key comes back as the key itself, with spaces for dashes.
+    // A missing key comes back with spaces for dashes; a sheet row can also echo the raw key.
     const labels = Object.fromEntries(Object.entries(DEFAULT_LABELS).map(([key, fallback], i) => [
-      key, values[i] && values[i] !== key.replaceAll('-', ' ') ? values[i] : fallback,
+      key, values[i] && ![key, key.replaceAll('-', ' ')].includes(values[i]) ? values[i] : fallback,
     ]));
     if (Object.keys(labels).every((key) => labels[key] === DEFAULT_LABELS[key])) return;
     blockLabels.set(el, labels);
     el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels['back-to-first']));
-    el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels['next-slide']));
+    el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels['next-card']));
     el.querySelectorAll('.rm-pause-play').forEach((btn) => {
       const playing = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
-      btn.setAttribute('aria-label', playing ? labels.pause : labels.play);
+      btn.setAttribute('aria-label', playing ? labels['pause-motion'] : labels['play-motion']);
+      btn.querySelector('.pause-icon')?.setAttribute('alt', labels['pause-icon']);
+      btn.querySelector('.play-icon')?.setAttribute('alt', labels['play-icon']);
     });
+    el.querySelectorAll('.rm-sr-hint').forEach((hint) => { hint.textContent = labels['autoplay-screen-reader-hint']; });
     onChange();
   })
   .catch((e) => window.lana?.log(`router-marquee: failed to localize labels: ${e}`, { tags: 'router-marquee', severity: 'info' }));
@@ -871,7 +891,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   const setPlayingState = (isPlaying) => {
     filler?.classList.toggle('is-playing', isPlaying);
     const labels = getLabels(playPauseBtn);
-    playPauseBtn?.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
+    playPauseBtn?.setAttribute('aria-label', isPlaying ? labels['pause-motion'] : labels['play-motion']);
     if (srHint) srHint.hidden = !isPlaying;
   };
 
@@ -1261,7 +1281,7 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   firstCard?.classList.add('is-active');
   firstCard?.setAttribute('aria-selected', 'true');
   const controls = createTag('div', { class: 'rm-controls container' });
-  const srHint = createTag('p', { class: 'rm-sr-hint' }, 'Autoplay is on. Use the Pause button for a better experience with a screen reader.');
+  const srHint = createTag('p', { class: 'rm-sr-hint' }, DEFAULT_LABELS['autoplay-screen-reader-hint']);
   controls.append(srHint, createTag('div', { class: 'rm-controls-top' }, [
     buildPlayPause(), buildArrow(),
   ]), cards);
@@ -1317,6 +1337,8 @@ const retryFailedFields = (el) => {
 };
 
 export default function init(el) {
+  // Focus reveals its own card; a parallax section's reset to the page top would hide it.
+  el.dataset.noFocusScroll = '';
   const viewports = groupByViewport(el);
   markPromoSlides(el, viewports);
   reorderSlidesMaybe(el, viewports);

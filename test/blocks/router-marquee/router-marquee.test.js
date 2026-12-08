@@ -4,7 +4,7 @@ import {
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { waitFor } from '../../helpers/waitfor.js';
-import { getConfig } from '../../../libs/utils/utils.js';
+import { getConfig, getFedsPlaceholderConfig } from '../../../libs/utils/utils.js';
 import { mepMasStudioUrls } from '../../../libs/blocks/merch/mas-mep-utils.js';
 import { watchForMasContent, unwatchForMasContent } from '../../../libs/features/mep/mep-next/mep-mas.js';
 
@@ -14,6 +14,24 @@ const AUTOPLAY_MS = 5000;
 const FIRST_FRAME_FALLBACK_MS = 8000;
 
 const mobileVp = (block) => block.querySelector('.rm-viewport[data-viewport="mobile"]');
+
+// Serve federal placeholder sheets offline: empty, or the rows a test registers for its locale.
+const federalRows = {};
+const realFetch = window.fetch;
+before(() => {
+  window.fetch = (resource, options) => {
+    const url = String(resource);
+    if (url.includes('/federal/globalnav/placeholders.json')) {
+      const prefix = Object.keys(federalRows).find((p) => url.includes(`${p}/federal/globalnav/`));
+      const rows = Object.entries(federalRows[prefix] ?? {});
+      const data = rows.map(([key, value]) => ({ key, value }));
+      const headers = { 'Content-Type': 'application/json' };
+      return Promise.resolve(new Response(JSON.stringify({ data }), { headers }));
+    }
+    return realFetch(resource, options);
+  };
+});
+after(() => { window.fetch = realFetch; });
 
 describe('Router Marquee', () => {
   describe('MEP inline MAS editing', () => {
@@ -451,18 +469,35 @@ describe('router-marquee with MAS fields still loading at decoration', () => {
     expect(card.querySelector('.rm-card-icon').getAttribute('alt')).to.equal('Create at the highest level.');
   });
 
-  it('renders English first, then localizes its UI labels from page placeholders', async () => {
-    block.querySelector('p:has(mas-field[field="callout"])').remove();
+  // A fresh locale prefix gives an uncached federal sheet path for this test's rows.
+  const withFederalSheet = async (prefix, rows, run) => {
     const config = getConfig();
-    const { placeholders } = config;
-    config.placeholders = {
-      slide: 'Folie',
-      'next-slide': 'Nächste Folie',
-      'back-to-first': 'Zurück zum Anfang',
-      play: 'Abspielen',
-      pause: 'Anhalten',
-    };
+    const { locale } = config;
+    federalRows[prefix] = rows;
+    config.locale = { ...locale, prefix };
+    getFedsPlaceholderConfig({ useCache: false });
     try {
+      await run();
+    } finally {
+      // Leave the cached federal config on the empty default sheet, then restore the locale.
+      config.locale = { ...locale, prefix: '' };
+      getFedsPlaceholderConfig({ useCache: false });
+      config.locale = locale;
+    }
+  };
+
+  it('renders English first, then localizes its UI labels from the federal placeholders', async () => {
+    block.querySelector('p:has(mas-field[field="callout"])').remove();
+    await withFederalSheet('/de', {
+      slide: 'Folie',
+      'next-card': 'Nächste Karte',
+      'back-to-first': 'Zurück zum Anfang',
+      'play-motion': 'Abspielen',
+      'pause-motion': 'Anhalten',
+      'play-icon': 'Play-Button',
+      'pause-icon': 'Pause-Button',
+      'autoplay-screen-reader-hint': 'Autoplay ist aktiv.',
+    }, async () => {
       init(block);
       const vp = mobileVp(block);
       const card = vp.querySelector('.rm-card');
@@ -475,17 +510,30 @@ describe('router-marquee with MAS fields still loading at decoration', () => {
       await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Folie 1');
       expect(card.getAttribute('aria-label')).to.equal('Folie 1');
       expect(playPause.getAttribute('aria-label')).to.equal('Anhalten');
+      expect(playPause.querySelector('.pause-icon').alt).to.equal('Pause-Button');
+      expect(playPause.querySelector('.play-icon').alt).to.equal('Play-Button');
+      expect(active.querySelector('.rm-sr-hint').textContent).to.equal('Autoplay ist aktiv.');
       block.querySelectorAll('.rm-arrow-next').forEach((arrow) => {
-        expect(arrow.getAttribute('aria-label')).to.equal('Nächste Folie');
+        expect(arrow.getAttribute('aria-label')).to.equal('Nächste Karte');
       });
       block.querySelectorAll('.rm-card-reset').forEach((reset) => {
         expect(reset.getAttribute('aria-label')).to.equal('Zurück zum Anfang');
       });
       playPause.click();
       expect(playPause.getAttribute('aria-label')).to.equal('Abspielen');
-    } finally {
-      config.placeholders = placeholders;
-    }
+    });
+  });
+
+  it('keeps English labels when a placeholder row only echoes its key', async () => {
+    block.querySelector('p:has(mas-field[field="callout"])').remove();
+    await withFederalSheet('/fr', { slide: 'Folie', 'pause-motion': 'pause-motion', 'play-motion': 'play-motion' }, async () => {
+      init(block);
+      const card = mobileVp(block).querySelector('.rm-card');
+      await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Folie 1');
+      block.querySelectorAll('.rm-pause-play').forEach((playPause) => {
+        expect(['Pause', 'Play']).to.include(playPause.getAttribute('aria-label'));
+      });
+    });
   });
 
   it('takes the card link from a late label link, without nesting it', async () => {
@@ -879,6 +927,24 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
+  it('starts copy-only slides at the top padding on mobile and tablet', async () => {
+    for (const width of [375, 900, 1100]) {
+      const frame = await createResponsiveFrame(width, { c2Styles: true });
+      try {
+        const { contentDocument: doc, contentWindow: win } = frame;
+        const { block } = responsiveBlock(doc, 1);
+        win.initRouterMarquee(block);
+        const vp = viewports(block).find((v) => win.getComputedStyle(v).display !== 'none');
+        const wrapper = vp.querySelector('.rm-slide.is-active .rm-content-wrapper');
+        const offset = wrapper.querySelector('.rm-content').getBoundingClientRect().top
+          - wrapper.getBoundingClientRect().top;
+        expect(offset, `${width}px`).to.be.closeTo(parseFloat(win.getComputedStyle(wrapper).paddingTop), 1);
+      } finally {
+        frame.remove();
+      }
+    }
+  });
+
   it('clears two-row navigation with 24px above first-section top media', async () => {
     const frame = await createResponsiveFrame(375, { c2Styles: true });
     try {
@@ -1022,7 +1088,7 @@ describe('router-marquee approved authoring options', () => {
     const play = sinon.stub(HTMLMediaElement.prototype, 'play').resolves();
     const section = document.createElement('div');
     section.className = 'section';
-    section.innerHTML = `<div class="router-marquee large-heading wrap-title-balanced wrap-body-pretty layout-6-6 media-bottom align-bottom show-cta actions-stacked">
+    section.innerHTML = `<div class="router-marquee heading-size-lg heading-wrap-balance body-wrap-pretty layout-6-6 media-bottom align-bottom show-cta actions-stacked">
       <div><div>mobile-viewport</div></div>
       <div>
         <div><h2>Long localized headline</h2><p>Body copy</p><p><em><strong><a href="/primary">Buy</a></strong> <a href="/secondary">Learn</a></em> <a href="/details">Details</a></p></div>
@@ -1043,8 +1109,9 @@ describe('router-marquee approved authoring options', () => {
         expect(slide.querySelector('.rm-background picture')).to.exist;
       });
       expect(block.classList.contains('layout-6-6')).to.be.true;
-      expect(block.classList.contains('wrap-title-balanced')).to.be.true;
-      expect(block.classList.contains('wrap-body-pretty')).to.be.true;
+      expect(block.classList.contains('heading-size-lg')).to.be.true;
+      expect(block.classList.contains('heading-wrap-balance')).to.be.true;
+      expect(block.classList.contains('body-wrap-pretty')).to.be.true;
       expect(block.classList.contains('media-bottom')).to.be.true;
       expect(block.classList.contains('align-bottom')).to.be.true;
       expect(block.classList.contains('actions-stacked')).to.be.true;
@@ -1052,6 +1119,24 @@ describe('router-marquee approved authoring options', () => {
       section.remove();
       load.restore();
       play.restore();
+    }
+  });
+
+  it('keeps the page position when its cards take focus in a parallax section', async () => {
+    const { default: initSectionMetadata } = await import('../../../libs/c2/blocks/section-metadata/section-metadata.js');
+    const { section, block } = responsiveBlock(document, 2);
+    section.insertAdjacentHTML('beforeend', '<div class="section-metadata"><div><div>style</div><div>parallax-move-up-fast</div></div></div>');
+    const scrollTo = sinon.stub(window, 'scrollTo');
+    try {
+      init(block);
+      await initSectionMetadata(section.querySelector('.section-metadata'));
+      block.querySelector('.rm-card').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      expect(section.classList.contains('parallax-move-up-fast')).to.be.true;
+      expect(scrollTo.called).to.be.false;
+    } finally {
+      scrollTo.restore();
+      section.remove();
     }
   });
 
@@ -1143,7 +1228,7 @@ describe('router-marquee approved authoring options', () => {
         const referenceTitle = doc.createElement('h2');
         doc.body.append(referenceTitle);
         for (const [largeHeading, heading] of [[false, 'heading-2'], [true, 'heading-1']]) {
-          block.classList.toggle('large-heading', largeHeading);
+          block.classList.toggle('heading-size-lg', largeHeading);
           referenceTitle.className = heading;
           const actualBody = win.getComputedStyle(body);
           expect(actualBody.fontFamily).to.equal(defaultBody.fontFamily);
@@ -1968,6 +2053,44 @@ describe('router-marquee approved authoring options', () => {
     });
   });
 
+  for (const stationary of [false, true]) {
+    it(`${stationary ? 'defers stationary' : 'selects deliberate'} cold document entry without movement deltas`, async function zeroMovementEntry() {
+      this.timeout(15000);
+      await withNativeRouter({
+        beforeRouter: async (frame) => {
+          // Firefox and WebKit can report no movement for the first move into a document.
+          const { prototype } = frame.contentWindow.MouseEvent;
+          ['movementX', 'movementY'].forEach((property) => {
+            Object.defineProperty(prototype, property, { get: () => 0 });
+          });
+          await sendMouse({ type: 'move', position: [-10, -10] });
+        },
+      }, async ({
+        doc, win, cards, next, settle, center, selected,
+      }) => {
+        next.click();
+        win.scrollTo(0, cards[0].getBoundingClientRect().top + win.scrollY - 500);
+        await settle();
+        const position = center(cards[0]);
+        const events = recordNativeScroll(doc, selected);
+        if (stationary) {
+          // Uncover the frame under a still pointer; moving it offscreen makes hover timing flaky.
+          const cover = document.createElement('div');
+          cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647';
+          document.body.append(cover);
+          await sendMouse({ type: 'move', position });
+          cover.remove();
+          await waitFor(() => cards[0].matches(':hover'), 3000);
+          await settle();
+          expect(events.filter((event) => event.type === 'mousemove')).to.have.length(0);
+        }
+        await sendMouse({ type: 'move', position });
+        expect(selected(), JSON.stringify(events)).to.equal(stationary ? 1 : 0);
+        expect(events.filter((event) => event.type === 'mousemove')).to.have.length(1);
+      });
+    });
+  }
+
   it('defers a layout shift under a stationary pointer without scrolling', async function layoutRetarget() {
     this.timeout(15000);
     await withNativeRouter({}, async ({
@@ -2734,7 +2857,7 @@ describe('router-marquee approved authoring options', () => {
     document.head.append(style);
     const section = document.createElement('div');
     section.className = 'section';
-    section.innerHTML = `<div class="router-marquee wrap-body-pretty">
+    section.innerHTML = `<div class="router-marquee body-wrap-pretty">
       <div><div>mobile-viewport</div></div>
       <div>
         <div>
@@ -2756,10 +2879,15 @@ describe('router-marquee approved authoring options', () => {
       expect(slide.querySelector('.rm-eyebrow')).to.not.exist;
       expect(body.textContent.trim()).to.equal('Body copy without an eyebrow.');
       expect(getComputedStyle(body).display).to.not.equal('none');
-      expect(block.classList.contains('wrap-body-pretty')).to.be.true;
-      if (CSS.supports('text-wrap', 'pretty')) {
-        expect(getComputedStyle(body).textWrap).to.equal('pretty');
-      }
+      expect(block.classList.contains('body-wrap-pretty')).to.be.true;
+      const title = slide.querySelector('.rm-title');
+      const wraps = [['body-wrap-pretty', body, 'pretty'], ['body-wrap-balance', body, 'balance'],
+        ['heading-wrap-balance', title, 'balance'], ['heading-wrap-pretty', title, 'pretty']];
+      wraps.filter(([, , wrap]) => CSS.supports('text-wrap', wrap)).forEach(([variant, el, wrap]) => {
+        block.classList.add(variant);
+        expect(getComputedStyle(el).textWrap, variant).to.equal(wrap);
+        block.classList.remove(variant);
+      });
       expect(slide.querySelector('.rm-ctas')).to.exist;
       const viewport = initializedViewport(block);
       expect(viewport.querySelector('.rm-card-icon')).to.exist;

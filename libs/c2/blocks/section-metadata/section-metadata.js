@@ -195,9 +195,10 @@ function handleMasonry(text, section) {
 
 function handleStickyFocus(section) {
   if (!section.classList.contains('parallax-move-up-fast')) return;
-  if (section.querySelector('.router-marquee')) return;
 
-  section.addEventListener('focusin', () => {
+  section.addEventListener('focusin', ({ target }) => {
+    // Blocks that keep their own focus in view opt out with data-no-focus-scroll.
+    if (target.closest('[data-no-focus-scroll]')) return;
     setTimeout(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, 0);
   });
 }
