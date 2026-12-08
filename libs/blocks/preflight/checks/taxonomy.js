@@ -8,10 +8,12 @@ const CHECKS = {
   fragments: { id: 'taxonomy-fragment-placement', title: 'Fragment placement' },
 };
 
-// A test word at the start of a segment, "test"/"tmp"/"temp" at the end, or "test" followed
-// by a number. Matching anywhere flagged real content such as "security-testing-report" and
-// "the-power-of-ab-testing", so "-testing"/"-tests" endings are not matched.
-const TEMP_WORDS = /^(test|tests|testing|tmp|temp)\d*(-|$)|-(test|tmp|temp)$|(^|-)test\d*-\d|(^|-)test-page(-|$)|(^|-)form-test(-|$)/;
+// A test word at the start of a segment, "test"/"tmp"/"temp" at the end (optionally with a
+// number), or "test" followed by a number. Matching anywhere flagged real content such as
+// "security-testing-report" and "the-power-of-ab-testing", so "-testing"/"-tests" endings
+// are not matched.
+const TEMP_WORDS = /^(test|tests|testing|tmp|temp)\d*(-|$)|-(test|tmp|temp)\d*$|(^|-)test(\d+(-|$)|\d*-\d)|(^|-)test-page(-|$)|(^|-)form-test(-|$)/;
+const isTempSegment = (segment) => TEMP_WORDS.test(segment.toLowerCase());
 const VALID_SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -71,12 +73,22 @@ export function checkNaming(segments = []) {
   return result('naming', STATUS.FAIL, `${count(items.length, 'path segment')} not following the naming rules.`, { items });
 }
 
-export function checkTemporaryFolders(segments = []) {
-  const items = segments.filter((segment) => TEMP_WORDS.test(segment.toLowerCase()));
+export function checkTemporaryFolders(segments = [], fragments = [], localeKeys = []) {
+  const pageItems = segments.filter(isTempSegment);
+  const fragmentItems = fragments
+    .map(({ path, pathname }) => ({
+      path,
+      reasons: toSegments(pathname, localeKeys).filter(isTempSegment),
+    }))
+    .filter(({ reasons }) => reasons.length);
+  const items = [...pageItems, ...fragmentItems];
   if (!items.length) {
-    return result('temporary', STATUS.PASS, 'No test or temporary folders in the path.', { items });
+    return result('temporary', STATUS.PASS, 'No test or temporary folders in the page or fragments.', { items });
   }
-  return result('temporary', STATUS.FAIL, 'Path looks like a test or temporary page.', { items });
+  const description = pageItems.length && !fragmentItems.length
+    ? 'Path looks like a test or temporary page.'
+    : 'Test or temporary folder found in page or fragment path.';
+  return result('temporary', STATUS.FAIL, description, { items });
 }
 
 // `path` is what the panel shows (it keeps another site's origin), `pathname` is what gets checked.
@@ -116,7 +128,7 @@ export function runChecks({ area = document, pathname = window.location.pathname
   const fragments = findFragments(area).map(({ path, url }) => ({ path, pathname: url.pathname }));
   return [
     checkNaming(segments),
-    checkTemporaryFolders(segments),
+    checkTemporaryFolders(segments, fragments, localeKeys),
     checkFragmentPlacement(fragments, localeKeys),
   ];
 }

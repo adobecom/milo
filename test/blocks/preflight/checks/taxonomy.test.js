@@ -52,7 +52,8 @@ describe('preflight taxonomy checks', () => {
   describe('test and temporary folders', () => {
     it('flags test and temp pages found on live sites', () => {
       ['test-page', 'tmp', 'temp', 'test', 'test2-roadshow', 'form-test-3-prod', 'fred-test',
-        'thank-you-test-page', 'test-dx-in-person-0513', 'Test-Page'].forEach((segment) => {
+        'foo-test3', 'promo-test3-prod', 'banner-tmp2', 'thank-you-test-page',
+        'test-dx-in-person-0513', 'Test-Page'].forEach((segment) => {
         const res = checkTemporaryFolders(['products', segment]);
         expect(res, segment).to.include({ id: 'taxonomy-temporary-folder', status: 'fail', severity: 'warning' });
         expect(res.details.items, segment).to.deep.equal([segment]);
@@ -60,12 +61,26 @@ describe('preflight taxonomy checks', () => {
     });
 
     it('does not flag real content that mentions testing', () => {
-      ['contest', 'latest', 'attestation', 'template', 'temperature',
+      ['contest', 'contest2', 'latest', 'attestation', 'template', 'template2', 'temperature',
         'security-testing-report-for-adobe-acrobat', 'ab-test-segmentation',
         'what-to-test-with-your-digital-ads-checklist', 'project-test-kitchen',
         'the-power-of-ab-testing', 'multivariate-testing', 'usability-tests'].forEach((segment) => {
         expect(checkTemporaryFolders([segment]).status, segment).to.equal('pass');
       });
+    });
+
+    it('flags fragments placed in test or temporary folders', () => {
+      const res = checkTemporaryFolders(['products', 'photoshop'], [
+        ...frags('/fragments/tmp/banner', '/fragments/promo-test3', '/ae_ar/fragments/temp/hero', '/fragments/products/cta'),
+        { path: 'https://other.site/fragments/tmp/promo', pathname: '/fragments/tmp/promo' },
+      ], ['ae_ar']);
+      expect(res).to.include({ id: 'taxonomy-temporary-folder', status: 'fail', severity: 'warning' });
+      expect(res.details.items).to.deep.equal([
+        { path: '/fragments/tmp/banner', reasons: ['tmp'] },
+        { path: '/fragments/promo-test3', reasons: ['promo-test3'] },
+        { path: '/ae_ar/fragments/temp/hero', reasons: ['temp'] },
+        { path: 'https://other.site/fragments/tmp/promo', reasons: ['tmp'] },
+      ]);
     });
   });
 
@@ -146,6 +161,20 @@ describe('preflight taxonomy checks', () => {
       expect(langNaming.status).to.equal('pass');
       const [storeNaming] = runChecks({ area, pathname: '/langstore/en_US/products/photoshop' });
       expect(storeNaming.status).to.equal('pass');
+    });
+
+    it('flags fragments in temporary folders via runChecks', () => {
+      area.querySelector('main').innerHTML = `
+        <div data-path="/fragments/tmp/banner"></div>
+        <div data-path="/fragments/promo-test3"></div>`;
+      const [naming, temporary, fragments] = runChecks({ area, pathname: '/products/photoshop' });
+      expect(naming.status).to.equal('pass');
+      expect(fragments.status).to.equal('pass');
+      expect(temporary.status).to.equal('fail');
+      expect(temporary.details.items).to.deep.equal([
+        { path: '/fragments/tmp/banner', reasons: ['tmp'] },
+        { path: '/fragments/promo-test3', reasons: ['promo-test3'] },
+      ]);
     });
   });
 });
