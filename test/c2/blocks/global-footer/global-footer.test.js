@@ -130,6 +130,19 @@ describe('C2 footer disclosure', () => {
     expect(getComputedStyle(result).marginTop).to.equal('12px');
     expect(result.getBoundingClientRect().top - options.getBoundingClientRect().bottom)
       .to.be.closeTo(12, 1);
+    expect(result.getBoundingClientRect().width)
+      .to.be.closeTo(result.parentElement.getBoundingClientRect().width, 1);
+  });
+
+  it('keeps the desktop disclosure within a container narrower than 925px', async () => {
+    await setViewport({ width: 1280, height: 900 });
+    fragment = `<div>${copyright}${disclosure}</div>`;
+    await footer.decorateContent();
+
+    const result = document.querySelector('.feds-footer-disclosure');
+    result.parentElement.style.width = '800px';
+    expect(result.getBoundingClientRect().width).to.be.closeTo(800, 1);
+    expect(result.scrollWidth).to.be.at.most(result.clientWidth);
   });
 
   ['ltr', 'rtl'].forEach((direction) => {
@@ -165,14 +178,17 @@ describe('C2 footer disclosure', () => {
         expect(getComputedStyle(result).marginTop).to.equal(`${expectedMargin}px`);
         expect(result.getBoundingClientRect().top - options.getBoundingClientRect().bottom)
           .to.be.closeTo(expectedGap, 1);
-        expect(result.getBoundingClientRect().width)
-          .to.be.closeTo(result.parentElement.getBoundingClientRect().width, 1);
+        const containerWidth = result.parentElement.getBoundingClientRect().width;
+        const expectedWidth = width < 1024 ? containerWidth : Math.min(925, containerWidth);
+        expect(result.getBoundingClientRect().width).to.be.closeTo(expectedWidth, 1);
         expect(result.scrollWidth).to.be.at.most(result.clientWidth);
 
         const lastParagraph = result.lastElementChild;
         const text = document.createRange();
         text.selectNodeContents(lastParagraph);
         const edge = direction === 'rtl' ? 'right' : 'left';
+        expect(result.getBoundingClientRect()[edge])
+          .to.be.closeTo(result.parentElement.getBoundingClientRect()[edge], 1);
         expect(text.getBoundingClientRect()[edge])
           .to.be.closeTo(lastParagraph.getBoundingClientRect()[edge], 1);
         expect(result.querySelector('a').textContent).to.equal('cskr@adobe.com');

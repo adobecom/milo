@@ -746,6 +746,7 @@ span.feds-footer-privacyLink-divider {
 
 @media (min-width: 1024px) {
   .global-footer:not(.mobile) .feds-footer-disclosure {
+    max-width: 925px;
     margin-top: 0;
   }
 
