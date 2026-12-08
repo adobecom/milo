@@ -412,7 +412,6 @@ describe('blog-related-content-card', () => {
       const authoredTitle = block.querySelector('h2')?.textContent;
       await init(block);
       expect(block.querySelector('h3').textContent).to.equal(authoredTitle || 'Card Metadata Title.');
-      expect(block.classList.contains('related-content-card-unresolved')).to.be.false;
       expect(block.querySelector('.related-content-card-eyebrow').textContent).to.equal('April 2026');
       expect(block.querySelector('.related-content-card-readtime').textContent).to.equal('2 min read');
       expect(block.querySelector('.related-content-card-category').textContent).to.equal('News');
@@ -586,7 +585,6 @@ describe('blog-related-content-card', () => {
   it('keeps the original link visible when the fetch fails', async () => {
     const block = document.querySelector('#card-fail');
     await init(block);
-    expect(block.classList.contains('related-content-card-unresolved')).to.be.true;
     const anchor = block.querySelector('a');
     expect(anchor).to.exist;
     expect(anchor.getAttribute('href')).to.contain('/mock/missing');

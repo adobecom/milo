@@ -27,9 +27,10 @@ function getCardMetadataTags() {
 }
 
 async function getAutomaticTags() {
+  const tags = getCardMetadataTags();
+  if (!tags.length) return [];
   const { replaceKey } = await import('../../../features/placeholders.js');
   const config = getConfig();
-  const tags = getCardMetadataTags();
   const tagUrls = await loadTagUrls(`${config.contentRoot || ''}/tag-cta.json`);
 
   const pills = await Promise.all(tags.map(async (path) => {
@@ -47,7 +48,7 @@ async function getAutomaticTags() {
     }
     const pill = createTag(localized ? 'a' : 'span', { class: 'tag-cta-tag', 'data-caas-tag': path });
     if (localized) pill.setAttribute('href', localized);
-    pill.textContent = title.replace('&amp;', '&');
+    pill.textContent = title.replaceAll('&amp;', '&');
     return pill;
   }));
   return pills.filter(Boolean);

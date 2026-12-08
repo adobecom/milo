@@ -458,13 +458,13 @@ describe('blog-article template', () => {
       expect(edges()).to.deep.equal(before);
 
       // A dark Aside after the article rounds the sheet itself, authored or as the footer promo.
-      const authored = aside('<div class="section"><div class="aside-c2 dark content-boxed"><div class="inner"></div></div></div>');
+      const authored = aside('<div class="section"><div class="aside-c2 dark boxed"><div class="inner"></div></div></div>');
       expect(corners().content).to.equal('none');
       authored.remove();
       const promo = aside('<div class="section" data-footer-promo><div><div class="fragment"><div class="section"><div class="aside-c2 dark"></div></div></div></div></div>');
       expect(corners().content).to.equal('none');
       promo.remove();
-      const light = aside('<div class="section"><div class="aside-c2 content-boxed"><div class="inner"></div></div></div>');
+      const light = aside('<div class="section"><div class="aside-c2 boxed"><div class="inner"></div></div></div>');
       expect(corners().content).to.equal('""');
       light.remove();
     } finally {
@@ -485,7 +485,7 @@ describe('blog-article template', () => {
       document.head.append(tokens);
     });
     const end = document.querySelector('main > .blog-article-end');
-    end.insertAdjacentHTML('afterend', '<div class="section"><div class="aside-c2 dark content-boxed"><div class="inner"></div></div></div>');
+    end.insertAdjacentHTML('afterend', '<div class="section"><div class="aside-c2 dark boxed"><div class="inner"></div></div></div>');
     const section = end.nextElementSibling;
     const inner = section.querySelector('.inner');
     const pads = () => {

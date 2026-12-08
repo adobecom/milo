@@ -122,9 +122,7 @@ describe('Tag CTA', () => {
     await init(headingOnly);
     expect(headingOnly.children.length).to.equal(1);
     expect(headingOnly.querySelectorAll('ul').length).to.equal(0);
-
-    expect(fetchStub.calledOnceWithExactly(`${getConfig().contentRoot || ''}/tag-cta.json`)).to.be.true;
-    fetchStub.resetHistory();
+    expect(fetchStub.called).to.be.false;
 
     const linksOnly = document.querySelector('.links-only');
     await init(linksOnly);
@@ -134,6 +132,24 @@ describe('Tag CTA', () => {
     await init(empty);
     expect(empty.children.length).to.equal(0);
     expect(fetchStub.called).to.be.false;
+  });
+
+  it('fetches no tag mapping when the page has no tags', async () => {
+    setMetadata(' , ');
+    const block = document.querySelector('.include-caas');
+    await init(block);
+
+    expect(fetchStub.called).to.be.false;
+    expect([...block.querySelectorAll('li')].map((item) => item.textContent)).to.deep.equal(['Marketing']);
+  });
+
+  it('decodes every &amp; in a tag label', async () => {
+    setMetadata('caas:products/genstudio');
+    getConfig().placeholders.genstudio = 'Ads &amp; content &amp; data';
+    const block = document.querySelector('.heading-only');
+    await init(block);
+
+    expect(block.querySelector('.tag-cta-tag').textContent).to.equal('Ads & content & data');
   });
 
   it('does not move heading links into the tag list', async () => {
