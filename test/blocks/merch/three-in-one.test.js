@@ -126,6 +126,22 @@ describe('Three-in-One Modal', () => {
       sinon.restore();
     });
 
+    it('should handle AppInitiated message', () => {
+      const message = {
+        app: 'ucv3',
+        subType: MSG_SUBTYPE.AppInitiated,
+      };
+      handle3in1IFrameEvents({ data: JSON.stringify(message), origin: 'https://commerce.adobe.com' });
+      const iframe = document.querySelector('iframe');
+      const theme = document.querySelector('sp-theme');
+      const closeBtn = document.querySelector('.dialog-close');
+      expect(theme).to.not.exist;
+      expect(iframe.getAttribute('data-pageloaded')).to.equal('true');
+      expect(iframe.classList.contains('loading')).to.be.false;
+      expect(closeBtn.getAttribute('aria-hidden')).to.equal('true');
+      expect(closeBtn.style.opacity).to.equal('0');
+    });
+
     it('should handle AppLoaded message', () => {
       const message = {
         app: 'ucv3',
@@ -248,10 +264,10 @@ describe('Three-in-One Modal', () => {
       window.lana = mockLana;
       const message = {
         app: 'ucv3',
-        subType: MSG_SUBTYPE.AppLoaded,
+        subType: MSG_SUBTYPE.AppInitiated,
       };
       handle3in1IFrameEvents({ data: JSON.stringify(message), origin: 'https://commerce.adobe.com' });
-      expect(mockLana.log.calledWith('3-in-1 modal: AppLoaded')).to.be.true;
+      expect(mockLana.log.calledWith('3-in-1 modal: AppInitiated')).to.be.true;
       delete window.lana;
     });
 
@@ -363,6 +379,30 @@ describe('Three-in-One Modal', () => {
 
         reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError: handleTimeoutErrorSpy });
         await modal.closeCallback(modal);
+        clock.tick(15000);
+        expect(handleTimeoutErrorSpy.called).to.be.false;
+        modal.remove();
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('clears the load timeout once the checkout app has initiated', async () => {
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const modal = await openThreeInOneModal(document.querySelector('a'));
+        const iframe = modal.querySelector('iframe');
+        const theme = modal.querySelector('sp-theme');
+        const msgWrapper = createTag('div', { class: 'error-wrapper' });
+        const handleTimeoutErrorSpy = sinon.spy();
+
+        reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError: handleTimeoutErrorSpy });
+        // Earlier tests leave other .three-in-one modals behind; the handler targets the first one.
+        document.body.prepend(modal);
+        handle3in1IFrameEvents({
+          origin: 'https://commerce.adobe.com',
+          data: JSON.stringify({ app: 'ucv3', subType: MSG_SUBTYPE.AppInitiated }),
+        });
         clock.tick(15000);
         expect(handleTimeoutErrorSpy.called).to.be.false;
         modal.remove();

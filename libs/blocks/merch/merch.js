@@ -117,6 +117,7 @@ export const GeoMap = {
   ee: 'EE_et',
   eg_ar: 'EG_ar',
   eg_en: 'EG_en',
+  el: 'GR_el',
   es: 'ES_es',
   fr: 'FR_fr',
   gr_el: 'GR_el',
@@ -163,6 +164,7 @@ export const GeoMap = {
   sg: 'SG_en',
   cn: 'CN_zh',
   tw: 'TW_zh',
+  'zh-hant': 'TW_zh',
   hk_zh: 'HK_zh',
   jp: 'JP_ja',
   kr: 'KR_ko',
@@ -492,7 +494,7 @@ export async function loadMasComponent(componentName) {
     }
 
     try {
-      return await import(targetUrl);
+      return await import(/* webpackIgnore: true */ targetUrl);
     } catch (error) {
       failedExternalLoads.add(targetUrl);
       throw error;
@@ -914,6 +916,8 @@ const closeModalWithoutEvent = (modalId) => {
 
   if (!document.querySelectorAll('.modal-curtain').length) {
     document.body.classList.remove('disable-scroll');
+    document.documentElement.classList.remove('disable-scroll');
+    window.lenis?.start();
   }
 
   [...document.querySelectorAll('header, main, footer')]
@@ -923,6 +927,7 @@ const closeModalWithoutEvent = (modalId) => {
 // Modal state handling: see merch-modal.md
 export const modalState = { isOpen: false };
 let activeAupModalHash;
+let preservedAupModalHash;
 const aupModalHashCleanups = new WeakMap();
 let modalRestoreController = new AbortController();
 let modalRestoreHash = window.location.hash;
@@ -993,12 +998,25 @@ function restoreAupModalHash(modalHashState) {
   }
 }
 
-function clearAupModalHash(modalHashState) {
+function clearAupModalHash(modalHashState, { preserveHistory = false } = {}) {
   if (!modalHashState || activeAupModalHash !== modalHashState) return;
   cancelModalRestores();
   activeAupModalHash = undefined;
   modalState.isOpen = false;
-  restoreAupModalHash(modalHashState);
+  if (preserveHistory) {
+    preservedAupModalHash = { hash: modalHashState.hash, restoreUrl: modalHashState.restoreUrl };
+  } else {
+    preservedAupModalHash = undefined;
+    restoreAupModalHash(modalHashState);
+  }
+}
+
+export function clearPreservedAupModalHash({ restore = false, hash } = {}) {
+  const preserved = preservedAupModalHash;
+  preservedAupModalHash = undefined;
+  if (restore && preserved && (!hash || preserved.hash === hash)) {
+    restoreAupModalHash(preserved);
+  }
 }
 
 export function getAupModalHashCleanup() {
@@ -1006,10 +1024,10 @@ export function getAupModalHashCleanup() {
   if (!modalHashState) return undefined;
   if (aupModalHashCleanups.has(modalHashState)) return aupModalHashCleanups.get(modalHashState);
   let cleaned = false;
-  const cleanup = () => {
+  const cleanup = (options) => {
     if (cleaned) return;
     cleaned = true;
-    clearAupModalHash(modalHashState);
+    clearAupModalHash(modalHashState, options);
   };
   aupModalHashCleanups.set(modalHashState, cleanup);
   return cleanup;
@@ -1017,6 +1035,10 @@ export function getAupModalHashCleanup() {
 
 export function getAupModalTitle() {
   return activeAupModalHash?.title;
+}
+
+export function getAupModalTrigger() {
+  return activeAupModalHash?.element;
 }
 
 function handleAupModalHash(fallbackModalId, event, modalHashState) {
@@ -1028,14 +1050,21 @@ function handleAupModalHash(fallbackModalId, event, modalHashState) {
   if (type === 'open') {
     cancelModalRestores();
     clearAupModalHash(activeAupModalHash);
-    const restoreUrl = window.location.hash === hash
-      ? `${window.location.pathname}${window.location.search}`
-      : `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const preserved = preservedAupModalHash;
+    preservedAupModalHash = undefined;
+    let restoreUrl;
+    if (preserved?.hash === hash) {
+      ({ restoreUrl } = preserved);
+    } else if (window.location.hash === hash) {
+      restoreUrl = `${window.location.pathname}${window.location.search}`;
+    } else {
+      restoreUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    }
     if (window.location.hash !== hash) {
       window.history.pushState(window.history.state, '', hash);
     }
     const title = element?.getAttribute('aria-label') || element?.textContent?.trim();
-    activeAupModalHash = { hash, restoreUrl, title };
+    activeAupModalHash = { hash, restoreUrl, title, element };
     modalState.isOpen = true;
     return activeAupModalHash;
   }
@@ -1043,7 +1072,7 @@ function handleAupModalHash(fallbackModalId, event, modalHashState) {
   return undefined;
 }
 
-const isLocaleModal = (dialog) => dialog?.id?.includes('locale-modal')
+export const isLocaleModal = (dialog) => dialog?.id?.includes('locale-modal')
   || dialog?.id?.includes('region-modal');
 
 export async function updateModalState({ cta, closedByUser } = {}) {
@@ -2124,6 +2153,12 @@ export function holdCtaUntilPrice(container) {
   withForegroundTimeout(price.checkReady().catch(() => false)).then(reveal);
 }
 
+function addAriaLabelToMasFieldCta(cta) {
+  if (!cta.ariaLabel && cta.onceSettled) {
+    cta.onceSettled().then(() => addAriaLabelToCta(cta));
+  }
+}
+
 /**
  * Hoists a resolved inline CTA into the authored em/strong and runs decorateButtons.
  * Deferred until every CTA mas-field in the container is hoisted, so a still-wrapped
@@ -2213,6 +2248,8 @@ function decorateInlineCtas(masField, content) {
     ensureInlinePriceStyle(masField);
     hoisted = masField.querySelector('a, button');
   }
+
+  addAriaLabelToMasFieldCta(hoisted);
 
   // decorateButtons would strip the <strong> and misclassify router-marquee's CTAs as outline.
   const pendingCTAs = container?.querySelectorAll('em > mas-field, strong > mas-field');
@@ -2378,6 +2415,8 @@ async function createInlineField(el, options) {
   if (isCtaFieldContent(content)) {
     return decorateInlineCtas(masField, content) ?? masField;
   }
+
+  masField.querySelectorAll('a, button').forEach((cta) => addAriaLabelToMasFieldCta(cta));
 
   // Non-CTA (block) fields never move after this point, so upgrading now is safe.
   upgradeCommerceLinks(content);
