@@ -1298,4 +1298,17 @@ describe('router-marquee localized control labels', () => {
       config.placeholders['router-marquee-autoplay-hint'] = localized['router-marquee-autoplay-hint'];
     }
   });
+
+  it('keeps the English default when a sheet value is just the key', async () => {
+    // Some site sheets carry untranslated rows such as "pause-motion" -> "pause-motion".
+    config.placeholders['pause-motion'] = 'pause-motion';
+    try {
+      const block = await mount();
+      const playPause = mobileVp(block).querySelector('.rm-pause-play');
+      await waitFor(() => mobileVp(block).querySelector('.rm-sr-hint').textContent === localized['router-marquee-autoplay-hint']);
+      expect(playPause.getAttribute('aria-label')).to.equal('Pause');
+    } finally {
+      config.placeholders['pause-motion'] = localized['pause-motion'];
+    }
+  });
 });

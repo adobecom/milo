@@ -119,8 +119,10 @@ const loadLabels = async () => {
   const values = await replaceKeyArray(keys, getFedsPlaceholderConfig());
   const resolved = { ...DEFAULT_LABELS };
   values.forEach((value, i) => {
-    // A missing key resolves to the key with dashes replaced by spaces; keep the default then.
-    if (value && value !== keys[i].replaceAll('-', ' ')) resolved[names[i]] = value;
+    // Missing keys resolve to the key with spaces, and some site sheets carry the raw key as the
+    // value; neither is a usable label, so keep the default.
+    const key = keys[i];
+    if (value && value !== key && value !== key.replaceAll('-', ' ')) resolved[names[i]] = value;
   });
   labels = resolved;
 };
