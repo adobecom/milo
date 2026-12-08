@@ -11,6 +11,8 @@
   --hero-c2-nav-h: var(--c2-global-height-nav, 80px);
   --hero-c2-pad-top: calc(var(--hero-c2-nav-h) + var(--s2a-spacing-xl));
 
+  position: relative;
+
   :root:has(.breadcrumbs, .feds-breadcrumbs) & {
     --hero-c2-nav-h: var(--c2-global-height-nav, 124px);
   }
