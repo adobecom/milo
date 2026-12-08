@@ -91,4 +91,88 @@ describe('Floating CTA', () => {
     // original content is left untouched
     expect(block.querySelector('div > div > p img')).to.exist;
   });
+
+  describe('floating-banner variant', () => {
+    const waitForObservers = () => new Promise((resolve) => { setTimeout(resolve, 100); });
+
+    const setupBanner = async (cellHtml, { withSecondSection = true } = {}) => {
+      document.body.innerHTML = await readFile({ path: './mocks/banner.html' });
+      if (!withSecondSection) document.querySelectorAll('main > .section')[1].remove();
+      const block = document.querySelector('.floating-cta');
+      if (cellHtml) block.querySelector(':scope > div > div').innerHTML = cellHtml;
+      await init(block);
+      return { block, banner: block.querySelector(':scope > .promo-cta') };
+    };
+
+    it('sorts icons, copy and CTAs into the banner structure', async () => {
+      const { block, banner } = await setupBanner();
+
+      expect(block.children.length).to.equal(1);
+      expect(banner.tagName).to.equal('DIV');
+      const lockup = banner.querySelector('.floating-cta-content > .floating-cta-lockup');
+      const icon = lockup.querySelector('.floating-cta-icons img');
+      expect(icon.getAttribute('src')).to.equal('https://main--federal--adobecom.aem.page/federal/icons/cta.svg');
+      expect(icon.getAttribute('alt')).to.equal('');
+      expect(lockup.querySelector('.floating-cta-copy h3.heading-6').textContent).to.equal('Explore Adobe Premiere plans.');
+      expect(lockup.querySelector('.floating-cta-copy p.body-sm a').textContent).to.equal('students');
+
+      const ctas = banner.querySelector('.floating-cta-actions > .floating-cta-ctas');
+      const buttons = [...ctas.querySelectorAll('.con-button')];
+      expect(buttons.map((b) => b.textContent)).to.deep.equal(['Free trial', 'See plans']);
+      expect(buttons[0].classList.contains('blue')).to.be.true;
+      expect(buttons[1].classList.contains('outline')).to.be.true;
+      expect(ctas.nextElementSibling.matches('button.floating-cta-close')).to.be.true;
+    });
+
+    it('names the banner region after its heading and labels the close button', async () => {
+      const { banner } = await setupBanner();
+
+      expect(banner.getAttribute('role')).to.equal('region');
+      expect(banner.getAttribute('aria-label')).to.equal('Explore Adobe Premiere plans.');
+      expect(banner.querySelector('.floating-cta-close').getAttribute('aria-label')).to.equal('Close Promotional Banner');
+    });
+
+    it('falls back to a generic region name without a heading', async () => {
+      const { banner } = await setupBanner(`
+        <p>Browse plans for students.</p>
+        <p><strong><a href="https://www.adobe.com/trial">Free trial</a></strong></p>`);
+
+      expect(banner.getAttribute('aria-label')).to.equal('Promotional Banner');
+    });
+
+    it('dismisses the banner when the close button is clicked', async () => {
+      const { banner } = await setupBanner();
+      banner.classList.add('active');
+
+      banner.querySelector('.floating-cta-close').click();
+
+      expect(banner.classList.contains('dismissed')).to.be.true;
+      expect(banner.classList.contains('active')).to.be.false;
+      expect(banner.inert).to.be.true;
+    });
+
+    it('places a still-loading MAS CTA field in the CTA row, not the copy', async () => {
+      const { banner } = await setupBanner(`
+        <h3>Explore Adobe Premiere plans.</h3>
+        <p><strong><a href="https://www.adobe.com/trial">Free trial</a></strong></p>
+        <p><em><mas-field field="ctas[pending]"></mas-field></em></p>`);
+
+      expect(banner.querySelector('.floating-cta-ctas mas-field[field="ctas[pending]"]')).to.exist;
+      expect(banner.querySelector('.floating-cta-copy mas-field')).to.be.null;
+    });
+
+    it('reveals the banner once the second section passes the trigger line', async () => {
+      const { banner } = await setupBanner();
+      await waitForObservers();
+
+      expect(banner.classList.contains('active')).to.be.true;
+    });
+
+    it('never reveals the banner when there is no second section', async () => {
+      const { banner } = await setupBanner(null, { withSecondSection: false });
+      await waitForObservers();
+
+      expect(banner.classList.contains('active')).to.be.false;
+    });
+  });
 });

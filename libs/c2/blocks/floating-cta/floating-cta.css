@@ -133,6 +133,7 @@
   }
 
   &.floating-banner .promo-cta {
+    /* Values extracted from prototype see MWPW-217832 */
     --banner-spring: linear(0, 0.09 5%, 0.264 10%, 0.442 15%, 0.594 20%, 0.713 25%, 0.801 30%, 0.864 35%, 0.908 40%, 0.96 50%, 0.983 60%, 0.993 70%, 0.997 80%, 1);
     --banner-ease-in: cubic-bezier(0.32, 0, 0.67, 0);
     --banner-ease-out: cubic-bezier(0.33, 1, 0.68, 1);

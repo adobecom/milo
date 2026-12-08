@@ -31,7 +31,7 @@ function waitForCheckoutLink(linkPara, timeoutMs = 10000) {
   });
 }
 
-function decorateCta(container, lockupItems, action, { roundUp = false } = {}) {
+function decorateCta(container, lockupItems, action) {
   const lockup = createTag('div', { class: 'floating-cta-lockup' }, lockupItems);
   const arrow = createTag('span', { class: 'icon-button', 'aria-hidden': 'true' }, icons.arrowRightWhite);
   const actions = createTag('div', { class: 'floating-cta-actions' }, action || arrow);
@@ -42,13 +42,11 @@ function decorateCta(container, lockupItems, action, { roundUp = false } = {}) {
     if (mobileQuery.matches) return;
     container.classList.add('measuring');
     const actionOffset = container.clientWidth / 2 - (actions.offsetLeft + actions.offsetWidth / 2);
-    // offsetWidth/Height round; rounding down can make the copy wrap or get clipped by a fraction
+    // Round up: being a fraction of a pixel short can wrap or clip the copy
     const { width, height } = container.getBoundingClientRect();
-    const fullWidth = roundUp ? Math.ceil(width) : container.offsetWidth;
-    const fullHeight = roundUp ? Math.ceil(height) : container.offsetHeight;
-    container.style.setProperty('--cta-full-width', `${fullWidth}px`);
+    container.style.setProperty('--cta-full-width', `${Math.ceil(width)}px`);
     container.style.setProperty('--cta-action-offset', `${actionOffset}px`);
-    container.style.setProperty('--cta-full-height', `${fullHeight}px`);
+    container.style.setProperty('--cta-full-height', `${Math.ceil(height)}px`);
     container.classList.remove('measuring');
   };
   requestAnimationFrame(() => measure());
@@ -195,7 +193,7 @@ function decorateFloatingBanner(el) {
   const ctaContainer = createTag('div', { class: 'promo-cta', role: 'region', 'aria-label': label || 'Promotional Banner' });
   addDismiss(close, ctaContainer);
   moveFloatingSection(el);
-  const measure = decorateCta(ctaContainer, lockup, actions, { roundUp: true });
+  const measure = decorateCta(ctaContainer, lockup, actions);
   remeasureOnResize(measure, sizedElements);
   revealCta(ctaContainer);
   el.replaceChildren(ctaContainer);
