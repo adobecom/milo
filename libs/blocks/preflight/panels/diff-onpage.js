@@ -3,9 +3,10 @@ import { normalizeText } from '../checks/diff/nodePath.js';
 import { SIMILARITY_THRESHOLD, textSimilarity, diffWords } from '../checks/diff/diffContent.js';
 
 const OVERLAY_CLASS = 'preflight-diff-overlay';
+const OVERLAY_LAYER_CLASS = 'preflight-diff-overlay-layer';
+const ANCHORED_OVERLAY_CLASS = 'preflight-diff-overlay-anchored';
 const ADDED_MODIFIER = 'is-added';
 const MODIFIED_MODIFIER = 'is-modified';
-const WRAP_CLASS = 'preflight-diff-highlight-wrap';
 const RELATIVE_CLASS = 'preflight-diff-highlight-relative';
 const ISOLATE_CLASS = 'preflight-diff-highlight-isolate';
 const CONTROL_CLASS = 'preflight-diff-highlight-control';
@@ -21,7 +22,9 @@ const SR_LABEL = {
 const CONTROL_LABEL_ON = 'Unpublished changes highlighted';
 const CONTROL_LABEL_OFF = 'Unpublished changes not highlighted';
 
-const VOID_HOST_TAGS = new Set(['IMG', 'VIDEO', 'IFRAME', 'AUDIO', 'EMBED', 'OBJECT', 'CANVAS', 'INPUT']);
+const ANCHORED_HOST_TAGS = new Set([
+  'PICTURE', 'IMG', 'VIDEO', 'IFRAME', 'AUDIO', 'EMBED', 'OBJECT', 'CANVAS', 'INPUT',
+]);
 const INLINE_TAGS = new Set(['A', 'ABBR', 'B', 'CODE', 'EM', 'I', 'MARK', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'U']);
 
 function parsePath(path) {
@@ -95,6 +98,7 @@ function logUnmapped(change) {
 }
 
 const wordMarkUndos = new Set();
+const layerCleanups = new Map();
 
 function undoWordMarks(matches) {
   [...wordMarkUndos].filter(matches).forEach((undo) => {
@@ -105,15 +109,13 @@ function undoWordMarks(matches) {
 }
 
 function clearOverlays(root) {
+  layerCleanups.get(root)?.();
+  layerCleanups.delete(root);
+  root.querySelectorAll(`.${OVERLAY_LAYER_CLASS}`).forEach((layer) => layer.remove());
   root.querySelectorAll(`.${OVERLAY_CLASS}`).forEach((overlay) => overlay.remove());
   root.querySelectorAll(`.${SR_ONLY_CLASS}`).forEach((el) => el.remove());
   root.querySelectorAll(`.${RELATIVE_CLASS}`).forEach((el) => el.classList.remove(RELATIVE_CLASS));
   root.querySelectorAll(`.${ISOLATE_CLASS}`).forEach((el) => el.classList.remove(ISOLATE_CLASS));
-  root.querySelectorAll(`.${WRAP_CLASS}`).forEach((wrapper) => {
-    const original = wrapper.firstElementChild;
-    if (original) wrapper.replaceWith(original);
-    else wrapper.remove();
-  });
   undoWordMarks((undo) => root.contains(undo.el) || !undo.el.isConnected);
 }
 
@@ -122,20 +124,76 @@ export function clearHighlights(root) {
   document.querySelector(`.${CONTROL_CLASS}`)?.remove();
 }
 
+const frameKey = (el) => (el.tagName === 'IMG' && el.parentElement?.tagName === 'PICTURE'
+  ? el.parentElement
+  : el);
+
+const measureTarget = (el) => (el.tagName === 'PICTURE' ? el.querySelector('img') || el : el);
+
+const usesAnchoredOverlay = (el) => ANCHORED_HOST_TAGS.has(el.tagName)
+  || Boolean(el.dataset?.pdfSrc);
+
 function ensureOverlayHost(el) {
-  const inPicture = el.tagName === 'IMG' && el.parentElement?.tagName === 'PICTURE';
-  const target = inPicture ? el.parentElement : el;
-  if (target.tagName === 'PICTURE' || VOID_HOST_TAGS.has(target.tagName)) {
-    const wrapper = createTag('span', { class: `${WRAP_CLASS} ${ISOLATE_CLASS}` });
-    target.replaceWith(wrapper);
-    wrapper.append(target);
-    return wrapper;
-  }
   if (window.getComputedStyle(el).position === 'static') {
     el.classList.add(RELATIVE_CLASS);
   }
   el.classList.add(ISOLATE_CLASS);
   return el;
+}
+
+function createOverlayLayer(root) {
+  const layer = createTag('span', { class: OVERLAY_LAYER_CLASS });
+  const tracked = [];
+  let rafId = null;
+
+  const sync = () => {
+    rafId = null;
+    const origin = layer.getBoundingClientRect();
+    tracked.forEach(({ target, overlay }) => {
+      const rect = target.getBoundingClientRect();
+      if (!rect.width || !rect.height) {
+        overlay.hidden = true;
+        return;
+      }
+      overlay.hidden = false;
+      overlay.style.left = `${rect.left - origin.left}px`;
+      overlay.style.top = `${rect.top - origin.top}px`;
+      overlay.style.width = `${rect.width}px`;
+      overlay.style.height = `${rect.height}px`;
+    });
+  };
+
+  const scheduleSync = () => {
+    if (rafId === null) rafId = window.requestAnimationFrame(sync);
+  };
+
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+  observer?.observe(root);
+  window.addEventListener('resize', scheduleSync);
+
+  const loadCleanups = [];
+  root.append(layer);
+  layerCleanups.set(root, () => {
+    observer?.disconnect();
+    window.removeEventListener('resize', scheduleSync);
+    if (rafId !== null) window.cancelAnimationFrame(rafId);
+    loadCleanups.forEach((off) => off());
+    layer.remove();
+  });
+
+  return {
+    add(target, overlay, srLabel) {
+      overlay.classList.add(ANCHORED_OVERLAY_CLASS);
+      layer.append(overlay, srLabel);
+      tracked.push({ target, overlay });
+      observer?.observe(target);
+      if (target.tagName === 'IMG' && !target.complete) {
+        target.addEventListener('load', scheduleSync, { once: true });
+        loadCleanups.push(() => target.removeEventListener('load', scheduleSync));
+      }
+    },
+    sync,
+  };
 }
 
 function wordSpots(el) {
@@ -292,7 +350,7 @@ export function highlightOnPage(diff, root, forceHighlights) {
 
   const applyOverlays = () => {
     clearOverlays(root);
-    const apply = (change, modifierClass) => {
+    const resolve = (change, modifierClass) => {
       let el = null;
       try {
         el = resolveOnPage(
@@ -307,8 +365,20 @@ export function highlightOnPage(diff, root, forceHighlights) {
       }
       if (!el) {
         logUnmapped(change);
-        return;
+        return null;
       }
+      return { change, modifierClass, el };
+    };
+    const targets = [
+      ...(diff?.added || []).map((change) => resolve(change, ADDED_MODIFIER)),
+      ...(diff?.modified || []).map((change) => resolve(change, MODIFIED_MODIFIER)),
+    ].filter(Boolean);
+    const framed = new Set();
+    let layer = null;
+    targets.forEach(({ change, modifierClass, el }) => {
+      const key = frameKey(el);
+      if (framed.has(key)) return;
+      framed.add(key);
       if (change.liveEl) {
         try {
           markWords(el, change.liveEl, change.previewEl);
@@ -317,14 +387,17 @@ export function highlightOnPage(diff, root, forceHighlights) {
           window.lana?.log?.(`[preflight][diff-onpage] word marks failed: ${e.message}`, { tags: 'preflight', errorType: 'i' });
         }
       }
-      const host = ensureOverlayHost(el);
       const kindClass = change.kind === 'block' ? ' is-block' : '';
       const overlay = createTag('span', { class: `${OVERLAY_CLASS} ${modifierClass}${kindClass}`, 'aria-hidden': 'true' });
       const srLabel = createTag('span', { class: `sr-only ${SR_ONLY_CLASS}` }, SR_LABEL[modifierClass]);
-      host.append(overlay, srLabel);
-    };
-    (diff?.added || []).forEach((change) => apply(change, ADDED_MODIFIER));
-    (diff?.modified || []).forEach((change) => apply(change, MODIFIED_MODIFIER));
+      if (usesAnchoredOverlay(el)) {
+        if (!layer) layer = createOverlayLayer(root);
+        layer.add(measureTarget(el), overlay, srLabel);
+      } else {
+        ensureOverlayHost(el).append(overlay, srLabel);
+      }
+    });
+    layer?.sync();
   };
 
   if (diff?.added?.length || diff?.modified?.length) {
