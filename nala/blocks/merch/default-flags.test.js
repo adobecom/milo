@@ -21,6 +21,7 @@ test.describe('DefaultFlags Block test suite', () => {
       await page.goto(testUrl);
       await page.waitForLoadState('domcontentloaded');
       await expect(page).toHaveURL(testUrl);
+      await expect(defaultFlags.inlinePrices).toHaveClass(Array(5).fill(/placeholder-resolved/));
     });
 
     await test.step('Validate if each price is visible and has proper text for EN', async () => {
@@ -43,6 +44,7 @@ test.describe('DefaultFlags Block test suite', () => {
       await page.goto(testUrl);
       await page.waitForLoadState('domcontentloaded');
       await expect(page).toHaveURL(testUrl);
+      await expect(defaultFlags.inlinePrices).toHaveClass(Array(5).fill(/placeholder-resolved/));
     });
 
     await test.step('Validate if each price is visible and has proper text for FR', async () => {
@@ -65,6 +67,7 @@ test.describe('DefaultFlags Block test suite', () => {
       await page.goto(testUrl);
       await page.waitForLoadState('domcontentloaded');
       await expect(page).toHaveURL(testUrl);
+      await expect(defaultFlags.inlinePrices).toHaveClass(Array(5).fill(/placeholder-resolved/));
     });
 
     await test.step('Validate if each price is visible and has proper text for NG', async () => {

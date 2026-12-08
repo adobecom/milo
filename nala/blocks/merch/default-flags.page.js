@@ -3,6 +3,7 @@
 export default class DefaultFlags {
   constructor(page) {
     this.page = page;
+    this.inlinePrices = page.locator('main span[is="inline-price"]');
     this.prices = {
       seat: {
         el: page.locator('[data-wcs-osi="1KfaN_o5h4Gvmvh_QwfK7KB7xGPpNpsTXsdhqpJUT5Y"] .price-unit-type'),
@@ -12,7 +13,7 @@ export default class DefaultFlags {
       },
       old: {
         el: page.locator('[data-wcs-osi="yIcVsmjmQCHKQ-TvUJxH3-kop4ifvwoMBBzVg3qfaTg"] .price.price-strikethrough'),
-        textEN: '',
+        textEN: /\d/,
         textFR: '',
         textNG: '',
       },
