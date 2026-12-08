@@ -117,6 +117,21 @@ describe('C2 footer disclosure', () => {
       .to.include('Adobe. All rights reserved.');
   });
 
+  it('uses the mobile disclosure gap for container-controlled mobile layouts on wide screens', async () => {
+    await setViewport({ width: 1280, height: 900 });
+    fragment = `<div>${copyright}${disclosure}</div>`;
+    const block = document.querySelector('footer');
+    block.classList.add('mobile');
+    block.style.setProperty('--s2a-spacing-sm', '12px');
+    await footer.decorateContent();
+
+    const result = document.querySelector('.feds-footer-disclosure');
+    const options = document.querySelector('.feds-footer-options');
+    expect(getComputedStyle(result).marginTop).to.equal('12px');
+    expect(result.getBoundingClientRect().top - options.getBoundingClientRect().bottom)
+      .to.be.closeTo(12, 1);
+  });
+
   ['ltr', 'rtl'].forEach((direction) => {
     [375, 767, 768, 1023, 1024, 1280, 1920].forEach((width) => {
       it(`keeps disclosure flow and wrapping correct in ${direction} at ${width}px`, async () => {
@@ -131,6 +146,9 @@ describe('C2 footer disclosure', () => {
         fragment = `<div>${copyright}${content}</div>`;
         const block = document.querySelector('footer');
         block.style.cssText = '--s2a-spacing-lg: 24px; --s2a-color-transparent-white-64: #aaa; --s2a-color-gray-25: #fff';
+        block.style.setProperty('--s2a-spacing-sm', '12px');
+        block.style.setProperty('--s2a-spacing-md', '16px');
+        block.style.setProperty('--s2a-spacing-2xl', '48px');
         block.classList.toggle('mobile', width < 767);
         await footer.decorateContent();
 
@@ -141,8 +159,12 @@ describe('C2 footer disclosure', () => {
         expect(getComputedStyle(result).direction).to.equal(direction);
         expect(getComputedStyle(result).textAlign).to.equal('start');
         expect(getComputedStyle(result).overflowWrap).to.equal('anywhere');
-        expect(result.getBoundingClientRect().top)
-          .to.be.at.least(options.getBoundingClientRect().bottom);
+        const { rowGap } = getComputedStyle(result.parentElement);
+        const expectedMargin = width < 1024 ? 12 : 0;
+        const expectedGap = (rowGap === 'normal' ? 0 : Number.parseFloat(rowGap)) + expectedMargin;
+        expect(getComputedStyle(result).marginTop).to.equal(`${expectedMargin}px`);
+        expect(result.getBoundingClientRect().top - options.getBoundingClientRect().bottom)
+          .to.be.closeTo(expectedGap, 1);
         expect(result.getBoundingClientRect().width)
           .to.be.closeTo(result.parentElement.getBoundingClientRect().width, 1);
         expect(result.scrollWidth).to.be.at.most(result.clientWidth);
