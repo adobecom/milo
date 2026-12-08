@@ -1,6 +1,6 @@
 import { expect } from '@esm-bundle/chai';
 import { stub } from 'sinon';
-import { decorateModalLinks, getFederalDomain, localizeGnavLinks, shouldBlockGnavLink } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
+import { decorateGnavLink, decorateModalLinks, getFederalDomain, localizeGnavLinks, shouldBlockGnavLink } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
 import { decorateAcomAssistantGnav } from '../../../../libs/features/acom-assistant-gnav.js';
 import { getConfig, setConfig, notifyTargetReady } from '../../../../libs/utils/utils.js';
 
@@ -249,6 +249,23 @@ describe('c2 global-navigation decorateBody (localizeGnavLinks)', () => {
       .to.equal('/fr/education/students.html');
     expect(body.querySelector('#dnt').getAttribute('href'))
       .to.equal(`${origin}/acrobat/student-spaces.html#_dnt`);
+  });
+});
+
+describe('c2 global-navigation decorateGnavLink', () => {
+  it('strips the authored https:// prefix from hash-only links', () => {
+    const { origin } = window.location;
+    const body = document.createElement('div');
+    body.innerHTML = `
+      <a id="buy" href="https://#commerce-buy-now@buy-now">Buy now</a>
+      <a id="trial" href="https://#commerce-free-trial@free-trial">Free trial</a>
+      <a id="regular" href="${origin}/plans.html#hash">Plans</a>`;
+
+    body.querySelectorAll('a').forEach(decorateGnavLink);
+
+    expect(body.querySelector('#buy').getAttribute('href')).to.equal('#commerce-buy-now@buy-now');
+    expect(body.querySelector('#trial').getAttribute('href')).to.equal('#commerce-free-trial@free-trial');
+    expect(body.querySelector('#regular').getAttribute('href')).to.equal(`${origin}/plans.html#hash`);
   });
 });
 
