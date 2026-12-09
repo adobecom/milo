@@ -601,20 +601,16 @@ class Footer {
     }
 
     const regionPickerClass = 'feds-regionPicker';
-    const regionPickerTextElem = toFragment`<span class="feds-regionPicker-text">${regionSelector.textContent}</span>`;
-    const regionPickerElem = toFragment`
-      <a
-        href="${regionSelector.href}"
-        class="${regionPickerClass}"
-        role="button">
-        ${regionPickerTextElem}
-      </a>`;
+    const regionPickerTextElem = createTag('span', { class: 'feds-regionPicker-text' });
+    regionPickerTextElem.textContent = regionSelector.textContent;
+    const regionPickerElem = createTag('a', { class: regionPickerClass, role: 'button' });
+    regionPickerElem.setAttribute('href', regionSelector.href);
+    regionPickerElem.append(regionPickerTextElem);
     regionPickerElem.dataset.modalPath = `${url.pathname}#_inline`;
     regionPickerElem.dataset.modalHash = url.hash;
     const regionPickerWrapperClass = 'feds-regionPicker-wrapper';
-    this.elements.regionPicker = toFragment`<div class="${regionPickerWrapperClass}">
-        ${regionPickerElem}
-      </div>`;
+    this.elements.regionPicker = createTag('div', { class: regionPickerWrapperClass });
+    this.elements.regionPicker.append(regionPickerElem);
 
     const isRegionPickerExpanded = () => regionPickerElem.getAttribute('aria-expanded') === 'true';
 
@@ -756,7 +752,7 @@ class Footer {
         link.parentNode.insertBefore(privacySectionListItem, link);
         privacySectionListItem.appendChild(link);
         if (index !== privacySection.querySelectorAll('a').length - 1) {
-          privacySectionListItem.innerHTML += ' ';
+          privacySectionListItem.append(' ');
         }
       });
       this.elements.legal.append(privacySection);
@@ -768,11 +764,17 @@ class Footer {
         });
         const copyrightListItem = document.createElement('li');
         copyrightListItem.classList.add('feds-footer-privacy-listitem');
-        copyrightListItem.innerHTML = '';
         copyrightListItem.prepend(copyrightElem);
-        copyrightElem.replaceWith(toFragment`<span class="feds-footer-copyright">© ${currentYear} Adobe Inc. ${copyrightElem.textContent}</span>`);
+        const copyrightSpan = createTag('span', { class: 'feds-footer-copyright' });
+        copyrightSpan.textContent = `© ${currentYear} Adobe Inc. ${copyrightElem.textContent}`;
+        copyrightElem.replaceWith(copyrightSpan);
         privacySectionList.prepend(copyrightListItem);
-        privacySectionList.innerHTML += privacySection.innerHTML.replace(/( \/ )/g, '');
+        const separatorWalker = document.createTreeWalker(privacySection, NodeFilter.SHOW_TEXT);
+        while (separatorWalker.nextNode()) {
+          const textNode = separatorWalker.currentNode;
+          textNode.nodeValue = textNode.nodeValue.replace(/( \/ )/g, '');
+        }
+        privacySectionList.append(...privacySection.childNodes);
         privacySection.parentNode.replaceChild(privacySectionList, privacySection);
       }
       privacyContentIndex += 1;
@@ -826,7 +828,9 @@ class Footer {
     if (link) {
       const linkText = link.textContent.trim();
       const description = text.replace(linkText, '').trim();
-      mailingListElem.append(toFragment`<p class="feds-footer-mailingList-text body-md">${description}</p>`);
+      const descriptionElem = createTag('p', { class: 'feds-footer-mailingList-text body-md' });
+      descriptionElem.textContent = description;
+      mailingListElem.append(descriptionElem);
       link.classList.add('feds-footer-mailingList-cta', 'body-md');
       link.setAttribute('daa-ll', getAnalyticsValue(linkText, 1));
       const linkWrapper = link.closest('em, strong') || link;
@@ -835,7 +839,9 @@ class Footer {
 
       await this.decorateModalLink(link);
     } else {
-      mailingListElem.append(toFragment`<p class="feds-footer-mailingList-text body-md">${text}</p>`);
+      const textElem = createTag('p', { class: 'feds-footer-mailingList-text body-md' });
+      textElem.textContent = text;
+      mailingListElem.append(textElem);
     }
 
     this.elements.mailingList = mailingListElem;
@@ -925,9 +931,11 @@ class Footer {
     const authoredLogo = this.decorateAuthoredLogo();
     const logoSrc = authoredLogo?.src || FOOTER_LOGO_FULL_SRC;
     const logoAlt = authoredLogo?.alt || 'Adobe';
-    const footerLogo = toFragment`<div class="feds-footer-logo">
-        <img src="${logoSrc}" alt="${logoAlt}" />
-      </div>`;
+    const footerLogo = createTag('div', { class: 'feds-footer-logo' });
+    const footerLogoImg = createTag('img');
+    footerLogoImg.setAttribute('src', logoSrc);
+    footerLogoImg.setAttribute('alt', logoAlt);
+    footerLogo.append(footerLogoImg);
     this.elements.footerLogo = footerLogo;
     return this.elements.footer;
   };
