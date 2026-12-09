@@ -3,15 +3,26 @@
   height: 0;
 }
 
+.promo-bar {
+  --promo-bar-shimmer-color: var(--s2a-color-transparent-black-08, rgb(0 0 0 / 8%));
+  --promo-bar-shimmer-dir: 1;
+}
+
 .promo-bar:not(.promo-collapsed) {
   position: relative;
   box-sizing: border-box;
-  height: 112px;
   min-height: 112px;
-  max-height: 112px;
-  overflow: hidden;
+  overflow-x: clip;
   background-color: var(--s2a-color-background-default, #fff);
   color: var(--s2a-color-content-default, #131313);
+}
+
+.promo-bar.dark {
+  --promo-bar-shimmer-color: var(--s2a-color-transparent-white-24, rgb(255 255 255 / 24%));
+}
+
+[dir='rtl'] .promo-bar {
+  --promo-bar-shimmer-dir: -1;
 }
 
 :root:has(.promo-bar:not(.promo-collapsed)) {
@@ -22,10 +33,35 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
   top: var(--feds-promo-bar-height);
 }
 
+@keyframes promo-bar-header-offset {
+  from {
+    top: var(--feds-promo-bar-height);
+  }
+
+  to {
+    top: 0;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation {
+    top: var(--feds-promo-bar-height);
+    animation: promo-bar-header-offset linear both;
+    /* stylelint-disable-next-line property-no-unknown */
+    animation-timeline: scroll(root block);
+    /* stylelint-disable-next-line property-no-unknown */
+    animation-range: 0 var(--feds-promo-bar-height);
+  }
+}
+
 .section:first-child:has(.promo-bar:not(.promo-collapsed)) > :is(.router-marquee, .split-hero, .offer-hero, .hub-hero, .plans-hero) {
   border-start-start-radius: var(--s2a-border-radius-md, 16px);
   border-start-end-radius: var(--s2a-border-radius-md, 16px);
   overflow: clip;
+}
+
+.section:first-child:has(> .promo-bar.dark:not(.promo-collapsed)) {
+  background-color: var(--s2a-color-gray-900, #131313);
 }
 
 .promo-bar aside {
@@ -33,13 +69,13 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--s2a-spacing-xs, 8px);
   max-width: 1200px;
-  height: 100%;
+  min-height: inherit;
   margin-inline: auto;
   padding-inline: var(--s2a-spacing-md, 16px);
   box-sizing: border-box;
-  font-size: var(--s2a-font-size-14, 0.875rem);
+  font-size: var(--s2a-font-size-sm, 0.875rem);
   font-weight: var(--s2a-font-weight-adobe-clean-bold, 700);
   line-height: 1.35;
   letter-spacing: normal;
@@ -66,36 +102,71 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
   margin-inline-end: 8px;
 }
 
-.promo-bar aside a {
+.promo-bar aside a,
+.promo-bar aside a.con-button,
+.promo-bar aside a.con-button.outline {
   display: inline-flex;
   align-items: center;
-  padding: 4px 16px;
+  padding: 4px;
+  padding-inline: var(--s2a-spacing-md, 16px);
+  border: var(--s2a-border-width-md, 2px) solid var(--s2a-color-content-default, #131313);
   border-radius: var(--s2a-border-radius-round, 999px);
   background-color: var(--s2a-color-content-default, #131313);
   color: var(--s2a-color-background-default, #fff);
+  font-size: var(--s2a-font-size-sm, 0.875rem);
   text-decoration: none;
+  backdrop-filter: none;
 }
 
 .promo-bar aside a:focus-visible {
-  outline: var(--s2a-border-width-2, 2px) solid var(--s2a-color-focus-ring-default, #3b63fb);
+  outline: var(--s2a-border-width-md, 2px) solid var(--s2a-color-focus-ring-default, #3b63fb);
   outline-offset: 2px;
 }
 
-.promo-bar.dark {
-  background-color: var(--s2a-surface-dark, var(--s2a-color-gray-900, #131313));
-  color: var(--s2a-text-light, #fff);
+.promo-bar aside a:hover,
+.promo-bar aside a.con-button:hover,
+.promo-bar aside a.con-button.outline:hover {
+  background-color: var(--s2a-color-transparent-black-64, rgb(0 0 0 / 64%));
+  border-color: var(--s2a-color-transparent-black-64, rgb(0 0 0 / 64%));
 }
 
-.promo-bar.dark aside a {
-  background-color: var(--s2a-text-light, #fff);
-  color: var(--s2a-surface-dark, var(--s2a-color-gray-900, #131313));
+.promo-bar aside a:active,
+.promo-bar aside a.con-button:active,
+.promo-bar aside a.con-button.outline:active {
+  background-color: var(--s2a-color-content-default, #131313);
+  border-color: var(--s2a-color-content-default, #131313);
+}
+
+.promo-bar.dark aside a,
+.promo-bar.dark aside a.con-button,
+.promo-bar.dark aside a.con-button.outline {
+  background-color: var(--s2a-color-content-default, #fff);
+  border-color: var(--s2a-color-content-default, #fff);
+  color: var(--s2a-color-background-default, #131313);
+}
+
+.promo-bar.dark aside a:hover,
+.promo-bar.dark aside a.con-button:hover,
+.promo-bar.dark aside a.con-button.outline:hover {
+  background-color: var(--s2a-color-transparent-white-64, rgb(255 255 255 / 64%));
+  border-color: var(--s2a-color-transparent-white-64, rgb(255 255 255 / 64%));
+}
+
+.promo-bar.dark aside a:active,
+.promo-bar.dark aside a.con-button:active,
+.promo-bar.dark aside a.con-button.outline:active {
+  background-color: var(--s2a-color-content-default, #fff);
+  border-color: var(--s2a-color-content-default, #fff);
+}
+
+.promo-bar.dark:not(.promo-collapsed) {
+  background-color: var(--s2a-color-background-default, #131313);
+  color: var(--s2a-color-content-default, #fff);
 }
 
 @media (width >= 1024px) {
   .promo-bar:not(.promo-collapsed) {
-    height: 72px;
     min-height: 72px;
-    max-height: 72px;
   }
 
   :root:has(.promo-bar:not(.promo-collapsed)) {
@@ -104,7 +175,7 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
 
   .promo-bar aside {
     flex-direction: row;
-    gap: 16px;
+    gap: var(--s2a-spacing-md, 16px);
   }
 }
 
@@ -122,11 +193,11 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
 
 @keyframes promo-bar-shimmer {
   from {
-    transform: translateX(-100%);
+    transform: translateX(calc(-100% * var(--promo-bar-shimmer-dir)));
   }
 
   to {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--promo-bar-shimmer-dir)));
   }
 }
 
@@ -135,7 +206,7 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 25%), transparent);
+  background: linear-gradient(90deg, transparent, var(--promo-bar-shimmer-color), transparent);
   transform: translateX(-100%);
 }
 
@@ -148,12 +219,5 @@ body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-he
   .promo-bar:not(.promo-placeholder)::after,
   .promo-bar.promo-resolved::after {
     animation: promo-bar-shimmer 1.2s ease-out 0.4s 1 both;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .promo-bar,
-  .promo-bar::after {
-    animation: none;
   }
 }

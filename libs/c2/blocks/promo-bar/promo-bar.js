@@ -1,13 +1,32 @@
-import { createTag } from '../../../utils/utils.js';
+import { createTag, getConfig } from '../../../utils/utils.js';
 
 const PROMO_SETTLE_EVENTS = ['mas:ready', 'mas:failed', 'aem:error'];
 const PROMO_FALLBACK_MS = 6000;
+const LABEL_KEY = 'promotion';
+
+const isWrapper = (node) => node.nodeName === 'DIV' && !node.className;
+
+// Authored markup arrives as <div><div>content</div></div>: unwrap row, then cell.
+const unwrap = (nodes, depth = 0) => nodes.flatMap((node) => (
+  depth < 2 && isWrapper(node) ? unwrap([...node.childNodes], depth + 1) : [node]));
+
+function localizeLabel(aside) {
+  import('../../../features/placeholders.js')
+    .then(({ replaceKey }) => replaceKey(LABEL_KEY, getConfig()))
+    .then((label) => {
+      if (label && typeof label === 'string' && label !== LABEL_KEY) {
+        aside.setAttribute('aria-label', label);
+      }
+    })
+    .catch(() => {});
+}
 
 export default function init(el) {
-  if (el.querySelector(':scope > aside[role="region"]')) return;
-  const aside = createTag('aside', { role: 'region', 'aria-label': 'Promotion' });
-  aside.append(...el.childNodes);
+  if (el.querySelector(':scope > aside')) return;
+  const aside = createTag('aside', { 'aria-label': 'Promotion' });
+  aside.append(...unwrap([...el.childNodes]));
   el.append(aside);
+  localizeLabel(aside);
 
   if (!el.classList.contains('promo-placeholder')) return;
 
