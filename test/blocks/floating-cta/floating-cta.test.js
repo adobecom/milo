@@ -95,9 +95,8 @@ describe('Floating CTA', () => {
   describe('floating-banner variant', () => {
     const waitForObservers = () => new Promise((resolve) => { setTimeout(resolve, 100); });
 
-    const setupBanner = async (cellHtml, { withSecondSection = true } = {}) => {
+    const setupBanner = async (cellHtml) => {
       document.body.innerHTML = await readFile({ path: './mocks/banner.html' });
-      if (!withSecondSection) document.querySelectorAll('main > .section')[1].remove();
       const block = document.querySelector('.floating-cta');
       if (cellHtml) block.querySelector(':scope > div > div').innerHTML = cellHtml;
       await init(block);
@@ -168,11 +167,23 @@ describe('Floating CTA', () => {
       expect(banner.classList.contains('active')).to.be.true;
     });
 
-    it('never reveals the banner when there is no second section', async () => {
-      const { banner } = await setupBanner(null, { withSecondSection: false });
-      await waitForObservers();
+    it('falls back to the first section when there is no second section', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/banner.html' });
+      const [intro, second] = document.querySelectorAll('main > .section');
+      second.remove();
+      intro.style.height = '2000px';
+      document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' }));
+      const block = document.querySelector('.floating-cta');
+      await init(block);
+      const banner = block.querySelector(':scope > .promo-cta');
 
+      await waitForObservers();
       expect(banner.classList.contains('active')).to.be.false;
+
+      window.scrollTo(0, 2000);
+      await waitForObservers();
+      expect(banner.classList.contains('active')).to.be.true;
+      window.scrollTo(0, 0);
     });
   });
 });

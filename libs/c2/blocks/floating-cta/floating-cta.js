@@ -3,9 +3,6 @@ import { decorateBlockText, decorateButtons, normalizeMasFieldText } from '../..
 import icons from '../../assets/icons.js';
 
 const mobileQuery = window.matchMedia('(width < 768px)');
-const CLOSE_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
-  <path d="M11.0606 10L16.2671 4.79395C16.5601 4.50098 16.5601 4.02637 16.2671 3.7334C15.9741 3.44043 15.4995 3.44043 15.2065 3.7334L10 8.93945L4.79346 3.7334C4.50049 3.44043 4.02588 3.44043 3.73291 3.7334C3.43994 4.02637 3.43994 4.50098 3.73291 4.79395L8.93939 10L3.73291 15.206C3.43994 15.499 3.43994 15.9736 3.73291 16.2666C3.87939 16.4131 4.07129 16.4863 4.26318 16.4863C4.45507 16.4863 4.64697 16.4131 4.79345 16.2666L9.99999 11.0605L15.2065 16.2666C15.353 16.4131 15.5449 16.4863 15.7368 16.4863C15.9287 16.4863 16.1206 16.4131 16.2671 16.2666C16.56 15.9736 16.56 15.499 16.2671 15.206L11.0606 10Z" fill="currentColor"/>
-</svg>`;
 
 const getMerchSection = () => document.querySelector('main > .section:has(merch-card)');
 
@@ -80,7 +77,8 @@ function moveFloatingSection(el) {
 }
 
 function revealCta(ctaEl) {
-  const [, revealTrigger] = document.querySelectorAll('main > .section:not(:has(.floating-cta))');
+  const [firstSection, secondSection] = document.querySelectorAll('main > .section:not(:has(.floating-cta))');
+  const revealTrigger = secondSection || firstSection;
   if (!revealTrigger) return;
   const initialMerchSection = getMerchSection();
   const hideTrigger = initialMerchSection || document.querySelector('footer');
@@ -98,14 +96,15 @@ function revealCta(ctaEl) {
     ctaEl.classList.toggle('active', !ctaEl.classList.contains('dismissed') && isPastIntro && !isAtOutro);
   };
 
-  // Root spans everything above the viewport's top edge, so the trigger intersects
-  // once its top scrolls past y=0. Robust to an overlaid/pinned first section.
+  // Second section: the root spans everything above the 25% line, so it intersects once its top
+  // passes that line (robust to a pinned/overlaid first section). Without a second section, fall
+  // back to the original rule: past once the first section has left the '-25% 0px 25% 0px' root.
   const introObserver = new IntersectionObserver(
     ([entry]) => {
-      isPastIntro = entry.isIntersecting;
+      isPastIntro = secondSection ? entry.isIntersecting : !entry.isIntersecting;
       update();
     },
-    { threshold: 0, rootMargin: '10000% 0px -75% 0px' },
+    { threshold: 0, rootMargin: secondSection ? '10000% 0px -75% 0px' : '-25% 0px 25% 0px' },
   );
   introObserver.observe(revealTrigger);
 
@@ -174,7 +173,7 @@ function decorateBanner(cell) {
   }
 
   const label = copy.querySelector('h1, h2, h3, h4, h5, h6, strong')?.textContent.trim();
-  const close = createTag('button', { type: 'button', class: 'floating-cta-close', 'aria-label': 'Close Promotional Banner' }, CLOSE_ICON);
+  const close = createTag('button', { type: 'button', class: 'floating-cta-close', 'aria-label': 'Close Promotional Banner' }, icons.close);
   return { lockup, actions: [ctas, close], close, label, sizedElements: [copy, ctas] };
 }
 
