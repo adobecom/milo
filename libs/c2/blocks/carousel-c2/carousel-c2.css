@@ -150,6 +150,8 @@
 @media (width >= 768px) {
   .carousel-c2 {
     .carousel-wrapper {
+      align-items: stretch;
+
       .carousel-slide {
         min-height: 542px;
         height: auto;
@@ -288,6 +290,8 @@
     --carousel-hint-slide: calc((100% - min(var(--carousel-slide-width), var(--carousel-slide-max-width))) / 2);
     --carousel-wrapper-offset: calc(min(var(--carousel-slide-max-width), var(--carousel-slide-width)) - var(--carousel-hint-slide));
     .carousel-wrapper {
+      align-items: center;
+
       .carousel-slide {
         aspect-ratio: 1600 / 890;
 
