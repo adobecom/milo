@@ -1,10 +1,9 @@
-.promo-bar.promo-placeholder:not(.promo-resolved) {
+.promo-bar.promo-collapsed:not(.promo-resolved) {
   display: none;
   height: 0;
 }
 
-.promo-bar:not(.promo-placeholder),
-.promo-bar.promo-resolved {
+.promo-bar:not(.promo-collapsed) {
   position: relative;
   box-sizing: border-box;
   height: 112px;
@@ -15,15 +14,15 @@
   color: var(--s2a-color-content-default, #131313);
 }
 
-:root:has(.promo-bar:not(.promo-placeholder), .promo-bar.promo-resolved) {
+:root:has(.promo-bar:not(.promo-collapsed)) {
   --feds-promo-bar-height: 112px;
 }
 
-body:has(.promo-bar:not(.promo-placeholder), .promo-bar.promo-resolved) header.global-navigation:not(.feds-header-scrolled) {
+body:has(.promo-bar:not(.promo-collapsed)) header.global-navigation:not(.feds-header-scrolled) {
   top: var(--feds-promo-bar-height);
 }
 
-.section:first-child:has(.promo-bar:not(.promo-placeholder), .promo-bar.promo-resolved) > :is(.router-marquee, .split-hero, .offer-hero, .hub-hero, .plans-hero) {
+.section:first-child:has(.promo-bar:not(.promo-collapsed)) > :is(.router-marquee, .split-hero, .offer-hero, .hub-hero, .plans-hero) {
   border-start-start-radius: var(--s2a-border-radius-md, 16px);
   border-start-end-radius: var(--s2a-border-radius-md, 16px);
   overflow: clip;
@@ -45,6 +44,16 @@ body:has(.promo-bar:not(.promo-placeholder), .promo-bar.promo-resolved) header.g
   line-height: 1.35;
   letter-spacing: normal;
   text-align: center;
+}
+
+/* Overrides the global `.promo-placeholder:not(.promo-resolved) { display: none }` so the
+   reserved height takes up layout from first paint. */
+.promo-bar.promo-placeholder:not(.promo-resolved, .promo-collapsed) {
+  display: block;
+}
+
+.promo-bar.promo-placeholder:not(.promo-resolved) aside {
+  visibility: hidden;
 }
 
 .promo-bar aside p {
@@ -83,14 +92,13 @@ body:has(.promo-bar:not(.promo-placeholder), .promo-bar.promo-resolved) header.g
 }
 
 @media (width >= 1024px) {
-  .promo-bar:not(.promo-placeholder),
-  .promo-bar.promo-resolved {
+  .promo-bar:not(.promo-collapsed) {
     height: 72px;
     min-height: 72px;
     max-height: 72px;
   }
 
-  :root:has(.promo-bar:not(.promo-placeholder), .promo-bar.promo-resolved) {
+  :root:has(.promo-bar:not(.promo-collapsed)) {
     --feds-promo-bar-height: 72px;
   }
 

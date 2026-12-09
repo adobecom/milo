@@ -34,12 +34,60 @@ describe('promo-bar', () => {
     expect(asides[0].contains(a)).to.be.true;
   });
 
-  it('is hidden while an unresolved placeholder', () => {
+  it('reserves its height while an unresolved placeholder and hides its aside from assistive tech', async () => {
+    const globalRule = document.createElement('style');
+    globalRule.textContent = '.promo-placeholder:not(.promo-resolved) { display: none; }';
+    document.head.append(globalRule);
     const el = setup('promo-bar promo-placeholder');
     init(el);
-    const cs = getComputedStyle(el);
-    expect(cs.display).to.equal('none');
-    expect(el.querySelector('aside').getClientRects().length).to.equal(0);
+    expect(getComputedStyle(el).display).to.equal('block');
+    globalRule.remove();
+    await setViewport({ width: 375, height: 800 });
+    expect(getComputedStyle(el).height).to.equal('112px');
+    await setViewport({ width: 1280, height: 800 });
+    expect(getComputedStyle(el).height).to.equal('72px');
+    expect(getComputedStyle(el.querySelector('aside')).visibility).to.equal('hidden');
+  });
+
+  it('keeps --feds-promo-bar-height and header top when promo-resolved is added', async () => {
+    const el = setup('promo-bar promo-placeholder');
+    init(el);
+    const header = document.querySelector('header.global-navigation');
+    const snapshot = () => [
+      getComputedStyle(document.documentElement).getPropertyValue('--feds-promo-bar-height'),
+      getComputedStyle(header).top,
+    ];
+    const check = async (width, height) => {
+      el.classList.remove('promo-resolved');
+      await setViewport({ width, height: 800 });
+      const before = snapshot();
+      el.classList.add('promo-resolved');
+      expect(snapshot()).to.deep.equal(before);
+      expect(before[0].trim()).to.equal(height);
+    };
+    await check(375, '112px');
+    await check(1280, '72px');
+  });
+
+  it('collapses when a mas-field settles without a promotion', async () => {
+    const el = setup('promo-bar promo-placeholder');
+    el.append(document.createElement('mas-field'));
+    init(el);
+    el.querySelector('mas-field').dispatchEvent(new CustomEvent('mas:ready', { bubbles: true }));
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(el.classList.contains('promo-collapsed')).to.be.true;
+    expect(getComputedStyle(el).display).to.equal('none');
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--feds-promo-bar-height').trim()).to.equal('');
+  });
+
+  it('does not collapse when promo-resolved is added before the deferred check', async () => {
+    const el = setup('promo-bar promo-placeholder');
+    el.append(document.createElement('mas-field'));
+    init(el);
+    el.querySelector('mas-field').dispatchEvent(new CustomEvent('mas:ready', { bubbles: true }));
+    el.classList.add('promo-resolved');
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(el.classList.contains('promo-collapsed')).to.be.false;
   });
 
   it('is 112px on mobile and 72px on desktop when active', async () => {
