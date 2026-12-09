@@ -82,65 +82,25 @@ function decorate(block, root) {
     const content = [...block.querySelectorAll(':scope > div > div')]
       .flatMap((cell) => [...cell.childNodes]);
     const fallback = createTag('div', null, content);
-    // Keep SVG media out of the shared HTML text decorator without changing it.
-    const graphics = [...fallback.querySelectorAll('svg')].map((svg) => {
-      const marker = document.createComment('iframe-media');
-      svg.replaceWith(marker);
-      return [marker, svg];
+    const proseLinks = [...fallback.querySelectorAll('strong, em')].flatMap((emphasis) => (
+      [...emphasis.querySelectorAll('a')].filter((link) => (
+        emphasis.textContent.trim() !== link.textContent.trim()
+      ))
+    ));
+    // Preserve emphasized prose without changing the shared text/button decorator.
+    const preserved = [...new Set(proseLinks)].map((node) => {
+      const marker = document.createComment('iframe-content');
+      node.replaceWith(marker);
+      return [marker, node];
     });
     decorateBlockText(fallback);
-    graphics.forEach(([marker, svg]) => marker.replaceWith(svg));
+    preserved.forEach(([marker, node]) => marker.replaceWith(node));
     fallback.classList.add('iframe-fallback');
     block.replaceChildren(fallback);
     return;
   }
 
   block.replaceChildren(createEmbed(source, root));
-}
-
-function initViewportContent(root) {
-  const content = createTag('div', { class: root.className }, [...root.childNodes]);
-  const viewports = decorateViewportContent(content, (block) => decorate(block, root));
-  if (!viewports.hasViewportVariations) {
-    root.replaceChildren(...content.childNodes);
-    return;
-  }
-
-  const update = () => {
-    root.classList.remove(...viewports.allVariants);
-    root.classList.add(...viewports.allVariants.filter((name) => content.classList.contains(name)));
-    const next = content.querySelector(':scope > .milo-iframe > iframe');
-    const current = root.querySelector(':scope > .milo-iframe > iframe');
-    if (current && (!next || current.src === next.src)) {
-      const embed = current.parentElement;
-      embed.hidden = !next;
-      // Keep the embed mounted: moving it would reset the iframe.
-      [...root.childNodes].filter((node) => node !== embed).forEach((node) => node.remove());
-      if (!next) {
-        root.append(...content.childNodes);
-        return;
-      }
-      if (next.dataset.authoredTitle) {
-        current.dataset.authoredTitle = next.dataset.authoredTitle;
-        current.title = next.title;
-      } else {
-        delete current.dataset.authoredTitle;
-      }
-      handleLoad({ target: current });
-      return;
-    }
-    // Keep iframe templates detached; the shared helper may swap them freely.
-    const children = [...content.childNodes];
-    root.replaceChildren(...(next ? children.map((node) => node.cloneNode(true)) : children));
-  };
-  update();
-  const options = { childList: true, attributes: true, attributeFilter: ['class'] };
-  const observer = new MutationObserver((_, currentObserver) => {
-    currentObserver.disconnect();
-    update();
-    currentObserver.observe(content, options);
-  });
-  observer.observe(content, options);
 }
 
 export default function init(el) {
@@ -151,9 +111,8 @@ export default function init(el) {
     root.append(createEmbed(el, root));
     el.replaceWith(root);
   } else {
-    initViewportContent(root);
+    decorateViewportContent(root, decorate);
   }
   root.addEventListener('load', handleLoad, true);
-  // The shared callback is deduplicated across blocks and retains no viewport nodes.
   window.addEventListener('message', handleMessage);
 }

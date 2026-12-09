@@ -13,13 +13,14 @@
   position: absolute;
 }
 
-.iframe-calendar {
+.iframe-calendar,
+.iframe-calendar > .milo-iframe {
   height: 1500px;
   padding-bottom: 0;
 }
 
 /* Preserve an authored parent height without overriding block sizing variants. */
-:where(.iframe:has(> .milo-iframe:not([hidden]))) {
+:where(.iframe:has(> .milo-iframe)) {
   block-size: inherit;
 }
 
@@ -28,12 +29,11 @@
   flex-direction: column;
   align-items: center;
   gap: var(--s2a-spacing-sm);
-  padding-block: var(--s2a-spacing-lg);
-  padding-inline: var(--s2a-spacing-lg);
+  padding: var(--s2a-spacing-lg);
   text-align: center;
 }
 
-body:has(> header.global-navigation)
+body:has(.global-navigation)
   .iframe:where(main > .section:first-child > :nth-child(1 of :not(.section-background, .background-controls, .section-metadata)))
   > .iframe-fallback {
   padding-block-start: calc(var(--global-height-nav) + var(--s2a-spacing-lg));

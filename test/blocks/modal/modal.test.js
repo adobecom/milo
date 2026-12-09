@@ -2,7 +2,7 @@
 import { readFile, setViewport, sendKeys } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
-import { waitForRemoval } from '../../helpers/waitfor.js';
+import { waitForRemoval, waitFor as waitUntil } from '../../helpers/waitfor.js';
 import { setConfig, createTag, notifyTargetReady, resetTargetReady } from '../../../libs/utils/utils.js';
 
 setConfig({ codeRoot: '/libs' });
@@ -103,6 +103,63 @@ describe('Modal (c2)', () => {
   });
 
   describe('getModal (custom content)', () => {
+    it('handles Close while showing fallback and initializes later iframe keyboard/title hooks', async () => {
+      const closeCallback = sinon.spy();
+      const open = () => getModal(null, { id: 'c2-late-iframe', content: createTag('div', {}, '<h2>Fallback</h2>'), closeCallback });
+      const fallback = await open();
+      fallback.dispatchEvent(new Event('iframe:modal:closed'));
+      await waitForRemoval('#c2-late-iframe');
+      const modal = await open();
+      const iframe = createTag('iframe');
+      const loaded = new Promise((resolve) => { iframe.addEventListener('load', resolve); });
+      iframe.srcdoc = '<!doctype html><h1>Late experience</h1><button>Explore</button>';
+      modal.append(createTag('div', { class: 'milo-iframe' }, iframe));
+      await loaded;
+      await waitUntil(() => modal.getAttribute('aria-label') === 'Late experience');
+      const navigated = new Promise((resolve) => {
+        iframe.addEventListener('load', resolve, { once: true });
+      });
+      iframe.srcdoc = '<!doctype html><h1>Navigated experience</h1><button>Explore</button>';
+      await navigated;
+      await waitUntil(() => modal.getAttribute('aria-label') === 'Navigated experience');
+      const next = createTag('iframe');
+      const nextLoaded = new Promise((resolve) => { next.addEventListener('load', resolve); });
+      next.srcdoc = '<!doctype html><h1>Updated experience</h1><button>Explore</button>';
+      iframe.replaceWith(next);
+      await nextLoaded;
+      await waitUntil(() => modal.getAttribute('aria-label') === 'Updated experience');
+      iframe.src = 'https://example.com/stale';
+      iframe.title = 'Stale experience';
+      iframe.dispatchEvent(new Event('load'));
+      expect(modal.getAttribute('aria-label')).to.equal('Updated experience');
+      next.contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await waitForRemoval('#c2-late-iframe');
+      expect(next.title).to.equal('Updated experience');
+      expect(closeCallback.callCount).to.equal(2);
+    });
+
+    it('initializes late commerce frames and ignores messages from removed frames', async () => {
+      const modal = await getModal(null, {
+        id: 'checkout-link-modal',
+        class: 'commerce-frame',
+        content: createTag('div', {}, '<h2>Fallback</h2>'),
+      });
+      const iframe = createTag('iframe');
+      const loaded = new Promise((resolve) => { iframe.addEventListener('load', resolve); });
+      iframe.srcdoc = '<!doctype html><h1>Commerce</h1><script>parent.postMessage({contentHeight: 360}, "*")</script>';
+      const embed = createTag('div', { class: 'milo-iframe' }, iframe);
+      modal.append(embed);
+      await loaded;
+      await waitUntil(() => modal.style.height === '360px');
+      expect(iframe.style.height).to.equal('100%');
+      const stale = new MessageEvent('message', { source: iframe.contentWindow, data: { contentHeight: 600 } });
+      embed.remove();
+      window.dispatchEvent(stale);
+      expect(modal.style.height).to.equal('360px');
+      modal.dispatchEvent(new Event('iframe:modal:closed'));
+      await waitForRemoval('#checkout-link-modal');
+    });
+
     it('builds a dialog with close button, curtain and aria-label, disabling scroll', async () => {
       const content = createTag('div', {}, 'Custom modal content');
       const modal = await getModal(null, { id: 'c2-custom', content, title: 'Modal: Hello', class: 'my-modal' });
