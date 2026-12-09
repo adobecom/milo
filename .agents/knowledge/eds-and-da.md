@@ -19,7 +19,7 @@ work on URLs, content, fragments, indexes, sheets, caching or DA tools.
     `?milolibs=` handling also rejects dots.
   - ([limits](https://www.aem.live/docs/limits))
 - **Authored blocks are tables.** The first row is the block name, plus options in
-  brackets that become classes. Block class names are letters, digits and single dashes,
+  brackets that become classes. We call them variants. Block class names are letters, digits and single dashes,
   can't start with a digit, and have no underscores. Blocks can't be nested.
   ([markup](https://www.aem.live/developer/markup-sections-blocks))
 - **Metadata.** A page's own `Metadata` block wins over bulk metadata sheets. Milo reads
@@ -31,7 +31,7 @@ In a browser, people sign in with Sidekick. Sidekick doesn't set a cookie; it ad
 `authorization: token <site token>` header to `*--<repo>--<owner>.aem.page` requests
 ([site authentication](https://www.aem.live/docs/authentication-setup-site),
 `adobe/aem-sidekick` `src/extension/auth.js`). Test browsers might not have Sidekick, so use
-the AEM CLI as a signed-in proxy:
+the AEM CLI as a signed-in proxy. This will give you a read only token:
 
 1. In an empty folder: `git init`, an empty commit on `main`, and
    `git remote add origin https://github.com/<owner>/<repo>.git` (the CLI needs all three).
@@ -53,7 +53,8 @@ await page.route(`http://localhost:${port}/**`, async (route) => {
 ```
 
 Calls that check the page's origin (pricing, sign-in) still fail on `localhost`; don't
-report those as bugs.
+report those as bugs. For other calls that fail, be sure to always check out stage and 
+ensure if they don't fail there to be certain the bug is not a false positive.  
 
 ## Fragments
 
@@ -61,7 +62,7 @@ report those as bugs.
   inlined by Milo's `fragment` block.
 - Fragment content isn't in the page's initial HTML or the server-side index, and
   crawlers that don't run JavaScript may not see it. Keep the page's main content in the
-  page itself; fragments are for reuse.
+  page itself; fragments are for reuse. Good practice is for the LCP content to not be from a fragment
   ([fragments](https://www.aem.live/docs/fragments))
 
 ## Sheets, indexes, placeholders
@@ -78,7 +79,7 @@ report those as bugs.
 
 ## Performance guidance from aem.live
 
-- Before LCP: under about 100 KB, and no second origin. Later: lazy first-party content,
+- Before LCP: under about 200 KB, and no second origin. Later: lazy first-party content,
   then third-party code at least 3 seconds after LCP.
   ([keeping it 100](https://www.aem.live/developer/keeping-it-100))
 - Milo differs from the aem.live boilerplate, so measure real consumer pages instead of
@@ -88,7 +89,7 @@ report those as bugs.
 
 ## Working practices (aem.live)
 
-- Discuss AI-generated changes with a big blast radius with the maintainers first.
+- Discuss AI-generated changes with a big blast radius with the maintainers first. 
 - Every PR has test URLs on the branch that show the change, passes lint and keeps
   Lighthouse green on mobile and desktop.
 - Changes stay backwards-compatible with content that is already authored.
@@ -97,7 +98,7 @@ report those as bugs.
 ## DA (Document Authoring, now "Experience Workspace")
 
 - Most Milo consumer sites are authored in DA (`da.live`). Some content is still
-  SharePoint/Word.
+  SharePoint/Word, mostly excels (json)
 - **Preview** updates `aem.page`. **Publish** updates both preview and live. Versions
   are created on preview, publish, translation/rollout and snapshots, or by hand; ordinary edits are not versions. Make a
   version before any destructive change.

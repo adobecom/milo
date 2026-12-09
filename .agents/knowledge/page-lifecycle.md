@@ -40,8 +40,8 @@ In order:
      **waits for all of them** before the next section starts. A slow `init()` delays
      everything below it.
 4. **LCP section.** The first section that has blocks - After it:
-   `loadPostLCP` loads the global navigation, martech/Target, georouting or the language
-   banner, fonts and templates. On C2 pages it also loads Lenis smooth scrolling and the
+   `loadPostLCP` loads the global navigation, martech/Target (if not already loaded), georouting or the language
+   banner, fonts and templates. On C2 pages it also loads Lenis smooth scrolling (on fast devices) and the
    scroll-animation fallback.
 5. **After all sections.** `documentPostSectionLoading`:
    - the footer, the accessibility script, SEO features and Sidekick
@@ -75,8 +75,9 @@ fragments are inserted into the parent section and decorated with it.
 Steps 3 and 4 win over step 2. So a name in `C1_BLOCKS` replaces a consumer block of the
 same name on C1 pages, and a name in `C2_BLOCKS` does the same on C2 pages.
 
-The CSS and JS load in parallel, then `init(block)` is awaited. Errors are caught and
-only written to the console (they don't reach Lana); outside production a fallback
+The CSS and JS load in parallel, then `init(block)` is awaited, but all blocks in the section are awaited in parallel. 
+Section Content is only displayed once all blocks in the section have finished loading to avoid CLS shifting. 
+Block errors are caught and only written to the console (they don't reach Lana); outside production a fallback
 error box is shown. The block is left half-built.
 
 ## What this means when you write code

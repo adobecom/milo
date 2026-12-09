@@ -6,7 +6,8 @@ description: >
   with ?milolibs=local, or create a test page in DA under /drafts/<ldap>/ (in milo or a consumer
   project) by copying a real page or uploading a block snippet. Use for "run milo
   locally", "serve both branches side by side", "make a test page for this block", "the test
-  URL doesn't load the block", or as the page step of milo-perf-verify.
+  URL doesn't load the block", or as the page step of milo-perf-verify. Often enough you'll find 
+  good pages to test in the Jira description. 
 ---
 
 # Launch Milo locally and author a test page
@@ -94,7 +95,7 @@ again. Never print the token.
    ```
 
    The destination starts with `/<org>/<repo>/`; the aem.live docs leave that out, and the call then
-   answers 400. The repo can differ, the org can't. Copy a consumer page within its own project: in
+   answers 400. The repo can differ, the org can't and is always adobecom. Copy a consumer page within its own project: in
    `milo` it loses the fragments, sheets and icons it fetches by path (da-cc `/creativecloud` copied into
    `milo`: 23 requests 404).
    **Or upload a block snippet** when no page uses the block yet: fill in `templates/block-snippet.html`
@@ -138,4 +139,5 @@ about must end with `data-block-status="loaded"`, their files must be requested 
 picked (`/libs/blocks/<block>/` or `/libs/c2/blocks/<block>/`), and every 4xx must be explained: a
 missing placeholder sheet, an author image the CDN won't serve cross-origin, a site-only JSON file, or
 a pricing/sign-in call that refuses a `localhost` origin. Look at a screenshot. Then hand the URLs to
-**milo-perf-verify**. It can't sign in, so measure a `milo` draft (or a published page).
+**milo-perf-verify**. It can't sign in, so measure a `milo` draft (or a published page). A good way to quickly check
+4xx issues is to compare with stage. If the issue is already on stage, don't waste resources investigating further. 

@@ -39,8 +39,10 @@ unneeded bytes are the next.
   // … later, inside the branch that needs it:
   const { getModal } = await modalReady;
   ```
-
-- Run independent awaits together (`Promise.all`), not one after another.
+## Parallel loading
+- Run independent awaits together (`Promise.all`), not one after another. If there are multiple promises being started, in a block
+  try to gather as many as possible and await at the last possible moment before leaving the block code. Parallel loading is usually
+  good for performance.
 
 ## Bytes
 

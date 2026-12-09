@@ -16,9 +16,9 @@ C1 blocks run on most adobe.com pages today.
   the PR.
 - **Other repos own part of the behaviour.** Commerce checkout URLs and merch cards are
   built in `adobecom/mas`. Collections run on `adobecom/caas`. If the fix needs a change
-  there, open the companion PR and link both.
+  there, check with the user first, and then if they approve open the companion jira ticket and link both.
 - `export default function init(el)`; the loader loads the block's CSS.
-- Use `createTag` for DOM and placeholders (`replaceKey`) for user-facing text.
+- Use `createTag` for DOM and placeholders (`replaceKey`) or (`replaceKeyArray`) for user-facing text or texts.
 - C1 CSS uses the variables in `libs/styles/styles.css` (`--color-*`, `--type-*`), not
   C2's `--s2a-*` tokens.
 - Use logical CSS properties in new code. Older C1 files use `margin-left` and the like;
