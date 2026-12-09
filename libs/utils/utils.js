@@ -6,6 +6,18 @@ const MILO_TEMPLATES = [
   '404',
   'featured-story',
 ];
+// Forge's blocks and templates, in libs/forge. Forge owns them; they load on C2 pages.
+const FORGE_BLOCKS = [
+  'blog-ai-summary',
+  'blog-header-c2',
+  'blog-related-content-c2',
+  'blog-related-content-card',
+  'blog-side-navigation-c2',
+  'blog-tag-cta',
+];
+const FORGE_TEMPLATES = [
+  'blog-article',
+];
 const C1_BLOCKS = [
   'accordion',
   'action-item',
@@ -130,6 +142,7 @@ const C2_BLOCKS = [
   'email-collection-c2',
   'explore-card',
   'faq',
+  'figure-c2',
   'firefly-globe',
   'floating-cta',
   'global-footer',
@@ -163,6 +176,7 @@ const C2_BLOCKS = [
   'tour',
   'visually-hidden',
 ];
+const C2_PAGE_BLOCKS = [...C2_BLOCKS, ...FORGE_BLOCKS];
 
 const AUTO_BLOCKS = [
   { adobetv: 'tv.adobe.com' },
@@ -1443,7 +1457,8 @@ export async function loadTemplate() {
   const name = template.toLowerCase().replace(/[^0-9a-z]/gi, '-');
   document.body.classList.add(name);
   const { miloLibs, codeRoot } = getConfig();
-  const base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
+  let base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
+  if (getMetadata('foundation') === 'c2' && FORGE_TEMPLATES.includes(name)) base = `${miloLibs ?? codeRoot}/forge`;
   const styleLoaded = new Promise((resolve) => {
     loadStyle(`${base}/templates/${name}/${name}.css`, resolve);
   });
@@ -1470,6 +1485,7 @@ function getBlockData(block) {
   const isC2OverrideBlock = isC2GnavOverride || isC2FooterOverride || name === 'email-collection-c2';
   const isC1Block = C1_BLOCKS.includes(name);
   const isC2Block = C2_BLOCKS.includes(name);
+  const isForgeBlock = FORGE_BLOCKS.includes(name);
   const isAutoBlock = AUTO_BLOCKS.some((autoBlock) => autoBlock[name]);
 
   const PAGE_AGNOSTIC_BLOCKS = ['preflight', 'merch-offers'];
@@ -1500,6 +1516,7 @@ function getBlockData(block) {
 
   if (miloLibs && isC1Block && (!isC2Page || isAutoBlock || isPageAgnostic)) base = miloLibs;
   if ((isC2Page || isC2OverrideBlock) && isC2Block) base = `${miloLibs ?? base}/c2`;
+  if (isC2Page && isForgeBlock) base = `${miloLibs ?? base}/forge`;
 
   let path = `${base}/blocks/${name}`;
   if (mep?.blocks?.[name]) path = mep.blocks[name];
@@ -1942,9 +1959,24 @@ export function isC2GnavOnC1Host() {
   return getMetadata('foundation') !== 'c2' && getMetadata('gnav-foundation') === 'c2';
 }
 
+const DEFAULT_COMPACT_OVERFLOW_MAX = 1315;
+
+export function reserveCompactOverflow(header) {
+  const meta = getMetadata('gnav-compact-overflow');
+  if (!meta || meta === 'off') return;
+  const parsed = Number.parseInt(meta, 10);
+  const maxWidth = Number.isFinite(parsed) ? parsed : DEFAULT_COMPACT_OVERFLOW_MAX;
+  const mq = window.matchMedia(`(min-width: 1024px) and (max-width: ${maxWidth}px)`);
+  header.classList.toggle('c2-reserve-compact', mq.matches);
+  if (header.dataset.compactOverflowBound) return;
+  header.dataset.compactOverflowBound = 'true';
+  mq.addEventListener('change', () => header.classList.toggle('c2-reserve-compact', mq.matches));
+}
+
 function syncC2GnavHost(header) {
   const isHost = header.classList[0] === 'global-navigation' && isC2GnavOnC1Host();
   header.classList.toggle('c2-gnav-c1-host', isHost);
+  if (isHost) reserveCompactOverflow(header);
 }
 
 async function decorateHeader() {
@@ -2170,9 +2202,9 @@ async function decorateSection(section, idx) {
   const blocks = section.querySelectorAll(':scope > div[class]:not(.content)');
 
   const { doNotInline } = getConfig();
+  const blocksList = getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS;
   const blockLinks = [...blocks].reduce((blkLinks, block) => {
     const blockName = block.classList[0];
-    const blocksList = getMetadata('foundation') === 'c2' ? C2_BLOCKS : C1_BLOCKS;
     links.filter((link) => block.contains(link))
       .forEach((link) => {
         if (link.classList.contains('fragment') && link.href.includes('#_replacecell')) {
@@ -2531,7 +2563,7 @@ export function preloadLcpCodeFiles(area = document) {
   }));
   const autoNames = new Set(sectionData.flatMap((data) => [...data.autoNames]));
   const isCommerceBlock = (name) => /^merch|^mas-/.test(name);
-  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_BLOCKS : C1_BLOCKS);
+  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS);
   [].concat(externalLibs ?? []).forEach((lib) => {
     if (Array.isArray(lib?.blocks)) lib.blocks.forEach((name) => knownBlocks.add(name));
   });
@@ -2542,10 +2574,15 @@ export function preloadLcpCodeFiles(area = document) {
   const allBlocks = [...blocks, ...autoBlockEls];
   if (allBlocks.length) preloadBlockResources(allBlocks, { warmStyles: true });
 
-  const hasCommerceContent = sectionData.some((data) => !data.hasOst
+  const hasCommerce = (data) => !data.hasOst
     && (data.blockEls.some((el) => isCommerceBlock(el.classList[0]))
-      || [...data.autoNames].some(isCommerceBlock)));
-  if (hasCommerceContent) {
+      || [...data.autoNames].some(isCommerceBlock));
+  if (hasCommerce(sectionData[0])) {
+    loadLink(getMasDepUrl('commerce.js'), { rel: 'modulepreload', crossorigin: 'anonymous' });
+    ['utils/decorate.js', 'features/placeholders.js', 'blocks/merch/autoblock.js']
+      .forEach((path) => loadLink(`${base}/${path}`, { rel: 'modulepreload', crossorigin: 'anonymous' }));
+  }
+  if (sectionData.some(hasCommerce)) {
     // Target previews must apply their AUP config before the service initializes.
     const skipInit = new URLSearchParams(window.location.search).has('at_preview_token');
     import(`${base}/blocks/merch/merch.js`)

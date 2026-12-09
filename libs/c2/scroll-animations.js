@@ -92,7 +92,7 @@ function initMoveUpFast() {
       const t = Math.max(0, Math.min(1, (scroll - sectionTop) / vh80px));
       const newTop = `${-Math.round(topMaxPx * t)}px`;
       if (section.style.top !== newTop) section.style.top = newTop;
-      overlay.style.opacity = 0.75 * t;
+      overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
     });
     cleanupTasks.push(() => {
       section.style.position = '';
@@ -131,10 +131,7 @@ function initScaleDownGrid() {
 }
 
 function getColCount(el) {
-  if (el.classList.contains('four-up')) return 4;
-  if (el.classList.contains('three-up')) return 3;
-  if (el.classList.contains('two-up')) return 2;
-  return 1;
+  return parseInt(getComputedStyle(el).getPropertyValue('--parallax-stagger-cols'), 10) || 1;
 }
 
 function setupStaggerEl(el) {
@@ -221,7 +218,7 @@ function initStagger() {
 function initElasticCarousel() {
   if (window.innerWidth < 768) return;
 
-  const startMargin = isRtl ? -200 : 200;
+  const startMargin = 200;
   const initialized = new WeakSet();
   let cssDisabled = false;
 
@@ -236,9 +233,9 @@ function initElasticCarousel() {
         + '.elastic-carousel-item { flex-shrink: 0; }');
     }
 
-    container.style.willChange = 'margin-left, opacity';
+    container.style.willChange = 'margin-inline-start, opacity';
     container.style.opacity = '0';
-    container.style.marginLeft = `${startMargin}px`;
+    container.style.marginInlineStart = `${startMargin}px`;
     let top = null;
     let itemData = null;
 
@@ -265,14 +262,14 @@ function initElasticCarousel() {
       // gap animates from startGap → endGap, starting 10% before slideT begins
       const gapT = Math.max(0, Math.min(1, (slideT + 0.4)));
 
-      container.style.marginLeft = `${startMargin * (1 - slideT)}px`;
+      container.style.marginInlineStart = `${startMargin * (1 - slideT)}px`;
       container.style.opacity = opacT;
       itemData.forEach(({ item, startGap, endGap }) => {
         item.style.marginInline = `${lerp(startGap, endGap, gapT)}px`;
       });
     });
     cleanupTasks.push(() => {
-      container.style.marginLeft = '';
+      container.style.marginInlineStart = '';
       container.style.opacity = '';
       container.style.willChange = '';
       top = null;
