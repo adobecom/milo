@@ -2,7 +2,7 @@
 import { expect } from '@esm-bundle/chai';
 import { setViewport } from '@web/test-runner-commands';
 import {
-  setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons,
+  setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons, hangOpeningQuote,
   decoratePictures, decorateViewportContent, normalizeMasFieldText,
 } from '../../libs/utils/decorate.js';
 import { createTag } from '../../libs/utils/utils.js';
@@ -155,6 +155,79 @@ describe('Get button type', () => {
     cta.innerHTML = '<strong>CTA</strong>';
     const type = getButtonType(cta);
     expect(type).to.equal('blue');
+  });
+});
+
+describe('hangOpeningQuote', () => {
+  const hang = (html) => {
+    const el = createTag('p');
+    el.innerHTML = html;
+    hangOpeningQuote(el);
+    return el;
+  };
+
+  it('keeps inline markup', () => {
+    const el = hang('“We use <a href="/x">AEM</a> <strong>daily</strong>.”');
+    expect(el.querySelector('.hang-opening-quote').textContent).to.equal('“');
+    expect(el.querySelector('a').textContent).to.equal('AEM');
+    expect(el.querySelector('strong')).to.exist;
+    expect(el.textContent).to.equal('“We use AEM daily.”');
+  });
+
+  it('hangs the mark inside a leading em', () => {
+    const el = hang('<em>“Italic <a href="/x">link</a>.”</em>');
+    expect(el.querySelector('em > .hang-opening-quote')).to.exist;
+    expect(el.querySelector('em a')).to.exist;
+  });
+
+  it('leaves text without an opening quote untouched', () => {
+    const html = 'No <a href="/x">quote</a> here.';
+    expect(hang(html).innerHTML).to.equal(html);
+  });
+});
+
+describe('decorateButtons with inline links', () => {
+  const decorate = (html) => {
+    const el = createTag('div');
+    el.innerHTML = html;
+    decorateButtons(el);
+    return el;
+  };
+
+  it('keeps links inside an em sentence', () => {
+    const el = decorate('<p><em>Text <a href="/a">A</a> more.</em></p>');
+    expect(el.querySelector('.con-button, .action-area')).to.be.null;
+    expect(el.textContent).to.equal('Text A more.');
+  });
+
+  it('keeps links inside a strong sentence', () => {
+    const el = decorate('<p><strong>Ana Lee, <a href="/a">Co</a></strong></p>');
+    expect(el.querySelector('strong > a:not(.con-button)')).to.exist;
+  });
+
+  it('keeps a bold link inside a sentence', () => {
+    const el = decorate('<p>Lead at <a href="/a"><strong>Example</strong></a></p>');
+    expect(el.querySelector('.con-button, .action-area')).to.be.null;
+  });
+
+  [
+    '<p><strong><a href="/a">Buy</a></strong></p>',
+    '<p><em><a href="/a">Read</a></em></p>',
+    '<p><em><strong><a href="/a">Both</a></strong></em></p>',
+    '<p>Text <strong><a href="/a">Buy</a></strong></p>',
+  ].forEach((html) => {
+    it(`decorates a single CTA: ${html}`, () => {
+      expect(decorate(html).querySelectorAll('.con-button').length).to.equal(1);
+    });
+  });
+
+  [
+    '<p><strong><a href="/a">A</a></strong> <em><a href="/b">B</a></em></p>',
+    '<p><a href="/a"><strong>A</strong></a> <a href="/b"><strong>B</strong></a></p>',
+  ].forEach((html) => {
+    it(`decorates two CTAs: ${html}`, () => {
+      expect(decorate(html).querySelectorAll('.con-button').length).to.equal(2);
+    });
   });
 });
 
