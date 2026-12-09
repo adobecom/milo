@@ -15,7 +15,7 @@ export default class CommercePage {
     this.textInsertBeforeCommonDE = page.locator('.text #german-promo');
     this.textInsertBeforeCommonFR = page.locator('.text #french-promo');
     this.mepMenuOpen = page.locator('.mep-fab');
-    this.mepPreviewButton = page.locator('//a[contains(text(),"Preview")]');
+    this.mepPreviewButton = page.locator('#mep-drawer .mep-footer').getByRole('link', { name: 'Preview', exact: true });
     this.mepManifestList = page.locator('.mep-tab-content.active');
     this.mepSelectInsert = page.locator('select').nth(0);
     this.mepSelectReplace = page.locator('select').nth(1);
