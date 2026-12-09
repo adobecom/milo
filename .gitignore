@@ -20,7 +20,6 @@ libs/navigation/dist/
 !/.claude/commands/
 **/.CLAUDE.md
 mcp-server.log
-.playwright-mcp/
 .playwright-stamp
 .scout/*
 .pinata/docs/*
