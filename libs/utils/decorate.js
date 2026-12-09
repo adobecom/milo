@@ -50,6 +50,9 @@ export function getButtonType(buttonParent) {
   return buttonTypeMap[nodeName] || 'outline';
 }
 
+const hasBareText = (el) => [...el.childNodes]
+  .some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+
 export function decorateButtons(el, size) {
   const buttons = el.querySelectorAll('em a, strong a, p > a strong');
   if (buttons.length === 0) return;
@@ -58,6 +61,8 @@ export function decorateButtons(el, size) {
     if ((button.classList.contains('merch-card-autoblock') || button.classList.contains('merch'))
       && button.classList.contains('link-block')) return;
     const parent = button.parentElement;
+    // Links inside a sentence stay links
+    if (hasBareText(button.closest('a').parentElement)) return;
     if (shouldBlockFreeTrialLinks(button)) return;
     let target = button;
     const buttonType = getButtonType(parent);
@@ -797,13 +802,13 @@ export function decorateViewportContent(el, decorateFn) {
 
 export function hangOpeningQuote(el) {
   if (!el) return;
-  const openingQuotes = /^(\p{Pi})/u;
-  const match = el.textContent.match(openingQuotes);
-  if (!match) return;
-  const quote = match[1];
-  el.textContent = el.textContent.slice(1);
-  const span = createTag('span', { class: 'hang-opening-quote' }, quote);
-  el.prepend(span);
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node && !node.textContent.trim()) node = walker.nextNode();
+  const quote = node?.textContent.match(/^\p{Pi}/u)?.[0];
+  if (!quote) return;
+  node.textContent = node.textContent.slice(1);
+  node.before(createTag('span', { class: 'hang-opening-quote' }, quote));
 }
 
 export function decoratePictures(area, options) {

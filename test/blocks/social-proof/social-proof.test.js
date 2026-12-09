@@ -32,6 +32,20 @@ describe('Social Proof', () => {
     expect(quote.textContent).to.equal('“');
   });
 
+  it('keeps inline markup when hanging the opening quote', () => {
+    document.body.innerHTML = `<div class="social-proof">
+      <div><div><h3>“We use <a href="https://www.adobe.com/">AEM</a> <strong>daily</strong>.”</h3><p>Ana</p></div><div></div></div>
+      <div><div><picture><img src="" alt=""></picture></div></div>
+    </div>`;
+    const block = document.querySelector('.social-proof');
+    init(block);
+
+    const heading = block.querySelector('.foreground h3');
+    expect(heading.querySelector('.hang-opening-quote').textContent).to.equal('“');
+    expect(heading.querySelector('a').textContent).to.equal('AEM');
+    expect(heading.querySelector('strong').textContent).to.equal('daily');
+  });
+
   it('applies the background color from the second cell and removes that cell', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.social-proof');
