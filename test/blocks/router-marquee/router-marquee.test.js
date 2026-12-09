@@ -2,7 +2,7 @@ import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { waitFor } from '../../helpers/waitfor.js';
-import { getConfig } from '../../../libs/utils/utils.js';
+import { getConfig, getFedsPlaceholderConfig } from '../../../libs/utils/utils.js';
 import { mepMasStudioUrls } from '../../../libs/blocks/merch/mas-mep-utils.js';
 import { watchForMasContent, unwatchForMasContent } from '../../../libs/features/mep/mep-next/mep-mas.js';
 
@@ -12,6 +12,18 @@ const AUTOPLAY_MS = 5000;
 const FIRST_FRAME_FALLBACK_MS = 8000;
 
 const mobileVp = (block) => block.querySelector('.rm-viewport[data-viewport="mobile"]');
+
+// Serve an empty federal placeholder sheet so label lookups stay offline and keep the defaults.
+const realFetch = window.fetch;
+before(() => {
+  window.fetch = (resource, options) => {
+    if (String(resource).includes('/federal/globalnav/placeholders.json')) {
+      return Promise.resolve(new Response('{"data":[]}', { headers: { 'Content-Type': 'application/json' } }));
+    }
+    return realFetch(resource, options);
+  };
+});
+after(() => { window.fetch = realFetch; });
 
 describe('Router Marquee', () => {
   describe('MEP inline MAS editing', () => {
@@ -1210,5 +1222,80 @@ describe('router-marquee ctas whose mas-field resolves after decoration', () => 
 
       expect(ctas.querySelector('.rm-cta-primary').textContent).to.equal('Buy now');
     });
+  });
+});
+
+describe('router-marquee localized control labels', () => {
+  const localized = {
+    'pause-motion': 'Mettre en pause',
+    'play-motion': 'Lire',
+    'pause-icon': 'Icône Pause',
+    'play-icon': 'Icône Lecture',
+    'autoplay-screen-reader-hint': 'La lecture automatique est activée.',
+    'back-to-first': 'Revenir au début',
+    'next-card': 'Carte suivante',
+  };
+  let config;
+  let original;
+  let realMatchMedia;
+
+  before(() => {
+    config = getConfig();
+    original = { locale: config.locale, placeholders: config.placeholders };
+    config.locale = { ...config.locale, prefix: '', ietf: 'fr-FR', contentRoot: '' };
+    config.placeholders = { ...localized };
+    getFedsPlaceholderConfig({ useCache: false });
+    realMatchMedia = window.matchMedia.bind(window);
+    // Desktop pointer on a narrow viewport adds the "next card" button.
+    window.matchMedia = (query) => {
+      const media = (matches) => ({ matches, addEventListener() {}, removeEventListener() {} });
+      if (query === '(min-width: 1280px)' || query === '(width >= 1280px)') return media(false);
+      if (query === '(width > 767px)') return media(false);
+      if (query === '(hover: hover) and (pointer: fine)') return media(true);
+      return realMatchMedia(query);
+    };
+  });
+
+  after(() => {
+    window.matchMedia = realMatchMedia;
+    Object.assign(config, original);
+  });
+
+  const mount = async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+    const block = document.querySelector('.router-marquee');
+    init(block);
+    return block;
+  };
+
+  it('localizes the play/pause, icon alt, screen reader hint and control button labels', async () => {
+    const block = await mount();
+    const vp = mobileVp(block);
+    await waitFor(() => vp.querySelector('.rm-sr-hint').textContent === localized['autoplay-screen-reader-hint']);
+
+    const playPause = vp.querySelector('.rm-pause-play');
+    expect(playPause.getAttribute('aria-label')).to.equal('Mettre en pause');
+    expect(playPause.querySelector('.pause-icon').alt).to.equal('Icône Pause');
+    expect(playPause.querySelector('.play-icon').alt).to.equal('Icône Lecture');
+    expect(vp.querySelector('.rm-arrow-next').getAttribute('aria-label')).to.equal('Carte suivante');
+    block.querySelectorAll('.rm-card-reset').forEach((btn) => {
+      expect(btn.getAttribute('aria-label')).to.equal('Revenir au début');
+    });
+
+    playPause.click();
+    expect(playPause.getAttribute('aria-label')).to.equal('Lire');
+  });
+
+  it('keeps the English default when a placeholder is missing from the sheet', async () => {
+    // A missing key resolves to the key itself with dashes replaced by spaces.
+    config.placeholders['autoplay-screen-reader-hint'] = 'autoplay screen reader hint';
+    try {
+      const block = await mount();
+      const hint = mobileVp(block).querySelector('.rm-sr-hint');
+      await waitFor(() => hint.textContent === 'Autoplay is on. Use the Pause button for a better experience with a screen reader.');
+      expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Mettre en pause');
+    } finally {
+      config.placeholders['autoplay-screen-reader-hint'] = localized['autoplay-screen-reader-hint'];
+    }
   });
 });
