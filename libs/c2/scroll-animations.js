@@ -8,7 +8,7 @@ const STAGGER_SELECTOR = '[class*="parallax-stagger-ltr"],'
   + '[class*="parallax-stagger-rtl"]';
 
 const scrollTasks = [];
-const routerScrollTasks = [];
+const persistentScrollTasks = [];
 const cleanupTasks = [];
 
 function getDocTop(el) {
@@ -21,7 +21,7 @@ function getDocTop(el) {
   return top;
 }
 
-function getRouterDocTop(section) {
+function getStaticDocTop(section) {
   const originalStyles = ['position', 'top', 'transform'].map((property) => ({
     property,
     value: section.style.getPropertyValue(property),
@@ -106,21 +106,21 @@ function initMoveUpFast() {
     overlay.style.cssText = 'position:absolute;inset:0;background:black;'
       + 'opacity:0;pointer-events:none;z-index:1;';
     section.appendChild(overlay);
-    if (section.querySelector('.router-marquee')) {
-      // Tall router sections start moving once their bottom reaches the viewport bottom.
-      let routerTop = getRouterDocTop(section);
+    if (section.dataset.parallaxStart === 'bottom') {
+      // Tall sections start moving once their bottom reaches the viewport bottom.
+      let docTop = getStaticDocTop(section);
       const update = (scroll) => {
         const t = Math.max(0, Math.min(1, (
-          scroll - Math.max(0, routerTop + section.offsetHeight - window.innerHeight)
+          scroll - Math.max(0, docTop + section.offsetHeight - window.innerHeight)
         ) / (window.innerHeight * 0.8)));
         section.style.top = `${Math.min(0, window.innerHeight - section.offsetHeight) - Math.round(window.innerHeight * 0.35 * t)}px`;
         overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
       };
       new ResizeObserver(() => {
-        routerTop = getRouterDocTop(section);
+        docTop = getStaticDocTop(section);
         update(window.scrollY);
       }).observe(document.body, { box: 'border-box' });
-      routerScrollTasks.push(update);
+      persistentScrollTasks.push(update);
       return;
     }
 
@@ -569,12 +569,12 @@ export default function init() {
   if (window.lenis) {
     window.lenis.on('scroll', ({ scroll }) => {
       scrollTasks.forEach((task) => task(scroll));
-      routerScrollTasks.forEach((task) => task(scroll));
+      persistentScrollTasks.forEach((task) => task(scroll));
     });
   } else {
     window.addEventListener('scroll', () => {
       scrollTasks.forEach((task) => task(window.scrollY));
-      routerScrollTasks.forEach((task) => task(window.scrollY));
+      persistentScrollTasks.forEach((task) => task(window.scrollY));
     }, { passive: true });
   }
 }

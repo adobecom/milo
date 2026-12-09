@@ -1122,18 +1122,26 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
-  it('keeps the page position when its cards take focus in a parallax section', async () => {
+  it('keeps the page position only when its controls take focus in a parallax section', async () => {
     const { default: initSectionMetadata } = await import('../../../libs/c2/blocks/section-metadata/section-metadata.js');
     const { section, block } = responsiveBlock(document, 2);
+    block.querySelector('p > img').parentElement.insertAdjacentHTML('beforebegin', '<p><em><strong><a href="/buy">Buy now</a></strong></em></p>');
     section.insertAdjacentHTML('beforeend', '<div class="section-metadata"><div><div>style</div><div>parallax-move-up-fast</div></div></div>');
     const scrollTo = sinon.stub(window, 'scrollTo');
+    const scrollsOnFocus = async (target) => {
+      scrollTo.resetHistory();
+      target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      return scrollTo.called;
+    };
     try {
       init(block);
       await initSectionMetadata(section.querySelector('.section-metadata'));
-      block.querySelector('.rm-card').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-      await new Promise((resolve) => { setTimeout(resolve, 5); });
       expect(section.classList.contains('parallax-move-up-fast')).to.be.true;
-      expect(scrollTo.called).to.be.false;
+      expect(await scrollsOnFocus(block.querySelector('.rm-card'))).to.be.false;
+      expect(await scrollsOnFocus(block.querySelector('.rm-pause-play'))).to.be.false;
+      // A hero CTA can be under the nav in the sticky section; the section scrolls back to the top.
+      expect(await scrollsOnFocus(block.querySelector('.rm-slide.is-active .rm-ctas a'))).to.be.true;
     } finally {
       scrollTo.restore();
       section.remove();
@@ -1198,7 +1206,7 @@ describe('router-marquee approved authoring options', () => {
     });
   });
 
-  it('keeps body typography independent of the heading variant', async () => {
+  it('uses the shared heading classes and keeps body typography independent of the heading variant', async () => {
     for (const [width, viewportName, bodySize, bodyLineHeight] of [
       [375, 'mobile', '16px', '20px'],
       [768, 'tablet', '18px', '24px'],
@@ -1207,14 +1215,7 @@ describe('router-marquee approved authoring options', () => {
       const frame = await createResponsiveFrame(width, { c2Styles: true });
       try {
         const { contentDocument: doc, contentWindow: win } = frame;
-        const { block } = responsiveBlock(doc, 3);
-        win.initRouterMarquee(block);
-        const body = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"] .rm-body p`);
-        const title = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"] .rm-title`);
-        const eyebrow = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"] .rm-eyebrow`);
-        const label = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"] .rm-card-label`);
         const defaultBody = win.getComputedStyle(doc.body);
-        body.insertAdjacentHTML('beforeend', ' <strong>Emphasis</strong>');
         const referenceBody = doc.createElement('p');
         referenceBody.className = 'body-lg';
         referenceBody.innerHTML = '<strong>Emphasis</strong>';
@@ -1227,9 +1228,17 @@ describe('router-marquee approved authoring options', () => {
         doc.body.append(referenceLabel);
         const referenceTitle = doc.createElement('h2');
         doc.body.append(referenceTitle);
-        for (const [largeHeading, heading] of [[false, 'heading-2'], [true, 'heading-1']]) {
-          block.classList.toggle('heading-size-lg', largeHeading);
+        for (const [classes, heading] of [['', 'heading-2'], ['heading-size-lg', 'heading-1']]) {
+          const { block } = responsiveBlock(doc, 3, { classes });
+          win.initRouterMarquee(block);
+          const vp = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"]`);
+          const body = vp.querySelector('.rm-body p');
+          const title = vp.querySelector('.rm-title');
+          const eyebrow = vp.querySelector('.rm-eyebrow');
+          const label = vp.querySelector('.rm-card-label');
+          body.insertAdjacentHTML('beforeend', ' <strong>Emphasis</strong>');
           referenceTitle.className = heading;
+          expect(title.classList.contains(heading)).to.be.true;
           const actualBody = win.getComputedStyle(body);
           expect(actualBody.fontFamily).to.equal(defaultBody.fontFamily);
           expect(actualBody.fontWeight).to.equal(defaultBody.fontWeight);
@@ -1250,10 +1259,11 @@ describe('router-marquee approved authoring options', () => {
           expect(actualLabel.fontFamily).to.equal(defaultBody.fontFamily);
           expect(win.getComputedStyle(body.querySelector('strong')).fontWeight)
             .to.equal(win.getComputedStyle(referenceBody.querySelector('strong')).fontWeight);
-          expect(win.getComputedStyle(title).fontSize)
-            .to.equal(win.getComputedStyle(referenceTitle).fontSize);
-          expect(win.getComputedStyle(title).letterSpacing)
-            .to.equal(win.getComputedStyle(referenceTitle).letterSpacing);
+          const actualTitle = win.getComputedStyle(title);
+          const sharedTitle = win.getComputedStyle(referenceTitle);
+          ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'].forEach((prop) => {
+            expect(actualTitle[prop], `${heading} ${prop}`).to.equal(sharedTitle[prop]);
+          });
         }
       } finally {
         frame.remove();
@@ -2790,6 +2800,47 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
+  it('keeps a selected slide video playing across breakpoints until Pause is pressed', async () => {
+    const frame = await createResponsiveFrame(1280);
+    const { contentWindow: win } = frame;
+    const pause = sinon.stub(win.HTMLMediaElement.prototype, 'pause');
+    const play = sinon.stub(win.HTMLMediaElement.prototype, 'play').resolves();
+    const { block } = responsiveBlock(frame.contentDocument, 3, { video: true });
+    const vp = (name) => block.querySelector(`.rm-viewport[data-viewport="${name}"]`);
+    const isPlaying = (name) => vp(name).querySelector('.offset-filler').classList.contains('is-playing');
+    const lastCallId = (stub, video) => Math.max(-1, ...stub.getCalls()
+      .filter((call) => call.thisValue === video).map((call) => call.callId));
+    const crossTo = async (width) => {
+      frame.style.width = `${width}px`;
+      await new Promise((resolve) => { setTimeout(resolve, 80); });
+    };
+    try {
+      win.initRouterMarquee(block);
+      await new Promise((resolve) => { setTimeout(resolve, 60); });
+      vp('desktop').querySelector('.rm-arrow-next').click();
+      expect(isPlaying('desktop')).to.be.true;
+
+      await crossTo(768);
+      const tabletSlide = vp('tablet').querySelectorAll('.rm-slide')[1];
+      const tabletVideo = tabletSlide.querySelector('.rm-foreground video');
+      expect(tabletSlide.classList.contains('is-active')).to.be.true;
+      expect(lastCallId(play, tabletVideo)).to.be.greaterThan(lastCallId(pause, tabletVideo));
+      expect(isPlaying('tablet')).to.be.true;
+      expect(fillRunning(vp('tablet'), 1)).to.be.false;
+
+      vp('tablet').querySelector('.rm-pause-play').click();
+      expect(isPlaying('tablet')).to.be.false;
+      play.resetHistory();
+      await crossTo(1280);
+      expect(play.thisValues).to.not.include(vp('desktop').querySelector('.rm-slide.is-active .rm-foreground video'));
+      expect(isPlaying('desktop')).to.be.false;
+    } finally {
+      pause.restore();
+      play.restore();
+      frame.remove();
+    }
+  });
+
   it('stacks foreground media 32px from copy that hugs its content below desktop', async () => {
     for (const [width, classes] of [[393, ''], [768, ''], [393, 'media-bottom'], [768, 'media-bottom']]) {
       const frame = await createResponsiveFrame(width, { c2Styles: true });
@@ -3003,16 +3054,16 @@ describe('router-marquee approved authoring options', () => {
       init(block);
       await new Promise((resolve) => { setTimeout(resolve, 80); });
       const [initialStart] = measure();
-      expect(section.style.getPropertyValue('--rm-parallax-range-start')).to.equal(initialStart);
+      expect(section.style.getPropertyValue('--parallax-scroll-start')).to.equal(initialStart);
 
       preceding.style.height = '300px';
       following.style.height = '1400px';
       section.style.height = '900px';
       const expected = measure();
       await new Promise((resolve) => { setTimeout(resolve, 80); });
-      expect(section.style.getPropertyValue('--rm-parallax-range-start')).to.equal(expected[0]);
-      expect(section.style.getPropertyValue('--rm-parallax-range-end')).to.equal(expected[1]);
-      expect(section.style.getPropertyValue('--rm-parallax-range-start')).to.not.equal(initialStart);
+      expect(section.style.getPropertyValue('--parallax-scroll-start')).to.equal(expected[0]);
+      expect(section.style.getPropertyValue('--parallax-scroll-end')).to.equal(expected[1]);
+      expect(section.style.getPropertyValue('--parallax-scroll-start')).to.not.equal(initialStart);
     } finally {
       section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
       preceding.remove();
@@ -3032,15 +3083,15 @@ describe('router-marquee approved authoring options', () => {
       section.classList.add('parallax-move-up-fast');
       window.dispatchEvent(new Event('resize'));
       await new Promise((resolve) => { setTimeout(resolve, 80); });
-      const initialStart = px('--rm-parallax-range-start');
+      const initialStart = px('--parallax-scroll-start');
       // Even when the page cannot scroll that far yet, the range must not collapse into a jump.
-      expect(px('--rm-parallax-range-end') - initialStart)
+      expect(px('--parallax-scroll-end') - initialStart)
         .to.be.closeTo(window.innerHeight * 0.8, 1);
 
       // The gnav promo bar offsets the page with body padding after the hero has rendered.
       document.body.style.paddingTop = '72px';
       await new Promise((resolve) => { setTimeout(resolve, 80); });
-      expect(px('--rm-parallax-range-start')).to.equal(initialStart + 72);
+      expect(px('--parallax-scroll-start')).to.equal(initialStart + 72);
     } finally {
       section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
       document.body.style.paddingTop = originalPadding;
@@ -3057,8 +3108,8 @@ describe('router-marquee approved authoring options', () => {
     try {
       init(block);
       await new Promise((resolve) => { setTimeout(resolve, 80); });
-      expect(section.style.getPropertyValue('--rm-parallax-range-start')).to.equal('');
-      expect(section.style.getPropertyValue('--rm-parallax-sticky-top')).to.equal('');
+      expect(section.style.getPropertyValue('--parallax-scroll-start')).to.equal('');
+      expect(section.style.getPropertyValue('--parallax-sticky-top')).to.equal('');
     } finally {
       stub.restore();
       section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
@@ -3073,17 +3124,17 @@ describe('router-marquee approved authoring options', () => {
     const script = doc.createElement('script');
     script.textContent = source
       .replace(
-        'const routerScrollTasks = [];',
-        'const routerScrollTasks = []; window.routerScrollTasks = routerScrollTasks;',
+        'const persistentScrollTasks = [];',
+        'const persistentScrollTasks = []; window.persistentScrollTasks = persistentScrollTasks;',
       )
-      .replace('function getRouterDocTop(section) {', 'function getRouterDocTop(section) { window.getRouterFallbackDocTop = getRouterDocTop;')
+      .replace('function getStaticDocTop(section) {', 'function getStaticDocTop(section) { window.getRouterFallbackDocTop = getStaticDocTop;')
       .replace(
-        'routerTop = getRouterDocTop(section);\n        update',
-        'routerTop = getRouterDocTop(section); window.lastRouterTop = routerTop;\n        update',
+        'docTop = getStaticDocTop(section);\n        update',
+        'docTop = getStaticDocTop(section); window.lastRouterTop = docTop;\n        update',
       )
       .replace(
-        'const t = Math.max(0, Math.min(1, (\n          scroll - Math.max(0, routerTop',
-        'window.lastRouterStart = Math.max(0, routerTop + section.offsetHeight - window.innerHeight); window.lastRouterScroll = scroll; const t = Math.max(0, Math.min(1, (\n          scroll - Math.max(0, routerTop',
+        'const t = Math.max(0, Math.min(1, (\n          scroll - Math.max(0, docTop',
+        'window.lastRouterStart = Math.max(0, docTop + section.offsetHeight - window.innerHeight); window.lastRouterScroll = scroll; const t = Math.max(0, Math.min(1, (\n          scroll - Math.max(0, docTop',
       )
       .replace('export default function init()', 'window.initRouterFallback = function init()');
     doc.body.append(script);
@@ -3096,7 +3147,7 @@ describe('router-marquee approved authoring options', () => {
       section.className = 'section parallax-move-up-fast';
       section.style.height = '1200px';
       section.style.setProperty('--parallax-dim-max', '0.5');
-      section.innerHTML = '<div class="router-marquee"></div>';
+      section.dataset.parallaxStart = 'bottom';
       const following = doc.createElement('div');
       following.className = 'section';
       following.style.height = '2000px';
@@ -3111,7 +3162,7 @@ describe('router-marquee approved authoring options', () => {
       win.lenis = null;
       win.initRouterFallback();
       win.scrollTo(0, initialStart + 100);
-      win.routerScrollTasks[0](initialStart + 100);
+      win.persistentScrollTasks[0](initialStart + 100);
       await new Promise((resolve) => { setTimeout(resolve, 60); });
       const overlay = section.lastElementChild;
       const overlays = () => [...section.children].filter((child) => child.style.pointerEvents === 'none');
@@ -3122,8 +3173,8 @@ describe('router-marquee approved authoring options', () => {
 
       frame.style.width = '1281px';
       win.dispatchEvent(new win.Event('resize'));
-      expect(win.routerScrollTasks.length).to.equal(1);
-      win.routerScrollTasks[0](initialStart + 100);
+      expect(win.persistentScrollTasks.length).to.equal(1);
+      win.persistentScrollTasks[0](initialStart + 100);
       await new Promise((resolve) => { setTimeout(resolve, 60); });
       expect(section.style.position).to.equal('sticky');
       expect(overlays().length).to.equal(1);
@@ -3488,17 +3539,35 @@ describe('Router Marquee — autoplay first-frame gating', () => {
     clock.restore();
   });
 
-  const setup = async () => {
+  const setup = async (prepare) => {
     // Let IntersectionObserver entries queued by earlier tests' blocks deliver before this
     // init replaces the module-level SLIDE_ANALYTICS they index into.
     await new Promise((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     });
     document.body.innerHTML = await readFile({ path: './mocks/video.html' });
+    prepare?.(document.body);
     const block = document.querySelector('.router-marquee');
     init(block);
     return block;
   };
+
+  it('gates on a foreground hero video when the slide has no background video', async () => {
+    const block = await setup((root) => root.querySelectorAll('.video-container').forEach((media) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'foreground-media';
+      media.before(wrapper);
+      wrapper.append(media);
+    }));
+    const slide = activeVp(block).querySelector('.rm-slide.is-active');
+    expect(slide.querySelector('.rm-background video')).to.not.exist;
+    expect(slide.querySelector('.rm-foreground video')).to.exist;
+    expect(capturedFrameCb).to.be.a('function');
+    clock.tick(AUTOPLAY_MS + 100);
+    expect(isFillRunning(block, 0)).to.be.false;
+    capturedFrameCb();
+    expect(isFillRunning(block, 0)).to.be.true;
+  });
 
   it('does not start autoplay before the hero video presents its first frame', async () => {
     const block = await setup();

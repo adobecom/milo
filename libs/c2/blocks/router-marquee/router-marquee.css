@@ -158,18 +158,8 @@
 }
 
 .rm-title {
-  font-size: var(--s2a-typography-font-size-heading-2);
-  font-weight: var(--s2a-font-weight-adobe-clean-black);
-  line-height: var(--s2a-typography-line-height-heading-2);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-2);
   margin: 0;
   color: inherit;
-}
-
-.router-marquee.heading-size-lg .rm-title {
-  font-size: var(--s2a-typography-font-size-heading-1);
-  line-height: var(--s2a-typography-line-height-heading-1);
-  letter-spacing: var(--s2a-typography-letter-spacing-heading-1);
 }
 
 .rm-body {

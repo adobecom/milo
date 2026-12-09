@@ -151,12 +151,6 @@ document.addEventListener('mouseout', ({ isTrusted, relatedTarget, screenX, scre
 const isPendingField = (mf) => !mf.hidden
   && !mf.querySelector(':scope > [data-role="mas-field-content"]')?.hasChildNodes();
 
-// A slide can be authored as a promotion placeholder through a block variant class,
-// `promo-placeholder-slide-<n>` (1-based, e.g. "router-marquee (promo placeholder slide 3)").
-// The block only tags that slide, and its nav card, with merch.js' shared `.promo-placeholder`
-// plus a common `data-promo-group`: styles.css hides them and watchPromoPlaceholders reveals
-// the group once the slide's mas-field resolves to a promotion. The slide keeps its index
-// throughout, so all the block has to do is step over it while it is still hidden.
 const PROMO_PLACEHOLDER = 'promo-placeholder';
 const PROMO_SLIDE_CLASS = /^promo-placeholder-slide-(\d+)$/;
 
@@ -813,9 +807,9 @@ const updateRouterParallax = (el) => {
   const viewportHeight = window.innerHeight;
   const sectionHeight = section.offsetHeight;
   const start = Math.max(0, getDocumentTop(section) + sectionHeight - viewportHeight);
-  section.style.setProperty('--rm-parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);
-  section.style.setProperty('--rm-parallax-range-start', `${start}px`);
-  section.style.setProperty('--rm-parallax-range-end', `${start + viewportHeight * 0.8}px`);
+  section.style.setProperty('--parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);
+  section.style.setProperty('--parallax-scroll-start', `${start}px`);
+  section.style.setProperty('--parallax-scroll-end', `${start + viewportHeight * 0.8}px`);
 };
 
 const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true) => {
@@ -833,8 +827,8 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     return from;
   };
   let active = Math.max([...slides].findIndex((s) => s.classList.contains('is-active')), 0);
-  let timer = null; // timer for the autoplay
-  let paused = false; // whether the autoplay is paused
+  let timer = null;
+  let paused = false;
   let userPaused = false; // paused via explicit user action - survives breakpoint/scroll resume
   // Selecting a slide only stops rotation; slide video stays stopped only after the
   // router's Pause control (WCAG 2.2.2) or under reduced motion.
@@ -1135,7 +1129,6 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     else resume(true);
   });
 
-  // mobile swipe
   let touchStartX = 0;
   let touchStartY = 0;
 
@@ -1182,7 +1175,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   // Any slide can be swiped to next; fetch every foreground video's metadata (not its body)
   // so the box has its final size before the slide arrives.
   heroReady.then(() => slides.forEach((slide) => primeVideoSize(getForegroundVideo(slide))));
-  const heroVideo = getBackgroundVideo(slides[active]);
+  const heroVideo = getBackgroundVideo(slides[active]) ?? getForegroundVideo(slides[active]);
   if (gateOnFirstFrame && heroVideo && typeof heroVideo.requestVideoFrameCallback === 'function' && !prefersReducedMotion()) {
     let started = false;
     let fallbackTimer = null;
@@ -1226,12 +1219,19 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     if (autoplayStarted && !paused) beginAutoplay();
   };
 
-  // Load the active slide's media and play its video unless autoplay is paused - used when a
+  // Load the active slide's media and play its video unless media is stopped - used when a
   // viewport becomes visible on a breakpoint change, after it has been synced to the carried slide.
   const playActive = () => {
     const slide = slides[active];
     loadSlideMedia(slide);
-    if (!paused && !prefersReducedMotion()) playSlideVideos(slide);
+    const playMedia = !prefersReducedMotion() && (!paused || (userPaused && !mediaStopped));
+    if (playMedia) playSlideVideos(slide);
+    if (paused) setPlayingState(playMedia && getSlideVideos(slide).length > 0);
+  };
+
+  const stopRotation = () => {
+    mediaStopped = false;
+    pause(true);
   };
 
   const isUserPaused = () => userPaused;
@@ -1240,6 +1240,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   return {
     pause,
     pauseForHidden,
+    stopRotation,
     resume,
     heroReady,
     getActive,
@@ -1280,7 +1281,8 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   const firstCard = cards.children[firstIdx];
   firstCard?.classList.add('is-active');
   firstCard?.setAttribute('aria-selected', 'true');
-  const controls = createTag('div', { class: 'rm-controls container' });
+  // Focus reveals its own control; a parallax section's scroll to the page top would hide it.
+  const controls = createTag('div', { class: 'rm-controls container', 'data-no-focus-scroll': '' });
   const srHint = createTag('p', { class: 'rm-sr-hint' }, DEFAULT_LABELS['autoplay-screen-reader-hint']);
   controls.append(srHint, createTag('div', { class: 'rm-controls-top' }, [
     buildPlayPause(), buildArrow(),
@@ -1337,8 +1339,8 @@ const retryFailedFields = (el) => {
 };
 
 export default function init(el) {
-  // Focus reveals its own card; a parallax section's reset to the page top would hide it.
-  el.dataset.noFocusScroll = '';
+  // scroll-animations.js starts this section's parallax once its bottom reaches the viewport.
+  el.closest('.section')?.setAttribute('data-parallax-start', 'bottom');
   const viewports = groupByViewport(el);
   markPromoSlides(el, viewports);
   reorderSlidesMaybe(el, viewports);
@@ -1347,6 +1349,8 @@ export default function init(el) {
   const containers = Object.entries(viewports)
     .map(([vp, slides]) => buildViewport(vp, slides, vp === initialVp, isLight));
   el.replaceChildren(...containers);
+  const headingClass = el.classList.contains('heading-size-lg') ? 'heading-1' : 'heading-2';
+  el.querySelectorAll('.rm-title').forEach((title) => title.classList.add(headingClass));
   let layoutFrame = null;
   const updateLayout = () => {
     if (layoutFrame) return;
@@ -1401,9 +1405,10 @@ export default function init(el) {
       });
     }
     if (carryIndex != null) controller.syncTo(carryIndex);
-    // Carry an explicit user pause/play across breakpoints so each viewport doesn't keep its own.
+    // Carry the user's rotation and media state across breakpoints separately: a selected
+    // card stops rotation only, the Pause control also stops media.
     if (outgoing?.isMediaStopped()) controller.stopMedia();
-    else if (outgoing?.isUserPaused()) controller.pause(true);
+    else if (outgoing?.isUserPaused()) controller.stopRotation();
     else if (outgoing && controller.isUserPaused()) controller.resume(true);
     controller.resume();
     controller.playActive();
