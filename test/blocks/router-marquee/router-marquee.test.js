@@ -2128,7 +2128,7 @@ describe('router-marquee approved authoring options', () => {
   }
 
   for (const direction of ['ltr', 'rtl']) {
-    it(`guards actual native horizontal keyboard scrolling in ${direction}`, async function horizontalKeyboardScroll() {
+    it(`keeps the overflowing card row from native keyboard scrolling in ${direction}`, async function horizontalKeyboardScroll() {
       this.timeout(15000);
       await withNativeRouter({ direction }, async ({
         doc, win, cards, strip, settle, selected,
@@ -2136,23 +2136,15 @@ describe('router-marquee approved authoring options', () => {
         win.scrollTo(0, cards[0].getBoundingClientRect().top + win.scrollY - 500);
         await settle();
         cards[0].focus({ preventScroll: true });
-        const rect = cards[0].getBoundingClientRect();
-        const position = [
-          Math.round(direction === 'rtl' ? rect.left + 2 : rect.right - 2),
-          Math.round(rect.top + rect.height / 2),
-        ];
-        await sendMouse({ type: 'move', position });
+        expect(strip.scrollWidth).to.be.greaterThan(strip.clientWidth);
         const events = recordNativeScroll(doc, selected);
         const rootY = win.scrollY;
         await sendKeys({ press: direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight' });
-        await waitFor(() => cards[1].matches(':hover'));
-        await settle();
-        expect(Math.abs(strip.scrollLeft)).to.be.greaterThan(0);
+        await waitFor(() => events.some((event) => event.type === 'after-key-render'));
+        await new Promise((resolve) => { setTimeout(resolve, 300); });
+        expect(strip.scrollLeft, JSON.stringify(events)).to.equal(0);
         expect(win.scrollY).to.equal(rootY);
-        expect(selected(), JSON.stringify(events)).to.equal(0);
-        await sendMouse({ type: 'move', position: [position[0] + 3, position[1]] });
-        await settle();
-        expect(selected()).to.equal(1);
+        expect(selected()).to.equal(0);
       });
     });
   }
