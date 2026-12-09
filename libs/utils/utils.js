@@ -148,6 +148,7 @@ const C2_BLOCKS = [
   'pdf-space',
   'pill-group',
   'plans-hero',
+  'promo-bar',
   'product-marquee-grid',
   'quick-actions',
   'quote',
