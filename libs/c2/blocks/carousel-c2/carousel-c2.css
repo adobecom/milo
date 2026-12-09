@@ -155,6 +155,7 @@
         height: auto;
 
         &:has(.rich-content) {
+          box-sizing: border-box;
           align-items: center;
 
           /* keep content clear of the indicators: bottom offset + dot + 16px gap */
