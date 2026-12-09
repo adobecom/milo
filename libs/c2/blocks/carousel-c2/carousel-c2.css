@@ -156,7 +156,9 @@
 
         &:has(.rich-content) {
           align-items: center;
-          padding-bottom: 0;
+          /* keep content clear of the indicators: bottom offset + dot + 16px gap */
+          padding-bottom: calc(var(--s2a-spacing-40) + var(--s2a-spacing-8) + var(--s2a-spacing-16));
+
           .rich-content .foreground {
             padding-inline: var(--s2a-spacing-64);
             .content {
@@ -289,6 +291,8 @@
 
         &:has(.rich-content) {
           align-items: center;
+          padding-bottom: 0;
+
           .rich-content .foreground {
             padding-inline: var(--s2a-spacing-80);
             .content {
