@@ -3,6 +3,9 @@ import { decorateBlockText, decorateButtons, normalizeMasFieldText } from '../..
 import icons from '../../assets/icons.js';
 
 const mobileQuery = window.matchMedia('(width < 768px)');
+const ABOVE_TRIGGER_LINE = '10000% 0px -75% 0px';
+const BELOW_TRIGGER_LINE = '-25% 0px 25% 0px';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const getMerchSection = () => document.querySelector('main > .section:has(merch-card)');
 
@@ -62,6 +65,12 @@ function remeasureOnResize(measure, elements) {
   const observer = new ResizeObserver(schedule);
   elements.forEach((element) => observer.observe(element));
   window.addEventListener('resize', schedule);
+  return () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    window.removeEventListener('resize', schedule);
+    mobileQuery.removeEventListener('change', measure);
+  };
 }
 
 function moveFloatingSection(el) {
@@ -77,9 +86,8 @@ function moveFloatingSection(el) {
 }
 
 function revealCta(ctaEl) {
-  const [firstSection, secondSection] = document.querySelectorAll('main > .section:not(:has(.floating-cta))');
-  const revealTrigger = secondSection || firstSection;
-  if (!revealTrigger) return;
+  const [firstSection, ...laterSections] = document.querySelectorAll('main > .section:not(:has(.floating-cta))');
+  if (!firstSection) return;
   const initialMerchSection = getMerchSection();
   const hideTrigger = initialMerchSection || document.querySelector('footer');
 
@@ -96,24 +104,31 @@ function revealCta(ctaEl) {
     ctaEl.classList.toggle('active', !ctaEl.classList.contains('dismissed') && isPastIntro && !isAtOutro);
   };
 
-  // Second section: the root spans everything above the 25% line, so it intersects once its top
-  // passes that line (robust to a pinned/overlaid first section). Without a second section, fall
-  // back to the original rule: past once the first section has left the '-25% 0px 25% 0px' root.
+  // Past the intro once any later section's top has crossed the 25% line (robust to a pinned or
+  // overlaid first section; hidden sections never intersect, so they simply never count).
+  // Without later sections, fall back to the original rule: the first section has scrolled out.
+  const useFallback = !laterSections.length;
+  const passedSections = new Set();
   const introObserver = new IntersectionObserver(
-    ([entry]) => {
-      isPastIntro = secondSection ? entry.isIntersecting : !entry.isIntersecting;
+    (entries) => {
+      entries.forEach(({ target, isIntersecting }) => {
+        if (useFallback ? !isIntersecting : isIntersecting) passedSections.add(target);
+        else passedSections.delete(target);
+      });
+      isPastIntro = passedSections.size > 0;
       update();
     },
-    { threshold: 0, rootMargin: secondSection ? '10000% 0px -75% 0px' : '-25% 0px 25% 0px' },
+    { threshold: 0, rootMargin: useFallback ? BELOW_TRIGGER_LINE : ABOVE_TRIGGER_LINE },
   );
-  introObserver.observe(revealTrigger);
+  const introTargets = useFallback ? [firstSection] : laterSections;
+  introTargets.forEach((section) => introObserver.observe(section));
 
   const outroObserver = new IntersectionObserver(
-    ([entry]) => {
-      isAtOutro = entry.isIntersecting;
+    (entries) => {
+      isAtOutro = entries.at(-1).isIntersecting;
       update();
     },
-    { threshold: 0, rootMargin: '-25% 0px 25% 0px' },
+    { threshold: 0, rootMargin: BELOW_TRIGGER_LINE },
   );
   if (hideTrigger) outroObserver.observe(hideTrigger);
 
@@ -172,28 +187,48 @@ function decorateBanner(cell) {
     lockup.unshift(iconsEl);
   }
 
-  const label = copy.querySelector('h1, h2, h3, h4, h5, h6, strong')?.textContent.trim();
+  const heading = copy.querySelector('h1, h2, h3, h4, h5, h6');
   const close = createTag('button', { type: 'button', class: 'floating-cta-close', 'aria-label': 'Close Promotional Banner' }, icons.close);
-  return { lockup, actions: [ctas, close], close, label, sizedElements: [copy, ctas] };
+  return { lockup, actions: [ctas, close], close, heading, sizedElements: [copy, ctas] };
 }
 
-function addDismiss(close, ctaContainer) {
+// Named by its heading via aria-labelledby, so the name follows a M@S heading that resolves late.
+function regionLabel(heading) {
+  if (!heading) return { 'aria-label': 'Promotional Banner' };
+  heading.id ||= `floating-cta-heading-${Math.random().toString(36).slice(2, 9)}`;
+  return { 'aria-labelledby': heading.id };
+}
+
+// Keyboard users would otherwise land on <body> once the banner becomes inert.
+function focusNextAfter(el) {
+  const range = document.createRange();
+  range.setStartAfter(el);
+  const next = [...document.querySelectorAll(FOCUSABLE)].find((candidate) => !el.contains(candidate)
+    && range.comparePoint(candidate, 0) >= 0
+    && candidate.checkVisibility?.() !== false);
+  next?.focus({ preventScroll: true });
+}
+
+function addDismiss(close, ctaContainer, onDismiss) {
   close.addEventListener('click', () => {
+    const byKeyboard = close.matches(':focus-visible');
     ctaContainer.classList.add('dismissed');
     ctaContainer.classList.remove('active', 'disable-animation');
+    if (byKeyboard) focusNextAfter(ctaContainer);
     ctaContainer.inert = true;
+    onDismiss();
   });
 }
 
 function decorateFloatingBanner(el) {
   const cell = el.querySelector(':scope > div > div');
   if (!cell) return;
-  const { lockup, actions, close, label, sizedElements } = decorateBanner(cell);
-  const ctaContainer = createTag('div', { class: 'promo-cta', role: 'region', 'aria-label': label || 'Promotional Banner' });
-  addDismiss(close, ctaContainer);
+  const { lockup, actions, close, heading, sizedElements } = decorateBanner(cell);
+  const ctaContainer = createTag('div', { class: 'promo-cta', role: 'region', ...regionLabel(heading) });
   moveFloatingSection(el);
   const measure = decorateCta(ctaContainer, lockup, actions);
-  remeasureOnResize(measure, sizedElements);
+  const stopRemeasuring = remeasureOnResize(measure, sizedElements);
+  addDismiss(close, ctaContainer, stopRemeasuring);
   revealCta(ctaContainer);
   el.replaceChildren(ctaContainer);
 }

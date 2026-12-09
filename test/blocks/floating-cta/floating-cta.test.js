@@ -1,9 +1,23 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, sendKeys } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import { waitFor } from '../../helpers/waitfor.js';
 
 import init from '../../../libs/c2/blocks/floating-cta/floating-cta.js';
 
+// Observers are notified in creation order, so once a probe created now has fired,
+// every observer the block created earlier has processed the same scroll position.
+const observersSettled = () => new Promise((resolve) => {
+  const probe = new IntersectionObserver(() => {
+    probe.disconnect();
+    resolve();
+  });
+  probe.observe(document.body);
+});
+const isActive = (el, active = true) => waitFor(() => el.classList.contains('active') === active, 1000, 20);
+
 describe('Floating CTA', () => {
+  afterEach(() => window.scrollTo(0, 0));
+
   it('builds a promo-cta anchor from the image and link, replacing the block content', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.floating-cta');
@@ -92,9 +106,34 @@ describe('Floating CTA', () => {
     expect(block.querySelector('div > div > p img')).to.exist;
   });
 
-  describe('floating-banner variant', () => {
-    const waitForObservers = () => new Promise((resolve) => { setTimeout(resolve, 100); });
+  it('reveals past the intro and hides again at the footer', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div class="section" style="height: 2000px"></div>
+        <div class="section" style="height: 2000px"></div>
+        <div class="section">
+          <div class="floating-cta"><div><div>
+            <p><img src="/federal/icons/cta.svg" alt="cta icon" /></p>
+            <p><a href="https://www.adobe.com/buy">Buy now</a></p>
+          </div></div></div>
+        </div>
+      </main>
+      <footer style="height: 2000px"></footer>`;
+    const block = document.querySelector('.floating-cta');
+    await init(block);
+    const cta = block.querySelector('a.promo-cta');
 
+    await observersSettled();
+    expect(cta.classList.contains('active')).to.be.false;
+
+    window.scrollTo(0, 2000);
+    await isActive(cta);
+
+    window.scrollTo(0, document.querySelector('footer').offsetTop);
+    await isActive(cta, false);
+  });
+
+  describe('floating-banner variant', () => {
     const setupBanner = async (cellHtml) => {
       document.body.innerHTML = await readFile({ path: './mocks/banner.html' });
       const block = document.querySelector('.floating-cta');
@@ -127,7 +166,9 @@ describe('Floating CTA', () => {
       const { banner } = await setupBanner();
 
       expect(banner.getAttribute('role')).to.equal('region');
-      expect(banner.getAttribute('aria-label')).to.equal('Explore Adobe Premiere plans.');
+      const heading = document.getElementById(banner.getAttribute('aria-labelledby'));
+      expect(heading.textContent).to.equal('Explore Adobe Premiere plans.');
+      expect(banner.contains(heading)).to.be.true;
       expect(banner.querySelector('.floating-cta-close').getAttribute('aria-label')).to.equal('Close Promotional Banner');
     });
 
@@ -137,6 +178,7 @@ describe('Floating CTA', () => {
         <p><strong><a href="https://www.adobe.com/trial">Free trial</a></strong></p>`);
 
       expect(banner.getAttribute('aria-label')).to.equal('Promotional Banner');
+      expect(banner.hasAttribute('aria-labelledby')).to.be.false;
     });
 
     it('dismisses the banner when the close button is clicked', async () => {
@@ -148,6 +190,19 @@ describe('Floating CTA', () => {
       expect(banner.classList.contains('dismissed')).to.be.true;
       expect(banner.classList.contains('active')).to.be.false;
       expect(banner.inert).to.be.true;
+    });
+
+    it('moves keyboard focus past the banner when it is dismissed with the keyboard', async () => {
+      const { banner } = await setupBanner();
+      document.body.insertAdjacentHTML('beforeend', '<footer><a href="https://www.adobe.com/footer">Footer link</a></footer>');
+      const close = banner.querySelector('.floating-cta-close');
+      close.focus();
+      expect(close.matches(':focus-visible')).to.be.true;
+
+      await sendKeys({ press: 'Enter' });
+
+      expect(banner.classList.contains('dismissed')).to.be.true;
+      expect(document.activeElement.matches('footer a')).to.be.true;
     });
 
     it('places a still-loading MAS CTA field in the CTA row, not the copy', async () => {
@@ -162,9 +217,25 @@ describe('Floating CTA', () => {
 
     it('reveals the banner once the second section passes the trigger line', async () => {
       const { banner } = await setupBanner();
-      await waitForObservers();
 
-      expect(banner.classList.contains('active')).to.be.true;
+      await isActive(banner);
+    });
+
+    it('reveals the banner via a later section when the second section is hidden', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/banner.html' });
+      const [intro, second] = document.querySelectorAll('main > .section');
+      intro.style.height = '2000px';
+      second.style.display = 'none';
+      second.insertAdjacentHTML('afterend', '<div class="section" style="height: 3000px"><p>Third</p></div>');
+      const block = document.querySelector('.floating-cta');
+      await init(block);
+      const banner = block.querySelector(':scope > .promo-cta');
+
+      await observersSettled();
+      expect(banner.classList.contains('active')).to.be.false;
+
+      window.scrollTo(0, 2000);
+      await isActive(banner);
     });
 
     it('falls back to the first section when there is no second section', async () => {
@@ -177,13 +248,11 @@ describe('Floating CTA', () => {
       await init(block);
       const banner = block.querySelector(':scope > .promo-cta');
 
-      await waitForObservers();
+      await observersSettled();
       expect(banner.classList.contains('active')).to.be.false;
 
       window.scrollTo(0, 2000);
-      await waitForObservers();
-      expect(banner.classList.contains('active')).to.be.true;
-      window.scrollTo(0, 0);
+      await isActive(banner);
     });
   });
 });
