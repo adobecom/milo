@@ -297,7 +297,6 @@
 
         &:has(.rich-content) {
           align-items: center;
-          padding-bottom: 0;
 
           .rich-content .foreground {
             padding-inline: var(--s2a-spacing-80);
