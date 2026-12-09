@@ -252,7 +252,7 @@
       gap: var(--carousel-slides-gap);
       position: absolute;
       inset-inline-start: calc(var(--carousel-hint-slide) + var(--s2a-spacing-64));
-      bottom: var(--s2a-spacing-24);
+      bottom: var(--s2a-spacing-40);
       list-style: none;
       margin: 0;
       padding: 0;
