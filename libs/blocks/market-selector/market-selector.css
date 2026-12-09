@@ -406,6 +406,10 @@
       border-radius: var(--s2a-border-radius-xl) var(--s2a-border-radius-xl) 0 0;
     }
 
+    & .market-selector-popover.fixed-height {
+      min-height: min(var(--dropdown-initial-height, 0px), 90dvh);
+    }
+
     & .market-selector-drag-handle {
       display: block;
       padding: 0;
@@ -438,6 +442,10 @@
     height: auto;
     padding: 0 var(--s2a-spacing-xs) var(--s2a-spacing-xs);
     border-radius: var(--s2a-border-radius-xl) var(--s2a-border-radius-xl) 0 0;
+  }
+
+  &.mobile .market-selector-popover.fixed-height {
+    min-height: min(var(--dropdown-initial-height, 0px), 90dvh);
   }
 
   &.mobile .market-selector-drag-handle {

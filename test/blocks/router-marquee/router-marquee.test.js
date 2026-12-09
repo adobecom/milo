@@ -15,18 +15,12 @@ const FIRST_FRAME_FALLBACK_MS = 8000;
 
 const mobileVp = (block) => block.querySelector('.rm-viewport[data-viewport="mobile"]');
 
-// Serve federal placeholder sheets offline: empty, or the rows a test registers for its locale.
-const federalRows = {};
+// Serve an empty federal placeholder sheet so label lookups stay offline and keep the defaults.
 const realFetch = window.fetch;
 before(() => {
   window.fetch = (resource, options) => {
-    const url = String(resource);
-    if (url.includes('/federal/globalnav/placeholders.json')) {
-      const prefix = Object.keys(federalRows).find((p) => url.includes(`${p}/federal/globalnav/`));
-      const rows = Object.entries(federalRows[prefix] ?? {});
-      const data = rows.map(([key, value]) => ({ key, value }));
-      const headers = { 'Content-Type': 'application/json' };
-      return Promise.resolve(new Response(JSON.stringify({ data }), { headers }));
+    if (String(resource).includes('/federal/globalnav/placeholders.json')) {
+      return Promise.resolve(new Response('{"data":[]}', { headers: { 'Content-Type': 'application/json' } }));
     }
     return realFetch(resource, options);
   };
@@ -467,73 +461,6 @@ describe('router-marquee with MAS fields still loading at decoration', () => {
     expect(card.querySelector('.rm-card-label').textContent).to.equal('Create at the highest level.');
     expect(card.getAttribute('aria-label')).to.equal('Create at the highest level.');
     expect(card.querySelector('.rm-card-icon').getAttribute('alt')).to.equal('Create at the highest level.');
-  });
-
-  // A fresh locale prefix gives an uncached federal sheet path for this test's rows.
-  const withFederalSheet = async (prefix, rows, run) => {
-    const config = getConfig();
-    const { locale } = config;
-    federalRows[prefix] = rows;
-    config.locale = { ...locale, prefix };
-    getFedsPlaceholderConfig({ useCache: false });
-    try {
-      await run();
-    } finally {
-      // Leave the cached federal config on the empty default sheet, then restore the locale.
-      config.locale = { ...locale, prefix: '' };
-      getFedsPlaceholderConfig({ useCache: false });
-      config.locale = locale;
-    }
-  };
-
-  it('renders English first, then localizes its UI labels from the federal placeholders', async () => {
-    block.querySelector('p:has(mas-field[field="callout"])').remove();
-    await withFederalSheet('/de', {
-      slide: 'Folie',
-      'next-card': 'Nächste Karte',
-      'back-to-first': 'Zurück zum Anfang',
-      'play-motion': 'Abspielen',
-      'pause-motion': 'Anhalten',
-      'play-icon': 'Play-Button',
-      'pause-icon': 'Pause-Button',
-      'autoplay-screen-reader-hint': 'Autoplay ist aktiv.',
-    }, async () => {
-      init(block);
-      const vp = mobileVp(block);
-      const card = vp.querySelector('.rm-card');
-      const active = [...block.querySelectorAll('.rm-viewport')]
-        .find((viewport) => viewport.querySelector('.rm-slide[daa-lh]'));
-      const playPause = active.querySelector('.rm-pause-play');
-      expect(card.querySelector('.rm-card-label').textContent).to.equal('Slide 1');
-      expect(playPause.getAttribute('aria-label')).to.equal('Pause');
-
-      await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Folie 1');
-      expect(card.getAttribute('aria-label')).to.equal('Folie 1');
-      expect(playPause.getAttribute('aria-label')).to.equal('Anhalten');
-      expect(playPause.querySelector('.pause-icon').alt).to.equal('Pause-Button');
-      expect(playPause.querySelector('.play-icon').alt).to.equal('Play-Button');
-      expect(active.querySelector('.rm-sr-hint').textContent).to.equal('Autoplay ist aktiv.');
-      block.querySelectorAll('.rm-arrow-next').forEach((arrow) => {
-        expect(arrow.getAttribute('aria-label')).to.equal('Nächste Karte');
-      });
-      block.querySelectorAll('.rm-card-reset').forEach((reset) => {
-        expect(reset.getAttribute('aria-label')).to.equal('Zurück zum Anfang');
-      });
-      playPause.click();
-      expect(playPause.getAttribute('aria-label')).to.equal('Abspielen');
-    });
-  });
-
-  it('keeps English labels when a placeholder row only echoes its key', async () => {
-    block.querySelector('p:has(mas-field[field="callout"])').remove();
-    await withFederalSheet('/fr', { slide: 'Folie', 'pause-motion': 'pause-motion', 'play-motion': 'play-motion' }, async () => {
-      init(block);
-      const card = mobileVp(block).querySelector('.rm-card');
-      await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Folie 1');
-      block.querySelectorAll('.rm-pause-play').forEach((playPause) => {
-        expect(['Pause', 'Play']).to.include(playPause.getAttribute('aria-label'));
-      });
-    });
   });
 
   it('takes the card link from a late label link, without nesting it', async () => {
@@ -4163,5 +4090,94 @@ describe('router-marquee ctas whose mas-field resolves after decoration', () => 
       expect(ctas.querySelector('.rm-cta-text:not(.con-button)').textContent).to.equal('Details');
       expect(ctas.querySelectorAll('a')).to.have.length(1);
     });
+  });
+});
+
+describe('router-marquee localized control labels', () => {
+  const localized = {
+    'pause-motion': 'Mettre en pause',
+    'play-motion': 'Lire',
+    'pause-icon': 'Icône Pause',
+    'play-icon': 'Icône Lecture',
+    'autoplay-screen-reader-hint': 'La lecture automatique est activée.',
+    'back-to-first': 'Revenir au début',
+    'next-card': 'Carte suivante',
+    slide: 'Diapositive',
+  };
+  let config;
+  let original;
+  let realMatchMedia;
+
+  before(() => {
+    config = getConfig();
+    original = { locale: config.locale, placeholders: config.placeholders };
+    config.locale = { ...config.locale, prefix: '', ietf: 'fr-FR', contentRoot: '' };
+    config.placeholders = { ...localized };
+    getFedsPlaceholderConfig({ useCache: false });
+    realMatchMedia = window.matchMedia.bind(window);
+    // Make mobile the active viewport, so its controls get the click handlers.
+    window.matchMedia = (query) => {
+      const media = (matches) => ({ matches, addEventListener() {}, removeEventListener() {} });
+      if (query === '(width >= 1280px)' || query === '(width >= 768px)') return media(false);
+      return realMatchMedia(query);
+    };
+  });
+
+  after(() => {
+    window.matchMedia = realMatchMedia;
+    Object.assign(config, original);
+  });
+
+  const mount = async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+    const block = document.querySelector('.router-marquee');
+    init(block);
+    return block;
+  };
+
+  // Runs first: the labels are module state, still English from the earlier suites.
+  it('renders English first, then localizes the "Slide N" label of a card without a label or title', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/pending-fields.html' });
+    const block = document.querySelector('.router-marquee');
+    // no authored card label, and the title is still loading
+    block.querySelector('p:has(mas-field[field="callout"])').remove();
+    init(block);
+    const card = mobileVp(block).querySelector('.rm-card');
+    expect(card.querySelector('.rm-card-label').textContent).to.equal('Slide 1');
+    expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Pause');
+
+    await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Diapositive 1');
+    expect(card.getAttribute('aria-label')).to.equal('Diapositive 1');
+  });
+
+  it('localizes the play/pause, icon alt, screen reader hint and control button labels', async () => {
+    const block = await mount();
+    const vp = mobileVp(block);
+    await waitFor(() => vp.querySelector('.rm-sr-hint').textContent === localized['autoplay-screen-reader-hint']);
+
+    const playPause = vp.querySelector('.rm-pause-play');
+    expect(playPause.getAttribute('aria-label')).to.equal('Mettre en pause');
+    expect(playPause.querySelector('.pause-icon').alt).to.equal('Icône Pause');
+    expect(playPause.querySelector('.play-icon').alt).to.equal('Icône Lecture');
+    expect(vp.querySelector('.rm-arrow-next').getAttribute('aria-label')).to.equal('Carte suivante');
+    block.querySelectorAll('.rm-card-reset').forEach((btn) => {
+      expect(btn.getAttribute('aria-label')).to.equal('Revenir au début');
+    });
+
+    playPause.click();
+    expect(playPause.getAttribute('aria-label')).to.equal('Lire');
+  });
+
+  it('keeps the English default when a placeholder is missing from the sheet', async () => {
+    // A missing key resolves to the key itself with dashes replaced by spaces.
+    config.placeholders['autoplay-screen-reader-hint'] = 'autoplay screen reader hint';
+    try {
+      const block = await mount();
+      const hint = mobileVp(block).querySelector('.rm-sr-hint');
+      await waitFor(() => hint.textContent === 'Autoplay is on. Use the Pause button for a better experience with a screen reader.');
+      expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Mettre en pause');
+    } finally {
+      config.placeholders['autoplay-screen-reader-hint'] = localized['autoplay-screen-reader-hint'];
+    }
   });
 });

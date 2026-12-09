@@ -1,0 +1,38 @@
+<html>
+  <head>
+    <script type="importmap">
+      {
+        "imports": {
+          "/libs/blocks/caas/caas.js": "./caas.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="blog-related-content-c2" data-placement="rail">
+      <div><div>caas-heading</div><div>Related Content</div></div>
+      <div>
+        <div>caas-collection</div>
+        <div><a href="https://business.adobe.com/fragments/resources/cards/thank-you-collections/workfront">Collection (no-lazy)</a></div>
+      </div>
+    </div>
+    <script type="module">
+      import { loadCaas } from './caas.js';
+      import init from '/libs/forge/blocks/blog-related-content-c2/blog-related-content-c2.js';
+
+      // The fragment answers with a plain collection config, {}.
+      window.fetch = async () => new Response('<div><p><a href="/tools/caas#e30=">Collection</a></p></div>');
+      const probe = 'related-content-loads';
+      try {
+        await init(document.querySelector('.blog-related-content-c2'));
+        window.parent.postMessage({
+          probe,
+          loaded: loadCaas.calledOnce,
+          fetched: performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname),
+        }, '*');
+      } catch (e) {
+        window.parent.postMessage({ probe, error: e.message }, '*');
+      }
+    </script>
+  </body>
+</html>

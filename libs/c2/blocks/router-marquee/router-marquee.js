@@ -1,6 +1,10 @@
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
 import {
-  createTag, getFederatedUrl, getFederatedContentRoot, getConfig, getFedsPlaceholderConfig,
+  createTag,
+  getFederatedUrl,
+  getFederatedContentRoot,
+  getConfig,
+  getFedsPlaceholderConfig,
   shouldBlockFreeTrialLinks,
 } from '../../../utils/utils.js';
 import { cloneWithPreviewMetadata } from '../../../utils/decorate.js';
@@ -9,21 +13,54 @@ import { getMetadata } from '../section-metadata/section-metadata.js';
 let USER_ACTION = false;
 const SLIDE_ANALYTICS = [];
 
-// English renders first; localizeLabels swaps in the federal placeholders per block when present,
-// the same sheet and play/pause keys as the shared video controls.
+// English defaults until the federal placeholders resolve.
 const DEFAULT_LABELS = {
+  pause: 'Pause',
+  play: 'Play',
+  pauseIcon: 'Pause icon',
+  playIcon: 'Play icon',
+  srHint: 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
+  reset: 'Back to first',
+  next: 'Next card',
   slide: 'Slide',
-  'next-card': 'Next card',
-  'back-to-first': 'Back to first',
-  'play-motion': 'Play',
-  'pause-motion': 'Pause',
-  'play-icon': 'Play icon',
-  'pause-icon': 'Pause icon',
-  'autoplay-screen-reader-hint': 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
 };
-const blockLabels = new WeakMap();
-const getLabels = (node) => blockLabels.get(node?.closest('.router-marquee')) ?? DEFAULT_LABELS;
-const slideLabel = (node, index) => `${getLabels(node).slide} ${index + 1}`;
+const LABEL_KEYS = {
+  pause: 'pause-motion',
+  play: 'play-motion',
+  pauseIcon: 'pause-icon',
+  playIcon: 'play-icon',
+  srHint: 'autoplay-screen-reader-hint',
+  reset: 'back-to-first',
+  next: 'next-card',
+  slide: 'slide',
+};
+let labels = DEFAULT_LABELS;
+
+const loadLabels = async () => {
+  const { replaceKeyArray } = await import('../../../features/placeholders.js');
+  const names = Object.keys(LABEL_KEYS);
+  const keys = Object.values(LABEL_KEYS);
+  const values = await replaceKeyArray(keys, getFedsPlaceholderConfig());
+  const resolved = { ...DEFAULT_LABELS };
+  values.forEach((value, i) => {
+    // A missing key resolves to the key with dashes replaced by spaces; keep the default then.
+    if (value && value !== keys[i].replaceAll('-', ' ')) resolved[names[i]] = value;
+  });
+  labels = resolved;
+};
+
+const applyLabels = (el) => {
+  el.querySelectorAll('.rm-pause-play').forEach((btn) => {
+    const isPlaying = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
+    btn.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
+    btn.querySelector('.pause-icon')?.setAttribute('alt', labels.pauseIcon);
+    btn.querySelector('.play-icon')?.setAttribute('alt', labels.playIcon);
+  });
+  el.querySelectorAll('.rm-sr-hint').forEach((hint) => { hint.textContent = labels.srHint; });
+  el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels.reset));
+  el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels.next));
+};
+const slideLabel = (index) => `${labels.slide} ${index + 1}`;
 
 const getViewport = (el) => el.closest('.rm-viewport')?.dataset.viewport;
 const fireAnalytic = (card, index) => {
@@ -86,7 +123,7 @@ const setAnalytics = (slides, cards, container, el) => {
       visible: false,
       label: slide.querySelector('.rm-title')?.textContent.trim()
         || cards.querySelectorAll('.rm-card-label')[index]?.textContent.trim()
-        || slideLabel(el, index),
+        || slideLabel(index),
     };
     slide.setAttribute('daa-lh', `b${index + 1}|rm-slide${mepMartech}`);
   });
@@ -589,7 +626,7 @@ const syncCard = (card, slide, index) => {
   const labelEl = card.querySelector('.rm-card-label');
   if (titleLabelCards.has(card)) {
     labelEl.textContent = slide.querySelector('.rm-title')?.textContent.trim()
-      || slideLabel(card, index);
+      || slideLabel(index);
   }
   const labelLink = labelEl.querySelector('a');
   if (labelLink && !card.getAttribute('href')) card.setAttribute('href', labelLink.getAttribute('href'));
@@ -606,7 +643,7 @@ const buildCard = (slide, index) => {
   const label = icon?.nextElementSibling;
   const iconSrc = icon && getFederatedUrl(icon.querySelector('img[src*=".svg"]')?.getAttribute('src'));
   const labelText = (label?.textContent ?? slide.querySelector('.rm-title')?.textContent ?? '').trim()
-    || slideLabel(slide, index);
+    || slideLabel(index);
   const href = label?.querySelector('a')?.getAttribute('href') || '';
   const labelField = label?.querySelector('mas-field');
   const pendingLabel = labelField && isPendingField(labelField) ? labelField : null;
@@ -641,7 +678,7 @@ const syncCardAnalytics = (card, slide, index) => {
   const analytics = SLIDE_ANALYTICS[getViewport(slide)]?.[index];
   const label = slide.querySelector('.rm-title')?.textContent.trim()
     || card.querySelector('.rm-card-label')?.textContent.trim()
-    || slideLabel(card, index);
+    || slideLabel(index);
   if (!analytics || analytics.label === label) return;
   analytics.label = label;
   card.setAttribute('daa-ll', cardDaaLl(index, label, getConfig()).trim());
@@ -650,7 +687,7 @@ const syncCardAnalytics = (card, slide, index) => {
 const buildReset = () => createTag('button', {
   class: 'rm-card-reset',
   type: 'button',
-  'aria-label': DEFAULT_LABELS['back-to-first'],
+  'aria-label': labels.reset,
 }, RESET_SVG);
 
 const buildCards = (slides) => {
@@ -674,16 +711,16 @@ const buildPlayPause = () => {
   return createTag('button', {
     class: 'rm-pause-play',
     type: 'button',
-    'aria-label': DEFAULT_LABELS['pause-motion'],
+    'aria-label': labels.pause,
   }, createTag('div', { class: 'offset-filler is-playing' }, [
     createTag('img', {
       class: 'accessibility-control pause-icon',
-      alt: DEFAULT_LABELS['pause-icon'],
+      alt: labels.pauseIcon,
       src: `${root}/federal/assets/svgs/accessibility-pause.svg`,
     }),
     createTag('img', {
       class: 'accessibility-control play-icon',
-      alt: DEFAULT_LABELS['play-icon'],
+      alt: labels.playIcon,
       src: `${root}/federal/assets/svgs/accessibility-play.svg`,
     }),
   ]));
@@ -692,34 +729,8 @@ const buildPlayPause = () => {
 const buildArrow = () => createTag('button', {
   class: 'rm-arrow rm-arrow-next',
   type: 'button',
-  'aria-label': DEFAULT_LABELS['next-card'],
+  'aria-label': labels.next,
 }, RESET_SVG);
-
-// Non-blocking, like comparison-table-c2: a page without the keys keeps the English defaults.
-const localizeLabels = (el, onChange) => import('../../../features/placeholders.js')
-  .then(({ replaceKeyArray }) => replaceKeyArray(
-    Object.keys(DEFAULT_LABELS),
-    getFedsPlaceholderConfig(),
-  ))
-  .then((values) => {
-    // A missing key comes back with spaces for dashes; a sheet row can also echo the raw key.
-    const labels = Object.fromEntries(Object.entries(DEFAULT_LABELS).map(([key, fallback], i) => [
-      key, values[i] && ![key, key.replaceAll('-', ' ')].includes(values[i]) ? values[i] : fallback,
-    ]));
-    if (Object.keys(labels).every((key) => labels[key] === DEFAULT_LABELS[key])) return;
-    blockLabels.set(el, labels);
-    el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels['back-to-first']));
-    el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels['next-card']));
-    el.querySelectorAll('.rm-pause-play').forEach((btn) => {
-      const playing = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
-      btn.setAttribute('aria-label', playing ? labels['pause-motion'] : labels['play-motion']);
-      btn.querySelector('.pause-icon')?.setAttribute('alt', labels['pause-icon']);
-      btn.querySelector('.play-icon')?.setAttribute('alt', labels['play-icon']);
-    });
-    el.querySelectorAll('.rm-sr-hint').forEach((hint) => { hint.textContent = labels['autoplay-screen-reader-hint']; });
-    onChange();
-  })
-  .catch((e) => window.lana?.log(`router-marquee: failed to localize labels: ${e}`, { tags: 'router-marquee', severity: 'info' }));
 
 const animateContentEnter = (content, direction) => {
   if (!content || prefersReducedMotion()) return;
@@ -884,8 +895,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
 
   const setPlayingState = (isPlaying) => {
     filler?.classList.toggle('is-playing', isPlaying);
-    const labels = getLabels(playPauseBtn);
-    playPauseBtn?.setAttribute('aria-label', isPlaying ? labels['pause-motion'] : labels['play-motion']);
+    playPauseBtn?.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
     if (srHint) srHint.hidden = !isPlaying;
   };
 
@@ -1283,7 +1293,7 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   firstCard?.setAttribute('aria-selected', 'true');
   // Focus reveals its own control; a parallax section's scroll to the page top would hide it.
   const controls = createTag('div', { class: 'rm-controls container', 'data-no-focus-scroll': '' });
-  const srHint = createTag('p', { class: 'rm-sr-hint' }, DEFAULT_LABELS['autoplay-screen-reader-hint']);
+  const srHint = createTag('p', { class: 'rm-sr-hint' }, labels.srHint);
   controls.append(srHint, createTag('div', { class: 'rm-controls-top' }, [
     buildPlayPause(), buildArrow(),
   ]), cards);
@@ -1436,7 +1446,13 @@ export default function init(el) {
     });
   };
   el.addEventListener('mas:ready', onLateContent);
-  localizeLabels(el, onLateContent);
+  loadLabels()
+    .then(() => {
+      applyLabels(el);
+      // re-derive the "Slide N" card fallbacks
+      onLateContent();
+    })
+    .catch((e) => window.lana?.log(`router-marquee: failed to load labels: ${e}`, { tags: 'router-marquee', severity: 'info' }));
   retryFailedFields(el);
 
   requestAnimationFrame(updateLayout);
