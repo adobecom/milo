@@ -105,6 +105,21 @@ describe('loadAnalyticsAndInteractionData', () => {
       )).to.be.true;
     });
 
+    it('times out when the response body stalls after the headers arrive', async () => {
+      window.fetch = () => Promise.resolve({ ok: true, json: () => new Promise(() => {}) });
+
+      const result = await Promise.race([
+        loadAnalyticsAndInteractionData({ ...params, calculatedTimeout: 10 }),
+        new Promise((resolve) => { setTimeout(() => resolve('still waiting'), 500); }),
+      ]);
+
+      expect(result).to.deep.equal({ timedOut: true });
+      expect(window.lana.log.calledOnceWith(
+        'target response time: timed out after 10ms | pzn=v2',
+        lanaOptions,
+      )).to.be.true;
+    });
+
     it('does not log or flag a timeout on success', async () => {
       const result = await loadAnalyticsAndInteractionData({ ...params, calculatedTimeout: 10000 });
 
