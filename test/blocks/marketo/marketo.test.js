@@ -854,3 +854,133 @@ describe('marketo decorateForm (XSS prevention in the block sink)', () => {
     expect(titleEl.textContent).to.equal('Register now');
   });
 });
+
+describe('Marketo success destination', () => {
+  const EXTERNAL = 'https://reprint.forrester.com/report.html';
+  const INTERNAL = 'https://main--milo--adobecom.aem.live/report.html';
+  const base = {
+    'form id': '1723',
+    'marketo munckin': '360-KCI-804',
+    'marketo host': 'engage.adobe.com',
+  };
+
+  const buildMarketoBlock = (cfg, rows = '') => {
+    const b64 = utf8ToB64(JSON.stringify({ ...base, ...cfg }));
+    const el = document.createElement('div');
+    el.className = 'marketo';
+    el.innerHTML = `<div><div><a href="https://milo.adobe.com/tools/marketo#${b64}">Marketo Configurator</a></div></div>${rows}`;
+    document.body.appendChild(el);
+    return el;
+  };
+
+  const success = () => window.mcz_marketoForm_pref.form.success;
+
+  beforeEach(() => {
+    window.lana = { log: sinon.spy() };
+    setConfig(config);
+    document.body.innerHTML = '';
+    window.mcz_marketoForm_pref = undefined;
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    document.body.innerHTML = '';
+    window.mcz_marketoForm_pref = undefined;
+  });
+
+  it('keeps the thank-you message and the new tab URL separate', async () => {
+    await init(buildMarketoBlock({
+      'form.success.type': 'new-tab',
+      'form.success.content': 'Thanks!',
+      'form.success.url': EXTERNAL,
+    }));
+    expect(success().content).to.equal('Thanks!');
+    expect(success().url).to.equal(EXTERNAL);
+  });
+
+  it('leaves an external new tab URL undecorated on an .html page', async () => {
+    const original = window.location.href;
+    window.history.replaceState({}, '', '/page.html');
+    const external = 'https://reprint.forrester.com/reports/wave-123';
+    await init(buildMarketoBlock({ 'form.success.type': 'new-tab', 'form.success.url': external }));
+    window.history.replaceState({}, '', original);
+    expect(success().url).to.equal(external);
+  });
+
+  it('keeps a redirect URL in the field MCZ reads', async () => {
+    await init(buildMarketoBlock({ 'form.success.type': 'redirect', 'form.success.url': INTERNAL }));
+    expect(success().content).to.match(/\/report\.html$/);
+    expect(success().content).to.equal(success().url);
+  });
+
+  it('treats a legacy external URL in the message as a new tab', async () => {
+    await init(buildMarketoBlock({ 'form.success.type': 'message', 'form.success.content': EXTERNAL }));
+    expect(success().url).to.equal(EXTERNAL);
+    expect(success().content).to.be.undefined;
+  });
+
+  it('treats a legacy internal URL in the message as a redirect', async () => {
+    await init(buildMarketoBlock({ 'form.success.type': 'message', 'form.success.content': INTERNAL }));
+    expect(success().content).to.match(/\/report\.html$/);
+    expect(success().content).to.equal(success().url);
+  });
+
+  describe('authored link text', () => {
+    const row = (key, value) => `<div><div><p>${key}</p></div><div>${value}</div></div>`;
+    const url = row('destination-url', `<p>${EXTERNAL}</p>`);
+    const linkUrl = row('destination-url', `<p><a href="${EXTERNAL}">Download the report</a></p>`);
+    const text = row('destination-text', '<p>Read the report</p>');
+    const cfg = { 'form.success.type': 'new-tab' };
+
+    it('uses the destination-text row as the link text', async () => {
+      await init(buildMarketoBlock(cfg, url + text));
+      expect(success()['url-text']).to.equal('Read the report');
+    });
+
+    it('uses the destination-url link text when there is no destination-text row', async () => {
+      await init(buildMarketoBlock(cfg, linkUrl));
+      expect(success().url).to.equal(EXTERNAL);
+      expect(success()['url-text']).to.equal('Download the report');
+    });
+
+    it('prefers the destination-text row over the destination-url link text', async () => {
+      await init(buildMarketoBlock(cfg, linkUrl + text));
+      expect(success()['url-text']).to.equal('Read the report');
+    });
+
+    it('does not treat a pasted URL as link text', async () => {
+      await init(buildMarketoBlock(cfg, row('destination-url', `<p><a href="${EXTERNAL}">${EXTERNAL}</a></p>`)));
+      expect(success()['url-text']).to.be.undefined;
+    });
+  });
+
+  describe('formSuccess new tab', () => {
+    let formEl;
+
+    beforeEach(() => {
+      const el = buildMarketoBlock({});
+      formEl = document.createElement('form');
+      el.appendChild(formEl);
+      sinon.stub(window, 'open');
+    });
+
+    it('opens the URL in a new tab and leaves a fallback link', () => {
+      formSuccess(formEl, { 'form.success.type': 'new-tab', 'form.success.url': EXTERNAL });
+      expect(window.open.calledWith(EXTERNAL, '_blank', 'noopener,noreferrer')).to.be.true;
+      const link = document.querySelector('.marketo-success-link a');
+      expect(link.href).to.equal(EXTERNAL);
+      expect(link.target).to.equal('_blank');
+    });
+
+    it('does nothing when the URL is not a valid http(s) URL', () => {
+      formSuccess(formEl, { 'form.success.type': 'new-tab', 'form.success.url': 'forrester.com/report' });
+      expect(window.open.called).to.be.false;
+      expect(document.querySelector('.marketo-success-link')).to.be.null;
+    });
+  });
+
+  it('does not load da-marketo when marketo-libs metadata is off', () => {
+    const el = document.createElement('div');
+    expect(getMarketoLibsBase(el, { hostname: 'main--milo--adobecom.aem.live', search: '' }, () => 'off')).to.be.null;
+  });
+});

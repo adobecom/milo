@@ -1,10 +1,11 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { html, render, useContext, useState, useEffect } from '../../deps/htm-preact.js';
-import { utf8ToB64, loadBlock, createTag } from '../../utils/utils.js';
+import { utf8ToB64, loadBlock, createTag, getConfig } from '../../utils/utils.js';
 import { ConfiguratorContext, ConfiguratorProvider, saveStateToLocalStorage, loadStateFromLocalStorage } from './context.js';
 import Accordion from '../../ui/controls/Accordion.js';
 import CopyBtn from '../../ui/controls/CopyBtn.js';
 import { Input, Select } from '../../ui/controls/formControls.js';
+import LinkField from './link-field.js';
 import FieldsPanel from './fields-panel.js';
 import {
   STEP_PREF, VISIBILITY_PREFIX, FILTER_PREFIX, META_KEYS,
@@ -61,6 +62,37 @@ export const getConfigOptions = (json) => {
   }, {});
 };
 
+const SUCCESS_TYPE = 'form.success.type';
+const SUCCESS_CONTENT = 'form.success.content';
+const SUCCESS_URL = 'form.success.url';
+const SUCCESS_URL_TEXT = 'form.success.url-text';
+const SUCCESS_URL_FIELD = {
+  prop: SUCCESS_URL,
+  label: 'Success URL',
+  description: 'Destination opened after a successful submission.',
+};
+
+const isHttpUrl = (value = '') => {
+  try {
+    return /^https?:\/\//i.test(value.trim()) && !!new URL(value.trim());
+  } catch {
+    return false;
+  }
+};
+
+const getUrlWarning = (type, value) => {
+  if (!isHttpUrl(value)) return 'Please provide a valid destination URL.';
+  const { hostname } = new URL(value.trim());
+  const { prodDomains = [], stageDomainsMap = {} } = getConfig();
+  const internal = [window.location.hostname, 'localhost'].includes(hostname)
+    || /\.aem\.(page|live)$/.test(hostname)
+    || prodDomains.includes(hostname)
+    || Object.keys(stageDomainsMap).some((domain) => new RegExp(domain).test(hostname));
+  if (type === 'redirect' && !internal) return 'Please set type to new tab.';
+  if (type === 'new-tab' && internal) return 'Please set type to redirect.';
+  return '';
+};
+
 const Fields = ({ fieldsData }) => {
   const { state, dispatch } = useContext(ConfiguratorContext);
 
@@ -72,10 +104,49 @@ const Fields = ({ fieldsData }) => {
     });
   };
 
-  return fieldsData.map((field) => {
+  const type = state?.[SUCCESS_TYPE];
+  const isRedirect = !type || type === 'redirect';
+  const showUrl = isRedirect || type === 'new-tab';
+  const fields = fieldsData.some((field) => field.prop === SUCCESS_URL)
+    ? fieldsData
+    : fieldsData.flatMap((field) => (
+      field.prop === SUCCESS_CONTENT ? [field, SUCCESS_URL_FIELD] : [field]
+    ));
+
+  return fields.map((field) => {
     const { prop } = field;
     const value = state?.[prop];
     const required = field.required === 'yes';
+
+    if (prop === SUCCESS_CONTENT && isRedirect) return null;
+    if (prop === SUCCESS_URL && !showUrl) return null;
+    if (prop === SUCCESS_URL_TEXT) return null;
+
+    if (prop === SUCCESS_URL) {
+      const destination = value ?? (isRedirect ? state?.[SUCCESS_CONTENT] : undefined);
+      const warning = getUrlWarning(type, destination);
+      return html`
+        ${type === 'new-tab'
+    ? html`<${LinkField} name=${prop} label=${field.label} tooltip=${field.description} url=${value} text=${state?.[SUCCESS_URL_TEXT]}
+      onChange=${({ url, text }) => {
+    onChange(SUCCESS_URL, url);
+    onChange(SUCCESS_URL_TEXT, text);
+  }} />`
+    : html`<${Input} label=${field.label} name=${prop} tooltip=${field.description} type="text"
+          value=${destination} onChange=${(newValue) => onChange(prop, newValue)} />`}
+        ${warning && html`<p class="field-warning" role="status">${warning}</p>`}
+      `;
+    }
+
+    if (prop === SUCCESS_CONTENT) {
+      return html`
+        <${Input} label=${field.label} name=${prop} tooltip=${field.description} type="text" value=${value}
+          onValidate=${(val) => !isHttpUrl(val)} onChange=${(newValue) => onChange(prop, newValue)} isRequired=${required} />
+        ${isHttpUrl(value) && html`<p class="field-warning" role="status">${type === 'new-tab'
+    ? 'Please enter the link in Success URL field below.'
+    : 'Please set type to redirect / new tab.'}</p>`}
+      `;
+    }
 
     if (!field.options) {
       return html`
@@ -84,6 +155,7 @@ const Fields = ({ fieldsData }) => {
     }
 
     const options = parseOptions(field.options);
+    if (prop === SUCCESS_TYPE && !('new-tab' in options)) options['new-tab'] = 'new tab';
 
     return html`
       <${Select} label=${field.label} name=${prop} options=${options} tooltip=${field.description} value=${value} onChange=${(newValue) => onChange(prop, newValue)} isRequired=${required} />
@@ -104,7 +176,8 @@ const validateState = (state, panelsData) => {
   });
 
   Object.keys(state).forEach((key) => {
-    if (MANAGED_PREFIXES.some((p) => key.startsWith(p)) || META_KEYS.includes(key)) {
+    if (MANAGED_PREFIXES.some((p) => key.startsWith(p))
+      || META_KEYS.includes(key) || key === SUCCESS_URL || key === SUCCESS_URL_TEXT) {
       validatedState[key] = state[key];
     }
   });
@@ -261,16 +334,21 @@ const Configurator = ({ title, panelsData, lsKey, templateRules, fieldMap }) => 
     const validatedState = validateState(state, panelsData);
     const windowUrl = new URL(window.location.href);
     const iframeUrl = new URL(windowUrl.origin + windowUrl.pathname);
-    const allowedParams = ['preview', 'milolibs', 'lang', 'marketoform'];
+    const allowedParams = ['preview', 'milolibs', 'marketolibs', 'lang', 'marketoform'];
     const { searchParams } = windowUrl;
     allowedParams.forEach((param) => {
       if (searchParams.has(param)) {
         iframeUrl.searchParams.set(param, searchParams.get(param));
       }
     });
-    const iframe = createTag('iframe', { src: iframeUrl.toString(), title: 'Form preview' });
+    const iframe = createTag('iframe', { class: 'preview', src: iframeUrl.toString(), title: 'Form preview' });
+    const previews = [iframe];
+    if (['new-tab', 'msg', 'message'].includes(validatedState[SUCCESS_TYPE])) {
+      iframeUrl.searchParams.set('form', 'thank-you');
+      previews.push(createTag('iframe', { class: 'thank-you', src: iframeUrl.toString(), title: 'Thank you preview' }));
+    }
     saveStateToLocalStorage(validatedState, lsKey);
-    contentEl.replaceChildren(iframe);
+    contentEl.replaceChildren(...previews);
   }, [state]);
 
   return html`
@@ -373,7 +451,8 @@ export default async function init(el) {
     const lsKey = `${title.toLowerCase().replace(' ', '-')}-ConfiguratorState`;
     const state = loadStateFromLocalStorage(lsKey);
     const marketoBlock = createDataBlock('marketo', state);
-    const previewHeader = createTag('div', null, 'Form Preview');
+    const thankYou = window.location.search.includes('form=thank-you');
+    const previewHeader = createTag('div', null, thankYou ? 'Success Preview' : 'Form Preview');
 
     el.replaceWith(previewHeader, marketoBlock);
     await loadBlock(marketoBlock);
