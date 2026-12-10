@@ -50,8 +50,9 @@ jobs:
           node-version: ${{ matrix.node-version }}
 
       # Cache node_modules
-      - name: Cache node_modules
-        uses: actions/cache@v4
+      - name: Restore node_modules cache
+        id: npm-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.npm
@@ -74,6 +75,16 @@ jobs:
       # Install dependencies (cheap on cache hit, ensures Playwright is in node_modules)
       - name: Install dependencies
         run: npm ci --no-fund --prefer-offline
+
+      - name: Save node_modules cache
+        # Only save an install that has mas, so a cold install without it never becomes the cache.
+        if: steps.npm-cache.outputs.cache-hit != 'true' && hashFiles('node_modules/@adobecom/mas-platform/package.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.npm
+            **/node_modules
+          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
       # Install only the browser needed for this matrix job (fast; uses the cache above)
       - name: Install Playwright (${{ matrix.browser }})

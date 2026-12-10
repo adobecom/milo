@@ -23,8 +23,9 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
 
-    - name: Cache node_modules
-      uses: actions/cache@v4
+    - name: Restore node_modules cache
+      id: npm-cache
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/.npm
@@ -43,6 +44,16 @@ jobs:
       # disk. That's a known npm/git-dependency install race, unrelated to package
       # content, and a bare rerun of the same job passed clean.
       run: npm ci --no-fund --prefer-offline || npm ci --no-fund --prefer-offline || npm ci --no-fund --prefer-offline
+
+    - name: Save node_modules cache
+      # Only save an install that has mas, so a cold install without it never becomes the cache.
+      if: steps.npm-cache.outputs.cache-hit != 'true' && hashFiles('node_modules/@adobecom/mas-platform/package.json') != ''
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.npm
+          **/node_modules
+        key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
     - name: Run the tests
       run: npm test
