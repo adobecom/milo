@@ -67,7 +67,6 @@ const saveActiveTabInStorage = (targetId, config) => {
 
 export function triggerTabEnterAnimation(panel) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  // Hidden cards (e.g. in an inactive nested sub-tab) never animate, so never fire animationend
   const cards = [...panel.querySelectorAll('.section merch-card')]
     .filter((card) => card.getClientRects().length > 0);
   if (!cards.length) return;
