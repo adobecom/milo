@@ -15,6 +15,14 @@
   text-decoration: unset;
 }
 
+.feds-footer-disclosure a {
+  color: inherit;
+}
+
+.feds-footer-disclosure a:hover {
+  color: var(--s2a-color-gray-25);
+}
+
 .global-footer a:hover {
   text-decoration: none;
 }
@@ -285,6 +293,20 @@
   .global-footer .feds-footer-logo img {
     width: 100%;
   }
+}
+
+/* Authored regional disclosure */
+.global-footer .feds-footer-disclosure {
+  width: 100%;
+  min-width: 0;
+  margin-top: var(--s2a-spacing-sm);
+  color: var(--s2a-color-transparent-white-64);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.global-footer .feds-footer-disclosure p {
+  margin: 0;
 }
 
 /* Privacy */
@@ -728,6 +750,10 @@ span.feds-footer-privacyLink-divider {
 }
 
 @media (min-width: 1024px) {
+  .global-footer:not(.mobile) .feds-footer-disclosure {
+    max-width: 925px;
+    margin-top: 0;
+  }
 
   .global-footer {
     padding-top: var(--s2a-layout-lg);
