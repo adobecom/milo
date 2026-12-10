@@ -3618,6 +3618,7 @@ describe('router-marquee delivered media and explicit text actions', () => {
     expect(video.querySelector('source').getAttribute('src')).to.equal(videoUrl);
     expect(video.getAttribute('poster')).to.equal(posterUrl);
     expect(video.controls).to.be.false;
+    expect(video.getAttribute('tabindex')).to.equal('-1');
     expect(slide.querySelector('.rm-background > picture img').alt).to.equal('background');
     expect(slide.querySelector(`a[href="${videoUrl}"]`)).to.not.exist;
     expect(slide.querySelectorAll('video').length).to.equal(1);
@@ -3634,11 +3635,12 @@ describe('router-marquee delivered media and explicit text actions', () => {
     expect(slide.querySelectorAll('.pause-play-wrapper')).to.have.length(0);
   });
 
-  it('hides native controls Milo adds to a background video', async () => {
+  it('keeps a background video out of native controls and the tab order', async () => {
     const viewport = await mount(row(`<video controls src="${videoUrl}"></video>`)
       + row(`<p>${picture('next background')}</p>`));
     const video = viewport.querySelector('.rm-slide .rm-background video');
     expect(video.controls).to.be.false;
+    expect(video.getAttribute('tabindex')).to.equal('-1');
   });
 
   it('autoplays foreground video and pauses/resumes it with the router control', async () => {

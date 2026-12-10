@@ -376,6 +376,7 @@ const prepareVideo = (container) => {
   video.muted = true;
   // The router's play/pause control drives playback; never show native controls.
   video.controls = false;
+  video.tabIndex = -1;
   video.removeAttribute('autoplay');
   // Lazy by default so no slide video is eager-fetched (decorate.js re-appends a
   // <source> via a 1000px-rootMargin observer, which would otherwise starve the
