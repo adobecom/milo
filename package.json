@@ -42,7 +42,6 @@
     "preact": "^10.11.0"
   },
   "devDependencies": {
-    "@adobecom/mas-platform": "github:adobecom/mas",
     "@axe-core/playwright": "^4.10.0",
     "@babel/core": "7.29.7",
     "@babel/eslint-parser": "7.17.0",
@@ -80,6 +79,9 @@
     "stylelint-config-standard": "25.0.0",
     "tar": "^8.0.2",
     "three": "0.160.1"
+  },
+  "optionalDependencies": {
+    "@adobecom/mas-platform": "github:adobecom/mas"
   },
   "overrides": {
     "basic-ftp": "^6.2.4",
