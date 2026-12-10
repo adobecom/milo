@@ -11,7 +11,7 @@ function escapeRegExp(str) {
 
 class SearchReplace {
   constructor({
-    searchType, org, repo, expName, color, direction = 'toSource',
+    searchType, org, repo, expName, color, direction = 'toSource', mediaUrlReplacements = new Map(),
   }) {
     this.searchType = searchType; // 'floodgate' or 'graybox'
     this.org = org;
@@ -23,6 +23,7 @@ class SearchReplace {
     //   'toFloodgate' – add the -fg-<color> suffix (source → floodgate), copy
     // Each direction is idempotent, so running searchAndReplace twice is safe.
     this.direction = direction;
+    this.mediaUrlReplacements = mediaUrlReplacements;
     if (searchType === 'floodgate') {
       // Accept either the source repo or the floodgate repo and derive both, so
       // the rewrite works no matter which form the caller passes.
@@ -69,7 +70,23 @@ class SearchReplace {
         `(da\\.live/app/${escapeRegExp(this.org)}/)${escapeRegExp(fromRepo)}(?=[/?#"'<>\\s\\\\]|$)`,
         'g',
       );
-      return updatedContent.replace(appLink, (match, prefix) => `${prefix}${toRepo}`);
+      const rewrittenContent = updatedContent.replace(appLink, (match, prefix) => `${prefix}${toRepo}`);
+      // Only media the caller actually copied is rewritten, so URLs never
+      // point at a file missing from the target repo.
+      if (!this.mediaUrlReplacements.size) return rewrittenContent;
+      const replacements = new Map(this.mediaUrlReplacements);
+      this.mediaUrlReplacements.forEach((destinationUrl, sourceUrl) => {
+        if (!sourceUrl.includes('&')) return;
+        replacements.set(
+          sourceUrl.replaceAll('&', '&amp;'),
+          destinationUrl.replaceAll('&', '&amp;'),
+        );
+      });
+      const mediaUrls = new RegExp(
+        [...replacements.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'),
+        'g',
+      );
+      return rewrittenContent.replace(mediaUrls, (sourceUrl) => replacements.get(sourceUrl));
     }
     if (this.searchType === 'graybox') {
       const updatedContent = content.replaceAll(`.page/${this.expName}`, '.page');
@@ -96,10 +113,10 @@ class SearchReplace {
 }
 
 function searchAndReplace({
-  content, searchType, org, repo, expName, color, direction,
+  content, searchType, org, repo, expName, color, direction, mediaUrlReplacements,
 }) {
   const searchReplace = new SearchReplace({
-    searchType, org, repo, expName, color, direction,
+    searchType, org, repo, expName, color, direction, mediaUrlReplacements,
   });
   return searchReplace.searchAndReplace(content);
 }

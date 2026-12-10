@@ -76,6 +76,7 @@ export function renderStartAction(cmp) {
 
 export function renderFindStep(cmp) {
   const fragmentCount = cmp._fragmentsAssets.size;
+  const nestedFragments = cmp._nestedFragments || [];
 
   return html`
     <div class="tab-step active" data-id="find">
@@ -100,6 +101,17 @@ export function renderFindStep(cmp) {
           <ul class="not-found-list">
             ${cmp._notFoundPaths.map((p) => html`
               <li><span class="path">${p.href}</span> <span class="not-found-badge">${p.status}</span></li>
+            `)}
+          </ul>
+        </div>
+      ` : nothing}
+      ${nestedFragments.length > 0 ? html`
+        <div class="nested-fragments-warning" role="status">
+          <h4>Nested fragments detected (${nestedFragments.length})</h4>
+          <p>Nested fragments can add a chain of network requests. They have been added to the file list.</p>
+          <ul>
+            ${nestedFragments.map(({ parentPath, fragmentPath }) => html`
+              <li><span class="path">${parentPath}</span> references <span class="path">${fragmentPath}</span></li>
             `)}
           </ul>
         </div>

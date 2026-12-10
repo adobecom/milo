@@ -790,6 +790,7 @@ export default class MiloFloodgate extends LitElement {
     this._done = false;
     this._filesToProcess = [];
     this._fragmentsAssets = new Set();
+    this._nestedFragments = [];
     this._notFoundPaths = [];
     this._promoteIgnorePaths = [];
     this._promoteIgnoreList = [];

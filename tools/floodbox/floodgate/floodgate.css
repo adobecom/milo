@@ -43,6 +43,36 @@ body {
   margin-top: 0;
 }
 
+.nested-fragments-warning {
+  background: rgb(255 243 205);
+  border: 1px solid rgb(255 193 7);
+  border-radius: var(--s2-radius-200);
+  color: rgb(100 75 0);
+  margin-bottom: var(--spacing-400);
+  padding: var(--spacing-300) var(--spacing-400);
+}
+
+.nested-fragments-warning h4 {
+  color: rgb(133 100 4);
+  margin: 0 0 var(--spacing-100);
+}
+
+.nested-fragments-warning p {
+  margin: 0 0 var(--spacing-200);
+}
+
+.nested-fragments-warning ul {
+  list-style: none;
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.nested-fragments-warning li {
+  padding: var(--spacing-100) 0;
+}
+
 /* Tab Nav — folder-style tabs (Floodgate workflow only; graybox uses .tab-ui without .workflow-shell)
    Use literal border colors so edges stay visible if --s2-* vars are missing inside shadow DOM. */
 

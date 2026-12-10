@@ -33,6 +33,49 @@ describe('References', () => {
     expect(result).to.eql(new Set(['/test-org/test-repo/fragments/path1', '/test-org/test-repo/fragments/path2']));
   });
 
+  it('recursively discovers nested fragments, records their parent, and avoids cycles', async () => {
+    requestHandlerStub.callsFake(async (url) => {
+      if (url.endsWith('/path1.html')) {
+        return {
+          ok: true,
+          text: async () => '<a href="https://main--test-repo--test-org.aem.page/fragments/outer">outer</a>',
+        };
+      }
+      if (url.endsWith('/fragments/outer.html')) {
+        return {
+          ok: true,
+          text: async () => `
+            <a href="https://main--test-repo--test-org.aem.page/fragments/inner.html">inner</a>
+            <a href="https://main--test-repo--test-org.aem.page/fragments/asset.pdf">asset</a>`,
+        };
+      }
+      return {
+        ok: true,
+        text: async () => '<a href="https://main--test-repo--test-org.aem.page/fragments/outer">outer</a>',
+      };
+    });
+
+    const result = await findFragmentsAndAssets({
+      accessToken,
+      htmlPaths: ['/path1'],
+      org,
+      repo,
+      returnDetails: true,
+    });
+
+    expect(result.fragmentsAndAssets).to.eql(new Set([
+      '/test-org/test-repo/fragments/outer',
+      '/test-org/test-repo/fragments/inner.html',
+      '/test-org/test-repo/fragments/asset.pdf',
+    ]));
+    expect(result.nestedFragments).to.eql([
+      { parentPath: '/test-org/test-repo/fragments/outer', fragmentPath: '/test-org/test-repo/fragments/inner.html' },
+      { parentPath: '/test-org/test-repo/fragments/inner.html', fragmentPath: '/test-org/test-repo/fragments/outer' },
+    ]);
+    expect(requestHandlerStub.callCount).to.equal(3);
+    expect(requestHandlerStub.lastCall.args[0]).to.match(/\/fragments\/inner\.html$/);
+  });
+
   it('returns referenced fragments and assets for valid links with different file types', async () => {
     requestHandlerStub
       .onFirstCall().resolves({

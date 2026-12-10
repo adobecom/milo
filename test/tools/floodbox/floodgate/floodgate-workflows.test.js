@@ -87,6 +87,27 @@ describe('findFragments (floodgate-workflows)', () => {
   });
 
   describe('copy operation', () => {
+    it('adds recursively discovered fragments and records nested-fragment warnings', async () => {
+      const cmp = makeCmp({ files: [`/${ORG}/${REPO}/page`] });
+      daFetchStub.callsFake(async (url) => {
+        if (url.endsWith('/page.html')) {
+          return { ok: true, text: async () => `<a href="https://main--${REPO}--${ORG}.aem.page/fragments/outer">outer</a>` };
+        }
+        if (url.endsWith('/fragments/outer.html')) {
+          return { ok: true, text: async () => `<a href="https://main--${REPO}--${ORG}.aem.page/fragments/inner">inner</a>` };
+        }
+        return { ok: true, text: async () => '' };
+      });
+
+      await findFragments(cmp, ORG, REPO, 'copy');
+
+      expect(cmp._filesToProcess).to.include(
+        `/${ORG}/${REPO}/fragments/inner`,
+      );
+      expect(cmp._nestedFragments).to.eql([{ parentPath: `/${ORG}/${REPO}/fragments/outer`, fragmentPath: `/${ORG}/${REPO}/fragments/inner` }]);
+      expect(daFetchStub.callCount).to.equal(3);
+    });
+
     it('omits chrono-box fragments when chronoBoxFragmentsEnabled is false', async () => {
       const cmp = makeCmp({
         files: [`/${ORG}/${REPO}/some/dir/page`],
@@ -118,7 +139,8 @@ describe('findFragments (floodgate-workflows)', () => {
       const html = `
         <a href="${scheduleHref}">schedule</a>
         ${chronoBoxHtml('[{"pathToFragment":"fragments/2026-06-10/hero-pre"}]')}`;
-      daFetchStub.resolves({ ok: true, text: async () => html });
+      daFetchStub.resolves({ ok: false, status: 404 });
+      daFetchStub.onFirstCall().resolves({ ok: true, text: async () => html });
 
       await findFragments(cmp, ORG, REPO, 'copy');
 
@@ -171,7 +193,8 @@ describe('findFragments (floodgate-workflows)', () => {
         chronoBoxFragmentsEnabled: true,
       });
       const html = chronoBoxHtml('[{"pathToFragment":"fragments/promo"}]');
-      daFetchStub.resolves({ ok: true, text: async () => html });
+      daFetchStub.resolves({ ok: false, status: 404 });
+      daFetchStub.onFirstCall().resolves({ ok: true, text: async () => html });
 
       await findFragments(cmp, ORG, REPO, 'promote');
 

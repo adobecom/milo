@@ -1,6 +1,7 @@
 /* eslint-disable import/no-unresolved */
 import { Queue } from 'https://da.live/nx/public/utils/tree.js';
 import { DA_ORIGIN } from '../constants.js';
+import EmbeddedMediaCopier from '../embedded-media.js';
 import RequestHandler from '../request-handler.js';
 import searchAndReplace from '../search-replace.js';
 import { getFileExtension, getFileName, isEditableFile } from '../utils.js';
@@ -28,6 +29,11 @@ class FloodgateCopy {
     this.srcSitePath = `/${org}/${repo}`;
     this.destSitePath = `/${org}/${this.destRepo}`;
     this.filesToCopy = [];
+    this.mediaCopier = new EmbeddedMediaCopier({
+      requestHandler: this.requestHandler,
+      sourceSitePath: this.srcSitePath,
+      destinationSitePath: this.destSitePath,
+    });
   }
 
   async processFile(file) {
@@ -37,6 +43,11 @@ class FloodgateCopy {
       if (response.ok) {
         let content = isEditableFile(file.ext) ? await response.text() : await response.blob();
         if (file.ext === 'html') {
+          const media = await this.mediaCopier.copyReferencedMedia(content);
+          if (media.error) {
+            this.callback({ ...media.error, filePath: file.path });
+            return;
+          }
           // Copy moves content from the source repo to the floodgate repo.
           content = searchAndReplace({
             content,
@@ -45,6 +56,7 @@ class FloodgateCopy {
             repo: this.repo,
             color: this.fgColor,
             direction: 'toFloodgate',
+            mediaUrlReplacements: media.urlReplacements,
           });
         }
         const destFilePath = file.path.replace(this.srcSitePath, this.destSitePath);

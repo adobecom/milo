@@ -1,6 +1,7 @@
 /* eslint-disable import/no-unresolved */
 import { Queue } from 'https://da.live/nx/public/utils/tree.js';
 import { DA_ORIGIN } from './constants.js';
+import EmbeddedMediaCopier from './embedded-media.js';
 import RequestHandler from './request-handler.js';
 import searchAndReplace from './search-replace.js';
 import { isEditableFile } from './utils.js';
@@ -22,6 +23,11 @@ class Promote {
     const destRepo = promoteType === 'graybox' ? repo.replace('-graybox', '') : repo.replace(`-fg-${color}`, '');
     this.srcSitePath = `/${org}/${repo}`;
     this.destSitePath = `/${org}/${destRepo}`;
+    this.mediaCopier = new EmbeddedMediaCopier({
+      requestHandler: this.requestHandler,
+      sourceSitePath: this.srcSitePath,
+      destinationSitePath: this.destSitePath,
+    });
   }
 
   async processFile(file) {
@@ -31,6 +37,15 @@ class Promote {
       if (response.ok) {
         let content = isEditableFile(file.ext) ? await response.text() : await response.blob();
         if (file.ext === 'html') {
+          let mediaUrlReplacements = new Map();
+          if (this.promoteType === 'floodgate') {
+            const media = await this.mediaCopier.copyReferencedMedia(content);
+            if (media.error) {
+              this.callback({ ...media.error, filePath: file.path });
+              return;
+            }
+            mediaUrlReplacements = media.urlReplacements;
+          }
           content = searchAndReplace({
             content,
             searchType: this.promoteType,
@@ -40,6 +55,7 @@ class Promote {
             color: this.color,
             // Promote moves content from the floodgate repo to the source repo.
             direction: 'toSource',
+            mediaUrlReplacements,
           });
         }
         let destFilePath = file.path.replace(this.srcSitePath, this.destSitePath);

@@ -69,6 +69,41 @@ describe('searchAndReplace', () => {
     expect(result).to.equal('<p><a href="https://da.live/app/adobecom/da-events/tools/da-apps/schedule-maker?schedule=xxxxxxx">Schedule</a></p>');
   });
 
+  it('should rewrite successfully migrated content.da.live media URLs to the source repo', () => {
+    const floodgateUrl = 'https://content.da.live/adobecom/da-events-fg-pink/events/.event/image.jpg';
+    const sourceUrl = 'https://content.da.live/adobecom/da-events/events/.event/image.jpg';
+    const result = searchAndReplace({
+      content: `<img src="${floodgateUrl}">`,
+      searchType: 'floodgate',
+      org: 'adobecom',
+      repo: 'da-events-fg-pink',
+      color: 'pink',
+      direction: 'toSource',
+      mediaUrlReplacements: new Map([[floodgateUrl, sourceUrl]]),
+    });
+    expect(result).to.equal(`<img src="${sourceUrl}">`);
+  });
+
+  it('rewrites overlapping media URLs in one pass without cascading replacements', () => {
+    const sourceUrl = 'https://content.da.live/org/repo-fg-pink/.page/image.png';
+    const sizedUrl = `${sourceUrl}?width=200&height=100`;
+    const destinationUrl = 'https://content.da.live/org/repo/.page/image.png';
+    const content = `<img src="${sourceUrl}"><img src="${sizedUrl}">`;
+    const result = searchAndReplace({
+      content,
+      searchType: 'floodgate',
+      org: 'org',
+      repo: 'repo-fg-pink',
+      color: 'pink',
+      mediaUrlReplacements: new Map([
+        [sourceUrl, sizedUrl],
+        [sizedUrl, destinationUrl],
+      ]),
+    });
+
+    expect(result).to.equal(`<img src="${sizedUrl}"><img src="${destinationUrl}">`);
+  });
+
   it('should default to toSource when no direction is provided', () => {
     const content = '<a href="https://da.live/app/adobecom/da-events-fg-pink/page">Link</a>';
     const result = searchAndReplace({

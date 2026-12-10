@@ -28,22 +28,29 @@ export async function findFragments(cmp, org, repo, operation) {
       repo,
       signal,
       config,
+      returnDetails: true,
     });
-    cmp._fragmentsAssets = new Set(result);
+    cmp._fragmentsAssets = new Set(result.fragmentsAndAssets);
+    cmp._nestedFragments = result.nestedFragments;
   } else {
     const fgRepo = `${repo}-fg-${cmp._selectedColor}`;
     const fgPaths = cmp._filesToProcess.map((p) => p.replace(`/${org}/${repo}`, `/${org}/${fgRepo}`));
-    const fgFragments = await findFragmentsAndAssets({
+    const result = await findFragmentsAndAssets({
       accessToken: cmp.token,
       htmlPaths: fgPaths.filter((p) => !p.endsWith('/') && !p.includes('.')),
       org,
       repo: fgRepo,
       signal,
       config,
+      returnDetails: true,
     });
     cmp._fragmentsAssets = new Set(
-      [...fgFragments].map((p) => p.replace(`-fg-${cmp._selectedColor}`, '')),
+      [...result.fragmentsAndAssets].map((p) => p.replace(`-fg-${cmp._selectedColor}`, '')),
     );
+    cmp._nestedFragments = result.nestedFragments.map(({ parentPath, fragmentPath }) => ({
+      parentPath: parentPath.replace(`-fg-${cmp._selectedColor}`, ''),
+      fragmentPath: fragmentPath.replace(`-fg-${cmp._selectedColor}`, ''),
+    }));
   }
   cmp._filesToProcess.push(...cmp._fragmentsAssets);
   cmp._filesToProcess = [...new Set(cmp._filesToProcess)];
@@ -152,7 +159,10 @@ export async function executeCopy(cmp) {
           cmp._copiedFiles.push(status.filePath);
           cmp._copiedFilesCount += 1;
         } else {
-          cmp._copiedErrorList.push({ href: status.filePath, status: status.statusCode });
+          cmp._copiedErrorList.push({
+            href: status.filePath,
+            status: status.errorMsg ? `${status.statusCode}: ${status.errorMsg}` : status.statusCode,
+          });
         }
         cmp.requestUpdate();
       },
@@ -240,7 +250,12 @@ export async function executePromote(cmp) {
           cmp._promotedFiles.push(status.filePath);
           cmp._promotedFilesCount += 1;
         } else {
-          cmp._promoteErrorList.push({ href: status.filePath, status: status.statusCode });
+          cmp._promoteErrorList.push({
+            href: status.filePath,
+            status: status.errorMsg
+              ? `${status.statusCode}: ${status.errorMsg}`
+              : status.statusCode,
+          });
         }
         cmp.requestUpdate();
       },

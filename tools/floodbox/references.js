@@ -1,5 +1,6 @@
 import RequestHandler from './request-handler.js';
 import { DA_ORIGIN } from './constants.js';
+import { getFileExtension } from './utils.js';
 
 // Endpoints whose `?schedule=<base64-json>` query param contains
 // fragment references. Add new supported endpoints here.
@@ -11,6 +12,15 @@ const SCHEDULE_MAKER_ENDPOINTS = [
 function stripHash(p) {
   const i = p.indexOf('#');
   return i === -1 ? p : p.slice(0, i);
+}
+
+function isFragmentPath(path) {
+  const ext = getFileExtension(path);
+  return path.includes('/fragments/') && !path.endsWith('/') && (!ext || ext === 'html');
+}
+
+function getHtmlSourcePath(path) {
+  return path.endsWith('.html') ? path : `${path}.html`;
 }
 
 class References {
@@ -103,34 +113,57 @@ class References {
     return results;
   }
 
-  async getReferencedFragmentsAndAssets() {
+  async getReferencedFragmentsAndAssets({ returnDetails = false } = {}) {
     const FRAGMENT_FETCH_BATCH = 10;
     const fragmentsAndAssets = new Set();
+    const nestedFragments = new Map();
     const parser = new DOMParser();
-    for (let i = 0; i < this.htmlPaths.length; i += FRAGMENT_FETCH_BATCH) {
+    const queued = new Set(this.htmlPaths.map(getHtmlSourcePath));
+    const pathsToScan = [...new Set(this.htmlPaths)];
+    let offset = 0;
+    while (offset < pathsToScan.length) {
       if (this.signal?.aborted) break;
-      const batch = this.htmlPaths.slice(i, i + FRAGMENT_FETCH_BATCH);
+      const batch = pathsToScan.slice(offset, offset + FRAGMENT_FETCH_BATCH);
+      offset += batch.length;
+      const addReference = (referencePath, parentPath) => {
+        fragmentsAndAssets.add(referencePath);
+        if (!returnDetails || !isFragmentPath(referencePath)) return;
+        if (isFragmentPath(parentPath)) {
+          nestedFragments.set(`${parentPath}\n${referencePath}`, {
+            parentPath,
+            fragmentPath: referencePath,
+          });
+        }
+        const sourcePath = getHtmlSourcePath(referencePath);
+        if (!queued.has(sourcePath)
+          && (this.accessMode !== 'draftsOnly'
+            || referencePath.startsWith(`/${this.org}/${this.repo}/drafts/`))) {
+          queued.add(sourcePath);
+          pathsToScan.push(referencePath);
+        }
+      };
       // eslint-disable-next-line no-await-in-loop
       await Promise.all(batch.map(async (path) => {
         try {
-          const response = await this.requestHandler.daFetch(`${DA_ORIGIN}/source${path}.html`);
+          const response = await this.requestHandler.daFetch(`${DA_ORIGIN}/source${getHtmlSourcePath(path)}`);
           if (!response.ok) return;
           const content = await response.text();
           const doc = parser.parseFromString(content, 'text/html');
           for (const link of doc.links) {
             const refPath = this.getReferencePath(link.href);
             if (refPath) {
-              fragmentsAndAssets.add(`/${this.org}/${this.repo}${refPath}`);
+              const referencePath = `/${this.org}/${this.repo}${refPath}`;
+              addReference(referencePath, path);
             }
             if (this.includeChronoBoxFragments) {
               this.extractScheduleMakerFragments(link.href).forEach((p) => {
-                fragmentsAndAssets.add(`/${this.org}/${this.repo}${p}`);
+                addReference(`/${this.org}/${this.repo}${p}`, path);
               });
             }
           }
           if (this.includeChronoBoxFragments) {
             this.extractChronoBoxFragments(doc, path).forEach((p) => {
-              fragmentsAndAssets.add(`/${this.org}/${this.repo}${p}`);
+              addReference(`/${this.org}/${this.repo}${p}`, path);
             });
           }
         } catch (err) {
@@ -147,6 +180,13 @@ class References {
       });
     }
 
+    if (returnDetails) {
+      return {
+        fragmentsAndAssets,
+        nestedFragments: [...nestedFragments.values()]
+          .filter(({ fragmentPath }) => fragmentsAndAssets.has(fragmentPath)),
+      };
+    }
     return fragmentsAndAssets;
   }
 }
@@ -158,6 +198,7 @@ function findFragmentsAndAssets({
   repo,
   signal,
   config,
+  returnDetails,
 }) {
   const references = new References(
     accessToken,
@@ -167,7 +208,7 @@ function findFragmentsAndAssets({
     signal,
     config,
   );
-  return references.getReferencedFragmentsAndAssets();
+  return references.getReferencedFragmentsAndAssets({ returnDetails });
 }
 
 export default findFragmentsAndAssets;

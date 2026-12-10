@@ -154,6 +154,86 @@ describe('FloodgateCopy', () => {
     expect(uploaded).to.not.include('--test-repo--test-org.');
   });
 
+  it('copies embedded DA media to the floodgate repo and rewrites its URLs', async () => {
+    const mediaUrl = 'https://content.da.live/test-org/test-repo/docs/.page/hero.png';
+    const otherRepoUrl = 'https://content.da.live/test-org/other-repo/.page/x.png';
+    const html = `<img src="${mediaUrl}"><img srcset="${mediaUrl} 1x"><img src="${otherRepoUrl}">`;
+    requestHandlerStub.callsFake(async (url) => (url.endsWith('.html')
+      ? { ok: true, text: async () => html }
+      : { ok: true, blob: async () => new Blob(['img']) }));
+    RequestHandler.prototype.uploadContent.resolves({ statusCode: 200 });
+
+    await copyFiles({
+      accessToken, org, repo, paths: ['/test-org/test-repo/docs/page'], callback: callbackStub, fgColor,
+    });
+
+    const upload = RequestHandler.prototype.uploadContent;
+    expect(upload.callCount).to.equal(2);
+    expect(upload.firstCall.args[0]).to.equal('/test-org/test-repo-fg-pink/docs/.page/hero.png');
+    expect(upload.firstCall.args[2]).to.equal('png');
+    const uploaded = upload.secondCall.args[1];
+    expect(uploaded).to.include('https://content.da.live/test-org/test-repo-fg-pink/docs/.page/hero.png');
+    expect(uploaded).to.not.include(mediaUrl);
+    expect(uploaded).to.include(otherRepoUrl);
+  });
+
+  [
+    '<!-- <img src="https://content.da.live/test-org/test-repo/.page/missing.png"> -->',
+    '<script>const image = \'<img src="https://content.da.live/test-org/test-repo/.page/missing.png">\';</script>',
+    '<div title=\'Example src="https://content.da.live/test-org/test-repo/.page/missing.png"\'>Example</div>',
+  ].forEach((html, index) => {
+    it(`ignores inactive media references in comments, scripts, and attributes (case ${index + 1})`, async () => {
+      requestHandlerStub.callsFake(async (url) => (url.endsWith('.html')
+        ? { ok: true, text: async () => html }
+        : { ok: false, status: 404 }));
+      RequestHandler.prototype.uploadContent.resolves({ statusCode: 200 });
+
+      await copyFiles({
+        accessToken, org, repo, paths: ['/test-org/test-repo/page'], callback: callbackStub, fgColor,
+      });
+
+      sinon.assert.calledOnce(requestHandlerStub);
+      sinon.assert.calledOnce(RequestHandler.prototype.uploadContent);
+      expect(RequestHandler.prototype.uploadContent.firstCall.args[1]).to.equal(html);
+      sinon.assert.calledOnceWithMatch(callbackStub, { statusCode: 200 });
+    });
+  });
+
+  it('copies media with HTML-escaped query parameters without changing its markup', async () => {
+    const mediaPath = '/test-org/test-repo/.page/hero.png';
+    const html = `<img src='https://content.da.live${mediaPath}?width=100&amp;height=200'>`;
+    requestHandlerStub.callsFake(async (url) => (url.endsWith('.html')
+      ? { ok: true, text: async () => html }
+      : { ok: true, blob: async () => new Blob(['img']) }));
+    RequestHandler.prototype.uploadContent.resolves({ statusCode: 200 });
+
+    await copyFiles({
+      accessToken, org, repo, paths: ['/test-org/test-repo/page'], callback: callbackStub, fgColor,
+    });
+
+    expect(requestHandlerStub.secondCall.args[0]).to.equal(`https://admin.da.live/source${mediaPath}`);
+    expect(RequestHandler.prototype.uploadContent.secondCall.args[1])
+      .to.equal(html.replace('/test-repo/', '/test-repo-fg-pink/'));
+  });
+
+  it('skips the HTML copy and reports an error when embedded media fails', async () => {
+    const html = '<img src="https://content.da.live/test-org/test-repo/.page/hero.png">';
+    requestHandlerStub.callsFake(async (url) => (url.endsWith('.html')
+      ? { ok: true, text: async () => html }
+      : { ok: false, status: 404 }));
+
+    await copyFiles({
+      accessToken, org, repo, paths: ['/test-org/test-repo/page'], callback: callbackStub, fgColor,
+    });
+
+    expect(RequestHandler.prototype.uploadContent.called).to.be.false;
+    sinon.assert.calledOnceWithMatch(callbackStub, {
+      statusCode: 404,
+      filePath: '/test-org/test-repo/page.html',
+      errorMsg: sinon.match('Failed to copy embedded media'),
+    });
+  });
+
   it('skips fetching when the abort signal is already aborted', async () => {
     const ctrl = new AbortController();
     ctrl.abort();
