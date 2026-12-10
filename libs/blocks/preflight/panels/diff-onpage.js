@@ -122,6 +122,19 @@ export function clearHighlights(root) {
   unregisterControl = null;
 }
 
+// outline-offset (2px) + outline width (3px): how far an outward frame reaches past the element.
+const OUTLINE_REACH = 5;
+const CLIPPING = new Set(['hidden', 'clip']);
+
+// An outward outline is lost when the block clips its own overflow (the overlay lives inside it)
+// or sits flush against the viewport edge (full-bleed): draw those frames inset instead.
+function needsInsetFrame(el) {
+  const { overflowX, overflowY } = window.getComputedStyle(el);
+  if (CLIPPING.has(overflowX) || CLIPPING.has(overflowY)) return true;
+  const { left, right } = el.getBoundingClientRect();
+  return left < OUTLINE_REACH || right > document.documentElement.clientWidth - OUTLINE_REACH;
+}
+
 function ensureOverlayHost(el) {
   const inPicture = el.tagName === 'IMG' && el.parentElement?.tagName === 'PICTURE';
   const target = inPicture ? el.parentElement : el;
@@ -309,8 +322,8 @@ export function highlightOnPage(diff, root, forceHighlights) {
         }
       }
       const host = ensureOverlayHost(el);
-      const kindClass = change.kind === 'block' ? ' is-block' : '';
-      const overlay = createTag('span', { class: `${OVERLAY_CLASS} ${modifierClass}${kindClass}`, 'aria-hidden': 'true' });
+      const insetClass = change.kind === 'block' && needsInsetFrame(host) ? ' is-inset' : '';
+      const overlay = createTag('span', { class: `${OVERLAY_CLASS} ${modifierClass}${insetClass}`, 'aria-hidden': 'true' });
       const srLabel = createTag('span', { class: `sr-only ${SR_ONLY_CLASS}` }, SR_LABEL[modifierClass]);
       host.append(overlay, srLabel);
     };
