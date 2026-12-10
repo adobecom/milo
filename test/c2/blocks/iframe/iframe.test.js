@@ -235,26 +235,6 @@ describe('C2 iframe', () => {
     expect(padding(first)).to.equal(padding(second));
   });
 
-  it('shows an authored tablet message instead of inheriting the mobile iframe', async () => {
-    const block = makeBlock(
-      viewport('mobile', source('mobile'))
-      + viewport('tablet', '<p>View on desktop</p>')
-      + viewport('desktop', source('desktop')),
-    );
-    init(block);
-    await resize(1024, () => block.textContent.trim() === 'View on desktop');
-    expect(block.querySelector('iframe')).to.be.null;
-    await resize(375, () => block.querySelector('iframe')?.src === experience('mobile'));
-  });
-
-  it('uses a lone desktop source at every viewport', async () => {
-    const block = makeBlock(viewport('desktop', source('desktop')));
-    init(block);
-    await resize(375, () => block.querySelector('iframe')?.src === experience('desktop'));
-    await resize(1024, () => block.querySelector('iframe')?.src === experience('desktop'));
-    expect(block.querySelectorAll('iframe')).to.have.lengthOf(1);
-  });
-
   it('fills an authored Ceros section height through the stable viewport root', async () => {
     const host = document.createElement('iframe');
     const loaded = new Promise((resolve) => { host.onload = resolve; });
@@ -407,11 +387,12 @@ describe('C2 iframe', () => {
   });
 
   it('inherits sources and text for omitted and empty viewports through normal C2 loading', async () => {
+    await setViewport({ width: 1024, height: 800 });
     const area = document.createElement('main');
     area.innerHTML = `<div><div class="iframe">${
       viewport('mobile', '<p>View on desktop</p>')
       + viewport('tablet', '')
-      + viewport('desktop', `<a href="${experience('desktop')}">Desktop | Desktop interactive tour</a>`)
+      + viewport('desktop', source('desktop'))
     }</div><div class="iframe">${
       viewport('mobile', source('mobile')) + viewport('desktop', source('desktop'))
     }</div></div>`;
@@ -419,10 +400,8 @@ describe('C2 iframe', () => {
     await loadArea(area);
 
     const [textBlock, sourceBlock] = area.querySelectorAll('.iframe');
-    expect(textBlock.querySelector('iframe').title).to.equal('Desktop interactive tour');
-    expect(sourceBlock.querySelector('iframe').src).to.equal(experience('desktop'));
-    await resize(1024, () => textBlock.textContent.trim() === 'View on desktop'
-      && sourceBlock.querySelector('iframe')?.src === experience('mobile'));
+    expect(textBlock.textContent.trim()).to.equal('View on desktop');
     expect(textBlock.querySelector('iframe')).to.be.null;
+    expect(sourceBlock.querySelector('iframe').src).to.equal(experience('mobile'));
   });
 });

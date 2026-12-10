@@ -128,7 +128,7 @@ describe('Modal (c2)', () => {
       iframe.replaceWith(next);
       await nextLoaded;
       await waitUntil(() => modal.getAttribute('aria-label') === 'Updated experience');
-      iframe.src = 'https://example.com/stale';
+      iframe.src = 'about:blank';
       iframe.title = 'Stale experience';
       iframe.dispatchEvent(new Event('load'));
       expect(modal.getAttribute('aria-label')).to.equal('Updated experience');
