@@ -92,7 +92,7 @@ function initMoveUpFast() {
       const t = Math.max(0, Math.min(1, (scroll - sectionTop) / vh80px));
       const newTop = `${-Math.round(topMaxPx * t)}px`;
       if (section.style.top !== newTop) section.style.top = newTop;
-      overlay.style.opacity = 0.75 * t;
+      overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
     });
     cleanupTasks.push(() => {
       section.style.position = '';
@@ -131,10 +131,7 @@ function initScaleDownGrid() {
 }
 
 function getColCount(el) {
-  if (el.classList.contains('four-up')) return 4;
-  if (el.classList.contains('three-up')) return 3;
-  if (el.classList.contains('two-up')) return 2;
-  return 1;
+  return parseInt(getComputedStyle(el).getPropertyValue('--parallax-stagger-cols'), 10) || 1;
 }
 
 function setupStaggerEl(el) {
