@@ -508,6 +508,10 @@ span.feds-footer-privacyLink-divider {
   opacity: 0.6;
 }
 
+.global-footer.event .feds-footer-contactSupport div {
+  color: var(--s2a-color-gray-25);
+}
+
 .global-footer.event .feds-footer-contactSupport-link {
   color: var(--s2a-color-gray-25);
   text-decoration: underline;
