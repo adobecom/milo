@@ -42,6 +42,11 @@
       .content p:last-child {
         color: var(--s2a-color-content-subtle);
       }
+
+      .content p:first-child,
+      figcaption > :first-child {
+        font-weight: var(--s2a-font-weight-adobe-clean-bold);
+      }
     }
 
     .quote-action {
