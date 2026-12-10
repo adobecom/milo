@@ -30,6 +30,10 @@ jobs:
           ~/.npm
           **/node_modules
         key: npm-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('**/package-lock.json') }}
+        # adobecom/mas (a git dependency) is private, so a cold install can't fetch it.
+        # Fall back to the newest cache so a lockfile change still gets mas from ~/.npm.
+        restore-keys: |
+          npm-${{ runner.os }}-${{ matrix.node-version }}-
 
     - name: Install dependencies
       # Retries transient install failures. Observed on PR #6682: npm ci preparing the
