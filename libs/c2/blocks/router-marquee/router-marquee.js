@@ -816,7 +816,7 @@ const updateRouterParallax = (el) => {
   if (!CSS.supports('animation-timeline: view()')) return;
   const section = el.closest('.section.parallax-move-up-fast');
   if (!section) return;
-  const viewportHeight = window.innerHeight;
+  const viewportHeight = document.documentElement.clientHeight;
   const sectionHeight = section.offsetHeight;
   const start = Math.max(0, getDocumentTop(section) + sectionHeight - viewportHeight);
   section.style.setProperty('--parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);

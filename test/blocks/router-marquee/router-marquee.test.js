@@ -2969,6 +2969,7 @@ describe('router-marquee approved authoring options', () => {
       const start = Math.max(0, top + section.offsetHeight - viewportHeight);
       return [`${start}px`, `${start + viewportHeight * 0.8}px`];
     };
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: window.innerHeight });
     try {
       init(block);
       await new Promise((resolve) => { setTimeout(resolve, 80); });
@@ -2984,6 +2985,7 @@ describe('router-marquee approved authoring options', () => {
       expect(section.style.getPropertyValue('--parallax-scroll-end')).to.equal(expected[1]);
       expect(section.style.getPropertyValue('--parallax-scroll-start')).to.not.equal(initialStart);
     } finally {
+      delete document.documentElement.clientHeight;
       section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
       preceding.remove();
       section.remove();
@@ -2995,7 +2997,9 @@ describe('router-marquee approved authoring options', () => {
     const { section, block } = responsiveBlock(document, 2);
     section.style.height = `${window.innerHeight}px`;
     const originalPadding = document.body.style.paddingTop;
+    const innerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
     const px = (name) => parseFloat(section.style.getPropertyValue(name));
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: window.innerHeight });
     try {
       init(block);
       // Section metadata decorates after the block, so the parallax class arrives late.
@@ -3011,7 +3015,16 @@ describe('router-marquee approved authoring options', () => {
       document.body.style.paddingTop = '72px';
       await new Promise((resolve) => { setTimeout(resolve, 80); });
       expect(px('--parallax-scroll-start')).to.equal(initialStart + 72);
+
+      const end = px('--parallax-scroll-end');
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: window.innerHeight + 100 });
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => { setTimeout(resolve, 80); });
+      expect(px('--parallax-scroll-start')).to.equal(initialStart + 72);
+      expect(px('--parallax-scroll-end')).to.equal(end);
     } finally {
+      Object.defineProperty(window, 'innerHeight', innerHeight);
+      delete document.documentElement.clientHeight;
       section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
       document.body.style.paddingTop = originalPadding;
       section.remove();
@@ -3119,6 +3132,11 @@ describe('router-marquee approved authoring options', () => {
       expect(section.style.top).to.equal(
         `${Math.min(0, win.innerHeight - section.offsetHeight) - expectedTravel}px`,
       );
+
+      const { top } = section.style;
+      Object.defineProperty(win, 'innerHeight', { configurable: true, value: win.innerHeight + 100 });
+      win.persistentScrollTasks[0](win.scrollY);
+      expect(section.style.top).to.equal(top);
     } finally {
       frame.remove();
     }
