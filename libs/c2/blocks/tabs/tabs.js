@@ -65,9 +65,11 @@ const saveActiveTabInStorage = (targetId, config) => {
   sessionStorage.setItem(storageName, activeTabIndex);
 };
 
-function triggerTabEnterAnimation(panel) {
+export function triggerTabEnterAnimation(panel) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const cards = [...panel.querySelectorAll('.section merch-card')];
+  // Hidden cards (e.g. in an inactive nested sub-tab) never animate, so never fire animationend
+  const cards = [...panel.querySelectorAll('.section merch-card')]
+    .filter((card) => card.getClientRects().length > 0);
   if (!cards.length) return;
 
   panel.classList.add('tab-entering');
