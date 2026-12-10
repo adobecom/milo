@@ -1482,12 +1482,9 @@ function getBlockData(block) {
   // Standalone block used outside foundation c2 pages, but still needs to be loaded from c2 folder
   const isC2GnavOverride = name === 'global-navigation' && getMetadata('gnav-foundation') === 'c2';
   const isC2FooterOverride = name === 'global-footer' && getMetadata('footer-foundation') === 'c2';
+  const isC2OverrideBlock = isC2GnavOverride || isC2FooterOverride || name === 'email-collection-c2';
   const isC1Block = C1_BLOCKS.includes(name);
   const isC2Block = C2_BLOCKS.includes(name);
-  // A `-c2` block has no C1 twin, so it loads from c2 even where the page is not foundation c2
-  // (e.g. a standalone C2 fragment page such as a footer promo).
-  const isC2OnlyBlock = isC2Block && !isC1Block && name.endsWith('-c2');
-  const isC2OverrideBlock = isC2GnavOverride || isC2FooterOverride || isC2OnlyBlock;
   const isForgeBlock = FORGE_BLOCKS.includes(name);
   const isAutoBlock = AUTO_BLOCKS.some((autoBlock) => autoBlock[name]);
 

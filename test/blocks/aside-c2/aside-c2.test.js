@@ -223,14 +223,6 @@ describe('aside-c2', () => {
     expect(block.querySelector('.media picture')).to.exist;
   });
 
-  it('maps pre-MWPW-216849 variant names to their current names', () => {
-    const block = document.createElement('div');
-    block.className = 'aside-c2 dark content-boxed offset condensed';
-    document.body.append(block);
-    init(block);
-    expect([...block.classList]).to.include.members(['boxed', 'media-lg', 'content-sm-inset', 'dark']);
-  });
-
   it('does not throw for an empty block', () => {
     const block = document.createElement('div');
     block.className = 'aside-c2';

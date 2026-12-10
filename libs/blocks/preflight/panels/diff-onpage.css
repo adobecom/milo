@@ -28,6 +28,19 @@
   outline: 3px solid var(--s2a-color-orange-700);
 }
 
+.preflight-diff-overlay.is-block {
+  inset: 0;
+  outline: none;
+}
+
+.preflight-diff-overlay.is-block.is-added {
+  box-shadow: inset 0 0 0 3px var(--s2a-color-green-900);
+}
+
+.preflight-diff-overlay.is-block.is-modified {
+  box-shadow: inset 0 0 0 3px var(--s2a-color-orange-700);
+}
+
 .preflight-diff-overlay::before {
   position: absolute;
   inset-block-start: -1px;
