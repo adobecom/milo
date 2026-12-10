@@ -2469,8 +2469,9 @@ const STATIC_BLOCK_DEPS = {
     (blockPath) => `${blockPath.slice(0, blockPath.lastIndexOf('/'))}/autoblock.js`,
   ],
   'router-marquee': [
-    () => `${getConfig().base}/martech/attributes.js`,
-    () => `${getConfig().base}/utils/action.js`,
+    () => `${getConfig().base}/martech/helpers.js`,
+    () => `${getConfig().base}/utils/decorate.js`,
+    () => `${getConfig().base}/c2/blocks/section-metadata/section-metadata.js`,
   ],
   tabs: [() => `${getConfig().base}/martech/attributes.js`],
 };

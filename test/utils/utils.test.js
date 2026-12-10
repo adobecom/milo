@@ -358,8 +358,9 @@ describe('Utils', () => {
 
       [
         '/libs/c2/blocks/router-marquee/router-marquee.js',
-        '/libs/martech/attributes.js',
-        '/libs/utils/action.js',
+        '/libs/martech/helpers.js',
+        '/libs/utils/decorate.js',
+        '/libs/c2/blocks/section-metadata/section-metadata.js',
       ].forEach((href) => {
         const links = document.head.querySelectorAll(`link[href="${window.location.origin}${href}"]`);
         expect(links.length).to.equal(1);
@@ -367,6 +368,8 @@ describe('Utils', () => {
         expect(links[0].hasAttribute('as')).to.be.false;
         expect(links[0].crossOrigin).to.equal('anonymous');
       });
+      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
+      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
       expect(document.querySelector('.router-marquee').dataset.blockStatus).to.be.undefined;
     });
 
@@ -374,8 +377,9 @@ describe('Utils', () => {
       document.head.innerHTML = '<meta name="foundation" content="c2">';
       document.body.innerHTML = '<main><div><div class="router-marquee hide-block"></div></div><div><div class="router-marquee"></div></div></main>';
       utils.preloadLcpCodeFiles();
-      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
-      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
+      ['/libs/martech/helpers.js', '/libs/utils/decorate.js', '/libs/c2/blocks/section-metadata/section-metadata.js'].forEach((href) => {
+        expect(document.head.querySelector(`link[href$="${href}"]`)).to.not.exist;
+      });
     });
 
     it('preloads non-commerce autoblocks but excludes merch/mas', () => {

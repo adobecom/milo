@@ -13,9 +13,60 @@ import { getMetadata } from '../section-metadata/section-metadata.js';
 let USER_ACTION = false;
 const SLIDE_ANALYTICS = [];
 
+// English defaults until the federal placeholders resolve.
+const DEFAULT_LABELS = {
+  pause: 'Pause',
+  play: 'Play',
+  pauseIcon: 'Pause icon',
+  playIcon: 'Play icon',
+  srHint: 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
+  reset: 'Back to first',
+  next: 'Next card',
+  slide: 'Slide',
+};
+const LABEL_KEYS = {
+  pause: 'pause-motion',
+  play: 'play-motion',
+  pauseIcon: 'pause-icon',
+  playIcon: 'play-icon',
+  srHint: 'autoplay-screen-reader-hint',
+  reset: 'back-to-first',
+  next: 'next-card',
+  slide: 'slide',
+};
+let labels = DEFAULT_LABELS;
+
+const loadLabels = async () => {
+  const { replaceKeyArray } = await import('../../../features/placeholders.js');
+  const names = Object.keys(LABEL_KEYS);
+  const keys = Object.values(LABEL_KEYS);
+  const values = await replaceKeyArray(keys, getFedsPlaceholderConfig());
+  const resolved = { ...DEFAULT_LABELS };
+  values.forEach((value, i) => {
+    // A missing key resolves to the key with dashes replaced by spaces; keep the default then.
+    if (value && value !== keys[i].replaceAll('-', ' ')) resolved[names[i]] = value;
+  });
+  labels = resolved;
+};
+
+const applyLabels = (el) => {
+  el.querySelectorAll('.rm-pause-play').forEach((btn) => {
+    const isPlaying = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
+    btn.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
+    btn.querySelector('.pause-icon')?.setAttribute('alt', labels.pauseIcon);
+    btn.querySelector('.play-icon')?.setAttribute('alt', labels.playIcon);
+  });
+  el.querySelectorAll('.rm-sr-hint').forEach((hint) => { hint.textContent = labels.srHint; });
+  el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels.reset));
+  el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels.next));
+};
+const slideLabel = (index) => `${labels.slide} ${index + 1}`;
+
 const getViewport = (el) => el.closest('.rm-viewport')?.dataset.viewport;
 const fireAnalytic = (card, index) => {
+  if (!card) return;
   const section = card.parentNode.closest('.section');
+  if (!section) return;
 
   const fireSendAnalytics = () => {
     const viewport = getViewport(card);
@@ -44,7 +95,6 @@ const fireAnalytic = (card, index) => {
 
 const setSlideObserver = (slides) => {
   slides.forEach((slide, index) => {
-    const titleEl = slide.querySelector('.rm-title');
     const io = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const analytics = SLIDE_ANALYTICS[getViewport(entry.target)]?.[index];
@@ -55,8 +105,8 @@ const setSlideObserver = (slides) => {
           fireAnalytic(card, index);
         }
       });
-    }, { threshold: 1.0 });
-    io.observe(titleEl);
+    }, { threshold: 0.1 });
+    io.observe(slide);
   });
 };
 
@@ -69,8 +119,12 @@ const setAnalytics = (slides, cards, container, el) => {
 
   el.setAttribute('data-block-daa-lh', true);
   slides.forEach((slide, index) => {
-    const label = slide.querySelector('.rm-title')?.textContent;
-    SLIDE_ANALYTICS[container.dataset.viewport][index] = { visible: false, label };
+    SLIDE_ANALYTICS[container.dataset.viewport][index] = {
+      visible: false,
+      label: slide.querySelector('.rm-title')?.textContent.trim()
+        || cards.querySelectorAll('.rm-card-label')[index]?.textContent.trim()
+        || slideLabel(index),
+    };
     slide.setAttribute('daa-lh', `b${index + 1}|rm-slide${mepMartech}`);
   });
   cards.querySelectorAll('.rm-card').forEach((card, index) => {
@@ -80,7 +134,7 @@ const setAnalytics = (slides, cards, container, el) => {
 };
 
 const CHEVRON_SVG = '<svg aria-hidden="true" width="5" height="8" viewBox="0 0 5 8" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const RESET_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none"><g clip-path="url(#clip0_3399_7947)"><rect x="0.333984" y="2" width="1" height="8" rx="0.5" fill="white"/><path d="M7.10412 1.28574C7.36448 1.02559 7.78654 1.02546 8.04682 1.28574C8.30711 1.54602 8.30698 1.96808 8.04682 2.22845L4.94201 5.33327H11.3326C11.7008 5.33327 11.9993 5.63174 11.9993 5.99993C11.9993 6.36812 11.7008 6.6666 11.3326 6.6666H4.94201L8.04682 9.77142C8.30698 10.0318 8.30711 10.4538 8.04682 10.7141C7.78654 10.9744 7.36448 10.9743 7.10412 10.7141L2.86128 6.47129C2.60093 6.21094 2.60093 5.78893 2.86128 5.52858L7.10412 1.28574Z" fill="white"/></g><defs><clipPath id="clip0_3399_7947"><rect width="12" height="12" fill="white"/></clipPath></defs></svg>';
+const RESET_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="0.333984" y="2" width="1" height="8" rx="0.5"/><path d="M7.10412 1.28574C7.36448 1.02559 7.78654 1.02546 8.04682 1.28574C8.30711 1.54602 8.30698 1.96808 8.04682 2.22845L4.94201 5.33327H11.3326C11.7008 5.33327 11.9993 5.63174 11.9993 5.99993C11.9993 6.36812 11.7008 6.6666 11.3326 6.6666H4.94201L8.04682 9.77142C8.30698 10.0318 8.30711 10.4538 8.04682 10.7141C7.78654 10.9744 7.36448 10.9743 7.10412 10.7141L2.86128 6.47129C2.60093 6.21094 2.60093 5.78893 2.86128 5.52858L7.10412 1.28574Z"/></svg>';
 const BREAKPOINTS = ['mobile', 'tablet', 'desktop'];
 const AUTOPLAY_MS = 5000;
 const FIRST_FRAME_FALLBACK_MS = 8000;
@@ -91,51 +145,6 @@ const STAGGER_STEP = 20;
 const EASE = 'cubic-bezier(0.42, 0, 0, 1)';
 const SWIPE_THRESHOLD = 100;
 
-// English defaults until the federal placeholders resolve.
-const DEFAULT_LABELS = {
-  pause: 'Pause',
-  play: 'Play',
-  pauseIcon: 'Pause icon',
-  playIcon: 'Play icon',
-  srHint: 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
-  reset: 'Back to first',
-  next: 'Next card',
-};
-const LABEL_KEYS = {
-  pause: 'pause-motion',
-  play: 'play-motion',
-  pauseIcon: 'pause-icon',
-  playIcon: 'play-icon',
-  srHint: 'autoplay-screen-reader-hint',
-  reset: 'back-to-first',
-  next: 'next-card',
-};
-let labels = DEFAULT_LABELS;
-
-const loadLabels = async () => {
-  const { replaceKeyArray } = await import('../../../features/placeholders.js');
-  const names = Object.keys(LABEL_KEYS);
-  const keys = Object.values(LABEL_KEYS);
-  const values = await replaceKeyArray(keys, getFedsPlaceholderConfig());
-  const resolved = { ...DEFAULT_LABELS };
-  values.forEach((value, i) => {
-    // A missing key resolves to the key with dashes replaced by spaces; keep the default then.
-    if (value && value !== keys[i].replaceAll('-', ' ')) resolved[names[i]] = value;
-  });
-  labels = resolved;
-};
-
-const applyLabels = (el) => {
-  el.querySelectorAll('.rm-pause-play').forEach((btn) => {
-    const isPlaying = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
-    btn.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
-    btn.querySelector('.pause-icon')?.setAttribute('alt', labels.pauseIcon);
-    btn.querySelector('.play-icon')?.setAttribute('alt', labels.playIcon);
-  });
-  el.querySelectorAll('.rm-sr-hint').forEach((hint) => { hint.textContent = labels.srHint; });
-  el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels.reset));
-  el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels.next));
-};
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isRtl = () => document.documentElement.dir === 'rtl';
 const reflow = (el) => el?.getBoundingClientRect();
@@ -148,17 +157,37 @@ const clearInlineStyles = (el, props) => {
 
 const STAGGER_CHILDREN = ['.rm-eyebrow', '.rm-title', '.rm-body', '.rm-ctas'];
 
+// Screen coordinates distinguish pointer movement from movement of the document itself.
+let lastMousePoint;
+let documentEntry;
+const movedMouseEvents = new WeakSet();
+const isPointerEntry = ({ isTrusted, screenX, screenY }) => !isTrusted
+  || (!!lastMousePoint && (lastMousePoint.x !== screenX || lastMousePoint.y !== screenY));
+// Firefox and WebKit can report no movement for a first move into the document; its
+// boundary events precede it in the same task. Hover updates without a move expire.
+document.addEventListener('mouseover', (event) => {
+  if (!event.isTrusted || event.relatedTarget || lastMousePoint) return;
+  documentEntry = event;
+  setTimeout(() => { if (documentEntry === event) documentEntry = undefined; });
+}, true);
+document.addEventListener('mousemove', (event) => {
+  if (!event.isTrusted) return;
+  const entered = !!documentEntry;
+  documentEntry = undefined;
+  if (lastMousePoint ? isPointerEntry(event) : event.movementX || event.movementY || entered) {
+    movedMouseEvents.add(event);
+  }
+  lastMousePoint = { x: event.screenX, y: event.screenY };
+}, true);
+document.addEventListener('mouseout', ({ isTrusted, relatedTarget, screenX, screenY }) => {
+  if (isTrusted && !relatedTarget) lastMousePoint = { x: screenX, y: screenY };
+}, true);
+
 // A field merch.js gave up waiting on still renders in place later, so keep it connected.
 // mas-field hides itself once it resolves empty.
 const isPendingField = (mf) => !mf.hidden
   && !mf.querySelector(':scope > [data-role="mas-field-content"]')?.hasChildNodes();
 
-// A slide can be authored as a promotion placeholder through a block variant class,
-// `promo-placeholder-slide-<n>` (1-based, e.g. "router-marquee (promo placeholder slide 3)").
-// The block only tags that slide, and its nav card, with merch.js' shared `.promo-placeholder`
-// plus a common `data-promo-group`: styles.css hides them and watchPromoPlaceholders reveals
-// the group once the slide's mas-field resolves to a promotion. The slide keeps its index
-// throughout, so all the block has to do is step over it while it is still hidden.
 const PROMO_PLACEHOLDER = 'promo-placeholder';
 const PROMO_SLIDE_CLASS = /^promo-placeholder-slide-(\d+)$/;
 
@@ -184,6 +213,7 @@ const markPromoSlides = (el, viewports) => {
 
 const resetSlide = (slide) => {
   clearInlineStyles(slide, ['zIndex', 'pointerEvents', 'transform', 'transition']);
+  clearInlineStyles(slide.querySelector('.rm-content-wrapper'), ['height']);
   const content = slide.querySelector('.rm-content');
   clearInlineStyles(content, ['transform', 'transition']);
   STAGGER_CHILDREN.forEach((sel) => {
@@ -216,8 +246,8 @@ const groupByViewport = (el) => {
     viewports[breakpoint].forEach((slide, j) => {
       const lowerSlide = viewports[lower][j];
       if (!lowerSlide) return;
-      const [textCol, imageCol] = slide.querySelectorAll(':scope > div');
       const lowerCols = lowerSlide.querySelectorAll(':scope > div');
+      const [textCol, imageCol] = slide.querySelectorAll(':scope > div');
       [textCol, imageCol].forEach((col, k) => {
         if (col && !col.children.length && lowerCols[k]) {
           col.replaceWith(cloneWithPreviewMetadata(lowerCols[k]));
@@ -232,15 +262,21 @@ const groupByViewport = (el) => {
 const decorateText = (textCol) => {
   const heading = textCol.querySelector('h1, h2');
   heading?.classList.add('rm-title');
-  heading?.previousElementSibling?.classList.add('rm-eyebrow');
-
-  const eyebrow = textCol.querySelector('.rm-eyebrow');
   const icon = textCol.querySelector('p a[href*=".svg"]');
   const label = textCol.querySelector(':scope > p:has(a[href*=".svg"]) + p');
   const cta = textCol.querySelector(':scope > p:has(> em)');
+  const iconParagraph = textCol.querySelector(':scope > p:has(img[src*=".svg"])');
+  const labelParagraph = iconParagraph?.nextElementSibling;
+  const excludedMetadata = [icon?.closest('p'), label, iconParagraph, labelParagraph, cta];
+  const eyebrow = heading?.previousElementSibling;
+  if (eyebrow?.matches('p') && !excludedMetadata.includes(eyebrow)) {
+    eyebrow.classList.add('rm-eyebrow', 'eyebrow');
+  }
+  const actualEyebrow = textCol.querySelector('.rm-eyebrow');
   // Direct children only: skip <p>s a mas-field renders inside itself.
   const body = [...textCol.querySelectorAll(':scope > p')]
-    .filter((p) => [eyebrow, icon?.closest('p'), label, cta].every((x) => x !== p));
+    .filter((p) => [actualEyebrow, icon?.closest('p'), label, iconParagraph, labelParagraph, cta]
+      .every((x) => x !== p));
 
   if (!body.length) return;
   const bodyEl = createTag('div', { class: 'rm-body' });
@@ -250,7 +286,7 @@ const decorateText = (textCol) => {
 
 // mas-field merch.js timed out on. [hidden] ones resolved empty, and ones whose
 // aem-fragment failed (class "error", mas-field sets no attribute) will never resolve.
-const PENDING_FIELDS = 'em mas-field:not([hidden], :has(> aem-fragment.error))';
+const PENDING_FIELDS = ':is(em, strong) mas-field:not([hidden], :has(> aem-fragment.error))';
 
 // A late link replaces its mas-field, or the field hides or fails. Each changes the pending count.
 const onPendingChange = (cta, count, callback) => {
@@ -262,50 +298,104 @@ const onPendingChange = (cta, count, callback) => {
   observer.observe(cta, { childList: true, subtree: true, attributeFilter: ['hidden', 'class'] });
 };
 
+const collapseSplitMasCtas = (cta) => {
+  const primary = cta.querySelector(':scope > em > strong > a[data-key]');
+  const wrapper = primary?.parentElement?.parentElement;
+  if (!primary || wrapper.children.length !== 1
+    || primary.parentElement.children.length !== 1) return;
+  const identity = [
+    'href', 'data-key', 'target', 'rel', 'is', 'data-modal-hash', 'data-modal-path',
+  ];
+  const isMatchingSegment = (segment) => {
+    if (!segment?.matches('strong') || segment.children.length !== 1) return false;
+    const link = segment.firstElementChild;
+    if (!link.matches('a[data-key]') || !link.dataset.key || !primary.dataset.key) return false;
+    if (link.classList.contains('rm-cta-text')
+      || [link.getAttribute('href'), link.dataset.modalHash]
+        .some((value) => /#_button-text(?=#|$)/.test(value ?? ''))) return false;
+    return link.textContent.trim() === primary.textContent.trim()
+      && identity.every((attr) => link.getAttribute(attr) === primary.getAttribute(attr));
+  };
+  ['previousElementSibling', 'nextElementSibling'].forEach((side) => {
+    let segment = wrapper[side];
+    while (isMatchingSegment(segment)) {
+      const next = segment[side];
+      segment.remove();
+      segment = next;
+    }
+  });
+};
+
 const decorateCtas = (textCol, isLight) => {
   const cta = textCol.querySelector(':scope > p:has(> em)');
   if (!cta) return;
   cta.classList.add('rm-ctas', 'action-area');
   cta.classList.toggle('dark', !isLight);
-  const primary = cta.querySelector('em > strong a');
-  const secondary = cta.querySelector('em > a');
+  [...cta.querySelectorAll('a')].filter(shouldBlockFreeTrialLinks).forEach((link) => link.remove());
+  const pending = cta.querySelectorAll(PENDING_FIELDS).length;
+  if (!pending) collapseSplitMasCtas(cta);
+  cta.querySelectorAll('a').forEach((link) => {
+    const marker = /#_button-text(?=#|$)/g;
+    if (!link.classList.contains('rm-cta-text')
+      && ![link.getAttribute('href'), link.dataset.modalHash]
+        .some((value) => value?.match(marker))) return;
+    ['href', 'data-modal-hash'].forEach((attr) => {
+      const value = link.getAttribute(attr);
+      if (value) link.setAttribute(attr, value.replace(marker, ''));
+    });
+    link.classList.remove('con-button', 'rm-cta-primary', 'fill', 'outline');
+    link.classList.add('rm-cta-text');
+  });
+  const primary = cta.querySelector('em > strong a:not(.rm-cta-text)');
+  const secondary = cta.querySelector('em > a:not(.rm-cta-text)');
   primary?.classList.add('con-button', 'rm-cta-primary', 'fill', 'outline');
   secondary?.classList.add('con-button', 'outline');
-  const buttons = [primary, secondary].filter((btn) => btn && !shouldBlockFreeTrialLinks(btn));
+  const textLinks = [...cta.querySelectorAll('a')]
+    .filter((link) => link !== primary && link !== secondary && !shouldBlockFreeTrialLinks(link));
   // Keep pending fields so their late link can arrive, then decorate again.
-  const pending = cta.querySelectorAll(PENDING_FIELDS).length;
   if (pending) {
     onPendingChange(cta, pending, () => decorateCtas(textCol, isLight));
     return;
   }
-  cta.replaceChildren(...buttons);
+  textLinks.forEach((link) => link.classList.add('rm-cta-text'));
+  cta.replaceChildren(...[primary, secondary, ...textLinks].filter(Boolean)
+    .filter((link) => !shouldBlockFreeTrialLinks(link)));
 };
 
-const prepareVideo = (imageCol) => {
-  const videoContainer = imageCol?.querySelector('.video-container');
-  const video = videoContainer?.querySelector('video');
+const prepareVideo = (container) => {
+  const videoContainer = container?.matches('.video-container')
+    ? container
+    : container?.querySelector('.video-container');
+  const video = videoContainer?.querySelector('video')
+    ?? (container?.matches('video') ? container : container?.querySelector('video'));
   if (!video) return;
   // data-hoverplay is used as an opt out from the decoration logic in decorate.js
   ['playsinline', 'muted', 'loop', 'data-hoverplay'].forEach((attr) => {
     video.setAttribute(attr, '');
   });
   video.muted = true;
+  // The router's play/pause control drives playback; never show native controls.
+  video.controls = false;
+  video.tabIndex = -1;
   video.removeAttribute('autoplay');
   // Lazy by default so no slide video is eager-fetched (decorate.js re-appends a
   // <source> via a 1000px-rootMargin observer, which would otherwise starve the
   // hero poster's download). loadVideo opts a video back in when its slide loads.
   video.preload = 'none';
-  const src = video.dataset.videoSource || video.src;
+  const src = video.dataset.videoSource || video.dataset.lazySrc
+    || video.getAttribute('src') || video.querySelector('source')?.getAttribute('src');
   video.removeAttribute('src');
   video.querySelectorAll('source').forEach((s) => s.remove());
-  video.dataset.lazySrc = src;
-  videoContainer.querySelector('.pause-play-wrapper')?.remove();
-  videoContainer.replaceWith(video);
+  if (src) video.dataset.lazySrc = src;
+  if (videoContainer) {
+    videoContainer.querySelector('.pause-play-wrapper')?.remove();
+    videoContainer.replaceWith(video);
+  }
 };
 
 const getActiveViewport = () => {
   if (window.matchMedia('(width >= 1280px)').matches) return 'desktop';
-  if (window.matchMedia('(width > 767px)').matches) return 'tablet';
+  if (window.matchMedia('(width >= 768px)').matches) return 'tablet';
   return 'mobile';
 };
 
@@ -322,17 +412,44 @@ const promotePoster = (video) => {
   if (poster && !video.style.backgroundImage) video.style.backgroundImage = `url("${poster}")`;
 };
 
+// Chrome sizes a <video> to its poster until a frame plays, so a poster whose ratio differs
+// from the video shifts the layout. Lock the box to the video's ratio once metadata arrives.
+const lockForegroundRatio = (video) => {
+  if (!video.hasAttribute('data-rm-foreground')) return;
+  const lock = () => {
+    if (video.videoWidth) video.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+  };
+  if (video.readyState >= HTMLMediaElement.HAVE_METADATA) lock();
+  else video.addEventListener('loadedmetadata', lock, { once: true });
+};
+
 const loadVideo = (video) => {
   if (!video || video.dataset.loaded) return;
   promotePoster(video);
+  lockForegroundRatio(video);
 
   const src = video.dataset.lazySrc;
+  const primed = video.preload === 'metadata' && video.querySelector('source');
   if (src && !video.querySelector('source')) {
     video.appendChild(createTag('source', { src, type: 'video/mp4' }));
   }
   video.preload = 'auto';
-  video.load();
+  // A primed video already has its source; reloading would discard the fetched metadata.
+  if (!primed) video.load();
   video.dataset.loaded = 'true';
+};
+
+// Fetch only the metadata of an off-screen foreground video so its box is locked to the
+// video's ratio before the slide arrives.
+const primeVideoSize = (video) => {
+  if (!video || video.dataset.loaded || video.querySelector('source')) return;
+  const src = video.dataset.lazySrc;
+  if (!src) return;
+  promotePoster(video);
+  lockForegroundRatio(video);
+  video.appendChild(createTag('source', { src, type: 'video/mp4' }));
+  video.preload = 'metadata';
+  video.load();
 };
 
 // Slides are stacked at inset:0, so loading="lazy" never defers the off-screen
@@ -371,7 +488,7 @@ const loadSlideImage = (slide, lowPriority = false) => {
 // Load a slide's picture and video together (slide change / preload).
 const loadSlideMedia = (slide) => {
   loadSlideImage(slide);
-  loadVideo(slide?.querySelector('video'));
+  slide?.querySelectorAll('video').forEach(loadVideo);
 };
 
 const schedule = (fn) => {
@@ -391,7 +508,7 @@ const preloadRemainingSlides = (slides) => {
     const slide = queue.shift();
     if (!slide) return;
     loadSlideImage(slide, true);
-    promotePoster(slide.querySelector('video'));
+    slide.querySelectorAll('video').forEach(promotePoster);
     if (queue.length) handle = schedule(loadNext);
   };
 
@@ -410,13 +527,20 @@ const playActiveVideo = (video) => {
   if (!prefersReducedMotion()) video.play().catch(() => {});
 };
 
+const getBackgroundVideo = (slide) => slide?.querySelector('.rm-background video');
+const getForegroundVideo = (slide) => slide?.querySelector('.rm-foreground video');
+// The router's play/pause control drives both background and foreground video (WCAG 2.2.2).
+const getSlideVideos = (slide) => [getBackgroundVideo(slide), getForegroundVideo(slide)]
+  .filter(Boolean);
+const playSlideVideos = (slide) => getSlideVideos(slide)
+  .forEach((video) => video.play().catch(() => {}));
+const pauseSlideVideos = (slide) => getSlideVideos(slide).forEach((video) => video.pause());
+
 const loadViewportVideos = (el) => {
   const vp = el.querySelector(`.rm-viewport[data-viewport="${getActiveViewport()}"]`);
   const activeSlide = vp?.querySelector('.rm-slide.is-active');
   loadSlideImage(activeSlide);
-  const video = activeSlide?.querySelector('video');
-  if (!video) return;
-  playActiveVideo(video);
+  getSlideVideos(activeSlide).forEach(playActiveVideo);
 };
 
 // The media column may author each image/video inside its own empty <p>
@@ -430,24 +554,61 @@ const unwrapMedia = (container) => {
   });
 };
 
+const normalizeMediaVideos = (container) => {
+  container?.querySelectorAll('a[href]').forEach((anchor) => {
+    if (!/\.mp4$/i.test(anchor.pathname)) return;
+    const posterTemplate = createTag('template');
+    // Keep serialized poster images inert until the router promotes the poster.
+    posterTemplate.innerHTML = anchor.dataset.videoPoster ?? '';
+    const poster = anchor.querySelector('picture img, img')
+      ?? posterTemplate.content.querySelector('img');
+    const attrs = { 'data-video-source': anchor.href };
+    const posterSrc = poster?.getAttribute('src') || poster?.dataset.lazySrc;
+    if (posterSrc) attrs['data-rm-poster'] = posterSrc;
+    const label = anchor.getAttribute('aria-label') || poster?.alt;
+    if (label) attrs['aria-label'] = label;
+    anchor.replaceWith(createTag('video', attrs));
+  });
+  unwrapMedia(container);
+};
+
+const logicalMedia = (container) => {
+  const selector = 'picture, video, .video-container, img';
+  return [...(container?.querySelectorAll(selector) ?? [])]
+    .filter((media) => !media.parentElement.closest(selector));
+};
+
 const splitForegroundMedia = (imageCol) => {
-  const pictures = [...(imageCol?.querySelectorAll('picture') ?? [])];
-  if (pictures.length < 2) return null;
-  const [first] = pictures;
-  const foreground = createTag('div', { class: 'rm-foreground' }, first);
-  return foreground;
+  const authored = imageCol?.querySelector('.foreground-media');
+  if (authored) {
+    const media = authored.matches('picture, video, .video-container, img')
+      ? authored
+      : authored.querySelector('picture, video, .video-container, img');
+    if (!media) return null;
+    return createTag('div', { class: 'rm-foreground' }, media);
+  }
+  const items = logicalMedia(imageCol);
+  if (items.length < 2) return null;
+  return createTag('div', { class: 'rm-foreground' }, items[0]);
 };
 
 const decorateSlide = (slide, isLight) => {
   const [textCol, imageCol] = slide.querySelectorAll(':scope > div');
   slide.classList.add('rm-slide');
   imageCol?.classList.add('rm-background');
-  unwrapMedia(imageCol);
+  normalizeMediaVideos(imageCol);
   textCol.classList.add('rm-content');
-  const contentWrapper = createTag('div', { class: 'rm-content-wrapper' });
+  const contentWrapper = createTag('div', { class: 'rm-content-wrapper container' });
   slide.insertBefore(contentWrapper, textCol);
   const foreground = splitForegroundMedia(imageCol);
-  if (foreground) contentWrapper.append(foreground);
+  if (foreground) {
+    contentWrapper.append(foreground);
+    prepareVideo(foreground);
+    const video = foreground.querySelector('video');
+    if (video) {
+      video.dataset.rmForeground = 'true';
+    }
+  }
   contentWrapper.append(textCol);
   slide.insertBefore(createTag('div', { class: 'rm-overlay' }), contentWrapper);
 
@@ -462,10 +623,11 @@ const decorateSlide = (slide, isLight) => {
 const titleLabelCards = new WeakSet();
 
 // The card's name, derived from its slide; re-run when MAS content lands late.
-const syncCard = (card, slide) => {
+const syncCard = (card, slide, index) => {
   const labelEl = card.querySelector('.rm-card-label');
   if (titleLabelCards.has(card)) {
-    labelEl.textContent = slide.querySelector('.rm-title')?.textContent.trim() ?? '';
+    labelEl.textContent = slide.querySelector('.rm-title')?.textContent.trim()
+      || slideLabel(index);
   }
   const labelLink = labelEl.querySelector('a');
   if (labelLink && !card.getAttribute('href')) card.setAttribute('href', labelLink.getAttribute('href'));
@@ -476,12 +638,13 @@ const syncCard = (card, slide) => {
   card.querySelector('.rm-card-icon')?.setAttribute('alt', labelText);
 };
 
-const buildCard = (slide) => {
+const buildCard = (slide, index) => {
   const icon = [...slide.querySelectorAll('p')]
     .find((p) => p.querySelector('img[src*=".svg"]'));
   const label = icon?.nextElementSibling;
   const iconSrc = icon && getFederatedUrl(icon.querySelector('img[src*=".svg"]')?.getAttribute('src'));
-  const labelText = (label?.textContent ?? slide.querySelector('.rm-title')?.textContent ?? '').trim();
+  const labelText = (label?.textContent ?? slide.querySelector('.rm-title')?.textContent ?? '').trim()
+    || slideLabel(index);
   const href = label?.querySelector('a')?.getAttribute('href') || '';
   const labelField = label?.querySelector('mas-field');
   const pendingLabel = labelField && isPendingField(labelField) ? labelField : null;
@@ -493,30 +656,33 @@ const buildCard = (slide) => {
     class: 'rm-card',
     href,
     role: 'tab',
+    tabindex: '0',
     'aria-selected': 'false',
   });
   if (!label) titleLabelCards.add(card);
   card.replaceChildren(
     ...(iconSrc ? [createTag('img', { class: 'rm-card-icon', src: iconSrc, loading: 'lazy' })] : []),
     createTag('div', { class: 'rm-card-content' }, [
-      createTag('span', { class: 'rm-card-label' }, pendingLabel ?? labelText),
+      createTag('span', { class: 'rm-card-label label' }, pendingLabel ?? labelText),
       createTag('span', { class: 'rm-card-chevron', 'aria-hidden': 'true' }, CHEVRON_SVG),
     ]),
     createTag('div', { class: 'rm-card-progress' }, [
       createTag('div', { class: 'rm-card-progress-bar' }),
     ]),
   );
-  syncCard(card, slide);
+  syncCard(card, slide, index);
   return card;
 };
 
 // setAnalytics captured the title on init; martech trims on-time labels before this runs.
 const syncCardAnalytics = (card, slide, index) => {
   const analytics = SLIDE_ANALYTICS[getViewport(slide)]?.[index];
-  const title = slide.querySelector('.rm-title')?.textContent;
-  if (!analytics || analytics.label === title) return;
-  analytics.label = title;
-  card.setAttribute('daa-ll', cardDaaLl(index, title, getConfig()).trim());
+  const label = slide.querySelector('.rm-title')?.textContent.trim()
+    || card.querySelector('.rm-card-label')?.textContent.trim()
+    || slideLabel(index);
+  if (!analytics || analytics.label === label) return;
+  analytics.label = label;
+  card.setAttribute('daa-ll', cardDaaLl(index, label, getConfig()).trim());
 };
 
 const buildReset = () => createTag('button', {
@@ -527,8 +693,8 @@ const buildReset = () => createTag('button', {
 
 const buildCards = (slides) => {
   const cards = createTag('div', { class: 'rm-cards', role: 'tablist' });
-  slides.forEach((slide) => {
-    const card = buildCard(slide);
+  slides.forEach((slide, index) => {
+    const card = buildCard(slide, index);
     const { promoGroup } = slide.dataset;
     if (promoGroup) {
       card.classList.add(PROMO_PLACEHOLDER);
@@ -560,6 +726,12 @@ const buildPlayPause = () => {
     }),
   ]));
 };
+
+const buildArrow = () => createTag('button', {
+  class: 'rm-arrow rm-arrow-next',
+  type: 'button',
+  'aria-label': labels.next,
+}, RESET_SVG);
 
 const animateContentEnter = (content, direction) => {
   if (!content || prefersReducedMotion()) return;
@@ -595,59 +767,61 @@ const updateControlsLayout = (el) => {
   if (!controls || !playPause) return;
   const cardsWrapper = vp.querySelector('.rm-cards');
   const cards = [...vp.querySelectorAll('.rm-card')].filter((c) => !isPromoPending(c));
-  // the best thing I could find to determine when the play button is running out of space
-  // is this formula of: (side paddings) + (cards max width) + (cards gaps) + (play button width)
-  // which gives the min total width of the controls section.
-  // If the viewport gets smaller than this min width, I move the play button
-  const needed = (2 * getCssPx(controls, 'padding-left')) + (cards.length * getCssPx(cards[0], 'max-width')) + (cards.length * getCssPx(cardsWrapper, 'gap')) + getCssPx(playPause, 'width');
-  const stacked = needed > window.innerWidth;
-  controls.classList.toggle('rm-controls-column', stacked);
-  playPause.classList.toggle('rm-pause-play-column', stacked);
+  const styles = getComputedStyle(controls);
+  const availableWidth = controls.clientWidth
+    - parseFloat(styles.paddingInlineStart)
+    - parseFloat(styles.paddingInlineEnd);
+  const cardWidth = cards.reduce((sum, card) => sum + card.getBoundingClientRect().width, 0)
+    + Math.max(0, cards.length - 1) * getCssPx(cardsWrapper, 'column-gap');
+  const resetWidth = cardsWrapper.querySelector('.rm-card-reset')?.getBoundingClientRect().width ?? 0;
+  controls.classList.toggle('rm-controls-column', cardWidth + resetWidth
+    + playPause.getBoundingClientRect().width + getCssPx(controls, 'column-gap') > availableWidth);
+  controls.classList.toggle('rm-cards-overflow', cardWidth + resetWidth > availableWidth + 1);
+  // The overflowing strip bleeds into the end padding, so cards are only clipped past it.
+  controls.classList.toggle('rm-cards-clipped', cardWidth + resetWidth
+    > availableWidth + parseFloat(styles.paddingInlineEnd) + 1);
+  // Overflowing cards bleed through the inline padding to the viewport edges.
+  controls.style.setProperty('--rm-controls-pad-start', styles.paddingInlineStart);
+  controls.style.setProperty('--rm-controls-pad-end', styles.paddingInlineEnd);
 };
 
-const updateContentSpacing = (el) => {
-  const activeSlides = el.querySelectorAll('.rm-slide.is-active');
-  const activeSlide = [...activeSlides].find((s) => s.offsetParent !== null);
-  if (!activeSlide) return;
-  const vp = activeSlide.closest('.rm-viewport');
-  const wrapper = activeSlide.querySelector('.rm-content-wrapper');
-  const content = activeSlide.querySelector('.rm-content');
-  const controls = vp?.querySelector('.rm-controls');
-  if (!wrapper || !content || !controls || !vp) return;
-
-  // Read all layout up front, then write, so a minHeight write doesn't invalidate
-  // layout and force the subsequent getBoundingClientRect reads to reflow again.
-  const wrapperPadTop = getCssPx(wrapper, 'padding-top');
-  const contentH = content.offsetHeight;
-  const foreground = activeSlide.querySelector('.rm-foreground');
-  const foregroundH = foreground
-    ? foreground.offsetHeight + getCssPx(foreground, 'margin-bottom')
-    : 0;
-  const controlsH = controls.offsetHeight;
-  const controlsTop = controls.getBoundingClientRect().top - 24;
-  const contentBottom = content.getBoundingClientRect().bottom;
-
-  // Expose controls height so the foreground mobile layout can reserve space for
-  // the absolutely-positioned controls below the copy.
-  vp.style.setProperty('--rm-controls-h', `${controlsH}px`);
-  // Set min-height so the viewport never shrinks below what the content needs
-  const needed = wrapperPadTop + foregroundH + contentH + 24 + controlsH;
-  const minHeight = `max(calc(${window.innerHeight}px - var(--rm-lcp-height-offset)), ${needed}px)`;
-  if (vp.style.minHeight !== minHeight) vp.style.minHeight = minHeight;
-  // Compact padding-top when content overlaps controls
-  // Applied to all wrappers to handle slide changes
-  const allWrappers = vp.querySelectorAll('.rm-content-wrapper');
-  const isCompact = wrapper.classList.contains('rm-compact');
-  if (!isCompact && contentBottom >= controlsTop) {
-    allWrappers.forEach((w) => w.classList.add('rm-compact'));
-  } else if (isCompact && contentBottom + 80 < controlsTop) {
-    allWrappers.forEach((w) => w.classList.remove('rm-compact'));
+const getDocumentTop = (el) => {
+  const originalStyles = ['position', 'top', 'transform'].map((property) => ({
+    property,
+    value: el.style.getPropertyValue(property),
+    priority: el.style.getPropertyPriority(property),
+  }));
+  el.style.setProperty('position', 'static');
+  el.style.setProperty('top', 'auto');
+  el.style.setProperty('transform', 'none');
+  let top;
+  try {
+    top = el.offsetTop;
+    let { offsetParent } = el;
+    while (offsetParent) {
+      top += offsetParent.offsetTop;
+      offsetParent = offsetParent.offsetParent;
+    }
+  } finally {
+    originalStyles.forEach(({ property, value, priority }) => {
+      el.style.setProperty(property, value, priority);
+    });
   }
+  return top;
 };
 
-const dynamicLayoutUpdates = (el) => {
-  updateControlsLayout(el);
-  updateContentSpacing(el);
+const updateRouterParallax = (el) => {
+  // Only the @supports (animation-timeline) styles read these vars; scroll-animations.js
+  // handles browsers without it.
+  if (!CSS.supports('animation-timeline: view()')) return;
+  const section = el.closest('.section.parallax-move-up-fast');
+  if (!section) return;
+  const viewportHeight = document.documentElement.clientHeight;
+  const sectionHeight = section.offsetHeight;
+  const start = Math.max(0, getDocumentTop(section) + sectionHeight - viewportHeight);
+  section.style.setProperty('--parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);
+  section.style.setProperty('--parallax-scroll-start', `${start}px`);
+  section.style.setProperty('--parallax-scroll-end', `${start + viewportHeight * 0.8}px`);
 };
 
 const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true) => {
@@ -665,31 +839,59 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     return from;
   };
   let active = Math.max([...slides].findIndex((s) => s.classList.contains('is-active')), 0);
-  let timer = null; // timer for the autoplay
-  let paused = false; // whether the autoplay is paused
+  let timer = null;
+  let paused = false;
   let userPaused = false; // paused via explicit user action - survives breakpoint/scroll resume
+  // Selecting a slide only stops rotation; slide video stays stopped only after the
+  // router's Pause control (WCAG 2.2.2) or under reduced motion.
+  let mediaStopped = false;
   let cleanupTimer = null; // cleanup timer that resets temp inline styles
   let pendingSlide = null; // the slide that is currently transitioning in
   let autoplayStarted = false;
 
-  const isMobile = () => !window.matchMedia('(min-width: 1280px)').matches;
-  const isDesktopSmallVp = isMobile()
-    && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-
-  const trackXForCard = (i) => {
-    if (i <= 0) return 0;
-    const card = cardEls[i];
-    return -(card.offsetLeft - cardEls[0].offsetLeft);
+  // Temporary trailing space that lets the last cards scroll to the start of the row.
+  const getTail = () => Number.parseFloat(cards.style.getPropertyValue('--rm-cards-tail')) || 0;
+  const setTail = (px) => {
+    if (px >= 1) cards.style.setProperty('--rm-cards-tail', `${Math.ceil(px)}px`);
+    else cards.style.removeProperty('--rm-cards-tail');
   };
+  const baseMaxScroll = () => cards.scrollWidth - cards.clientWidth - getTail();
+  // Once scrolling settles, keep only the space the current position still needs.
+  let tailTimer = null;
+  const settleTail = () => {
+    clearTimeout(tailTimer);
+    if (getTail()) setTail(Math.abs(cards.scrollLeft) - baseMaxScroll());
+  };
+  cards.addEventListener('scrollend', settleTail);
+  cards.addEventListener('scroll', () => {
+    if (!getTail()) return;
+    clearTimeout(tailTimer);
+    tailTimer = setTimeout(settleTail, 200);
+  }, { passive: true });
 
-  const setTrackX = (x, animated) => {
-    if (!isMobile()) {
-      cards.style.transition = '';
-      cards.style.transform = '';
-      return;
+  // toStart moves the card to the start of the row; otherwise it is only scrolled into view.
+  const revealCard = (index, animated, { toStart = true } = {}) => {
+    const card = cardEls[index];
+    const strip = cards.getBoundingClientRect();
+    if (!card || !strip.width) return;
+    const rect = card.getBoundingClientRect();
+    const styles = window.getComputedStyle(cards);
+    const tail = getTail();
+    const left = strip.left + Number.parseFloat(styles.paddingLeft) - (isRtl() ? tail : 0);
+    const right = strip.right - Number.parseFloat(styles.paddingRight) + (isRtl() ? 0 : tail);
+    if (!toStart && rect.left >= left - 1 && rect.right <= right + 1) return;
+    const startDelta = isRtl() ? rect.right - right : rect.left - left;
+    const endDelta = isRtl() ? rect.left - left : rect.right - right;
+    const clippedAtStart = isRtl() ? rect.right > right + 1 : rect.left < left - 1;
+    const delta = toStart || clippedAtStart ? startDelta : endDelta;
+    if (Math.abs(delta) < 1) return;
+    const target = cards.scrollLeft + delta;
+    if (toStart) {
+      const extra = Math.abs(target) - baseMaxScroll();
+      if (extra > tail) setTail(extra);
+      clearTimeout(tailTimer);
     }
-    cards.style.transition = animated ? `transform ${SLIDE_MS}ms ${EASE}` : 'none';
-    cards.style.transform = `translateX(${x}px)`;
+    cards.scrollTo({ left: target, behavior: animated ? 'smooth' : 'auto' });
   };
 
   const setPlayingState = (isPlaying) => {
@@ -725,17 +927,23 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     }
   };
 
-  const activate = (index, direction = 1, { skipTrack = false, instant = false } = {}) => {
+  const activate = (index, direction = 1, opts = {}) => {
+    const { skipTrack = false, instant = false, userSelect = false } = opts;
     finishSlideTransition();
 
     const oldSlide = slides[active];
     const newSlide = slides[index];
-    const vid = newSlide.querySelector('video');
+    const videos = getSlideVideos(newSlide);
     loadSlideMedia(newSlide);
     // instant skips the slide-transition animation - used when a resolved promo slide takes
     // over, or when a hidden viewport is synced to another viewport's slide.
     const reducedMotion = prefersReducedMotion() || instant;
 
+    if (!reducedMotion) {
+      // Leaving the subgrid must not stretch the outgoing content over the controls row.
+      const wrapper = oldSlide.querySelector('.rm-content-wrapper');
+      wrapper.style.height = `${wrapper.getBoundingClientRect().height}px`;
+    }
     oldSlide.classList.remove('is-active');
     newSlide.classList.add('is-active');
     pendingSlide = null;
@@ -763,24 +971,24 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
       cleanupTimer = setTimeout(finishSlideTransition, transitionMs + 50);
     }
 
-    oldSlide.querySelector('video')?.pause();
-    if (vid) vid.currentTime = 0;
-    if (!paused) {
-      vid?.play().catch(() => {});
+    pauseSlideVideos(oldSlide);
+    videos.forEach((video) => { video.currentTime = 0; });
+    const playMedia = !paused || (userSelect && !mediaStopped && !prefersReducedMotion());
+    if (playMedia) {
+      playSlideVideos(newSlide);
     } else {
-      vid?.pause();
+      pauseSlideVideos(newSlide);
     }
+    if (userSelect) setPlayingState(playMedia && videos.length > 0);
 
     cardEls[active]?.classList.remove('is-active');
     cardEls[active]?.setAttribute('aria-selected', 'false');
     active = index;
     cardEls[active]?.classList.add('is-active');
     cardEls[active]?.setAttribute('aria-selected', 'true');
-    if (isMobile() && !skipTrack) {
-      setTrackX(trackXForCard(active), !reducedMotion);
-    }
+    if (!skipTrack) revealCard(active, !reducedMotion);
 
-    requestAnimationFrame(() => updateContentSpacing(block));
+    requestAnimationFrame(() => updateControlsLayout(block));
   };
 
   const preloadNextVideo = () => {
@@ -805,7 +1013,15 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     clearFill(active);
     paused = true;
     setPlayingState(false);
-    slides[active]?.querySelector('video')?.pause();
+    pauseSlideVideos(slides[active]);
+  };
+  let resumeMediaOnShow = false; // a user-selected slide video was playing when hidden
+  const pauseForHidden = () => {
+    pause();
+    if (userPaused && getSlideVideos(slides[active]).some((video) => !video.paused)) {
+      resumeMediaOnShow = true;
+    }
+    pauseSlideVideos(slides[active]);
   };
 
   // manual=true is the explicit Play-button click: it always takes effect (clearing a
@@ -813,16 +1029,31 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   // scheduling auto-advance. manual=false is a system resume (breakpoint switch, scroll
   // back into view) and defers to a standing user pause or a reduced-motion preference.
   const resume = (manual = false) => {
+    if (resumeMediaOnShow) {
+      resumeMediaOnShow = false;
+      if (!manual && !mediaStopped && !prefersReducedMotion()) playSlideVideos(slides[active]);
+    }
     if (!paused) return;
     if (!manual && (userPaused || prefersReducedMotion())) return;
-    if (manual) userPaused = false;
+    if (manual) {
+      userPaused = false;
+      mediaStopped = false;
+    }
     paused = false;
     setPlayingState(true);
-    slides[active]?.querySelector('video')?.play().catch(() => {});
+    playSlideVideos(slides[active]);
     if (prefersReducedMotion()) return;
     clearTimeout(timer);
     startFill(active);
     timer = setTimeout(advance, AUTOPLAY_MS);
+  };
+
+  // Explicit Pause: stops rotation and every slide video until the user presses Play.
+  const stopMedia = () => {
+    mediaStopped = true;
+    pause(true);
+    setPlayingState(false);
+    pauseSlideVideos(slides[active]);
   };
 
   const pauseOnInteraction = (e) => {
@@ -834,18 +1065,42 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
 
   const noHover = () => window.matchMedia('(hover: none)').matches;
 
+  const selectCard = (i, opts = {}) => {
+    if (i === active) { pause(true); return; }
+    clearTimeout(timer);
+    clearFill(active);
+    paused = true;
+    userPaused = true;
+    const dir = i > active ? 1 : -1;
+    activate(i, dir, { skipTrack: true, userSelect: true, ...opts });
+    USER_ACTION = true;
+  };
+
   cardEls.forEach((card, i) => {
-    card.addEventListener('mouseenter', () => {
+    // Hover never moves the card row: moving it under a resting pointer would hover the
+    // next card and cascade. Next (and keyboard focus) scrolls the row instead.
+    const hover = () => {
       if (noHover()) return;
-      if (i === active) { pause(true); return; }
-      clearTimeout(timer);
-      clearFill(active);
-      paused = true;
-      userPaused = true;
-      const dir = i > active ? 1 : -1;
-      activate(i, dir, { skipTrack: isDesktopSmallVp });
-      USER_ACTION = true;
+      selectCard(i);
+    };
+    let resting = false;
+    card.addEventListener('mouseenter', (e) => {
+      resting = !isPointerEntry(e);
+      if (!resting) hover();
     });
+    card.addEventListener('mousemove', (e) => {
+      if (!resting || (e.isTrusted && !movedMouseEvents.has(e))) return;
+      resting = false;
+      hover();
+    });
+    ['pointerdown', 'mousedown'].forEach((type) => {
+      card.addEventListener(type, () => {
+        if (!resting) return;
+        resting = false;
+        hover();
+      });
+    });
+    card.addEventListener('mouseleave', () => { resting = false; });
   });
 
   const resetBtn = cards.querySelector('.rm-card-reset');
@@ -856,52 +1111,35 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     clearFill(active);
     paused = true;
     userPaused = true;
-    activate(firstIdx, -1);
+    activate(firstIdx, -1, { userSelect: true });
   });
 
-  // this is to handle the use case where the user is on desktop, but shrinks
-  // the viewport to tablet/mobile size. This was causing the next card to be
-  // tracked incorrectly.
-  const handleDesktopSmallVp = () => {
-    if (!isDesktopSmallVp) return;
-    resetBtn?.remove();
-    const playPause = container.querySelector('.rm-pause-play');
-    const nextBtn = createTag('button', {
-      class: 'rm-arrow-next',
-      type: 'button',
-      'aria-label': labels.next,
-    }, RESET_SVG);
-    const controlsTop = createTag('div', { class: 'rm-controls-top' });
-    playPause.before(controlsTop);
-    controlsTop.append(playPause, nextBtn);
-    nextBtn.addEventListener('click', () => {
-      const next = step(active, 1);
-      clearTimeout(timer);
-      clearFill(active);
-      paused = true;
-      userPaused = true;
-      setPlayingState(false);
-      activate(next, 1);
-    });
-  };
-
-  handleDesktopSmallVp();
+  container.querySelector('.rm-arrow-next')?.addEventListener('click', () => {
+    const next = step(active, 1);
+    clearTimeout(timer);
+    clearFill(active);
+    paused = true;
+    userPaused = true;
+    activate(next, 1, { userSelect: true });
+  });
 
   container.addEventListener('mouseover', pauseOnInteraction);
   container.addEventListener('focusin', (e) => {
     if (!e.target.closest('.rm-pause-play') && !paused) pause(true);
+    const card = e.target.closest('.rm-card');
+    if (!card) return;
+    const index = cardEls.indexOf(card);
+    revealCard(index, false, { toStart: false });
+    // Keyboard focus selects like hover; mouse/touch focus is left to hover and click.
+    if (card.matches(':focus-visible')) selectCard(index);
   });
 
   playPauseBtn?.addEventListener('click', (e) => {
     e.preventDefault();
-    if (paused) {
-      resume(true);
-    } else {
-      pause(true);
-    }
+    if (filler?.classList.contains('is-playing')) stopMedia();
+    else resume(true);
   });
 
-  // mobile swipe
   let touchStartX = 0;
   let touchStartY = 0;
 
@@ -919,11 +1157,10 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     clearFill(active);
     const dir = dx < 0 ? 1 : -1;
     const next = step(active, dir);
-    activate(next, dir);
     paused = true;
     userPaused = true;
+    activate(next, dir, { userSelect: true });
     USER_ACTION = true;
-    setPlayingState(false);
   }, { passive: true });
 
   const beginAutoplay = () => {
@@ -946,7 +1183,10 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   // the progress bar honest: it begins when the video is actually playing.
   let resolveHeroReady;
   const heroReady = new Promise((resolve) => { resolveHeroReady = resolve; });
-  const heroVideo = slides[active]?.querySelector('video');
+  // Any slide can be swiped to next; fetch every foreground video's metadata (not its body)
+  // so the box has its final size before the slide arrives.
+  heroReady.then(() => slides.forEach((slide) => primeVideoSize(getForegroundVideo(slide))));
+  const heroVideo = getBackgroundVideo(slides[active]) ?? getForegroundVideo(slides[active]);
   if (gateOnFirstFrame && heroVideo && typeof heroVideo.requestVideoFrameCallback === 'function' && !prefersReducedMotion()) {
     let started = false;
     let fallbackTimer = null;
@@ -990,18 +1230,28 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     if (autoplayStarted && !paused) beginAutoplay();
   };
 
-  // Load the active slide's media and play its video unless autoplay is paused - used when a
+  // Load the active slide's media and play its video unless media is stopped - used when a
   // viewport becomes visible on a breakpoint change, after it has been synced to the carried slide.
   const playActive = () => {
     const slide = slides[active];
     loadSlideMedia(slide);
-    if (!paused && !prefersReducedMotion()) slide?.querySelector('video')?.play().catch(() => {});
+    const playMedia = !prefersReducedMotion() && (!paused || (userPaused && !mediaStopped));
+    if (playMedia) playSlideVideos(slide);
+    if (paused) setPlayingState(playMedia && getSlideVideos(slide).length > 0);
+  };
+
+  const stopRotation = () => {
+    mediaStopped = false;
+    pause(true);
   };
 
   const isUserPaused = () => userPaused;
+  const isMediaStopped = () => mediaStopped;
 
   return {
     pause,
+    pauseForHidden,
+    stopRotation,
     resume,
     heroReady,
     getActive,
@@ -1009,6 +1259,8 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     activateResolvedFirstPromo,
     playActive,
     isUserPaused,
+    isMediaStopped,
+    stopMedia,
   };
 };
 
@@ -1027,10 +1279,11 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
     if (!(isActiveViewport && i === firstIdx)) stashSlideImage(slide);
     // A display:none promo slide must not hold the only eager poster; defer any poster
     // that wasn't already deferred in decorateAnchorVideo so promotePoster restores it later.
-    const video = slide.querySelector('video');
-    if (i !== firstIdx && video?.hasAttribute('poster')) {
-      video.dataset.rmPoster = video.getAttribute('poster');
-      video.removeAttribute('poster');
+    if (i !== firstIdx) {
+      slide.querySelectorAll('video[poster]').forEach((video) => {
+        video.dataset.rmPoster = video.getAttribute('poster');
+        video.removeAttribute('poster');
+      });
     }
   });
   slides[firstIdx]?.classList.add('is-active');
@@ -1039,9 +1292,12 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   const firstCard = cards.children[firstIdx];
   firstCard?.classList.add('is-active');
   firstCard?.setAttribute('aria-selected', 'true');
-  const controls = createTag('div', { class: 'rm-controls' });
+  // Focus reveals its own control; a parallax section's scroll to the page top would hide it.
+  const controls = createTag('div', { class: 'rm-controls container', 'data-no-focus-scroll': '' });
   const srHint = createTag('p', { class: 'rm-sr-hint' }, labels.srHint);
-  controls.append(srHint, buildPlayPause(), cards);
+  controls.append(srHint, createTag('div', { class: 'rm-controls-top' }, [
+    buildPlayPause(), buildArrow(),
+  ]), cards);
   container.append(controls, ...slides);
   return container;
 };
@@ -1103,6 +1359,8 @@ const retryFailedFields = (el) => {
 };
 
 export default function init(el) {
+  // scroll-animations.js starts this section's parallax once its bottom reaches the viewport.
+  el.closest('.section')?.setAttribute('data-parallax-start', 'bottom');
   const viewports = groupByViewport(el);
   markPromoSlides(el, viewports);
   reorderSlidesMaybe(el, viewports);
@@ -1111,6 +1369,23 @@ export default function init(el) {
   const containers = Object.entries(viewports)
     .map(([vp, slides]) => buildViewport(vp, slides, vp === initialVp, isLight));
   el.replaceChildren(...containers);
+  const headingClass = el.classList.contains('heading-size-lg') ? 'heading-1' : 'heading-2';
+  el.querySelectorAll('.rm-title').forEach((title) => title.classList.add(headingClass));
+  let layoutFrame = null;
+  const updateLayout = () => {
+    if (layoutFrame) return;
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = null;
+      updateControlsLayout(el);
+      updateRouterParallax(el);
+    });
+  };
+  const layoutObserver = new ResizeObserver(updateLayout);
+  containers.forEach((container) => layoutObserver.observe(container));
+  // Section metadata adds the parallax class after this block decorates, so always track page
+  // geometry. border-box also catches the gnav promo bar's late body padding.
+  layoutObserver.observe(document.body, { box: 'border-box' });
+  window.addEventListener('resize', updateLayout);
   const controllersByVp = new Map();
   let activeVpName = null;
   let pendingPreload = null;
@@ -1124,7 +1399,7 @@ export default function init(el) {
     if (activeVp === activeVpName) return;
     const outgoing = activeVpName ? controllersByVp.get(activeVpName) : null;
     const carryIndex = outgoing?.getActive();
-    outgoing?.pause();
+    outgoing?.pauseForHidden();
     activeVpName = activeVp;
 
     let controller = controllersByVp.get(activeVp);
@@ -1150,8 +1425,10 @@ export default function init(el) {
       });
     }
     if (carryIndex != null) controller.syncTo(carryIndex);
-    // Carry an explicit user pause/play across breakpoints so each viewport doesn't keep its own.
-    if (outgoing?.isUserPaused()) controller.pause(true);
+    // Carry the user's rotation and media state across breakpoints separately: a selected
+    // card stops rotation only, the Pause control also stops media.
+    if (outgoing?.isMediaStopped()) controller.stopMedia();
+    else if (outgoing?.isUserPaused()) controller.stopRotation();
     else if (outgoing && controller.isUserPaused()) controller.resume(true);
     controller.resume();
     controller.playActive();
@@ -1159,9 +1436,6 @@ export default function init(el) {
 
   loadViewportVideos(el);
   syncViewportAutoplay();
-  loadLabels()
-    .then(() => applyLabels(el))
-    .catch((e) => window.lana?.log(`router-marquee: failed to load labels: ${e}`, { tags: 'router-marquee', severity: 'info' }));
 
   let lateContentFrame = null;
   const onLateContent = () => {
@@ -1171,33 +1445,37 @@ export default function init(el) {
       containers.forEach((container) => {
         const cards = container.querySelectorAll('.rm-card');
         container.querySelectorAll('.rm-slide').forEach((slide, i) => {
-          syncCard(cards[i], slide);
+          syncCard(cards[i], slide, i);
           syncCardAnalytics(cards[i], slide, i);
         });
       });
       // merch.js reveals a resolved promo slide and its nav card. If the authored first slide
       // was skipped while pending, make it active once the promotion resolves.
       controllersByVp.forEach((ctrl) => ctrl.activateResolvedFirstPromo());
-      dynamicLayoutUpdates(el);
+      updateLayout();
     });
   };
   el.addEventListener('mas:ready', onLateContent);
+  loadLabels()
+    .then(() => {
+      applyLabels(el);
+      // re-derive the "Slide N" card fallbacks
+      onLateContent();
+    })
+    .catch((e) => window.lana?.log(`router-marquee: failed to load labels: ${e}`, { tags: 'router-marquee', severity: 'info' }));
   retryFailedFields(el);
 
-  requestAnimationFrame(() => dynamicLayoutUpdates(el));
+  requestAnimationFrame(updateLayout);
   // syncViewportAutoplay stays un-debounced: getActiveViewport() is a cheap matchMedia check,
   // and delaying the outgoing viewport's pause until resize settles would let its hidden
   // video/timer keep running for the whole drag. It no-ops within a breakpoint, so resizes
   // (e.g. the mobile address bar showing/hiding) never restart a paused video.
   window.addEventListener('resize', syncViewportAutoplay);
-  import('../../../utils/action.js').then(({ debounce }) => {
-    window.addEventListener('resize', debounce(() => dynamicLayoutUpdates(el), 100));
-  }).catch((e) => window.lana?.log(`router-marquee: failed to load debounce: ${e}`, { tags: 'router-marquee', severity: 'info' }));
 
   const nextSection = el.closest('.section')?.nextElementSibling;
   if (nextSection) {
     new IntersectionObserver(([entry]) => {
-      const action = entry.isIntersecting ? 'pause' : 'resume';
+      const action = entry.isIntersecting ? 'pauseForHidden' : 'resume';
       if (entry.isIntersecting || entry.boundingClientRect.top > 0) {
         controllersByVp.get(activeVpName)?.[action]();
       }
