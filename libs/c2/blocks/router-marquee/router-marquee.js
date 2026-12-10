@@ -1306,14 +1306,23 @@ const reorderSlidesMaybe = (el, viewports) => {
   const sectionMeta = el.parentElement?.querySelector('.section-metadata');
   if (!sectionMeta) return;
   const metadata = getMetadata(sectionMeta);
-  const startIdx = Number(metadata['starting-marquee']?.text?.[0]) - 1;
-  if (startIdx > 0) {
-    Object.keys(viewports).forEach((vp) => {
-      const slides = viewports[vp];
-      if (startIdx >= slides.length) return;
-      viewports[vp] = [slides[startIdx], ...slides.filter((_, i) => i !== startIdx)];
-    });
-  }
+  const cell = metadata['starting-marquee']?.content?.[0]?.cloneNode(true);
+  cell?.querySelectorAll('br').forEach((br) => br.replaceWith(','));
+  cell?.querySelectorAll('p').forEach((p) => p.append(','));
+  const order = (cell?.textContent || '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number);
+  Object.keys(viewports).forEach((vp) => {
+    const slides = viewports[vp];
+    const picked = [...new Set(order.map((n) => (n < 0 ? slides.length + n : n - 1)))]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < slides.length);
+    if (!picked.length) return;
+    viewports[vp] = [
+      ...picked.map((i) => slides[i]),
+      ...slides.filter((_, i) => !picked.includes(i)),
+    ];
+  });
 };
 
 const RETRY_DELAY_MS = 5000;
