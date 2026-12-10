@@ -1297,6 +1297,12 @@ describe('Utils', () => {
       expect(block).to.be.null;
       expect(document.querySelector('.quote.hide-block')).to.be.null;
     });
+
+    it('loads a C2-only block from c2 on a page without foundation c2', async () => {
+      document.body.innerHTML = '<main><div class="aside-c2"></div></main>';
+      await utils.loadBlock(document.querySelector('.aside-c2'));
+      expect(document.head.querySelector('link[href$="/c2/blocks/aside-c2/aside-c2.css"]')).to.exist;
+    });
   });
 
   describe('stageDomainsMap', () => {

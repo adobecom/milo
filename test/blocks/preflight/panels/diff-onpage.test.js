@@ -232,7 +232,7 @@ describe('preflight diff-onpage', () => {
       expect(overlay.classList.contains('is-block')).to.equal(false);
     });
 
-    it('marks a block-kind change overlay with is-block so it gets the inset-frame treatment', () => {
+    it('marks a block-kind change overlay with is-block', () => {
       root.innerHTML = '<div class="section"><div class="marquee"><p>Block text</p></div></div>';
       const diff = {
         added: [{

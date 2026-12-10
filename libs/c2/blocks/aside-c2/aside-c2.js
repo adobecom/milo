@@ -83,7 +83,17 @@ function decorate(block, el) {
   block.replaceChildren(inner);
 }
 
+// Variant names before MWPW-216849; content authored with them must keep its layout
+const LEGACY_VARIANTS = { 'content-boxed': 'boxed', offset: 'media-lg', condensed: 'content-sm-inset' };
+
+function mapLegacyVariants(el) {
+  Object.entries(LEGACY_VARIANTS).forEach(([legacy, current]) => {
+    if (el.classList.contains(legacy)) el.classList.add(current);
+  });
+}
+
 export default function init(el) {
+  mapLegacyVariants(el);
   decorateViewportContent(el, decorate);
   orderContent(el);
   addOrderListeners(el);
