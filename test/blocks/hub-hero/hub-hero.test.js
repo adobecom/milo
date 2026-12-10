@@ -21,6 +21,94 @@ const loadBlock = async (path) => {
 };
 
 describe('hub-hero block', () => {
+  describe('scroll-timeline browser compatibility', () => {
+    let originalViewport;
+    let styles;
+    let css;
+
+    before(async () => {
+      originalViewport = { width: window.innerWidth, height: window.innerHeight };
+      const tokens = await readFile({ path: '../../../libs/c2/styles/styles.css' });
+      css = tokens + await readFile({ path: '../../../libs/c2/blocks/hub-hero/hub-hero.css' });
+    });
+
+    afterEach(async () => {
+      document.body.replaceChildren();
+      styles.remove();
+      window.scrollTo(0, 0);
+      await settleLayout();
+      sinon.restore();
+      await setViewport(originalViewport);
+    });
+
+    const loadFirefoxBlock = async (supported, width) => {
+      await setViewport({ width, height: 800 });
+      const emulateSupport = (value) => value
+        .replaceAll('(-moz-appearance: none)', '(display: block)')
+        .replaceAll('(animation-timeline: view())', `(display: ${supported ? 'block' : 'unsupported'})`);
+      // Without timeline support, scroll-driven animations run as 0s and snap to their end state.
+      const emulateEngine = (value) => (supported
+        ? value
+        : value.replace(/animation-(timeline|range)\s*:/g, '--unsupported-animation-$1:'));
+      const supports = CSS.supports.bind(CSS);
+      sinon.stub(CSS, 'supports').callsFake((value) => supports(emulateSupport(`(${value})`)));
+      styles = document.createElement('style');
+      // Stubbing CSS.supports does not affect stylesheet @supports evaluation.
+      styles.textContent = emulateEngine(emulateSupport(css));
+      document.head.append(styles);
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.hub-hero');
+      block.classList.add('slides-3');
+      block.insertBefore(block.children[2].cloneNode(true), block.children[3]);
+      block.lastElementChild.remove();
+      await init(block);
+      await settleLayout();
+      return block;
+    };
+
+    [390, 767, 768].forEach((width) => {
+      it(`animates the image grid in supported Firefox at ${width}px`, async () => {
+        const block = await loadFirefoxBlock(true, width);
+        const column = block.querySelector('.hub-hero-image-grid-container-col');
+        expect(getComputedStyle(column).animationName).to.include('hubHeroGridCol1');
+      });
+    });
+
+    it('keeps the static mobile fallback in unsupported Firefox', async () => {
+      const block = await loadFirefoxBlock(false, 390);
+      const column = block.querySelector('.hub-hero-image-grid-container-col');
+      expect(getComputedStyle(column).animationName).to.equal('none');
+    });
+
+    [1024, 1440].forEach((width) => {
+      it(`keeps carousel cards clickable in unsupported Firefox at ${width}px`, async () => {
+        const block = await loadFirefoxBlock(false, width);
+        const cards = [...block.querySelectorAll('.hub-hero-carousel-item')];
+        expect(cards).to.have.length(3);
+        cards.forEach((card) => expect(getComputedStyle(card).pointerEvents).to.not.equal('none'));
+      });
+
+      it(`keeps the image grid visible in unsupported Firefox at ${width}px`, async () => {
+        const block = await loadFirefoxBlock(false, width);
+        const columns = [...block.querySelectorAll('.hub-hero-image-grid-container-col')];
+        expect(columns).to.have.length(5);
+        columns.forEach((column) => expect(getComputedStyle(column).opacity).to.equal('1'));
+      });
+    });
+
+    [true, false].forEach((supported) => {
+      it(`${supported ? 'pins' : 'does not pin'} the header with ${supported ? 'supported' : 'unsupported'} timelines`, async () => {
+        const block = await loadFirefoxBlock(supported, 1280);
+        sinon.stub(block, 'offsetHeight').get(() => 4000);
+        sinon.stub(block, 'getBoundingClientRect').returns({ top: 0, bottom: 4000 });
+        window.dispatchEvent(new Event('scroll'));
+        await settleLayout();
+        expect(block.querySelector('.hub-hero-header').classList.contains('pinned'))
+          .to.equal(supported);
+      });
+    });
+  });
+
   describe('promo CTA colors', () => {
     let stylesheet;
 
@@ -169,6 +257,22 @@ describe('hub-hero block', () => {
     });
   });
 
+  describe('text size variants', () => {
+    afterEach(() => document.body.replaceChildren());
+
+    it('ignores length variants when reading text sizes', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.hub-hero');
+      block.className = 'hub-hero heading-length-md heading-3 body-length-xl body-lg button-lg';
+      await init(block);
+
+      expect(block.querySelector('h1').classList.contains('heading-3')).to.be.true;
+      expect(block.querySelector('.heading-length')).to.be.null;
+      expect(block.querySelector('.hub-hero-header .body-lg')).to.exist;
+      expect(block.querySelector('.hub-hero-header .body-length')).to.be.null;
+    });
+  });
+
   describe('top-level structure (default.html)', () => {
     let block;
     before(async () => {
@@ -183,10 +287,10 @@ describe('hub-hero block', () => {
       expect(kids[2].classList.contains('hub-hero-carousel')).to.be.true;
     });
 
-    it('decorates the hero header CTA as a promo-cta with an alias aria-label', () => {
+    it('decorates the hero header CTA as a promo-cta and keeps the authored aria-label', () => {
       const cta = block.querySelector('.hub-hero-header a.promo-cta');
       expect(cta).to.exist;
-      // text before the pipe is the label, text after is the aria-label
+      // decorateLinks has already moved the authored "Text | Label" into aria-label
       expect(cta.getAttribute('aria-label')).to.equal('Explore all Adobe products');
       expect(cta.textContent).to.contain('Explore now');
       expect(cta.textContent).to.not.contain('Explore all Adobe products');
@@ -1330,9 +1434,9 @@ describe('hub-hero block', () => {
       block = await loadBlock('./mocks/fallbacks.html');
     });
 
-    it('falls back to the CTA text for the aria-label when there is no alias', () => {
+    it('does not add an aria-label to the CTA when none is authored', () => {
       const cta = block.querySelector('.hub-hero-header a.promo-cta');
-      expect(cta.getAttribute('aria-label')).to.equal('Get started');
+      expect(cta.hasAttribute('aria-label')).to.be.false;
       expect(cta.textContent).to.contain('Get started');
     });
 

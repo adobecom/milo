@@ -7,12 +7,13 @@ import {
   getFederatedContentRoot,
   getFedsPlaceholderConfig,
   shouldBlockFreeTrialLinks,
+  getViewportContent,
+  VIEWPORT_KEYWORDS,
 } from './utils.js';
 
 const { miloLibs, codeRoot } = getConfig();
 const HIDE_CONTROLS = '_hide-controls';
 export const USER_PAUSED_ATTR = 'data-user-paused';
-let firstVideo = null;
 let videoLabels = {
   playMotion: 'Play',
   pauseMotion: 'Pause',
@@ -38,7 +39,6 @@ const C2_PLAY_PAUSE_ICONS = `
   </svg>
 </div>
 `;
-const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let videoCounter = 0;
 
 export function getButtonType(buttonParent) {
@@ -67,7 +67,10 @@ export function decorateButtons(el, size) {
       parent.insertAdjacentElement('afterend', button);
       parent.remove();
     }
-    target.classList.add('con-button', buttonType);
+    target.classList.add('con-button');
+    if (![...target.classList].some((c) => ['blue', 'outline'].includes(c))) {
+      target.classList.add(buttonType);
+    }
     if (size) target.classList.add(size); /* button-l, button-xl */
     const customClasses = target.href && [...target.href.matchAll(/#_button-([a-zA-Z-]+)/g)];
     if (customClasses) {
@@ -265,16 +268,20 @@ export const decorateBlockHrs = (el) => {
   if (hasHr) el.classList.add('has-divider');
 };
 
+// Block variants such as heading-length-md or body-length-xl, not text sizes.
+export const isTextVariant = (cls) => /^(heading|body)-[^-]+-/.test(cls);
+
 function applyTextOverrides(el, override, targetEl) {
   const parts = override.split('-');
   const type = isC2 ? parts[0] : parts[1];
   const modifier = isC2 ? parts[1] : parts[0];
+  const isOfType = (cls) => cls.startsWith(type) && !(isC2 && isTextVariant(cls));
   const scopeEl = targetEl !== false ? targetEl : el;
   const els = [...scopeEl.querySelectorAll('[class]')]
-    .filter((elOfType) => [...elOfType.classList].some((cls) => cls.startsWith(type)));
+    .filter((elOfType) => [...elOfType.classList].some(isOfType));
   if (!els.length) return;
   els.forEach((elem) => {
-    const replace = [...elem.classList].find((i) => i.startsWith(type));
+    const replace = [...elem.classList].find(isOfType);
     elem.classList.replace(replace, `${type}-${modifier}`);
   });
 }
@@ -284,7 +291,7 @@ const textOverridesConfig = isC2 ? ['heading-', 'body-', 'button-'] : ['-heading
 export function decorateTextOverrides(el, options = textOverridesConfig, target = false) {
   const overrides = [...el.classList]
     .filter((elClass) => options.some((ovClass) => (
-      isC2 ? elClass.startsWith(ovClass) : elClass.endsWith(ovClass)
+      isC2 ? elClass.startsWith(ovClass) && !isTextVariant(elClass) : elClass.endsWith(ovClass)
     )));
   if (!overrides.length) return;
   overrides.forEach((override) => {
@@ -335,7 +342,7 @@ export function getVideoAttrs(hash, dataset) {
   return `${globalAttrs} controls`;
 }
 
-export function syncPausePlayIcon(video, event) {
+export function syncPausePlayIcon(video) {
   if (!video || video.hasAttribute('data-hoverplay')) return;
   const holder = video.closest('.video-holder');
   if (!holder) return;
@@ -345,18 +352,19 @@ export function syncPausePlayIcon(video, event) {
   if (!playPauseBtn) return;
   const offsetFiller = playPauseBtn.querySelector('.offset-filler');
   if (!offsetFiller) return;
-  if (event?.type === 'playing' && offsetFiller.classList.contains('is-playing')) return;
-  offsetFiller.classList.toggle('is-playing');
-  const isPlaying = offsetFiller.classList.contains('is-playing');
-  const indexOfVideo = (playPauseBtn.getAttribute('video-index') === '1' && videoCounter === 1) ? '' : playPauseBtn.getAttribute('video-index');
-  const changedLabel = `${isPlaying ? videoLabels?.pauseMotion : videoLabels?.playMotion}`;
-  const oldLabel = `${!isPlaying ? videoLabels?.pauseMotion : videoLabels?.playMotion}`;
-  const ariaLabel = `${changedLabel} ${indexOfVideo}`.trim();
-  playPauseBtn.setAttribute('title', `${ariaLabel}`);
-  playPauseBtn.setAttribute('aria-label', ariaLabel);
+  const isPlaying = !video.paused && !video.ended;
+  offsetFiller.classList.toggle('is-playing', isPlaying);
+  const changedLabel = isPlaying ? videoLabels.pauseMotion : videoLabels.playMotion;
+  const oldLabel = isPlaying ? videoLabels.playMotion : videoLabels.pauseMotion;
+  playPauseBtn.setAttribute('title', changedLabel);
+  playPauseBtn.setAttribute('aria-label', changedLabel);
   playPauseBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+  playPauseBtn.querySelector('.pause-icon')?.setAttribute('alt', videoLabels.pauseMotion);
+  playPauseBtn.querySelector('.play-icon')?.setAttribute('alt', videoLabels.playMotion);
   const daaLL = playPauseBtn.getAttribute('daa-ll');
-  if (daaLL) playPauseBtn.setAttribute('daa-ll', daaLL.replace(oldLabel, changedLabel));
+  if (daaLL === oldLabel || daaLL?.startsWith(`${oldLabel}-`)) {
+    playPauseBtn.setAttribute('daa-ll', changedLabel + daaLL.slice(oldLabel.length));
+  }
 }
 
 export function addAccessibilityControl(videoString, videoAttrs, indexOfVideo, tabIndex = 0) {
@@ -369,7 +377,7 @@ export function addAccessibilityControl(videoString, videoAttrs, indexOfVideo, t
   }
 
   const fedRoot = getFederatedContentRoot();
-  const labels = `title='${videoLabels.pauseMotion}' aria-label='${videoLabels.pauseMotion}' tabindex=${tabIndex} aria-pressed=true video-index=${indexOfVideo}`;
+  const labels = `title='${videoLabels.playMotion}' aria-label='${videoLabels.playMotion}' tabindex=${tabIndex} aria-pressed=false video-index=${indexOfVideo}`;
   const icons = `
     <div class='offset-filler'>
       <img class='accessibility-control pause-icon' alt='${videoLabels.pauseIcon}' src='${fedRoot}/federal/assets/svgs/accessibility-pause.svg'/>
@@ -432,10 +440,15 @@ export function applyAccessibilityEvents(videoEl) {
     pausePlayWrapper.addEventListener('click', handlePause);
     pausePlayWrapper.addEventListener('keydown', handlePause);
   }
+  ['play', 'playing', 'pause', 'ended'].forEach((type) => {
+    videoEl.addEventListener(type, () => syncPausePlayIcon(videoEl));
+  });
+  syncPausePlayIcon(videoEl);
   if (videoEl.hasAttribute('autoplay')) {
-    videoEl.addEventListener('playing', (event) => syncPausePlayIcon(videoEl, event));
-    videoEl.addEventListener('ended', () => syncPausePlayIcon(videoEl));
-    if (isReducedMotion) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // Removing autoplay also stops accordion autoplay; preload keeps the buffering autoplay gave.
+      videoEl.removeAttribute('autoplay');
+      videoEl.preload = 'auto';
       videoEl.pause();
       return;
     }
@@ -479,11 +492,11 @@ function getVideoIntersectionObserver() {
           && video.readyState > video.HAVE_CURRENT_DATA;
 
         if (intersectionRatio <= 0.8) {
-          if (isPlaying && (!playedOnce && !isUserPaused)) syncPausePlayIcon(video);
           video.pause();
+          syncPausePlayIcon(video);
         } else if (!isUserPaused && (isHaveLoopAttr || !playedOnce) && !isPlaying) {
           video.play();
-          syncPausePlayIcon(video, { type: 'playing' });
+          syncPausePlayIcon(video);
         }
       });
     }, { threshold: [0.8] });
@@ -566,50 +579,18 @@ export function isVideoAccessible(anchorTag) {
   return !anchorTag?.hash.includes(HIDE_CONTROLS);
 }
 
-function updateFirstVideo() {
-  if (firstVideo != null && firstVideo?.controls === false && videoCounter > 1) {
-    let videoHolder = document.querySelector('[video-index="1"]') || firstVideo.closest('.video-holder');
-    if (!videoHolder) return;
-    if (!videoHolder.classList.contains('pause-play-wrapper') && !videoHolder.classList.contains('play-pause-button')) {
-      videoHolder = videoHolder.querySelector('.pause-play-wrapper, .play-pause-button');
-    }
-    if (!videoHolder) return;
-    const firstVideoLabel = videoHolder.getAttribute('aria-label');
-    videoHolder.setAttribute('aria-label', `${firstVideoLabel} 1`);
-    firstVideo = null;
-  }
-}
-
-function updateAriaLabel(videoEl, videoAttrs) {
-  if (!videoEl.getAttributeNames().includes('data-hoverplay')) {
-    const pausePlayWrapper = videoEl.parentElement.querySelector('.pause-play-wrapper, .play-pause-button')
-      || videoEl.closest('.pause-play-wrapper, .play-pause-button')
-      || (videoEl.id && document.querySelector(`[aria-controls="${videoEl.id}"]`));
-    if (!pausePlayWrapper) return;
-    const pauseIcon = pausePlayWrapper.querySelector('.pause-icon');
-    const playIcon = pausePlayWrapper.querySelector('.play-icon');
-    const indexOfVideo = pausePlayWrapper.getAttribute('video-index');
-    let ariaLabel = `${videoAttrs.includes('autoplay') ? videoLabels.pauseMotion : videoLabels.playMotion}`;
-    ariaLabel = ariaLabel.concat(` ${indexOfVideo === '1' && videoCounter === 1 ? '' : indexOfVideo}`);
-    pausePlayWrapper.setAttribute('aria-label', ariaLabel);
-    pauseIcon.setAttribute('alt', videoLabels.pauseMotion);
-    playIcon.setAttribute('alt', videoLabels.playMotion);
-    updateFirstVideo();
-  }
-}
-
-export function decoratePausePlayWrapper(videoEl, videoAttrs) {
+export function decoratePausePlayWrapper(videoEl) {
   if (!videoLabels.hasFetched) {
     import('../features/placeholders.js').then(({ replaceKeyArray }) => {
       replaceKeyArray(['pause-motion', 'play-motion', 'pause-icon', 'play-icon'], getFedsPlaceholderConfig())
         .then(([pauseMotion, playMotion, pauseIcon, playIcon]) => {
           videoLabels = { playMotion, pauseMotion, pauseIcon, playIcon };
           videoLabels.hasFetched = true;
-          updateAriaLabel(videoEl, videoAttrs);
+          syncPausePlayIcon(videoEl);
         });
     });
   } else {
-    updateAriaLabel(videoEl, videoAttrs);
+    syncPausePlayIcon(videoEl);
   }
 }
 
@@ -638,9 +619,6 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
   }
   anchorTag.insertAdjacentHTML('afterend', video);
   const videoEl = parentElement.querySelector('video');
-  if (indexOfVideo === 1) {
-    firstVideo = videoEl;
-  }
 
   createIntersectionObserver({
     el: videoEl,
@@ -667,7 +645,7 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
   if (accessibilityEnabled) {
     applyAccessibilityEvents(videoEl);
     if (!videoEl.controls) {
-      decoratePausePlayWrapper(videoEl, attrs);
+      decoratePausePlayWrapper(videoEl);
     }
   }
   applyHoverPlay(videoEl);
@@ -692,8 +670,6 @@ export function decorateBlockKit(el, kits = {}) {
 }
 
 /* Per-viewport content decoration */
-const VIEWPORT_KEYWORDS = ['mobile', 'tablet', 'desktop'];
-const VIEWPORT_SUFFIX = '-viewport';
 
 const VIEWPORT_QUERIES = {
   'mobile-tablet-desktop': {
@@ -714,11 +690,6 @@ const VIEWPORT_QUERIES = {
   desktop: { desktop: 'all' },
 };
 
-function isEmptyCell(el) {
-  if (!el) return true;
-  return !el.children.length && !el.textContent?.trim();
-}
-
 export function cloneWithPreviewMetadata(source) {
   const clone = source.cloneNode(true);
   if (getConfig()?.mep?.preview && source.nodeType === Node.ELEMENT_NODE) {
@@ -727,25 +698,11 @@ export function cloneWithPreviewMetadata(source) {
   return clone;
 }
 
-function cloneChildren(source) {
-  return [...source.childNodes].map(cloneWithPreviewMetadata);
-}
-
 function parseVariants(text) {
   const match = text.match(/\(([^)]+)\)/);
   return match
     ? match[1].split(',').map((cls) => cls.trim()).filter(Boolean)
     : [];
-}
-
-function getDelimiterKeyword(row) {
-  if (row.children.length !== 1) return null;
-  const text = row.children[0].textContent.trim().toLowerCase();
-  // TODO: remove bare-keyword fallback post-rollout (replace with the line below)
-  // return VIEWPORT_KEYWORDS.find((kw) => text.startsWith(kw + VIEWPORT_SUFFIX)) ?? null;
-  return VIEWPORT_KEYWORDS.find((kw) => (
-    text.startsWith(kw + VIEWPORT_SUFFIX) || text === kw || text.startsWith(`${kw} `) || text.startsWith(`${kw}(`)
-  )) ?? null;
 }
 
 function warnDuplicateH1s(viewportData) {
@@ -761,51 +718,14 @@ function warnDuplicateH1s(viewportData) {
   }
 }
 
-function inheritRowCells(row, prevRow) {
-  if (!row || !prevRow) return;
-  [...row.children].forEach((col, i) => {
-    const prevCol = prevRow.children[i];
-    if (isEmptyCell(col) && prevCol && !isEmptyCell(prevCol)) {
-      col.replaceChildren(...cloneChildren(prevCol));
-    }
-  });
-}
-
-function resolveInheritance(rows, previousContent) {
-  if (!previousContent) return;
-
-  const [contentRow, ...extraRows] = rows;
-  const [prevContentRow, ...prevExtraRows] = previousContent.children;
-
-  inheritRowCells(contentRow, prevContentRow);
-  extraRows.forEach((row, i) => inheritRowCells(row, prevExtraRows[i]));
-}
-
 function parseViewportContent(el) {
   const children = [...el.children];
   const content = {};
   const delimiterEls = [];
 
   VIEWPORT_KEYWORDS.forEach((keyword, kwIndex) => {
-    const delimiterIdx = children.findIndex((child) => getDelimiterKeyword(child) === keyword);
+    const { viewportRows: rows, delimiterIdx } = getViewportContent(children, keyword, kwIndex);
     if (delimiterIdx < 0) return;
-
-    // Find the next delimiter (if any) to bound this section
-    const nextIdx = children.findIndex((child, i) => {
-      if (i <= delimiterIdx) return false;
-      const nextKw = getDelimiterKeyword(child);
-      return nextKw && VIEWPORT_KEYWORDS.indexOf(nextKw) > kwIndex;
-    });
-
-    const rows = children.slice(
-      delimiterIdx + 1,
-      nextIdx < 0 ? children.length : nextIdx,
-    );
-
-    // Inherit from the nearest defined lower viewport
-    const prevKey = VIEWPORT_KEYWORDS.slice(0, kwIndex).reverse()
-      .find((k) => content[k]);
-    resolveInheritance(rows, content[prevKey]?.container);
 
     const container = createTag('div');
     container.append(...rows);

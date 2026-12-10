@@ -221,7 +221,7 @@
 }
 
 .mktoHidden:has(.mktoRequired) {
-    display: block !important;
+  display: block !important;
 }
 
 .marketo .mktoForm .mktoField {
@@ -271,12 +271,78 @@
   white-space: nowrap;
 }
 
+.marketo .mktoForm input[type="date"] {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 40px;
+  padding-inline-end: 12px;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .marketo .mktoForm input[type="date"] {
+    appearance: none;
+  }
+}
+
+.marketo .mktoForm .mktoDateFieldWrap {
+  position: relative;
+}
+
+.marketo .mktoForm .mktoDateFieldWrap::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 13px;
+  top: calc(100% - 20px);
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  background: var(--color-white) url("./calendar.svg") center / 20px no-repeat;
+  pointer-events: none;
+}
+
+.marketo .mktoForm .mktoDatePlaceholder {
+  display: none;
+  position: absolute;
+  inset-inline-start: var(--spacing-xs);
+  top: calc(100% - 20px);
+  transform: translateY(-50%);
+  color: var(--marketo-form-text);
+  font-family: var(--body-font-family);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: normal;
+  line-height: normal;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@media screen and (max-width: 1199px) {
+  .marketo .mktoForm .mktoDateFieldEmpty .mktoDatePlaceholder {
+    display: block;
+  }
+
+  .marketo .mktoForm .mktoDateFieldEmpty input[type="date"] {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
 [dir="rtl"] .marketo .mktoForm select {
   background-position: 3% 50%;
 }
 
 [dir="rtl"] .marketo .mktoForm input[type="tel"] {
   direction: inherit;
+}
+
+[dir="rtl"] .marketo .mktoForm input[type="date"]::-webkit-calendar-picker-indicator {
+  order: -1;
+  margin-left: 0;
+  margin-right: 8px;
+}
+
+[dir="rtl"] .marketo .mktoForm input[type="date"]::-webkit-datetime-edit {
+  text-align: right;
 }
 
 .marketo .mktoForm .mktoCheckboxList input,
@@ -453,6 +519,14 @@
   background-repeat: no-repeat;
   background-position: 86% 50%, 97% 50%;
   background-size: 19.5px, 1em 1em;
+}
+
+.marketo .mktoForm.show-warnings input[type="date"].mktoField.mktoInvalid:not(:focus) {
+  background-position: right 43px center;
+}
+
+[dir="rtl"] .marketo .mktoForm.show-warnings input[type="date"].mktoField.mktoInvalid:not(:focus) {
+  background-position: left 43px center;
 }
 
 [dir="rtl"] .marketo .mktoForm.show-warnings select.mktoField.mktoInvalid:not(:focus){

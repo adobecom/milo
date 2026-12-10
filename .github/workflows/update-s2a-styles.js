@@ -20,11 +20,11 @@ const DEPS_DIR = './libs/c2/styles/deps';
 // flat list of `.tgz` files; the package name has no consistent naming pattern,
 // so it is pinned here and bumped manually when a new release ships.
 const DEPS_RELEASE_BASE_URL = 'https://github.com/adobecom/consonant/raw/main/releases';
-const DEPS_PACKAGE = 'adobecom-s2a-tokens-0.0.21.tgz';
-const DEPS_PACKAGE_SHA256 = '105edbd0dceaf702af5987255e231a701bc678190d9b5fda475d54fba46b408d';
+const DEPS_PACKAGE = 'adobecom-s2a-tokens-0.0.24.tgz';
+const DEPS_PACKAGE_SHA256 = 'a111bfa5b5ee588c63070e0cc6c47a497d58714d0c881b560b193347c95ad68f';
 // Path inside the extracted package that holds the CSS sources we want to
 // mirror into DEPS_DIR.
-const DEPS_PACKAGE_CSS_SUBPATH = path.join('css', 'dev');
+const DEPS_PACKAGE_CSS_SUBPATH = path.join('css', 'core');
 
 // Tolerance (in px) when matching a deps @media breakpoint to a target @media
 // breakpoint. Covers off-by-one mismatches like deps `1441px` vs target `1440px`.
@@ -49,6 +49,11 @@ const EXCLUDED_VAR_PATTERNS = [
   /* Deprecated */
   '--s2a-spacing-124',
   '--s2a-viewport-vertical-padding-*',
+  /* No block-specific tokens in global scope */
+  '--s2a-color-promo-cta-button-*',
+  '--s2a-hover-list-*',
+  '--s2a-side-by-side-*',
+  '--s2a-tab-side-padding',
 ];
 
 // S2A Build Logic
