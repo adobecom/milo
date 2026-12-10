@@ -1666,11 +1666,11 @@ span.hang-opening-quote {
 
     will-change: transform;
     position: sticky;
-    top: 0;
+    top: var(--parallax-sticky-top, 0);
     z-index: 0;
     animation-name: parallax-move-up-fast;
     animation-timeline: scroll(root block);
-    animation-range: var(--feds-promo-bar-height, 0px) calc(var(--feds-promo-bar-height, 0px) + 80vh);
+    animation-range: var(--parallax-scroll-start, var(--feds-promo-bar-height, 0px)) var(--parallax-scroll-end, calc(var(--feds-promo-bar-height, 0px) + 80vh));
     animation-timing-function: ease-out;
 
     /* Shorter viewports in the common laptop width band need more travel */
@@ -1697,7 +1697,7 @@ span.hang-opening-quote {
       pointer-events: none;
       animation: parallax-fade-to-dark linear both;
       animation-timeline: scroll(root block);
-      animation-range: var(--feds-promo-bar-height, 0px) calc(var(--feds-promo-bar-height, 0px) + 80vh);
+      animation-range: var(--parallax-scroll-start, var(--feds-promo-bar-height, 0px)) var(--parallax-scroll-end, calc(var(--feds-promo-bar-height, 0px) + 80vh));
       z-index: 2;
     }
   }
