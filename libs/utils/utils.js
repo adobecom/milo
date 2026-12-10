@@ -763,6 +763,12 @@ export function createTag(tag, attributes, html, options = {}) {
   return el;
 }
 
+export function createTextSafeTag(tag, attributes, children) {
+  const el = createTag(tag, attributes);
+  if (children != null) el.append(...[children].flat());
+  return el;
+}
+
 function getExtension(path) {
   const pageName = path.split('/').pop();
   return pageName.includes('.') ? pageName.split('.').pop() : '';
