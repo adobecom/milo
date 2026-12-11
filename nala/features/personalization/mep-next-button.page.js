@@ -44,7 +44,7 @@ export default class MepButton {
     this.pageSummaryCard = page.locator('.mep-card[data-card-key="Page"]');
 
     // footer / load manifest
-    this.previewButton = page.locator('#mep-drawer .mep-footer a.con-button');
+    this.previewButton = page.locator('#mep-drawer .mep-footer').getByRole('link', { name: 'Preview', exact: true });
     this.loadManifestCard = page.locator('.mep-card[data-card-key="Load Manifest"]');
     this.loadManifestExpandIcon = this.loadManifestCard.locator('h1 svg');
     this.loadManifestInput = page.locator('.mep-load-manifest');
