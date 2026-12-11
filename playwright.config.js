@@ -125,7 +125,7 @@ const config = {
      * Workers are limited to 2 to reduce request pressure on EDS / AEM.live.
      * MAS test files should import test/expect from nala/libs/nala-test.js, which paces EDS
      * subresource requests to floor(180 / 6) rps per worker (3 projects x workers:2).
-     * Keep MAS_CONCURRENT_WORKERS in eds-throttle.js in sync if these worker counts change.
+     * Keep DEFAULT_CONCURRENT_WORKERS in eds-throttle.js in sync if these worker counts change.
      */
     {
       name: 'mas-chromium',

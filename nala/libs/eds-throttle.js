@@ -17,8 +17,8 @@
 
 /** Combined RPS budget with headroom under the 200 rps/hostname tenant limit. */
 const EDS_SAFE_TOTAL_RPS = 180;
-/** mas-chromium + mas-firefox + mas-webkit, each workers:2, run together in the MAS CI job. */
-const MAS_CONCURRENT_WORKERS = 6;
+/** Default concurrent workers: the MAS CI job (mas-chromium + mas-firefox + mas-webkit, workers:2 each). Set NALA_WORKER_COUNT for other jobs. */
+const DEFAULT_CONCURRENT_WORKERS = 6;
 
 export function resolveEdsMaxRps() {
   if (process.env.NALA_EDS_THROTTLE_DISABLED === '1') return 0;
@@ -27,8 +27,8 @@ export function resolveEdsMaxRps() {
     if (Number.isFinite(v) && v > 0) return v;
     console.warn(`[NALA] NALA_EDS_MAX_RPS="${process.env.NALA_EDS_MAX_RPS}" is not a positive integer — ignoring, falling back to worker-derived default.\n`);
   }
-  const workers = Number.parseInt(process.env.NALA_WORKER_COUNT ?? `${MAS_CONCURRENT_WORKERS}`, 10);
-  const n = Number.isFinite(workers) && workers > 0 ? workers : MAS_CONCURRENT_WORKERS;
+  const workers = Number.parseInt(process.env.NALA_WORKER_COUNT ?? `${DEFAULT_CONCURRENT_WORKERS}`, 10);
+  const n = Number.isFinite(workers) && workers > 0 ? workers : DEFAULT_CONCURRENT_WORKERS;
   return Math.floor(EDS_SAFE_TOTAL_RPS / n);
 }
 
@@ -75,7 +75,7 @@ export function throttleEdsGap(maxRps) {
 export function logEdsThrottleOnce(edsMaxRps) {
   if (edsMaxRps <= 0 || globalThis.edsThrottleLogged) return;
   globalThis.edsThrottleLogged = true;
-  const workers = Number(process.env.NALA_WORKER_COUNT) || MAS_CONCURRENT_WORKERS;
+  const workers = Number(process.env.NALA_WORKER_COUNT) || DEFAULT_CONCURRENT_WORKERS;
   console.info(
     `[NALA] EDS throttle active: ~${edsMaxRps} rps/worker × ${workers} workers = `
     + `~${edsMaxRps * workers} rps combined (budget ${EDS_SAFE_TOTAL_RPS}). `
