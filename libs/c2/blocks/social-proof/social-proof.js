@@ -1,20 +1,48 @@
-import { decorateBlockText, decorateViewportContent, hangOpeningQuote } from '../../../utils/decorate.js';
-import { createTag } from '../../../utils/utils.js';
+import {
+  decorateBlockText,
+  decorateButtons,
+  decorateViewportContent,
+  hangOpeningQuote,
+} from '../../../utils/decorate.js';
+import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const HEADING = '3';
 const BODY = 'lg';
+const BUTTON = 'md';
 
-function createContent(foreground) {
+function isSvgUrl(url) { return /\.svg(\?.*)?$/i.test(url || ''); }
+
+/* decorateButtons flags the element after a CTA as supplemental text,
+ * which here would restyle the attribution, so undo that. */
+function extractActions(el) {
+  const actions = [...el.querySelectorAll('.action-area')];
+  actions.forEach((action) => {
+    action.nextElementSibling?.classList.remove('supplemental-text', 'body-xl');
+    action.remove();
+  });
+  return actions;
+}
+
+function groupQuoteAndActions(quote, actions) {
+  if (!actions.length) return quote;
+  const group = createTag('div', { class: 'quote-action' });
+  quote.replaceWith(group);
+  group.append(quote, ...actions);
+  return group;
+}
+
+function createContent(foreground, actions) {
   const heading = foreground?.querySelector('h1, h2, h3, h4, h5, h6');
   if (!heading) return;
+  const quote = groupQuoteAndActions(heading, actions);
   const content = createTag('div', { class: 'content' });
   [...foreground.children].forEach((child) => {
-    if (child !== heading) content.appendChild(child);
+    if (child !== quote) content.appendChild(child);
   });
   foreground.appendChild(content);
 }
 
-function decorateBlockQuote(blockQuote) {
+function decorateBlockQuote(blockQuote, actions) {
   const figure = createTag('figure');
   figure.append(blockQuote);
   const [quote, ...captions] = [...blockQuote.children];
@@ -27,13 +55,23 @@ function decorateBlockQuote(blockQuote) {
       return createTag('span', {}, text);
     }),
   ]);
+  groupQuoteAndActions(blockQuote, actions);
   figure.appendChild(caption);
   return figure;
+}
+
+function decorateLogo(logoRow, mediaCell) {
+  const logoPic = logoRow?.querySelector('picture');
+  if (!logoPic) return;
+  mediaCell.append(createTag('div', { class: 'logo' }, logoPic));
+  const img = logoPic.querySelector('img');
+  if (img && isSvgUrl(img.src)) img.src = getFederatedUrl(img.src);
 }
 
 function decorate(block) {
   const firstRow = block.children[0];
   const secondRow = block.children[1];
+  const logoRow = block.children[2];
   if (!firstRow) return;
 
   const [foreground, bgCell] = firstRow.children;
@@ -43,20 +81,27 @@ function decorate(block) {
   bgCell?.remove();
 
   const mediaCell = secondRow?.children[0];
-  mediaCell.classList.add('media');
-  firstRow.appendChild(mediaCell);
+  if (mediaCell) {
+    mediaCell.classList.add('media');
+    decorateLogo(logoRow, mediaCell);
+    firstRow.appendChild(mediaCell);
+  }
   secondRow?.remove();
+  logoRow?.remove();
 
   foreground?.classList.add('foreground');
   const blockQuote = foreground.querySelector('blockquote');
   if (blockQuote) {
-    const qoute = decorateBlockQuote(blockQuote);
-    foreground.append(qoute);
+    [...foreground.children]
+      .filter((child) => !child.contains(blockQuote))
+      .forEach((child) => decorateButtons(child, `button-${BUTTON}`));
+    const quote = decorateBlockQuote(blockQuote, extractActions(foreground));
+    foreground.append(quote);
     return;
   }
-  decorateBlockText(foreground, { heading: HEADING, body: BODY });
+  decorateBlockText(foreground, { heading: HEADING, body: BODY, button: BUTTON });
   hangOpeningQuote(foreground?.querySelector('h1, h2, h3, h4, h5, h6'));
-  createContent(foreground);
+  createContent(foreground, extractActions(foreground));
 }
 
 export default function init(el) {

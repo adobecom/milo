@@ -89,4 +89,78 @@ describe('Social Proof', () => {
     expect(block.querySelector('.foreground')).to.be.null;
     expect(block.querySelector('.media')).to.be.null;
   });
+
+  it('groups the CTA with the quote and keeps the attribution unstyled', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/cta-logo.html' });
+    const block = document.querySelector('.social-proof');
+    init(block);
+
+    const group = block.querySelector('.foreground > .quote-action');
+    expect(group).to.exist;
+    expect(group.children[0].tagName).to.equal('H3');
+    const cta = group.querySelector('.action-area .con-button.outline.button-md');
+    expect(cta).to.exist;
+
+    const content = block.querySelector('.foreground > .content');
+    expect(content.querySelector('.con-button')).to.be.null;
+    expect(content.querySelectorAll('p').length).to.equal(2);
+    expect(block.querySelector('.supplemental-text')).to.be.null;
+  });
+
+  it('moves the logo row picture into an overlay on the media', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/cta-logo.html' });
+    const block = document.querySelector('.social-proof');
+    init(block);
+
+    const media = block.querySelector('.media');
+    const logo = media.querySelector(':scope > .logo');
+    expect(logo.querySelector('img').alt).to.equal('Acme');
+    expect(media.querySelector(':scope > picture img').alt).to.equal('customer story');
+    expect(block.children.length).to.equal(1);
+  });
+
+  it('resolves a federal SVG logo against the federated content root', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/federal-logo.html' });
+    const block = document.querySelector('.social-proof');
+    init(block);
+
+    expect(block.querySelector('.logo img').getAttribute('src'))
+      .to.equal('https://main--federal--adobecom.aem.page/federal/assets/svgs/illustrator.svg');
+  });
+
+  it('does not create a logo without a logo row', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+    const block = document.querySelector('.social-proof');
+    init(block);
+
+    expect(block.querySelector('.logo')).to.be.null;
+  });
+
+  it('places a CTA authored after a blockquote between the quote and the caption', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/quote-cta.html' });
+    const block = document.querySelector('.social-proof');
+    init(block);
+
+    const foreground = block.querySelector('.foreground');
+    expect(foreground.children.length).to.equal(1);
+    const figure = foreground.querySelector(':scope > figure');
+    const [group, caption] = figure.children;
+    expect(group.classList.contains('quote-action')).to.be.true;
+    expect(group.querySelector(':scope > blockquote')).to.exist;
+    expect(group.querySelector(':scope > .action-area .con-button.outline')).to.exist;
+    expect(caption.tagName).to.equal('FIGCAPTION');
+    expect(caption.querySelectorAll('span').length).to.equal(2);
+  });
+
+  it('does not turn emphasized links inside the blockquote into CTAs', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/quote-cta.html' });
+    const block = document.querySelector('.social-proof');
+    const name = block.querySelector('blockquote p:nth-child(2)');
+    name.innerHTML = '<strong><a href="https://www.adobe.com/">Jane Doe</a></strong>';
+    init(block);
+
+    expect(block.querySelectorAll('.con-button').length).to.equal(1);
+    const spans = block.querySelectorAll('figcaption span');
+    expect([...spans].map((s) => s.textContent)).to.deep.equal(['Jane Doe', 'CEO, Acme']);
+  });
 });
