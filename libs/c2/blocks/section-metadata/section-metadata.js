@@ -219,6 +219,44 @@ function handleBentoStack(section) {
     .catch((e) => window.lana?.log(`bento-stack init failed: ${e}`, { tags: 'bento-stack', severity: 'info' }));
 }
 
+const SHOW_MORE_SKIP = '.section-metadata, .section-background, .background-controls, .show-more';
+
+/**
+ * `show-more | <count>` (+ optional `show-more-label | <text>`): shows the first <count> blocks of
+ * the section (e.g. the cards of a grid) and a button that reveals the rest. Blocks added later,
+ * such as the cards of inline fragments, are hidden too until the button is used.
+ */
+export function handleShowMore(metadata, section) {
+  const count = parseInt(metadata['show-more']?.text?.[0], 10);
+  if (!section || !Number.isInteger(count) || count < 1) return;
+  const label = metadata['show-more-label']?.content?.[0]?.textContent.trim() || 'Show more';
+  const items = () => [...section.children].filter((el) => !el.matches(SHOW_MORE_SKIP));
+  const button = createTag('button', { type: 'button', class: 'con-button outline button-l' }, label);
+  const wrap = createTag('div', { class: 'show-more' }, button);
+  section.append(wrap);
+
+  const update = () => {
+    const all = items();
+    all.forEach((el, i) => el.classList.toggle('show-more-hidden', i >= count));
+    wrap.hidden = all.length <= count;
+  };
+  const observer = new MutationObserver(update);
+  observer.observe(section, { childList: true });
+  update();
+
+  button.addEventListener('click', () => {
+    observer.disconnect();
+    const revealed = items().filter((el) => el.classList.contains('show-more-hidden'));
+    revealed.forEach((el) => el.classList.remove('show-more-hidden'));
+    wrap.remove();
+    const first = revealed[0];
+    if (!first) return;
+    const target = first.querySelector('a[href], button') || first;
+    if (target === first) target.setAttribute('tabindex', '-1');
+    target.focus();
+  });
+}
+
 export const getMetadata = (el) => [...el.childNodes].reduce((rdx, row) => {
   if (row.children) {
     const key = row.children[0].textContent.trim().toLowerCase();
@@ -241,6 +279,7 @@ export default async function init(el) {
   if (metadata.anchor) handleAnchor(metadata.anchor.text[0], section);
   if (metadata.layout) handleStyle(metadata.layout.text, section);
   if (metadata.images) handleImages(metadata.images?.text[0], section);
+  if (metadata['show-more']) handleShowMore(metadata, section);
   handleStickyFocus(section);
   if (section?.matches('.bento.stack-mobile')) handleBentoStack(section);
 }

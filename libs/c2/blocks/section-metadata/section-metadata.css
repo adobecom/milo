@@ -744,3 +744,115 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     }
   }
 }
+
+/*
+ * Section style `photo-quote`: a quote banner over a `background` photo (one rich-content with
+ * the quote as heading and the attribution), sized per breakpoint, with a hanging opening quote.
+ */
+.section.photo-quote {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  min-height: 1003px;
+}
+
+@media (width < 768px) {
+  .section.photo-quote {
+    padding-top: 132px;
+  }
+}
+
+/* stylelint-disable-next-line no-descending-specificity -- section background, not card media */
+.section.photo-quote .section-background img {
+  object-position: top center;
+}
+
+/* stylelint-disable-next-line no-descending-specificity -- different elements (quote banner vs card-hover cards) */
+.section.photo-quote .rich-content .content :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  max-width: 500px;
+  font-size: 40px;
+  line-height: 0.94;
+  letter-spacing: -0.02em;
+}
+
+.section.photo-quote .rich-content .content :is(h1, h2, h3, h4, h5, h6) .opening-quote {
+  position: absolute;
+  transform: translateX(-100%);
+}
+
+@media (min-width: 768px) {
+  .section.photo-quote {
+    justify-content: center;
+    min-height: 771px;
+  }
+
+  .section.photo-quote .section-background img {
+    object-position: center;
+  }
+
+  .section.photo-quote .rich-content .content :is(h1, h2, h3, h4, h5, h6) {
+    max-width: 295px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .section.photo-quote {
+    min-height: 692px;
+  }
+
+  .section.photo-quote .rich-content .content :is(h1, h2, h3, h4, h5, h6) {
+    max-width: 555px;
+    font-size: 48px;
+  }
+}
+
+@media (min-width: 1920px) {
+  .section.photo-quote {
+    min-height: 770px;
+  }
+}
+
+
+/*
+ * Section style `speaker-bio`: a speaker bio shown in a modal (photo as default content, then a
+ * rich-content with the name, title and bio paragraphs, then an optional rich-content with the
+ * sessions list). Vertical spacing between the type blocks follows the Summit speaker-modal
+ * design: 24px photo to name, 8px name to title (the rich-content gap), 16px between the title
+ * and bio paragraphs, 32px from the bio to the sessions heading, 16px heading to list.
+ */
+.section.speaker-bio {
+  > .rich-content {
+    margin-block-start: var(--s2a-spacing-24, 24px);
+  }
+
+  > .rich-content + .rich-content {
+    margin-block-start: var(--s2a-spacing-32, 32px);
+  }
+
+  > .rich-content .content > p + p,
+  > .rich-content .content > h3 + ul {
+    margin-block-start: var(--s2a-spacing-8, 8px);
+  }
+}
+
+/*
+ * Section option `show-more` (section-metadata.js handleShowMore): blocks after the first N are
+ * hidden until the "show more" button is used. The button sits on its own row, centred, also in
+ * -up grids.
+ */
+.section > .show-more-hidden {
+  display: none;
+}
+
+.section > .show-more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding-block-start: var(--s2a-spacing-32, 32px);
+}
+
+.section > .show-more[hidden] {
+  display: none;
+}
