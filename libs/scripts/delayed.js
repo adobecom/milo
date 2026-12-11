@@ -133,28 +133,41 @@ export const shouldAutoHighlight = ({ isLocal, isPreview, params }) => {
   return !hasDaPreviewParam(params) && ((isPreview && mode !== 'off') || (isLocal && mode === 'on'));
 };
 
-export const loadPreflightResults = async () => {
+export const isPreflightAutoDisabled = (getMetadata, getConfig) => (
+  getMetadata('preflight')?.toLowerCase() === 'off'
+  || String(getConfig().preflight || '').toLowerCase() === 'off'
+);
+
+export const loadPreflightResults = async (getConfig, getMetadata) => {
   if (isDaPreview(window.location)) {
     const { default: showDraftStatus } = await import('../features/preflight/draft-status.js');
     showDraftStatus();
     return;
   }
+  if (isPreflightAutoDisabled(getMetadata, getConfig)) return;
   const { hostname, search } = window.location;
   const isLocal = isLocalHost(hostname);
   const isPreview = hostname.endsWith('.aem.page');
-  const isLive = hostname.endsWith('.aem.live');
-  if (!isLocal && !isPreview && !isLive) return;
+  if (!isLocal && !isPreview) return;
   const params = new URLSearchParams(search);
 
   const run = async () => {
+    const tasks = [];
     if (shouldAutoHighlight({ isLocal, isPreview, params })) {
-      const { default: autoHighlightUnpublished } = await import('../blocks/preflight/checks/diff/autoHighlight.js');
-      await autoHighlightUnpublished(params.get('autoHighlight') === 'on');
+      tasks.push(
+        import('../blocks/preflight/checks/diff/autoHighlight.js')
+          .then(({ default: autoHighlightUnpublished }) => (
+            autoHighlightUnpublished(params.get('autoHighlight') === 'on')
+          )),
+      );
     }
-    if (!isLocal) {
-      const { default: showPreflightNotification } = await import('../utils/preflight-notification.js');
-      await showPreflightNotification();
+    if (isPreview) {
+      tasks.push(
+        import('../utils/preflight-notification.js')
+          .then(({ default: showPreflightNotification }) => showPreflightNotification()),
+      );
     }
+    await Promise.allSettled(tasks);
   };
 
   const sk = document.querySelector('aem-sidekick, helix-sidekick');
@@ -189,7 +202,7 @@ const loadDelayed = ([
     } else {
       resolve(null);
     }
-    loadPreflightResults();
+    loadPreflightResults(getConfig, getMetadata);
     import('../utils/samplerum.js').then(({ sampleRUM }) => {
       sampleRUM();
       addRUMCampaignTrackingParameters({ sampleRUM });

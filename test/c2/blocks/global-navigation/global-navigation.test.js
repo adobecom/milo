@@ -357,7 +357,7 @@ describe('c2 global-navigation getFederalDomain fedsbranch validation', () => {
 
   it('ignores fedsbranch entirely on prod', () => {
     setFedsbranch('my-branch');
-    expect(getFederalDomain({ clientEnv: 'prod' })).to.equal('https://www.adobe.com/federal');
+    expect(getFederalDomain({ clientEnv: 'prod' })).to.equal(DEFAULT);
   });
 
   // Locks the regex against every delimiter the exploit could use to escape the
@@ -369,6 +369,70 @@ describe('c2 global-navigation getFederalDomain fedsbranch validation', () => {
         expect(getFederalDomain({})).to.equal(DEFAULT);
       });
     });
+});
+
+describe('c2 global-navigation Federal origins', () => {
+  async function resolveForConfig(config) {
+    // Each consumer needs a fresh realm for C1's cached Federal root.
+    const frame = document.createElement('iframe');
+    const loaded = new Promise((resolve) => {
+      frame.addEventListener('load', resolve, { once: true });
+    });
+    frame.srcdoc = `<script type="module">
+      import { setConfig, getConfig } from '${window.location.origin}/libs/utils/utils.js';
+      window.resolveFederalDomain = async (config) => {
+        setConfig(config);
+        window.lana = { log() {} };
+        const { getFederalDomain } = await import('${window.location.origin}/libs/c2/blocks/global-navigation/global-navigation.js');
+        return getFederalDomain(getConfig());
+      };
+    </script>`;
+    document.body.append(frame);
+    try {
+      await loaded;
+      const domain = await frame.contentWindow.resolveFederalDomain(config);
+      return domain;
+    } finally {
+      frame.remove();
+    }
+  }
+
+  [
+    ['prod', 'https://www.adobe.com'],
+    ['prod', 'https://business.adobe.com'],
+    ['prod', 'https://milo.adobe.com'],
+    ['stage', 'https://www.stage.adobe.com'],
+    ['stage', 'https://business.stage.adobe.com'],
+  ].forEach(([clientEnv, origin]) => {
+    it(`loads the runtime from the configured ${origin} origin`, async () => {
+      expect(await resolveForConfig({ clientEnv, origin })).to.equal(`${origin}/federal`);
+    });
+  });
+
+  it('uses the consumer allowlist and Federal content prefix', async () => {
+    expect(await resolveForConfig({
+      clientEnv: 'prod',
+      origin: 'https://helpx.adobe.com',
+      allowedOrigins: ['https://helpx.adobe.com'],
+      fedContentPrefix: '/dc-shared',
+    })).to.equal('https://helpx.adobe.com/dc-shared/federal');
+  });
+
+  it('does not use an untrusted consumer origin', async () => {
+    expect(await resolveForConfig({ clientEnv: 'prod', origin: 'https://example.com' }))
+      .to.equal('https://www.adobe.com/federal');
+  });
+
+  [
+    ['https://feature--bacom--adobecom.aem.page', 'page'],
+    ['https://main--bacom--adobecom.aem.live', 'live'],
+    ['http://localhost:6456', 'page'],
+  ].forEach(([origin, extension]) => {
+    it(`keeps Federal preview routing for ${origin}`, async () => {
+      expect(await resolveForConfig({ clientEnv: 'stage', origin }))
+        .to.equal(`https://main--federal--adobecom.aem.${extension}/federal`);
+    });
+  });
 });
 
 // These exercise the real window.location -> URLSearchParams decode path (no stub),
