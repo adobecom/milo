@@ -1,17 +1,24 @@
 /**
  * Pace requests to EDS / Helix preview hosts (~200 rps tenant limit).
  *
+ * AEM.live answers 429 to a single IP that exceeds ~200 rps per hostname and keeps answering
+ * 429 for about a minute, so one unpaced burst fails every test that loads a page in that window.
+ *
  * Throttle state is per Playwright *worker process*. Multiple workers each run their own chain,
- * so effective RPS to the same hostname is multiplied.
- * playwright.config.js sets NALA_WORKER_COUNT so per-worker RPS is derived automatically:
- *   perWorkerRps = floor(180 / workers)  e.g. 7 workers → 25 rps each → 175 rps combined
+ * so effective RPS to the same hostname is multiplied. Per-worker RPS is derived from the
+ * concurrent worker count: perWorkerRps = floor(180 / workers). The count defaults to the
+ * MAS CI job (mas-chromium + mas-firefox + mas-webkit, each workers:2 = 6 → 30 rps each).
+ * Document requests (page.goto navigations) are exempt so they never queue behind the chain.
  * Active on all runs (CI and local). Override env vars:
  *   NALA_EDS_THROTTLE_DISABLED=1   disable entirely
  *   NALA_EDS_MAX_RPS=<n>           force a specific per-worker cap
+ *   NALA_WORKER_COUNT=<n>          concurrent workers sharing the budget (default 6)
  */
 
 /** Combined RPS budget with headroom under the 200 rps/hostname tenant limit. */
 const EDS_SAFE_TOTAL_RPS = 180;
+/** Default concurrent workers: the MAS CI job (mas-chromium + mas-firefox + mas-webkit, workers:2 each). Set NALA_WORKER_COUNT for other jobs. */
+const DEFAULT_CONCURRENT_WORKERS = 6;
 
 export function resolveEdsMaxRps() {
   if (process.env.NALA_EDS_THROTTLE_DISABLED === '1') return 0;
@@ -20,8 +27,8 @@ export function resolveEdsMaxRps() {
     if (Number.isFinite(v) && v > 0) return v;
     console.warn(`[NALA] NALA_EDS_MAX_RPS="${process.env.NALA_EDS_MAX_RPS}" is not a positive integer — ignoring, falling back to worker-derived default.\n`);
   }
-  const workers = Number.parseInt(process.env.NALA_WORKER_COUNT ?? '1', 10);
-  const n = Number.isFinite(workers) && workers > 0 ? workers : 1;
+  const workers = Number.parseInt(process.env.NALA_WORKER_COUNT ?? `${DEFAULT_CONCURRENT_WORKERS}`, 10);
+  const n = Number.isFinite(workers) && workers > 0 ? workers : DEFAULT_CONCURRENT_WORKERS;
   return Math.floor(EDS_SAFE_TOTAL_RPS / n);
 }
 
@@ -67,10 +74,10 @@ export function throttleEdsGap(maxRps) {
 export function logEdsThrottleOnce(edsMaxRps) {
   if (edsMaxRps <= 0 || globalThis.edsThrottleLogged) return;
   globalThis.edsThrottleLogged = true;
-  const workers = process.env.NALA_WORKER_COUNT ?? '?';
+  const workers = Number(process.env.NALA_WORKER_COUNT) || DEFAULT_CONCURRENT_WORKERS;
   console.info(
     `[NALA] EDS throttle active: ~${edsMaxRps} rps/worker × ${workers} workers = `
-    + `~${edsMaxRps * Number(workers || 1)} rps combined (budget ${EDS_SAFE_TOTAL_RPS}). `
+    + `~${edsMaxRps * workers} rps combined (budget ${EDS_SAFE_TOTAL_RPS}). `
     + 'Set NALA_EDS_THROTTLE_DISABLED=1 to disable or NALA_EDS_MAX_RPS to override.\n',
   );
 }
@@ -86,7 +93,8 @@ export async function installEdsThrottleOnContext(context) {
   if (edsMaxRps <= 0) return;
   logEdsThrottleOnce(edsMaxRps);
   await context.route('**/*', async (route) => {
-    if (isEdsEdgeHost(route.request().url())) {
+    const req = route.request();
+    if (req.resourceType() !== 'document' && isEdsEdgeHost(req.url())) {
       await throttleEdsGap(edsMaxRps);
     }
     await route.continue();
