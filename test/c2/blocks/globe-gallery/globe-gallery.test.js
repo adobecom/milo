@@ -50,7 +50,11 @@ const LABELS = {
 
 let disposer;
 
-describe('globe-gallery: static-mode arc copy', () => {
+// These suites draw with real WebGL, in software on CI: about 1 s a test on a fast
+// machine and up to 8 s on a slow one, so they need more than mocha's 2 s default.
+describe('globe-gallery: static-mode arc copy', function staticModeArcCopy() {
+  this.timeout(20000);
+
   let stylesheet;
   let viewport;
   let block;
@@ -177,7 +181,9 @@ describe('globe-gallery: static-mode arc copy', () => {
   }));
 });
 
-describe('globe-gallery: WebGL context loss', () => {
+describe('globe-gallery: WebGL context loss', function webglContextLoss() {
+  this.timeout(20000);
+
   let stylesheet;
   let viewport;
   let block;

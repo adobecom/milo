@@ -358,6 +358,7 @@ span.feds-footer-privacyLink-divider {
 
 .global-footer:not(.mobile) .feds-footer-wrapper .feds-menu-items {
   padding: 0 0 var(--s2a-spacing-lg) 0;
+  max-width: 160px;
 }
 
 @media (min-width: 600px) {
@@ -505,6 +506,10 @@ span.feds-footer-privacyLink-divider {
   margin: 0;
   color: var(--s2a-color-gray-25);
   opacity: 0.6;
+}
+
+.global-footer.event .feds-footer-contactSupport div {
+  color: var(--s2a-color-gray-25);
 }
 
 .global-footer.event .feds-footer-contactSupport-link {
@@ -760,7 +765,7 @@ span.feds-footer-privacyLink-divider {
     padding: 0;
     padding-bottom: var(--s2a-spacing-lg);
     margin: 0;
-    max-width: 120px;
+    max-width: 160px;
     min-height: calc(var(--s2a-typography-line-height-eyebrow) * 2rem);
     display: flex;
     align-items: flex-end;
