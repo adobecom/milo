@@ -181,12 +181,12 @@
 
 @media (width >= 1280px) {
   .base-card {
-    &.featured .foreground {
-      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
-    }
-
     .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
+    }
+
+    &.featured .foreground {
+      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
     }
   }
 }
