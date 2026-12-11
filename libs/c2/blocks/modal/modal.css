@@ -67,6 +67,14 @@
   width: 100%;
 }
 
+.dialog-modal:not(.three-in-one) .milo-iframe {
+  min-width: 80vw;
+}
+
+.dialog-modal.commerce-frame .milo-iframe {
+  min-width: unset;
+}
+
 /* AUP workflow dialog: sized like the 3-in-1 modal; the SDK spinner overlays the iframe until app_loaded. */
 .aup-modal .aup-workflow-content {
   position: relative;
@@ -477,6 +485,11 @@
   .dialog-modal.xl-size .milo-iframe {
     height: 100%;
     padding-bottom: 0;
+  }
+
+  .dialog-modal.commerce-frame .milo-iframe {
+    padding-bottom: 90vh;
+    padding-bottom: 100dvh;
   }
 }
 
