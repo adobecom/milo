@@ -311,6 +311,7 @@ describe('showDraftStatus', () => {
   it('unmounts the new report when the open one is closed during a refresh', async function test() {
     this.timeout(15000);
     setConfig({ codeRoot: '/test/features/preflight/mocks', georouting: { enabled: 'off' }, footerReady: true });
+    window.mountedReports = [];
     window.unmountedReports = [];
     bar().querySelector('.preflight-review-link').click();
     await waitFor(() => document.querySelector('#preflight .preflight'), 5000, 20);
@@ -320,6 +321,8 @@ describe('showDraftStatus', () => {
     main.querySelector('p').textContent = 'Edited, then the report is closed';
     rerender();
     await waitFor(() => heldReports.length, 8000, 20);
+    // Preact runs effects after the next frame; unmounting before that skips the cleanup.
+    await waitFor(() => window.mountedReports.some((report) => report !== closedReport), 2000, 20);
     document.querySelector('#preflight .dialog-close').click();
     await waitFor(() => !document.querySelector('#preflight, .modal-curtain'), 2000, 50);
     heldReports.forEach((release) => release());
@@ -328,6 +331,7 @@ describe('showDraftStatus', () => {
     expect(window.unmountedReports[0] === closedReport).to.equal(false);
 
     delete window.holdReport;
+    delete window.mountedReports;
     delete window.unmountedReports;
     setConfig({ codeRoot: '/libs', georouting: { enabled: 'off' }, footerReady: true });
   });
