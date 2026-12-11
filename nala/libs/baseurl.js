@@ -18,7 +18,7 @@ export async function isBranchURLValid(url) {
 
 // A freshly pushed branch serves its content (200) before AEM Code Sync has published
 // its code, so pages render undecorated until /libs/scripts/scripts.js is available.
-export async function waitForBranchCode(url, { timeout = 120000, interval = 5000 } = {}) {
+export async function waitForBranchCode(url, { timeout = 180000, interval = 5000 } = {}) {
   const codeUrl = `${url}/libs/scripts/scripts.js`;
   const deadline = Date.now() + timeout;
   let status;
