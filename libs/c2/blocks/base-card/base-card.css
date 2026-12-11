@@ -150,6 +150,20 @@
         p:has(> a) a {
           margin-top: 0;
         }
+
+        /* A list and no link (e.g. a topics list): the list sits in the right half, beside the
+           heading and text, in two columns. Otherwise it would fall into a single 1/12 column. */
+        &:not(:has(> p > a)) > :is(ul, ol) {
+          grid-row: 1 / span 2;
+          grid-column: 7 / -1;
+          columns: 2;
+          column-gap: var(--s2a-spacing-24, 24px);
+          margin-block: 0;
+
+          li {
+            break-inside: avoid;
+          }
+        }
       }
 
       .media picture:not(.icon) img {

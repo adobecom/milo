@@ -1,4 +1,4 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 
 import init from '../../../libs/c2/blocks/base-card/base-card.js';
@@ -87,5 +87,49 @@ describe('Base Card', () => {
     await init(block);
 
     expect(block.closest('.section').classList.contains('base-card-section')).to.be.true;
+  });
+});
+
+describe('Base Card (featured) layout', () => {
+  let stylesheet;
+
+  before(async () => {
+    stylesheet = document.createElement('style');
+    // browser default heading/paragraph margins stand in for Milo's global type styles here
+    stylesheet.textContent = `.foreground h3, .foreground p { margin: 0; }
+      ${await readFile({ path: '../../../libs/c2/blocks/base-card/base-card.css' })}`;
+    document.head.append(stylesheet);
+  });
+
+  after(async () => {
+    stylesheet.remove();
+    await setViewport({ width: 800, height: 600 });
+  });
+
+  it('puts a topics list (no link) in the right half, in two columns, from 1024px', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    document.body.innerHTML = await readFile({ path: './mocks/featured-list.html' });
+    const block = document.querySelector('.base-card');
+    await init(block);
+
+    const heading = block.querySelector('.foreground h3');
+    const list = block.querySelector('.foreground ul');
+    const foreground = block.querySelector('.foreground');
+    const style = getComputedStyle(list);
+    const listBox = list.getBoundingClientRect();
+    const headingBox = heading.getBoundingClientRect();
+    expect(style.columnCount).to.equal('2');
+    expect(listBox.left).to.be.above(headingBox.right);
+    expect(listBox.width).to.be.above(foreground.getBoundingClientRect().width / 3);
+    expect(Math.abs(listBox.top - headingBox.top)).to.be.below(2);
+  });
+
+  it('keeps the list in the normal flow below 1024px', async () => {
+    await setViewport({ width: 800, height: 900 });
+    document.body.innerHTML = await readFile({ path: './mocks/featured-list.html' });
+    const block = document.querySelector('.base-card');
+    await init(block);
+
+    expect(getComputedStyle(block.querySelector('.foreground ul')).columnCount).to.equal('auto');
   });
 });
