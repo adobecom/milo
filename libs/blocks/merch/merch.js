@@ -468,12 +468,33 @@ export function getMasComponentUrl(componentName, masLibsBase, hostname) {
     : `https://main--mas--adobecom.aem.live/web-components/dist/${componentName}.js`;
 }
 
+export async function polyfills() {
+  if (polyfills.promise) return polyfills.promise;
+  let isSupported = false;
+  document.createElement('div', {
+    // eslint-disable-next-line getter-return
+    get is() {
+      isSupported = true;
+    },
+  });
+
+  if (isSupported) {
+    polyfills.promise = Promise.resolve();
+  } else {
+    const { base } = getConfig();
+    polyfills.promise = loadScript(`${base}/deps/custom-elements.js`);
+  }
+  return polyfills.promise;
+}
+
 /**
  * Loads a MAS component either from external URL (if masLibs present) or from production CDN
  * @param {string} componentName - Name of the component to load (e.g., 'commerce', 'merch-card')
  * @returns {Promise} Promise that resolves when component is loaded
  */
 export async function loadMasComponent(componentName) {
+  await polyfills();
+
   // Return existing loading promise if already in progress
   if (loadingPromises.has(componentName)) {
     return loadingPromises.get(componentName);
@@ -543,25 +564,6 @@ export function getCommercePreloadUrl() {
     return 'https://commerce-stg.adobe.com/store/iframe/preload.js';
   }
   return 'https://commerce.adobe.com/store/iframe/preload.js';
-}
-
-export async function polyfills() {
-  if (polyfills.promise) return polyfills.promise;
-  let isSupported = false;
-  document.createElement('div', {
-    // eslint-disable-next-line getter-return
-    get is() {
-      isSupported = true;
-    },
-  });
-
-  if (isSupported) {
-    polyfills.promise = Promise.resolve();
-  } else {
-    const { base } = getConfig();
-    polyfills.promise = await loadScript(`${base}/deps/custom-elements.js`);
-  }
-  return polyfills.promise;
 }
 
 export async function fetchEntitlements() {

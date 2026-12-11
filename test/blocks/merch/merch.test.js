@@ -13,6 +13,7 @@ import merch, {
   buildCta,
   getCheckoutContext,
   initService,
+  loadMasComponent,
   polyfills,
   fetchCheckoutLinkConfigs,
   getCheckoutLinkConfig,
@@ -273,6 +274,49 @@ describe('Merch Block', () => {
     } finally {
       releasePolyfills();
       await servicePromise;
+      polyfills.promise = originalPolyfills;
+    }
+  });
+
+  it('waits for the custom-elements polyfill before loading MAS components', async () => {
+    const originalPolyfills = polyfills.promise;
+    let releasePolyfills;
+    polyfills.promise = new Promise((resolve) => { releasePolyfills = resolve; });
+    const getElement = sinon.spy(customElements, 'get');
+    const loaded = loadMasComponent('mas-commerce-service');
+
+    try {
+      await delay(0);
+      expect(getElement.calledWith('mas-commerce-service')).to.be.false;
+      releasePolyfills();
+      await loaded;
+      expect(getElement.calledWith('mas-commerce-service')).to.be.true;
+    } finally {
+      releasePolyfills();
+      await loaded;
+      getElement.restore();
+      polyfills.promise = originalPolyfills;
+    }
+  });
+
+  it('shares the pending custom-elements polyfill across concurrent callers', async () => {
+    const originalPolyfills = polyfills.promise;
+    const createElement = document.createElement.bind(document);
+    const createElementStub = sinon.stub(document, 'createElement').callsFake((tag, options) => (
+      tag === 'div' && options ? createElement(tag) : createElement(tag, options)
+    ));
+    const append = sinon.stub(document.head, 'append');
+    polyfills.promise = undefined;
+
+    try {
+      const first = polyfills();
+      const second = polyfills();
+      expect(append.calledOnce).to.be.true;
+      append.firstCall.args[0].dispatchEvent(new Event('load'));
+      await Promise.all([first, second]);
+    } finally {
+      append.restore();
+      createElementStub.restore();
       polyfills.promise = originalPolyfills;
     }
   });
