@@ -5,11 +5,23 @@ import sinon from 'sinon';
 import init from '../../../libs/c2/blocks/elastic-carousel/elastic-carousel.js';
 
 describe('Elastic Carousel', () => {
-  afterEach(() => {
-    document.documentElement.removeAttribute('dir');
+  let originalViewport;
+
+  before(async () => {
+    originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    await setViewport({ width: 1280, height: 720 });
   });
 
-  it('wraps slides in a carousel container and sets carousel dataset roles', async () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('dir');
+    document.body.replaceChildren();
+  });
+
+  after(async () => {
+    await setViewport(originalViewport);
+  });
+
+  it('wraps slides in a carousel container, adds pagination dots, and sets carousel dataset roles', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.elastic-carousel');
     await init(block);
@@ -17,6 +29,7 @@ describe('Elastic Carousel', () => {
     const container = block.querySelector('.elastic-carousel-container');
     expect(container).to.exist;
     expect(container.querySelectorAll('.elastic-carousel-item').length).to.equal(2);
+    expect(block.querySelectorAll('.elastic-carousel-dot').length).to.equal(2);
 
     expect(block.dataset.role).to.equal('group');
     expect(block.dataset.ariaRoledescription).to.equal('carousel');
@@ -82,13 +95,14 @@ describe('Elastic Carousel', () => {
     expect(source.getAttribute('type')).to.equal('video/mp4');
   });
 
-  it('rewrites a federated svg media asset and falls back to the default carousel name', async () => {
+  it('rewrites a federated svg media asset, omits dots for one slide, and falls back to the default carousel name', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/image-asset.html' });
     const block = document.querySelector('.elastic-carousel');
     await init(block);
 
     const media = block.querySelector('.elastic-carousel-item-media img');
     expect(media.getAttribute('src')).to.equal('https://main--federal--adobecom.aem.page/federal/media/hero.svg');
+    expect(block.querySelector('.elastic-carousel-dots')).to.not.exist;
     // link text has no pipe, so the carousel name falls back to the default
     expect(block.dataset.ariaLabel).to.equal('Adobe slides');
   });
@@ -120,6 +134,38 @@ describe('Elastic Carousel responsive geometry', () => {
     block.getAnimations({ subtree: true })
       .filter((animation) => animation instanceof window.CSSTransition)
       .forEach((animation) => animation.finish());
+  };
+
+  const dispatchSwipe = (container, { startX = 300, deltaX = -120, pointerId = 1 } = {}) => {
+    container.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true,
+      clientX: startX,
+      clientY: 200,
+      pointerId,
+      pointerType: 'touch',
+      button: 0,
+    }));
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true,
+      clientX: startX + deltaX / 2,
+      clientY: 200,
+      pointerId,
+      pointerType: 'touch',
+    }));
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true,
+      clientX: startX + deltaX,
+      clientY: 200,
+      pointerId,
+      pointerType: 'touch',
+    }));
+    window.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles: true,
+      clientX: startX + deltaX,
+      clientY: 200,
+      pointerId,
+      pointerType: 'touch',
+    }));
   };
 
   const applyTextSpacing = () => {
@@ -157,7 +203,6 @@ describe('Elastic Carousel responsive geometry', () => {
     const paragraph = card.querySelector('.elastic-carousel-item-footer > p');
     paragraph.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
     await settleLayout();
-    // Stacking margins can reflow after the scroll timeline advances.
     window.scrollBy({
       top: paragraph.getBoundingClientRect().bottom - window.innerHeight + 24,
       behavior: 'instant',
@@ -172,20 +217,28 @@ describe('Elastic Carousel responsive geometry', () => {
     expect(paragraph.contains(document.elementFromPoint(rect.left + Math.min(rect.width / 2, 5), (rect.top + rect.bottom) / 2)), 'last line is not clipped or covered by another card').to.be.true;
   };
 
+  const expectMediaFourByThree = (card) => {
+    const media = card.querySelector('.elastic-carousel-item-media :is(video, img)');
+    const rect = media.getBoundingClientRect();
+    expect(rect.width).to.be.above(0);
+    expect(rect.height).to.be.above(0);
+    expect(rect.width / rect.height, 'expanded/active media is 4:3').to.be.closeTo(4 / 3, 0.02);
+  };
+
   const loadCarousel = async (slideCount = 5) => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.elastic-carousel');
     const template = block.firstElementChild.cloneNode(true);
     while (block.children.length < slideCount) block.append(template.cloneNode(true));
     const image = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"/>')}`;
-    [...block.children].forEach((slide) => {
+    [...block.children].forEach((slide, idx) => {
       const heading = slide.querySelector('h3');
       const label = document.createElement('p');
       label.className = 'eyebrow';
       label.textContent = longLabel;
       heading.replaceWith(label);
       const title = document.createElement('h3');
-      title.textContent = 'Generate stunning content easily.';
+      title.textContent = `Generate stunning content easily ${idx + 1}.`;
       slide.firstElementChild.children[2].replaceWith(title);
       const description = document.createElement('p');
       description.textContent = 'Do it all with industry-leading apps for design, photo, video, and creative AI.';
@@ -228,8 +281,24 @@ describe('Elastic Carousel responsive geometry', () => {
     await setViewport(originalViewport);
   });
 
+  it('applies 4:3 media sizing to image assets as well as videos', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = await readFile({ path: './mocks/image-asset.html' });
+    const block = document.querySelector('.elastic-carousel');
+    const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>')}`;
+    block.querySelectorAll('img').forEach((img) => { img.src = svg; });
+    await init(block);
+    await settleLayout();
+    const card = block.querySelector('.elastic-carousel-item');
+    card.dispatchEvent(new MouseEvent('mouseenter'));
+    await settleLayout();
+    finishTransitions(block);
+    await settleLayout();
+    expectMediaFourByThree(card);
+  });
+
   ['ltr', 'rtl'].forEach((direction) => {
-    it(`centers the ${direction} row and keeps edge cards visible with a reserved inline gutter`, async () => {
+    it(`centers the ${direction} desktop row and keeps edge cards visible with a reserved inline gutter`, async () => {
       await setViewport({ width: 1280, height: 720 });
       document.documentElement.setAttribute('dir', direction);
       document.body.style.paddingInlineEnd = '15px';
@@ -250,6 +319,7 @@ describe('Elastic Carousel responsive geometry', () => {
         const rect = card.getBoundingClientRect();
         expect(rect.left).to.be.at.least(bounds.left - 1);
         expect(rect.right).to.be.at.most(bounds.right + 1);
+        expectMediaFourByThree(card);
         expectFullText(card);
         card.blur();
         card.classList.remove('hovered');
@@ -280,7 +350,7 @@ describe('Elastic Carousel responsive geometry', () => {
       expect(start - end).to.be.closeTo(direction === 'rtl' ? -200 : 200, 1);
     });
 
-    it(`mirrors the JS entrance fallback in ${direction}`, async () => {
+    it(`mirrors the JS entrance fallback in ${direction} on desktop only`, async () => {
       await setViewport({ width: 1280, height: 720 });
       const frame = document.createElement('iframe');
       frame.style.cssText = 'width: 100%; height: 720px; border: 0';
@@ -290,7 +360,7 @@ describe('Elastic Carousel responsive geometry', () => {
         html { overflow-y: scroll; } body { margin: 0; } .spacer { height: 1400px; }
       </style></head><body><div class="spacer"></div>
         <div class="elastic-carousel"><div class="elastic-carousel-container">
-          ${'<div class="elastic-carousel-item" style="height: 590px; --start-gap: .25rem; --end-gap: .25rem"></div>'.repeat(5)}
+          ${'<div class="elastic-carousel-item" style="height: 560px; --start-gap: .25rem; --end-gap: .25rem"></div>'.repeat(5)}
         </div></div><div class="spacer"></div>
         <script type="module">
           import init from '/libs/c2/scroll-animations.js';
@@ -316,18 +386,20 @@ describe('Elastic Carousel responsive geometry', () => {
       expect(start - end).to.be.closeTo(direction === 'rtl' ? -200 : 200, 1);
     });
 
-    [1024, 1280, 1366, 1920].forEach((width) => {
+    [1280, 1366, 1920].forEach((width) => {
       [false, true].forEach((textSpacing) => {
-        it(`keeps expanded ${direction} edge cards visible with hover enabled at ${width}px and text spacing ${textSpacing}`, async () => {
+        it(`keeps expanded ${direction} desktop edge cards 4:3 and visible at ${width}px with text spacing ${textSpacing}`, async () => {
           await setViewport({ width, height: 720 });
           document.documentElement.setAttribute('dir', direction);
           const block = await loadCarousel();
           expect(window.matchMedia('(hover: hover)').matches).to.be.true;
+          expect(getComputedStyle(block.querySelector('.elastic-carousel-dots')).display).to.equal('none');
           if (textSpacing) applyTextSpacing();
           await settleLayout();
           const cards = [...block.querySelectorAll('.elastic-carousel-item')];
           cards.forEach(expectFullText);
           const restingHeight = block.getBoundingClientRect().height;
+          const restingMediaHeight = cards[0].querySelector('video').getBoundingClientRect().height;
           const following = document.body.lastElementChild;
           const followingTop = following.getBoundingClientRect().top + window.scrollY;
           for (const card of [cards.at(-1), cards[0]]) {
@@ -345,6 +417,9 @@ describe('Elastic Carousel responsive geometry', () => {
                 .to.be.at.least(bounds.left - 1);
               expect(rect.right, `${interaction}: right edge stays visible`)
                 .to.be.at.most(bounds.right + 1);
+              expectMediaFourByThree(card);
+              expect(card.querySelector('video').getBoundingClientRect().height)
+                .to.be.closeTo(restingMediaHeight, 1);
               expectFullText(card);
               expect(block.getBoundingClientRect().height, `${interaction}: stable settled height`)
                 .to.be.closeTo(restingHeight, 1);
@@ -385,14 +460,16 @@ describe('Elastic Carousel responsive geometry', () => {
           await settleLayout();
           finishTransitions(block);
           await settleLayout();
+          expectMediaFourByThree(card);
           expectFullText(card);
           expect(block.getBoundingClientRect().height, 'hover/focus does not change carousel height')
             .to.be.closeTo(restingHeight, 1);
           expect(following.getBoundingClientRect().top + window.scrollY, 'following content does not move')
             .to.be.closeTo(followingTop, 1);
           const footer = card.querySelector('.elastic-carousel-item-footer');
-          expect(getComputedStyle(footer).maxWidth).to.equal('270px');
           const footerBounds = footer.getBoundingClientRect();
+          expect(footerBounds.width, 'footer fills expanded desktop card width')
+            .to.be.closeTo(card.getBoundingClientRect().width, 1);
           const textBounds = description.getBoundingClientRect();
           const arrow = getComputedStyle(footer, '::after');
           const inset = direction === 'rtl'
@@ -406,72 +483,344 @@ describe('Elastic Carousel responsive geometry', () => {
       });
     });
 
-    [320, 375, 380, 414].forEach((width) => {
-      it(`reserves the ${direction} mobile arrow space for long labels at ${width}px throughout stacking`, async () => {
+    [375, 768, 1024].forEach((width) => {
+      it(`renders a centered ${direction} infinite 4:3 carousel with peeking neighbors and dots at ${width}px`, async () => {
         await setViewport({ width, height: 800 });
         document.documentElement.setAttribute('dir', direction);
         const block = await loadCarousel();
-        const cards = [...block.querySelectorAll('.elastic-carousel-item')];
-        const cardHeights = cards.map((card) => card.getBoundingClientRect().height);
-        const top = block.getBoundingClientRect().top + window.scrollY;
-        const range = block.offsetHeight - window.innerHeight;
-        for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
-          window.scrollTo(0, top + range * progress);
-          await settleLayout();
-          block.querySelectorAll('.elastic-carousel-item-header').forEach((header, index) => {
-            expect(cards[index].getBoundingClientRect().height, 'stacking preserves intrinsic height')
-              .to.be.closeTo(cardHeights[index], 1);
-            const label = header.querySelector('p');
-            const icon = header.querySelector('img');
-            const style = getComputedStyle(header);
-            const arrowStyle = getComputedStyle(header, '::after');
-            const bounds = header.getBoundingClientRect();
-            const available = bounds.width - parseFloat(style.paddingLeft)
-              - parseFloat(style.paddingRight) - icon.getBoundingClientRect().width
-              - parseFloat(arrowStyle.width) - 2 * parseFloat(style.columnGap);
-            expect(label.getBoundingClientRect().width, 'label excludes icon, arrow and gaps')
-              .to.be.at.most(available + 1);
-            expect(icon.getBoundingClientRect().width).to.be.closeTo(24, 0.1);
-            expect(parseFloat(arrowStyle.width)).to.equal(24);
-            const labelStyle = getComputedStyle(label);
-            expect(labelStyle.webkitLineClamp).to.equal('none');
-            expect(label.scrollHeight).to.be.at.most(label.clientHeight + 1);
-            expect(label.textContent).to.equal(longLabel);
-          });
-          expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);
-        }
+        const bounds = block.getBoundingClientRect();
+        const active = block.querySelector('.elastic-carousel-item.active');
+        expect(active).to.exist;
+        expect(active.hasAttribute('data-clone')).to.be.false;
+        expect(active.dataset.realIndex).to.equal('0');
+
+        const activeRect = active.getBoundingClientRect();
+        expect((activeRect.left + activeRect.right) / 2, 'active card is centered')
+          .to.be.closeTo((bounds.left + bounds.right) / 2, 2);
+        expectMediaFourByThree(active);
+
+        const activeMediaHeight = active.querySelector('video').getBoundingClientRect().height;
+        const inactive = block.querySelector('.elastic-carousel-item:not(.active)');
+        expect(inactive.querySelector('video').getBoundingClientRect().height, 'inactive media shares active height')
+          .to.be.closeTo(activeMediaHeight, 1);
+        expect(activeRect.width, 'all carousel cards use full width without scaling')
+          .to.be.closeTo(inactive.getBoundingClientRect().width, 1);
+        expect(getComputedStyle(active.querySelector('.elastic-carousel-item-header')).paddingTop)
+          .to.equal('24px');
+        expect(getComputedStyle(active.querySelector('.elastic-carousel-item-footer')).paddingBottom)
+          .to.equal('24px');
+
+        // Peeking cards exist on both the left and right edges even on slide 1
+        const allRects = [...block.querySelectorAll('.elastic-carousel-item')]
+          .map((item) => item.getBoundingClientRect());
+        expect(allRects.some((r) => r.right > bounds.left && r.left < activeRect.left), 'peeking card on left').to.be.true;
+        expect(allRects.some((r) => r.left < bounds.right && r.right > activeRect.right), 'peeking card on right').to.be.true;
+
+        // Pagination dots are visible and synced
+        const dotsWrap = block.querySelector('.elastic-carousel-dots');
+        expect(getComputedStyle(dotsWrap).display).to.equal('flex');
+        const dots = [...dotsWrap.querySelectorAll('.elastic-carousel-dot')];
+        expect(dots.length).to.equal(5);
+        expect(dots[0].getAttribute('aria-current')).to.equal('true');
+        expect(dots[1].hasAttribute('aria-current')).to.be.false;
+
+        // Clones are excluded from assistive tech and unique IDs are preserved
+        const clones = [...block.querySelectorAll('[data-clone="true"]')];
+        expect(clones.length).to.equal(6);
+        clones.forEach((clone) => {
+          expect(clone.getAttribute('aria-hidden')).to.equal('true');
+          expect(clone.getAttribute('tabindex')).to.equal('-1');
+          expect(clone.querySelector('[id]')).to.not.exist;
+        });
+        expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);
+      });
+
+      it(`supports ${direction} swipe wrap-around, inactive-card tap, active-card link, and dot clicks at ${width}px`, async () => {
+        await setViewport({ width, height: 800 });
+        document.documentElement.setAttribute('dir', direction);
+        const block = await loadCarousel();
+        const container = block.querySelector('.elastic-carousel-container');
+        const bounds = block.getBoundingClientRect();
+        const initialHeight = block.getBoundingClientRect().height;
+
+        // Swipe toward previous from slide 0 wraps infinitely to slide 4
+        const prevDeltaX = direction === 'rtl' ? -120 : 120;
+        dispatchSwipe(container, { startX: width / 2, deltaX: prevDeltaX });
+        await settleLayout();
+        finishTransitions(block);
+        container.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'transform' }));
+        await settleLayout();
+
+        let active = block.querySelector('.elastic-carousel-item.active');
+        expect(active.hasAttribute('data-clone'), 'snapped back from clone to real slide').to.be.false;
+        expect(active.dataset.realIndex).to.equal('4');
+        expect((active.getBoundingClientRect().left + active.getBoundingClientRect().right) / 2)
+          .to.be.closeTo((bounds.left + bounds.right) / 2, 2);
+        expect(block.querySelectorAll('.elastic-carousel-dot')[4].getAttribute('aria-current')).to.equal('true');
+        expect(block.getBoundingClientRect().height, 'height stays stable across slides')
+          .to.be.closeTo(initialHeight, 1);
+
+        // Tap inactive card activates it without navigating
+        const targetInactive = block.querySelector('.elastic-carousel-item[data-real-index="3"]:not([data-clone])');
+        const inactiveClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+        targetInactive.dispatchEvent(inactiveClick);
+        expect(inactiveClick.defaultPrevented, 'tapping inactive card prevents navigation').to.be.true;
+        await settleLayout();
+        finishTransitions(block);
+        await settleLayout();
+        active = block.querySelector('.elastic-carousel-item.active');
+        expect(active.dataset.realIndex).to.equal('3');
+
+        // Tap active card allows normal navigation
+        let navAllowed = false;
+        const guard = (e) => { navAllowed = !e.defaultPrevented; e.preventDefault(); };
+        window.addEventListener('click', guard, { once: true });
+        active.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(navAllowed, 'tapping active card follows link').to.be.true;
+
+        // Clicking a pagination dot navigates and updates aria-current
+        const dots = [...block.querySelectorAll('.elastic-carousel-dot')];
+        dots[1].click();
+        await settleLayout();
+        finishTransitions(block);
+        await settleLayout();
+        active = block.querySelector('.elastic-carousel-item.active');
+        expect(active.dataset.realIndex).to.equal('1');
+        expect(dots[1].getAttribute('aria-current')).to.equal('true');
+        expect(dots[3].hasAttribute('aria-current')).to.be.false;
+      });
+    });
+
+    [375, 768].forEach((width) => {
+      it(`animates one card smoothly on large swipes without mid-drag overshoot in ${direction} at ${width}px`, async () => {
+        await setViewport({ width, height: 800 });
+        document.documentElement.setAttribute('dir', direction);
+        const block = await loadCarousel();
+        const container = block.querySelector('.elastic-carousel-container');
+        const initialTransform = container.style.transform;
+        const nextDeltaX = direction === 'rtl' ? 600 : -600;
+
+        container.dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: width / 2,
+          clientY: 200,
+          pointerId: 9,
+          pointerType: 'touch',
+          button: 0,
+        }));
+        window.dispatchEvent(new PointerEvent('pointermove', {
+          bubbles: true,
+          clientX: width / 2 + nextDeltaX,
+          clientY: 200,
+          pointerId: 9,
+          pointerType: 'touch',
+        }));
+
+        expect(container.classList.contains('dragging')).to.be.true;
+        expect(container.style.transform, 'track does not overshoot during pointermove')
+          .to.equal(initialTransform);
+
+        window.dispatchEvent(new PointerEvent('pointerup', {
+          bubbles: true,
+          clientX: width / 2 + nextDeltaX,
+          clientY: 200,
+          pointerId: 9,
+          pointerType: 'touch',
+        }));
+        await settleLayout();
+        finishTransitions(block);
+        await settleLayout();
+
+        expect(container.classList.contains('dragging')).to.be.false;
+        expect(block.querySelector('.elastic-carousel-item.active').dataset.realIndex)
+          .to.equal('1');
+      });
+    });
+
+    [320, 375, 768, 1024].forEach((width) => {
+      it(`exposes complete ${direction} carousel text with WCAG spacing at ${width}px`, async () => {
+        await setViewport({ width, height: 800 });
+        document.documentElement.setAttribute('dir', direction);
+        const block = await loadCarousel();
+        applyTextSpacing();
+        await settleLayout();
+        const realCards = [...block.querySelectorAll('.elastic-carousel-item:not([data-clone])')];
+        realCards.forEach((card) => {
+          expectFullText(card);
+          expectSpacing(card.querySelector('.elastic-carousel-item-footer > p'));
+        });
+        expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);
       });
     });
   });
 
-  it('updates measured card heights and disconnects the size observer on removal', async () => {
-    const observe = sinon.spy();
-    const disconnect = sinon.spy();
-    let resized;
-    sinon.stub(window, 'ResizeObserver').callsFake((callback) => {
-      resized = callback;
-      return { observe, disconnect };
-    });
-    await setViewport({ width: 375, height: 800 });
-    const block = await loadCarousel();
-    const card = block.querySelector('.elastic-carousel-item');
-    expect(observe.callCount).to.equal(5);
-    resized([{ target: card, borderBoxSize: [{ blockSize: 900 }] }]);
-    expect(card.style.getPropertyValue('--elastic-carousel-item-height')).to.equal('900px');
-    const write = sinon.spy(card.style, 'setProperty');
-    resized([{ target: card, borderBoxSize: [{ blockSize: 900 }] }]);
-    expect(write.called).to.be.false;
-    resized([{ target: card, borderBoxSize: [{ blockSize: 901 }] }]);
-    expect(write.calledOnce).to.be.true;
+  it('centers next/previous card on pointer click before allowing navigation on second click', async () => {
     await setViewport({ width: 768, height: 800 });
-    resized([{ target: card, borderBoxSize: [{ blockSize: 902 }] }]);
-    expect(write.calledOnce, 'tablet resize does not write the phone-only property').to.be.true;
-    block.remove();
+    const block = await loadCarousel();
+    const container = block.querySelector('.elastic-carousel-container');
+
+    const pointerClick = (el) => {
+      const rect = el.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      el.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 7,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: x,
+        clientY: y,
+      }));
+      // Real browsers focus <a tabindex="0"> on mousedown before click fires
+      if (el.getAttribute('tabindex') !== '-1') el.focus();
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true,
+        pointerId: 7,
+        pointerType: 'mouse',
+        clientX: x,
+        clientY: y,
+      }));
+      let navAllowed = false;
+      const guard = (e) => { navAllowed = !e.defaultPrevented; e.preventDefault(); };
+      window.addEventListener('click', guard, { once: true });
+      const clickEv = new MouseEvent('click', { bubbles: true, cancelable: true });
+      el.dispatchEvent(clickEv);
+      window.removeEventListener('click', guard);
+      return { defaultPrevented: clickEv.defaultPrevented, navAllowed };
+    };
+
+    // 1. Clicking the next peeking card (real slide 2) centers it without navigating
+    const nextCard = block.querySelector('.elastic-carousel-item[data-real-index="1"]:not([data-clone])');
+    const firstNextClick = pointerClick(nextCard);
+    expect(firstNextClick.defaultPrevented, 'first click on next card prevents navigation').to.be.true;
     await settleLayout();
-    expect(disconnect.calledOnce).to.be.true;
+    finishTransitions(block);
+    await settleLayout();
+    expect(block.querySelector('.elastic-carousel-item.active').dataset.realIndex).to.equal('1');
+
+    // 2. Clicking the now-centered slide 2 allows navigation
+    const secondNextClick = pointerClick(nextCard);
+    expect(secondNextClick.navAllowed, 'second click on centered card allows navigation').to.be.true;
+
+    // 3. Clicking the previous peeking card (real slide 1) centers it without navigating
+    const prevCard = block.querySelector('.elastic-carousel-item[data-real-index="0"]:not([data-clone])');
+    const firstPrevClick = pointerClick(prevCard);
+    expect(firstPrevClick.defaultPrevented, 'first click on previous card prevents navigation').to.be.true;
+    await settleLayout();
+    finishTransitions(block);
+    await settleLayout();
+    expect(block.querySelector('.elastic-carousel-item.active').dataset.realIndex).to.equal('0');
+
+    // 4. Clicking the previous peeking clone (slide 5 clone on left) centers it without navigating
+    const items = [...container.children];
+    const activeIdx = items.findIndex((item) => item.classList.contains('active'));
+    const leftClone = items[activeIdx - 1];
+    expect(leftClone.dataset.clone).to.equal('true');
+    const cloneClick = pointerClick(leftClone);
+    expect(cloneClick.defaultPrevented, 'first click on previous clone prevents navigation').to.be.true;
+    await settleLayout();
+    finishTransitions(block);
+    container.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'transform' }));
+    await settleLayout();
+    const centeredSlide5 = block.querySelector('.elastic-carousel-item.active');
+    expect(centeredSlide5.dataset.realIndex).to.equal('4');
+
+    // 5. Clicking centered slide 5 now allows navigation
+    const activeSlide5Click = pointerClick(centeredSlide5);
+    expect(activeSlide5Click.navAllowed, 'click on centered slide 5 allows navigation').to.be.true;
+
+    // 6. Keyboard focus still centers slides
+    block.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    const slide3 = block.querySelector('.elastic-carousel-item[data-real-index="2"]:not([data-clone])');
+    slide3.focus();
+    await settleLayout();
+    finishTransitions(block);
+    await settleLayout();
+    expect(block.querySelector('.elastic-carousel-item.active').dataset.realIndex).to.equal('2');
   });
 
-  describe('touch row scrolling', () => {
+  it('autoplays the active slide video and rewinds the previous video in carousel mode', async () => {
+    await setViewport({ width: 1024, height: 800 });
+    const block = await loadCarousel();
+    const realSlides = [...block.querySelectorAll('.elastic-carousel-item:not([data-clone])')];
+    const firstVideo = realSlides[0].querySelector('video');
+    const secondVideo = realSlides[1].querySelector('video');
+    const firstPause = sinon.spy(firstVideo, 'pause');
+    const firstLoad = sinon.spy(firstVideo, 'load');
+    const secondLoad = sinon.spy(secondVideo, 'load');
+    const secondPlay = sinon.stub(secondVideo, 'play').resolves();
+    Object.defineProperty(secondVideo, 'readyState', { configurable: true, value: 0 });
+    Object.defineProperty(secondVideo, 'networkState', {
+      configurable: true,
+      value: HTMLMediaElement.NETWORK_NO_SOURCE,
+    });
+
+    block.querySelectorAll('.elastic-carousel-dot')[1].click();
+    await settleLayout();
+    finishTransitions(block);
+    await settleLayout();
+
+    expect(firstPause.calledOnce).to.be.true;
+    expect(firstLoad.called).to.be.false;
+    expect(secondLoad.calledOnce, 'reloads a video stuck in NETWORK_NO_SOURCE before playing').to.be.true;
+    expect(secondPlay.calledOnce).to.be.true;
+    expect(secondVideo.muted).to.be.true;
+  });
+
+  it('rewinds desktop hover video back to frame 0 without calling video.load()', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const block = await loadCarousel();
+    const clock = sinon.useFakeTimers({ shouldAdvanceTime: false });
+    try {
+      const firstSlide = block.querySelector('.elastic-carousel-item');
+      const video = firstSlide.querySelector('video');
+      sinon.stub(video, 'play').resolves();
+      const pauseSpy = sinon.spy(video, 'pause');
+      let currentTime = 0.05;
+      Object.defineProperty(video, 'currentTime', {
+        configurable: true,
+        get: () => currentTime,
+        set: (value) => { currentTime = value; },
+      });
+
+      firstSlide.dispatchEvent(new MouseEvent('mouseenter'));
+      const loadSpy = sinon.spy(video, 'load');
+      firstSlide.dispatchEvent(new MouseEvent('mouseleave'));
+      clock.tick(250);
+
+      expect(pauseSpy.calledOnce).to.be.true;
+      expect(currentTime).to.equal(0);
+      expect(loadSpy.called).to.be.false;
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('switches cleanly between tablet carousel mode, desktop hover mode, and mobile carousel mode', async () => {
+    await setViewport({ width: 1024, height: 800 });
+    const block = await loadCarousel();
+    expect(block.querySelectorAll('[data-clone="true"]').length).to.equal(6);
+    expect(block.querySelector('.elastic-carousel-item.active')).to.exist;
+
+    await setViewport({ width: 1280, height: 800 });
+    await settleLayout();
+    expect(block.querySelectorAll('[data-clone="true"]').length).to.equal(0);
+    expect(block.querySelector('.elastic-carousel-item.active')).to.not.exist;
+    expect(block.querySelector('.elastic-carousel-container').style.transform).to.equal('');
+
+    await setViewport({ width: 375, height: 800 });
+    await settleLayout();
+    expect(block.querySelectorAll('[data-clone="true"]').length).to.equal(6);
+    const active = block.querySelector('.elastic-carousel-item.active');
+    expect(active).to.exist;
+    expectMediaFourByThree(active);
+
+    block.remove();
+    await settleLayout();
+  });
+
+  describe('large touch device carousel mode', () => {
     let originalStyles;
 
     before(() => {
@@ -482,7 +831,7 @@ describe('Elastic Carousel responsive geometry', () => {
     beforeEach(() => {
       const nativeMatchMedia = window.matchMedia.bind(window);
       sinon.stub(window, 'matchMedia').callsFake((query) => nativeMatchMedia(
-        query === '(hover: none) and (width >= 768px)' ? '(width >= 768px)' : query,
+        query === '(width < 1280px), (hover: none)' ? '(min-width: 0px)' : query,
       ));
     });
 
@@ -490,110 +839,23 @@ describe('Elastic Carousel responsive geometry', () => {
       styles.textContent = originalStyles;
     });
 
-    it('treats exactly 768px as tablet and preserves video playback without hover expansion', async () => {
-      await setViewport({ width: 768, height: 900 });
-      const block = await loadCarousel();
-      const card = block.querySelector('.elastic-carousel-item');
-      const video = card.querySelector('video');
-      const play = sinon.stub(video, 'play').resolves();
-      expect(card.hasAttribute('aria-roledescription')).to.be.false;
-      expect(card.style.getPropertyValue('--elastic-carousel-item-height')).to.equal('');
-      card.dispatchEvent(new MouseEvent('mouseenter'));
-      expect(play.calledOnce).to.be.true;
-      card.focus();
-      expect(play.calledTwice).to.be.true;
-      expect(card.classList.contains('hovered')).to.be.false;
-      expect(block.querySelector('.elastic-carousel-container').classList.contains('stick-left')).to.be.false;
-      expect(block.querySelector('.elastic-carousel-container').classList.contains('stick-right')).to.be.false;
-    });
-
     ['ltr', 'rtl'].forEach((direction) => {
-      [375, 768, 1024, 1366].forEach((width) => {
-        it(`exposes complete ${direction} non-hover text with WCAG spacing at ${width}px`, async () => {
-          await setViewport({ width, height: 800 });
-          document.documentElement.setAttribute('dir', direction);
-          const block = await loadCarousel();
-          applyTextSpacing();
-          await settleLayout();
-          const cards = [...block.querySelectorAll('.elastic-carousel-item')];
-          cards.forEach((card) => {
-            expectFullText(card);
-            expectSpacing(card.querySelector('.elastic-carousel-item-footer > p'));
-          });
-          await expectFinalLineVisible(cards[0]);
-          await expectFinalLineVisible(cards.at(-1));
-          expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);
-        });
-      });
-
-      [768, 1024, 1280, 1366].forEach((width) => {
-        it(`makes both ${direction} edge cards reachable at ${width}px without hover`, async () => {
+      [1280, 1366].forEach((width) => {
+        it(`uses the centered ${direction} 4:3 infinite carousel on large touch devices at ${width}px`, async () => {
           await setViewport({ width, height: 900 });
           document.documentElement.setAttribute('dir', direction);
           const block = await loadCarousel();
-          const row = block.querySelector('.elastic-carousel-container');
-          const cards = [...row.querySelectorAll('.elastic-carousel-item')];
-          expect(getComputedStyle(block).overflowX).to.equal('auto');
-          expect(getComputedStyle(row).transform).to.equal('none');
-          expect(getComputedStyle(row).animationName).to.equal('none');
-          const distance = block.scrollWidth - block.clientWidth;
-          expect(distance).to.be.above(0);
-          const expectVisible = (card) => {
-            const bounds = block.getBoundingClientRect();
-            const rect = card.getBoundingClientRect();
-            expect(rect.left).to.be.at.least(bounds.left - 1);
-            expect(rect.right).to.be.at.most(bounds.right + 1);
-          };
-          expectVisible(cards[0]);
-          block.scrollLeft = direction === 'rtl' ? -distance : distance;
-          await settleLayout();
-          expect(Math.abs(block.scrollLeft)).to.be.closeTo(distance, 1);
-          expectVisible(cards.at(-1));
-          const lastHref = cards.at(-1).href;
-          const cardWidth = cards.at(-1).getBoundingClientRect().width;
-          cards.at(-1).dispatchEvent(new MouseEvent('mouseenter'));
-          cards.at(-1).focus();
-          window.dispatchEvent(new WheelEvent('wheel', { deltaX: 100 }));
-          await settleLayout();
+          const bounds = block.getBoundingClientRect();
+          const active = block.querySelector('.elastic-carousel-item.active');
+          expect(active).to.exist;
+          expect((active.getBoundingClientRect().left + active.getBoundingClientRect().right) / 2)
+            .to.be.closeTo((bounds.left + bounds.right) / 2, 2);
+          expectMediaFourByThree(active);
+          expect(getComputedStyle(block.querySelector('.elastic-carousel-dots')).display).to.equal('flex');
+          window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
           expect(block.classList.contains('disable-hover')).to.be.false;
-          expect(row.classList.contains('stick-left')).to.be.false;
-          expect(row.classList.contains('stick-right')).to.be.false;
-          expect(cards.at(-1).classList.contains('hovered')).to.be.false;
-          expect(cards.at(-1).getBoundingClientRect().width).to.be.closeTo(cardWidth, 0.1);
-          expect(cards.at(-1).href).to.equal(lastHref);
-          expectVisible(cards.at(-1));
-          cards[0].focus();
-          await settleLayout();
-          expectVisible(cards[0]);
-          expect(document.activeElement).to.equal(cards[0]);
           expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);
         });
-      });
-
-      it(`centers a short ${direction} row without creating overflow`, async () => {
-        await setViewport({ width: 1024, height: 900 });
-        document.documentElement.setAttribute('dir', direction);
-        const block = await loadCarousel(2);
-        const cards = [...block.querySelectorAll('.elastic-carousel-item')];
-        const bounds = block.getBoundingClientRect();
-        const left = Math.min(...cards.map((card) => card.getBoundingClientRect().left));
-        const right = Math.max(...cards.map((card) => card.getBoundingClientRect().right));
-        expect((left + right) / 2).to.be.closeTo((bounds.left + bounds.right) / 2, 1);
-        expect(block.scrollWidth).to.equal(block.clientWidth);
-      });
-
-      it(`returns from the ${direction} touch row to the stacked mobile layout`, async () => {
-        await setViewport({ width: 1024, height: 900 });
-        document.documentElement.setAttribute('dir', direction);
-        const block = await loadCarousel();
-        block.scrollLeft = direction === 'rtl' ? -block.scrollWidth : block.scrollWidth;
-        await setViewport({ width: 375, height: 800 });
-        await settleLayout();
-        expect(getComputedStyle(block).overflowX).to.equal('visible');
-        expect(getComputedStyle(block.querySelector('.elastic-carousel-container')).display)
-          .to.equal('grid');
-        expect(block.scrollLeft).to.equal(0);
-        expect(block.scrollWidth).to.equal(block.clientWidth);
       });
     });
   });

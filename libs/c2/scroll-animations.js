@@ -216,7 +216,7 @@ function initStagger() {
 }
 
 function initElasticCarousel() {
-  if (window.innerWidth < 768) return;
+  if (!window.matchMedia('(hover: hover) and (width >= 1280px)').matches) return;
 
   const startMargin = 200;
   const initialized = new WeakSet();
