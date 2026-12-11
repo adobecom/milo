@@ -26,7 +26,7 @@ describe('video uploaded using franklin bot', () => {
     document.body.innerHTML = '';
   });
 
-  it('keeps control names free of numeric suffixes when more videos are decorated', async () => {
+  it('numbers control names only once more than one video is decorated', async () => {
     const block = document.querySelector('.video.autoplay.single');
     const block2 = document.querySelector('.video.autoplay.second');
     const a = block.querySelector('a');
@@ -40,8 +40,10 @@ describe('video uploaded using franklin bot', () => {
     init(a2);
     setTimeout(callback, 500);
     await clock.runAllAsync();
-    expect(pausePlayWrapper.getAttribute('aria-label')).not.to.match(/\d/);
-    expect(block2.querySelector('.pause-play-wrapper').getAttribute('aria-label')).not.to.match(/\d/);
+    expect(pausePlayWrapper.getAttribute('aria-label')).to.match(/^Play(?: motion)? 1$/);
+    expect(block2.querySelector('.pause-play-wrapper').getAttribute('aria-label')).to.match(/^Play(?: motion)? 2$/);
+    pausePlayWrapper.click();
+    expect(pausePlayWrapper.getAttribute('aria-label')).to.match(/^Play(?: motion)? 1$/);
   });
 
   it('removes the element, if it does not have a parent node', (done) => {
@@ -210,7 +212,7 @@ describe('video uploaded using franklin bot', () => {
       function expectState(playing) {
         expect(control.querySelector('.offset-filler').classList.contains('is-playing')).to.equal(playing);
         expect(control.getAttribute('aria-label')).to.match(/^Play(?: motion)?$/);
-        expect(control.getAttribute('title')).to.equal(control.getAttribute('aria-label'));
+        expect(control.hasAttribute('title')).to.be.false;
         expect(control.getAttribute('aria-pressed')).to.equal(String(playing));
         expect(control.dataset.trackingLabel).to.match(playing ? /^Pause(?: motion)?$/ : /^Play(?: motion)?$/);
       }
