@@ -109,7 +109,9 @@ describe('C2 section style speaker-bio', () => {
 
   afterEach(() => section.remove());
 
-  const gap = (a, b) => Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+  const gap = (a, b) => Math.round(
+    b.getBoundingClientRect().top - a.getBoundingClientRect().bottom,
+  );
 
   it('spaces the photo, name, title, bio and sessions like the speaker-modal design', () => {
     const q = (s) => section.querySelector(s);
