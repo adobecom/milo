@@ -1,5 +1,6 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
+import { waitFor } from '../../../helpers/waitfor.js';
 
 const { setConfig } = await import('../../../../libs/utils/utils.js');
 
@@ -242,7 +243,10 @@ describe('getPageUpdates', () => {
       manifestEl.setAttribute('data-manifest-id', 'observer-test');
       document.body.append(manifestEl);
 
-      await new Promise((r) => { setTimeout(r, 100); });
+      // The observer defers the update to requestAnimationFrame, which can lag well behind
+      // timers when CI renders several pages at once, so wait for the update itself.
+      // On timeout, fall through so the expect below reports the actual text.
+      await waitFor(() => valueEl.textContent === '1 Page Updates', 1000, 10).catch(() => {});
 
       expect(valueEl.textContent).to.equal('1 Page Updates');
       manifestEl.remove();
