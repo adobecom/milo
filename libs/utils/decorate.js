@@ -356,9 +356,10 @@ export function syncPausePlayIcon(video) {
   offsetFiller.classList.toggle('is-playing', isPlaying);
   const changedLabel = isPlaying ? videoLabels.pauseMotion : videoLabels.playMotion;
   const oldLabel = isPlaying ? videoLabels.playMotion : videoLabels.pauseMotion;
-  playPauseBtn.setAttribute('title', changedLabel);
-  playPauseBtn.setAttribute('aria-label', changedLabel);
+  playPauseBtn.setAttribute('title', videoLabels.playMotion);
+  playPauseBtn.setAttribute('aria-label', videoLabels.playMotion);
   playPauseBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+  playPauseBtn.dataset.trackingLabel = changedLabel;
   playPauseBtn.querySelector('.pause-icon')?.setAttribute('alt', videoLabels.pauseMotion);
   playPauseBtn.querySelector('.play-icon')?.setAttribute('alt', videoLabels.playMotion);
   const daaLL = playPauseBtn.getAttribute('daa-ll');

@@ -152,13 +152,13 @@ describe('video uploaded using franklin bot', () => {
     sinon.stub(video, 'pause').callsFake(() => { paused = true; });
     const pausePlayWrapper = block.querySelector('.pause-play-wrapper');
     pausePlayWrapper.click();
-    pausePlayWrapper.setAttribute('daa-ll', pausePlayWrapper.getAttribute('aria-label'));
+    pausePlayWrapper.setAttribute('daa-ll', pausePlayWrapper.dataset.trackingLabel);
     pausePlayWrapper.click();
     expect(video.hasAttribute(USER_PAUSED_ATTR)).to.be.true;
     pausePlayWrapper.click();
     expect(video.hasAttribute(USER_PAUSED_ATTR)).to.be.false;
     expect(pausePlayWrapper.querySelector('.is-playing')).to.exist;
-    expect(pausePlayWrapper.getAttribute('daa-ll')).to.equal(pausePlayWrapper.getAttribute('aria-label'));
+    expect(pausePlayWrapper.getAttribute('daa-ll')).to.equal(pausePlayWrapper.dataset.trackingLabel);
   });
 
   ['milo', 'c2'].forEach((foundation) => {
@@ -209,9 +209,10 @@ describe('video uploaded using franklin bot', () => {
 
       function expectState(playing) {
         expect(control.querySelector('.offset-filler').classList.contains('is-playing')).to.equal(playing);
-        expect(control.getAttribute('aria-label')).to.match(playing ? /^Pause(?: motion)?$/ : /^Play(?: motion)?$/);
+        expect(control.getAttribute('aria-label')).to.match(/^Play(?: motion)?$/);
         expect(control.getAttribute('title')).to.equal(control.getAttribute('aria-label'));
         expect(control.getAttribute('aria-pressed')).to.equal(String(playing));
+        expect(control.dataset.trackingLabel).to.match(playing ? /^Pause(?: motion)?$/ : /^Play(?: motion)?$/);
       }
 
       it('renders the control in the paused state before playback starts', () => {
@@ -341,6 +342,28 @@ describe('video uploaded using franklin bot', () => {
         control.setAttribute('daa-ll', `Custom action-1--${heading}`);
         await video.play();
         expect(control.getAttribute('daa-ll')).to.equal(`Custom action-1--${heading}`);
+      });
+
+      [false, true].forEach((reduced) => {
+        it(`derives analytics from playback state, not the fixed label (reduced motion: ${reduced})`, async () => {
+          const matchMedia = window.matchMedia.bind(window);
+          sinon.stub(window, 'matchMedia').callsFake((query) => (
+            query === '(prefers-reduced-motion: reduce)' ? { matches: reduced } : matchMedia(query)
+          ));
+          const { decorateDefaultLinkAnalytics } = await import('../../../libs/martech/attributes.js');
+          const block = createTag('div', { class: 'marquee' });
+          block.append(video.closest('.video-holder'));
+          document.body.replaceChildren(block);
+          decorate.applyAccessibilityEvents(video);
+          if (!reduced) await video.play();
+          expectState(!reduced);
+          decorateDefaultLinkAnalytics(block, {});
+          const [initial, toggled] = reduced ? ['Play', 'Pause'] : ['Pause', 'Play'];
+          expect(control.getAttribute('daa-ll')).to.match(new RegExp(`^${initial}(?: motion)?-1--$`));
+          control.click();
+          expectState(reduced);
+          expect(control.getAttribute('daa-ll')).to.match(new RegExp(`^${toggled}(?: motion)?-1--$`));
+        });
       });
 
       it('synchronizes controls relocated outside the video holder via aria-controls', async () => {
