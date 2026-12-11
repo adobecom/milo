@@ -144,7 +144,8 @@ const shouldAllowKrTrial = (button, localePrefix) => {
 const lingoActive = () => false;
 const getGeoLocalePrefix = () => Promise.resolve(null);
 const getPlaceholderPaths = () => [];
-const getGeoIpWarmSheet = () => undefined;
+const fetchGeoIpSheet = () => Promise.resolve(null);
+const getGeoIpNumbersUrl = () => null;
 const geoIpSiteKey = ({ base, prefix } = {}) => (base ?? (prefix ?? '').replace('/', '')) || 'en';
 const normCountryCode = (country) => {
   if (typeof country !== 'string') return undefined;
@@ -213,7 +214,8 @@ export {
   lingoActive,
   getGeoLocalePrefix,
   getPlaceholderPaths,
-  getGeoIpWarmSheet,
+  fetchGeoIpSheet,
+  getGeoIpNumbersUrl,
   geoIpSiteKey,
   normCountryCode,
   resolveDetectedMarketCountry,

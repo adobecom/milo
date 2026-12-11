@@ -7,12 +7,21 @@ import {
   replaceKeyArray,
   decoratePlaceholderArea,
   getGeoIpPlaceholders,
+  getGeoIpNumbersPlaceholders,
 } from '../../../libs/features/placeholders.js';
 
 const locales = { '': { ietf: 'en-US', tk: 'hah7vzn.css' } };
 const conf = { locales };
 setConfig(conf);
 const config = getConfig();
+
+// The numbers sheet lives on federal (aem.page from localhost); serve local fixtures instead.
+const realFetch = window.fetch.bind(window);
+const fetchStub = stub(window, 'fetch').callsFake((url, opts) => {
+  const name = String(url).match(/placeholders-geo-ip-numbers\.json/)?.[0];
+  return realFetch(name ? `/test/features/placeholders/${name}` : url, opts);
+});
+after(() => fetchStub.restore());
 
 describe('Placeholders', () => {
   let paramsGetStub;
@@ -130,6 +139,8 @@ describe('Geo-IP Placeholders (column-per-market sheet)', () => {
   }
 
   function disableGeo() {
+    // The numbers sheet isn't Lingo-gated, so set a country to avoid a real geo2 lookup
+    sessionStorage.setItem('akamai', 'us');
     setConfig({ locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } } });
     const cfg = getConfig();
     cfg.locale.contentRoot = contentRoot;
@@ -256,6 +267,108 @@ describe('Geo-IP Placeholders (column-per-market sheet)', () => {
       const overrides = await getGeoIpPlaceholders(cfg, defaultSheet);
       expect(overrides.has('unlisted-thing-geo-ip')).to.be.false;
     });
+  });
+});
+
+describe('Geo-IP numbers placeholders (shared federal sheet)', () => {
+  const fixtures = '/test/features/placeholders';
+  const metas = [];
+  let paramsGetStub;
+
+  const addMeta = (name, content) => {
+    const meta = document.createElement('meta');
+    meta.name = name;
+    meta.content = content;
+    document.head.appendChild(meta);
+    metas.push(meta);
+  };
+
+  const phoneCfg = ({ country, ietf = 'en-US', langfirst = false } = {}) => {
+    if (langfirst) addMeta('langfirst', 'on');
+    if (country) sessionStorage.setItem('akamai', country);
+    setConfig({ locales: { '': { ietf, tk: 'hah7vzn.css' } } });
+    const cfg = getConfig();
+    cfg.locale.contentRoot = fixtures;
+    return cfg;
+  };
+
+  before(() => {
+    paramsGetStub = stub(URLSearchParams.prototype, 'get');
+    paramsGetStub.withArgs('cache').returns('off');
+  });
+
+  after(() => {
+    paramsGetStub.restore();
+  });
+
+  afterEach(() => {
+    metas.splice(0).forEach((meta) => meta.remove());
+    sessionStorage.removeItem('akamai');
+  });
+
+  it('resolves the country column without langfirst (not Lingo-gated)', async () => {
+    const cfg = phoneCfg({ country: 'us' });
+    expect(await replaceText('tel:{{support-phone-geo-ip}}', cfg)).to.equal('tel:+1 800 111 1111');
+  });
+
+  it('prefers the {COUNTRY}_{lang} column, with case-insensitive headers', async () => {
+    const zh = phoneCfg({ country: 'hk', ietf: 'zh-HK' });
+    expect(await replaceText('{{support-phone-geo-ip}}', zh)).to.equal('+852 3000 9999');
+    const en = phoneCfg({ country: 'hk', ietf: 'en-HK' });
+    expect(await replaceText('{{support-phone-geo-ip}}', en)).to.equal('+852 3000 0000');
+  });
+
+  it('uses the exception column even when the country cell is blank', async () => {
+    const cfg = phoneCfg({ country: 'ca', ietf: 'fr-CA' });
+    expect(await replaceText('{{support-phone-geo-ip}}', cfg)).to.equal('+1 800 333 3333');
+  });
+
+  it('falls back to DEFAULT for a country without a value', async () => {
+    const cfg = phoneCfg({ country: 'jp', ietf: 'ja-JP' });
+    expect(await replaceText('{{support-phone-geo-ip}}', cfg)).to.equal('+1 800 000 0000');
+  });
+
+  it('renders --none-- as empty instead of DEFAULT', async () => {
+    const cfg = phoneCfg({ country: 'us' });
+    expect(await replaceText('[{{cleared-phone-geo-ip}}]', cfg)).to.equal('[]');
+  });
+
+  it('wins over the text sheet and falls through to it when blank', async () => {
+    const us = phoneCfg({ country: 'us', langfirst: true });
+    expect(await replaceText('{{sales-phone-geo-ip}}', us)).to.equal('+1 800 555 0000');
+    sessionStorage.setItem('akamai', 'ar');
+    expect(await replaceText('{{sales-phone-geo-ip}}', us)).to.equal('text sales AR');
+  });
+
+  it('lets a MEP placeholder override the numbers value', async () => {
+    const cfg = phoneCfg({ country: 'us' });
+    cfg.placeholders = { 'support-phone-geo-ip': 'MEP phone' };
+    expect(await replaceText('{{support-phone-geo-ip}}', cfg)).to.equal('MEP phone');
+  });
+
+  it('uses DEFAULT when no country is detected (bots)', async () => {
+    const uaStub = stub(Navigator.prototype, 'userAgent').get(() => 'Googlebot');
+    try {
+      const cfg = phoneCfg({ country: 'hk', ietf: 'zh-HK' });
+      expect(await replaceText('{{support-phone-geo-ip}}', cfg)).to.equal('+1 800 000 0000');
+    } finally {
+      uaStub.restore();
+    }
+  });
+
+  it('reads the fixed federal path regardless of contentRoot (feds config)', async () => {
+    const cfg = phoneCfg({ country: 'us' });
+    cfg.locale.contentRoot = '/nonexistent/federal/globalnav';
+    expect(await replaceText('{{support-phone-geo-ip}}', cfg)).to.equal('+1 800 111 1111');
+  });
+
+  it('getGeoIpNumbersPlaceholders returns a Map for the C2 gnav, while getGeoIpPlaceholders stays text-only', async () => {
+    const cfg = phoneCfg({ country: 'us', langfirst: true });
+    const phone = await getGeoIpNumbersPlaceholders(cfg);
+    expect(phone.get('support-phone-geo-ip')).to.equal('+1 800 111 1111');
+    const text = await getGeoIpPlaceholders(cfg);
+    expect(text.get('sales-phone-geo-ip')).to.equal('text sales US');
+    expect(text.has('support-phone-geo-ip')).to.be.false;
   });
 });
 

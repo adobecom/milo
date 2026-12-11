@@ -2083,6 +2083,8 @@ export function getPlaceholderPaths(config) {
   return paths;
 }
 
+export const getGeoIpNumbersUrl = () => getFederatedUrl('/federal/placeholders-geo-ip-numbers.json');
+
 let placeholderRequest;
 export async function decoratePlaceholders(area, config) {
   if (!area) return;
@@ -2510,16 +2512,19 @@ const preloadBlockResources = (blocks = [], { warmStyles = false } = {}) => bloc
 
 export const geoIpSiteKey = ({ base, prefix } = {}) => (base ?? (prefix ?? '').replace('/', '')) || 'en';
 
-const geoIpWarm = {};
-export const getGeoIpWarmSheet = (url) => geoIpWarm[url];
-const warmGeoIpSheet = (config, section, isDoc = true) => {
-  if (!lingoActive()) return;
-  const tokenInLcp = /-geo-ip(}}|%7D%7D)/.test(section?.innerHTML ?? '');
-  if (!tokenInLcp && !(isDoc && getMepEnablement('geo-ip-lcp'))) return;
-  const url = `${config.locale?.contentRoot}/placeholders-geo-ip.json?sheet=${geoIpSiteKey(config.locale)}`;
-  geoIpWarm[url] ??= customFetch({ resource: url, withCacheRules: true })
+const geoIpSheets = {};
+export const fetchGeoIpSheet = (url) => {
+  geoIpSheets[url] ??= customFetch({ resource: url, withCacheRules: true })
     .then((r) => (r?.ok ? r.json() : null))
     .catch(() => null);
+  return geoIpSheets[url];
+};
+const warmGeoIpSheet = (config, section, isDoc = true) => {
+  const tokenInLcp = /-geo-ip(}}|%7D%7D)/.test(section?.innerHTML ?? '');
+  if (!tokenInLcp && !(isDoc && getMepEnablement('geo-ip-lcp'))) return;
+  fetchGeoIpSheet(getGeoIpNumbersUrl());
+  if (!lingoActive()) return;
+  fetchGeoIpSheet(`${config.locale?.contentRoot}/placeholders-geo-ip.json?sheet=${geoIpSiteKey(config.locale)}`);
 };
 
 const MAX_PARALLEL_SECTIONS = 5;
