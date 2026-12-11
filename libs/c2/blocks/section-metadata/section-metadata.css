@@ -809,3 +809,25 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 }
 
+
+/*
+ * Section style `speaker-bio`: a speaker bio shown in a modal (photo as default content, then a
+ * rich-content with the name, title and bio paragraphs, then an optional rich-content with the
+ * sessions list). Vertical spacing between the type blocks follows the Summit speaker-modal
+ * design: 24px photo to name, 8px name to title (the rich-content gap), 16px between the title
+ * and bio paragraphs, 32px from the bio to the sessions heading, 16px heading to list.
+ */
+.section.speaker-bio {
+  > .rich-content {
+    margin-block-start: var(--s2a-spacing-24, 24px);
+  }
+
+  > .rich-content + .rich-content {
+    margin-block-start: var(--s2a-spacing-32, 32px);
+  }
+
+  > .rich-content .content > p + p,
+  > .rich-content .content > h3 + ul {
+    margin-block-start: var(--s2a-spacing-8, 8px);
+  }
+}
