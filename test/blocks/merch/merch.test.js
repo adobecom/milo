@@ -409,6 +409,30 @@ describe('Merch Block', () => {
       expect(s.country).to.equal('US');
     });
 
+    [
+      { prefix: '/el', language: 'el', country: 'GR', locale: 'el_GR', market: 'CY' },
+      { prefix: '/zh-hant', language: 'zh', country: 'TW', locale: 'zh_TW', market: 'MO' },
+    ].forEach(({ prefix, language, country, locale, market }) => {
+      it(`should use the commerce language and default market for ${prefix}`, () => {
+        expect(getMiloLocaleSettings({ prefix })).to.deep.equal({ language, country, locale });
+      });
+
+      it(`should preserve the ${prefix} language and locale for expansion markets`, async () => {
+        const previousCountry = sessionStorage.getItem('akamai');
+        const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
+        sessionStorage.setItem('akamai', market);
+        document.head.append(geoDetectionMeta);
+        try {
+          const settings = await getLocaleSettings({ prefix });
+          expect(settings).to.deep.equal({ language, country: market, locale });
+        } finally {
+          if (previousCountry === null) sessionStorage.removeItem('akamai');
+          else sessionStorage.setItem('akamai', previousCountry);
+          geoDetectionMeta.remove();
+        }
+      });
+    });
+
     it('should use geo locale for lang-first sites', async () => {
       sessionStorage.setItem('akamai', 'ES');
       const geoDetectionMeta = document.createElement('meta');
@@ -2333,6 +2357,96 @@ describe('Merch Block', () => {
       modalState.isOpen = false;
       document.querySelector('.dialog-modal')?.remove();
       window.location.hash = prevHash;
+    });
+
+    describe('scroll cleanup on pricing filter hashes', () => {
+      let previousLenis;
+      let getC2Modal;
+      let getLegacyModal;
+
+      before(async () => {
+        ({ getModal: getC2Modal } = await import('../../../libs/c2/blocks/modal/modal.js'));
+        ({ getModal: getLegacyModal } = await import('../../../libs/blocks/modal/modal.js'));
+      });
+
+      beforeEach(() => {
+        previousLenis = window.lenis;
+        window.lenis = { stop: sinon.spy(), start: sinon.spy() };
+        document.querySelectorAll('.dialog-modal, .modal-curtain').forEach((el) => el.remove());
+        document.documentElement.classList.remove('disable-scroll');
+        document.body.classList.remove('disable-scroll');
+        window.history.replaceState(null, '', '#filter=acrobat-pdf&pricing=individuals');
+      });
+
+      afterEach(() => {
+        window.lenis = previousLenis;
+        document.querySelectorAll('.dialog-modal, .modal-curtain').forEach((el) => el.remove());
+        document.documentElement.classList.remove('disable-scroll');
+        document.body.classList.remove('disable-scroll');
+        document.querySelectorAll('header, main, footer')
+          .forEach((el) => el.removeAttribute('aria-disabled'));
+      });
+
+      it('restores C2 scrolling after removing the last modal and curtain', async () => {
+        await getC2Modal(null, {
+          id: 'pricing-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        modalState.isOpen = true;
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.true;
+        expect(window.lenis.stop.calledOnce).to.be.true;
+
+        expect(await updateModalState()).to.be.false;
+
+        expect(document.querySelector('.dialog-modal, .modal-curtain')).to.be.null;
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.false;
+        expect(window.lenis.start.calledOnce).to.be.true;
+        expect(window.location.hash).to.equal('#filter=acrobat-pdf&pricing=individuals');
+      });
+
+      it('preserves legacy body scroll cleanup without Lenis', async () => {
+        window.lenis = undefined;
+        await getLegacyModal(null, {
+          id: 'pricing-legacy-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        expect(document.body.classList.contains('disable-scroll')).to.be.true;
+
+        await updateModalState();
+
+        expect(document.querySelector('.dialog-modal, .modal-curtain')).to.be.null;
+        expect(document.body.classList.contains('disable-scroll')).to.be.false;
+      });
+
+      it('keeps scrolling locked until all modal curtains are removed', async () => {
+        await getC2Modal(null, {
+          id: 'pricing-first-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        await getC2Modal(null, {
+          id: 'pricing-second-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        document.body.classList.add('disable-scroll');
+
+        await updateModalState();
+
+        expect(document.querySelectorAll('.modal-curtain')).to.have.lengthOf(1);
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.true;
+        expect(document.body.classList.contains('disable-scroll')).to.be.true;
+        expect(window.lenis.start.called).to.be.false;
+
+        await updateModalState();
+
+        expect(document.querySelector('.dialog-modal, .modal-curtain')).to.be.null;
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.false;
+        expect(document.body.classList.contains('disable-scroll')).to.be.false;
+        expect(window.lenis.start.calledOnce).to.be.true;
+      });
     });
 
     it('closes the modal on back navigation on catalog page when filters were selected', async () => {
