@@ -245,7 +245,8 @@ describe('getPageUpdates', () => {
 
       // The observer defers the update to requestAnimationFrame, which can lag well behind
       // timers when CI renders several pages at once, so wait for the update itself.
-      await waitFor(() => valueEl.textContent === '1 Page Updates', 1000, 10);
+      // On timeout, fall through so the expect below reports the actual text.
+      await waitFor(() => valueEl.textContent === '1 Page Updates', 1000, 10).catch(() => {});
 
       expect(valueEl.textContent).to.equal('1 Page Updates');
       manifestEl.remove();
