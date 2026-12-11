@@ -237,6 +237,16 @@ describe('global navigation utilities', () => {
       });
     });
 
+    it('shouldnt federate code generated icons inside the market selector', async () => {
+      const template = toFragment`<div>
+        <div class="market-selector"><button><img src="/libs/ui/img/globe.svg" alt="globe"/></button></div>
+        <img class="authored" src="./media.png" alt=""/>
+      </div>`;
+      federatePictureSources({ section: template, forceFederate: true });
+      expect(template.querySelector('.market-selector img').getAttribute('src')).to.equal('/libs/ui/img/globe.svg');
+      expect(template.querySelector('.authored').getAttribute('src')).to.equal(`${baseHost}/federal/media.png`);
+    });
+
     it('shouldnt touch non federal sources already under the federated root', async () => {
       getConfig().fedContentPrefix = '/dc-shared';
       const template = getImageTemplate({
