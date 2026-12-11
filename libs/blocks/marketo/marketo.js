@@ -346,7 +346,8 @@ const OPEN_LINK_FALLBACK = 'Open link';
 
 const renderSuccessLink = (formEl, formData) => {
   const customText = formData[SUCCESS_URL_TEXT]?.trim();
-  const link = createTag('a', { class: 'con-button blue', href: formData[SUCCESS_URL], target: '_blank', rel: 'noopener noreferrer' }, customText || OPEN_LINK_FALLBACK);
+  const link = createTag('a', { class: 'con-button blue', href: formData[SUCCESS_URL], target: '_blank', rel: 'noopener noreferrer' });
+  link.textContent = customText || OPEN_LINK_FALLBACK;
   formEl.after(createTag('div', { class: 'marketo-success-link' }, link));
   if (customText) return;
   replaceKey(OPEN_LINK_KEY, getConfig()).then((label) => {
@@ -678,6 +679,15 @@ export default async function init(el) {
   }
 
   formData[SUCCESS_TYPE] = formData[SUCCESS_TYPE] || 'redirect';
+
+  if (formData[SUCCESS_TYPE] === 'redirect') {
+    const target = (formData[SUCCESS_URL] || formData[SUCCESS_CONTENT] || '').trim();
+    if (isHttpUrl(target) && !isInternalHost(target)) {
+      formData[SUCCESS_TYPE] = 'new-tab';
+      formData[SUCCESS_URL] = target;
+      if (formData[SUCCESS_CONTENT]?.trim() === target) delete formData[SUCCESS_CONTENT];
+    }
+  }
 
   const externalTab = formData[SUCCESS_TYPE] === 'new-tab' && !isInternalHost(formData[SUCCESS_URL]);
   if (['redirect', 'new-tab'].includes(formData[SUCCESS_TYPE]) && !externalTab) {

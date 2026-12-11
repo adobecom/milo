@@ -907,6 +907,30 @@ describe('Marketo success destination', () => {
     expect(success().url).to.equal(external);
   });
 
+  it('opens an external destination in a new tab when the type is redirect', async () => {
+    await init(buildMarketoBlock({
+      'form.success.type': 'redirect',
+      'form.success.content': 'Thanks!',
+      'form.success.url': EXTERNAL,
+    }));
+    expect(success().type).to.equal('new-tab');
+    expect(success().url).to.equal(EXTERNAL);
+    expect(success().content).to.equal('Thanks!');
+  });
+
+  it('opens an external destination in a new tab when the type is omitted', async () => {
+    await init(buildMarketoBlock({ 'form.success.url': EXTERNAL }));
+    expect(success().type).to.equal('new-tab');
+    expect(success().url).to.equal(EXTERNAL);
+  });
+
+  it('opens a legacy external redirect in a new tab without using the URL as the message', async () => {
+    await init(buildMarketoBlock({ 'form.success.type': 'redirect', 'form.success.content': EXTERNAL }));
+    expect(success().type).to.equal('new-tab');
+    expect(success().url).to.equal(EXTERNAL);
+    expect(success().content).to.be.undefined;
+  });
+
   it('keeps a redirect URL in the field MCZ reads', async () => {
     await init(buildMarketoBlock({ 'form.success.type': 'redirect', 'form.success.url': INTERNAL }));
     expect(success().content).to.match(/\/report\.html$/);
@@ -970,6 +994,13 @@ describe('Marketo success destination', () => {
       const link = document.querySelector('.marketo-success-link a');
       expect(link.href).to.equal(EXTERNAL);
       expect(link.target).to.equal('_blank');
+    });
+
+    it('renders authored link text as plain text', () => {
+      formSuccess(formEl, { 'form.success.type': 'new-tab', 'form.success.url': EXTERNAL, 'form.success.url-text': '<img src=x onerror="1">' });
+      const link = document.querySelector('.marketo-success-link a');
+      expect(link.querySelector('img')).to.be.null;
+      expect(link.textContent).to.equal('<img src=x onerror="1">');
     });
 
     it('does nothing when the URL is not a valid http(s) URL', () => {
