@@ -1,3 +1,5 @@
+import getJarvisClientPreview from './jarvis-client-preview.js';
+
 let chatInitialized = false;
 let loadScript;
 let loadStyle;
@@ -205,7 +207,9 @@ const openChat = (event) => {
 };
 
 const startInitialization = async (config, event, onDemand) => {
-  const asset = `https://${config.env.name !== 'prod' ? 'stage-' : ''}client.messaging.adobe.com/latest/AdobeMessagingClient`;
+  const env = config.env.name === 'prod' ? 'prod' : 'stage';
+  const preview = getJarvisClientPreview();
+  const asset = preview?.asset ?? `https://${env === 'stage' ? 'stage-' : ''}client.messaging.adobe.com/latest/AdobeMessagingClient`;
   await Promise.all([
     loadStyle(`${asset}.css`),
     loadScript(`${asset}.js`),
@@ -222,7 +226,7 @@ const startInitialization = async (config, event, onDemand) => {
   window.AdobeMessagingExperienceClient.initialize({
     appid: getMetadata('jarvis-surface-id') || config.jarvis.id || jarvisSecMeta?.['jarvis-surface-id'],
     appver: getMetadata('jarvis-surface-version') || config.jarvis.version || jarvisSecMeta?.['jarvis-surface-version'],
-    env: config.env.name !== 'prod' ? 'stage' : 'prod',
+    env: preview?.env ?? env,
     clientId: window.adobeid?.client_id,
     accessToken: window.adobeIMS?.isSignedInUser()
       ? `Bearer ${window.adobeIMS.getAccessToken()?.token}` : undefined,

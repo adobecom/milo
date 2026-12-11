@@ -8,6 +8,7 @@ const STAGGER_SELECTOR = '[class*="parallax-stagger-ltr"],'
   + '[class*="parallax-stagger-rtl"]';
 
 const scrollTasks = [];
+const persistentScrollTasks = [];
 const cleanupTasks = [];
 
 function getDocTop(el) {
@@ -18,6 +19,24 @@ function getDocTop(el) {
     offsetParent = offsetParent.offsetParent;
   }
   return top;
+}
+
+function getStaticDocTop(section) {
+  const originalStyles = ['position', 'top', 'transform'].map((property) => ({
+    property,
+    value: section.style.getPropertyValue(property),
+    priority: section.style.getPropertyPriority(property),
+  }));
+  Object.entries({ position: 'static', top: 'auto', transform: 'none' }).forEach(
+    ([property, value]) => section.style.setProperty(property, value),
+  );
+  try {
+    return getDocTop(section);
+  } finally {
+    originalStyles.forEach(({ property, value, priority }) => {
+      section.style.setProperty(property, value, priority);
+    });
+  }
 }
 
 function getScrollMetrics(scroll, elHeight, docTop, insetTop = 0, insetBottom = 0) {
@@ -87,12 +106,31 @@ function initMoveUpFast() {
     overlay.style.cssText = 'position:absolute;inset:0;background:black;'
       + 'opacity:0;pointer-events:none;z-index:1;';
     section.appendChild(overlay);
+    if (section.dataset.parallaxStart === 'bottom') {
+      // Tall sections start moving once their bottom reaches the viewport bottom.
+      let docTop = getStaticDocTop(section);
+      const update = (scroll) => {
+        const viewportHeight = document.documentElement.clientHeight;
+        const t = Math.max(0, Math.min(1, (
+          scroll - Math.max(0, docTop + section.offsetHeight - viewportHeight)
+        ) / (viewportHeight * 0.8)));
+        section.style.top = `${Math.min(0, viewportHeight - section.offsetHeight) - Math.round(viewportHeight * 0.35 * t)}px`;
+        overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
+      };
+      new ResizeObserver(() => {
+        docTop = getStaticDocTop(section);
+        update(window.scrollY);
+      }).observe(document.body, { box: 'border-box' });
+      persistentScrollTasks.push(update);
+      return;
+    }
+
     const sectionTop = getDocTop(section);
     scrollTasks.push((scroll) => {
       const t = Math.max(0, Math.min(1, (scroll - sectionTop) / vh80px));
       const newTop = `${-Math.round(topMaxPx * t)}px`;
       if (section.style.top !== newTop) section.style.top = newTop;
-      overlay.style.opacity = 0.75 * t;
+      overlay.style.opacity = `calc(var(--parallax-dim-max) * ${t})`;
     });
     cleanupTasks.push(() => {
       section.style.position = '';
@@ -131,10 +169,7 @@ function initScaleDownGrid() {
 }
 
 function getColCount(el) {
-  if (el.classList.contains('four-up')) return 4;
-  if (el.classList.contains('three-up')) return 3;
-  if (el.classList.contains('two-up')) return 2;
-  return 1;
+  return parseInt(getComputedStyle(el).getPropertyValue('--parallax-stagger-cols'), 10) || 1;
 }
 
 function setupStaggerEl(el) {
@@ -221,7 +256,7 @@ function initStagger() {
 function initElasticCarousel() {
   if (window.innerWidth < 768) return;
 
-  const startMargin = isRtl ? -200 : 200;
+  const startMargin = 200;
   const initialized = new WeakSet();
   let cssDisabled = false;
 
@@ -236,9 +271,9 @@ function initElasticCarousel() {
         + '.elastic-carousel-item { flex-shrink: 0; }');
     }
 
-    container.style.willChange = 'margin-left, opacity';
+    container.style.willChange = 'margin-inline-start, opacity';
     container.style.opacity = '0';
-    container.style.marginLeft = `${startMargin}px`;
+    container.style.marginInlineStart = `${startMargin}px`;
     let top = null;
     let itemData = null;
 
@@ -265,14 +300,14 @@ function initElasticCarousel() {
       // gap animates from startGap → endGap, starting 10% before slideT begins
       const gapT = Math.max(0, Math.min(1, (slideT + 0.4)));
 
-      container.style.marginLeft = `${startMargin * (1 - slideT)}px`;
+      container.style.marginInlineStart = `${startMargin * (1 - slideT)}px`;
       container.style.opacity = opacT;
       itemData.forEach(({ item, startGap, endGap }) => {
         item.style.marginInline = `${lerp(startGap, endGap, gapT)}px`;
       });
     });
     cleanupTasks.push(() => {
-      container.style.marginLeft = '';
+      container.style.marginInlineStart = '';
       container.style.opacity = '';
       container.style.willChange = '';
       top = null;
@@ -532,10 +567,12 @@ export default function init() {
   if (window.lenis) {
     window.lenis.on('scroll', ({ scroll }) => {
       scrollTasks.forEach((task) => task(scroll));
+      persistentScrollTasks.forEach((task) => task(scroll));
     });
   } else {
     window.addEventListener('scroll', () => {
       scrollTasks.forEach((task) => task(window.scrollY));
+      persistentScrollTasks.forEach((task) => task(window.scrollY));
     }, { passive: true });
   }
 }

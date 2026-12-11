@@ -102,6 +102,13 @@ function show({ status, text }) {
   bar.querySelector('.notification-message').textContent = text;
 }
 
+const closeController = new AbortController();
+
+function close() {
+  bar.remove();
+  closeController.abort();
+}
+
 async function check() {
   if (!bar.isConnected) return;
   const draft = draftWithoutCursor();
@@ -112,6 +119,10 @@ async function check() {
   clearLocalizationCache();
   const counts = await getIssueCounts({ merchDelayMs: MERCH_HYDRATION_MS })
     .catch((e) => { logFailure(e); checkedDraft = undefined; });
+  if (counts === null) {
+    close();
+    return;
+  }
   show(counts ? summarize(counts) : FAILED);
   await refreshOpenReport();
 }
@@ -125,18 +136,17 @@ const checkAfterEdits = ({ target }) => {
   if (!isFragment(target)) recheck();
 };
 
-function close() {
-  bar.remove();
-  document.removeEventListener(MILO_EVENTS.DEFERRED, checkAfterEdits, LISTEN_TO_NON_BUBBLING);
-}
-
 export default function showDraftStatus() {
   if (bar) return;
   loadStyle(`${getConfig().base}/styles/preflight-notification.css`);
   bar = createTag('div', { class: 'milo-preflight-overlay draft-status' }, BAR);
   bar.querySelector('.preflight-review-link').addEventListener('click', openReportOnce);
   bar.querySelector('.notification-close').addEventListener('click', close);
-  document.addEventListener(MILO_EVENTS.DEFERRED, checkAfterEdits, LISTEN_TO_NON_BUBBLING);
+  document.addEventListener(
+    MILO_EVENTS.DEFERRED,
+    checkAfterEdits,
+    { capture: LISTEN_TO_NON_BUBBLING, signal: closeController.signal },
+  );
   keepAcrossEdits(bar);
   setLikelyLcp();
   show(CHECKING);
