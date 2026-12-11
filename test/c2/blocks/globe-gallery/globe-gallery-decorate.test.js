@@ -39,7 +39,8 @@ describe('C2 globe gallery', () => {
     const spin = block.querySelector('.globe-spin-toggle');
     expect(left.getAttribute('aria-label')).to.equal('Rotate left');
     expect(right.getAttribute('aria-label')).to.equal('Rotate right');
-    expect(spin.getAttribute('aria-label')).to.equal('Pause spinning');
+    expect(spin.getAttribute('aria-label')).to.equal('Resume spinning');
+    expect(spin.getAttribute('aria-pressed')).to.equal('true');
     expect(left.getAttribute('daa-ll')).to.equal('rotate_left--globe_gallery');
     expect(right.getAttribute('daa-ll')).to.equal('rotate_right--globe_gallery');
     expect(spin.getAttribute('daa-ll')).to.equal('pause_spin--globe_gallery');
@@ -162,7 +163,7 @@ describe('C2 globe gallery', () => {
     expect(block.querySelector('.globe-rotate[data-dir="1"]').getAttribute('aria-label'))
       .to.equal('Droite "suivante"');
     expect(block.querySelector('.globe-spin-toggle').getAttribute('aria-label'))
-      .to.equal('Pause');
+      .to.equal('Reprendre');
     expect(block.querySelector('.globe-modal-nav-prev').getAttribute('aria-label'))
       .to.equal('Précédent');
     expect(block.querySelector('.globe-modal-nav-next').getAttribute('aria-label'))

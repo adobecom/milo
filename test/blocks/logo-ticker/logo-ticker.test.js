@@ -60,7 +60,12 @@ describe('Logo Ticker', () => {
     init(block);
 
     const button = block.querySelector('.logo-ticker-play-pause');
-    expect(button.getAttribute('aria-label')).to.equal('Stop rolling');
+    expect(button.getAttribute('aria-label')).to.equal('Start rolling');
+    expect(button.dataset.trackingLabel).to.equal('Stop rolling');
+
+    button.click();
+    expect(button.getAttribute('aria-label')).to.equal('Start rolling');
+    expect(button.dataset.trackingLabel).to.equal('Start rolling');
   });
 
   it('play/pause button starts in playing state with correct aria attributes', async () => {
