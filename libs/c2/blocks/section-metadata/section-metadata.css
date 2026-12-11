@@ -836,3 +836,23 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     margin-block-start: var(--s2a-spacing-8, 8px);
   }
 }
+
+/*
+ * Section option `show-more` (section-metadata.js handleShowMore): blocks after the first N are
+ * hidden until the "show more" button is used. The button sits on its own row, centred, also in
+ * -up grids.
+ */
+.section > .show-more-hidden {
+  display: none;
+}
+
+.section > .show-more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding-block-start: var(--s2a-spacing-32, 32px);
+}
+
+.section > .show-more[hidden] {
+  display: none;
+}
