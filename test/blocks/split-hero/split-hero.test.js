@@ -1,6 +1,7 @@
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { loadStyle } from '../../../libs/utils/utils.js';
+import sinon from 'sinon';
+import { createTag, inheritViewportContent, loadStyle } from '../../../libs/utils/utils.js';
 
 import init from '../../../libs/c2/blocks/split-hero/split-hero.js';
 
@@ -16,6 +17,15 @@ async function initBlock(path) {
   await init(block);
   return block;
 }
+
+// Viewport inheritance runs at section level (utils.js), so tests must apply it before init
+const initWithInheritance = async (block) => {
+  const meta = createTag('meta', { name: 'foundation', content: 'c2' });
+  document.head.append(meta);
+  inheritViewportContent(block.parentElement);
+  meta.remove();
+  await init(block);
+};
 
 const row = (...cells) => `<div>${cells.map((cell) => `<div>${cell}</div>`).join('')}</div>`;
 
@@ -245,7 +255,7 @@ describe('Split Hero', () => {
     });
 
     it('inherits empty cells from the previous viewport', async () => {
-      await init(block);
+      await initWithInheritance(block);
 
       expect(block.querySelector('h1').textContent).to.equal('Mobile headline');
       expect(block.querySelector('.split-hero-text .eyebrow').textContent).to.equal('Photoshop');
@@ -270,14 +280,14 @@ describe('Split Hero', () => {
     it('drops the background when a later viewport omits the second-row right cell', async () => {
       const tabletOffer = block.children[6];
       tabletOffer.lastElementChild.remove();
-      await init(block);
+      await initWithInheritance(block);
 
       expect(block.querySelector('.split-hero-background')).to.be.null;
     });
 
     it('drops supporting text but keeps merch and background when a later viewport omits the third row', async () => {
       block.children[7].remove();
-      await init(block);
+      await initWithInheritance(block);
 
       expect(block.querySelector('.split-hero-merch-card')).to.exist;
       expect(block.querySelector('.split-hero-background')).to.exist;
@@ -288,7 +298,7 @@ describe('Split Hero', () => {
       block.children[6].children[0].innerHTML = '<p>Tablet offer</p>';
       block.children[6].children[1].textContent = 'rgb(255, 0, 0)';
       block.children[7].children[0].textContent = 'Tablet support';
-      await init(block);
+      await initWithInheritance(block);
 
       expect(block.querySelector('h1').textContent).to.equal('Mobile headline');
       expect(block.querySelector('.split-hero-media video')).to.exist;
@@ -353,8 +363,8 @@ describe('Split Hero', () => {
       return block;
     };
 
-    const fontSizeWith = (block, cls) => {
-      const description = block.querySelector('.mas-description');
+    const shortDescriptionFontSizeWith = (block, cls) => {
+      const description = block.querySelector('.mas-short-description');
       const without = parseFloat(getComputedStyle(description).fontSize);
       block.classList.add(cls);
       const withClass = parseFloat(getComputedStyle(description).fontSize);
@@ -431,21 +441,45 @@ describe('Split Hero', () => {
         .to.equal('column');
     });
 
-    it('enlarges the description with merch-md', async () => {
-      const { without, withClass } = fontSizeWith(await initVariant([]), 'merch-md');
-      expect(withClass).to.be.greaterThan(without);
+    it('inherits a 16px description size without a merch-md override', async () => {
+      const block = await initVariant([]);
+      const description = block.querySelector('.mas-description');
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
+
+      block.classList.add('merch-md');
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
     });
 
-    it('uses a small description on mobile and a larger one from 768px with legal', async () => {
-      await setViewport({ width: 390, height: 844 });
-      const block = await initVariant([]);
-      const mobile = fontSizeWith(block, 'legal');
-      expect(mobile.withClass).to.equal(mobile.without);
+    it('enlarges the short description from 14px to 16px with merch-md', async () => {
+      const block = await initVariant([], '<p><mas-field field="shortDescription">Short description.</mas-field></p>');
+      const { without, withClass } = shortDescriptionFontSizeWith(block, 'merch-md');
+      expect(without).to.equal(14);
+      expect(withClass).to.equal(16);
+    });
 
-      await setViewport({ width: 800, height: 900 });
+    it('inherits a 16px description size across the legal breakpoint', async () => {
+      await setViewport({ width: 767, height: 844 });
+      const block = await initVariant(['legal']);
+      const description = block.querySelector('.mas-description');
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
+
+      await setViewport({ width: 768, height: 900 });
       await nextFrame();
-      const tablet = fontSizeWith(block, 'legal');
-      expect(tablet.withClass).to.be.greaterThan(tablet.without);
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
+    });
+
+    it('enlarges the short description only from 768px with legal', async () => {
+      await setViewport({ width: 767, height: 844 });
+      const block = await initVariant([], '<p><mas-field field="shortDescription">Short description.</mas-field></p>');
+      const mobile = shortDescriptionFontSizeWith(block, 'legal');
+      expect(mobile.without).to.equal(14);
+      expect(mobile.withClass).to.equal(14);
+
+      await setViewport({ width: 768, height: 900 });
+      await nextFrame();
+      const tablet = shortDescriptionFontSizeWith(block, 'legal');
+      expect(tablet.without).to.equal(14);
+      expect(tablet.withClass).to.equal(16);
     });
   });
 
@@ -598,8 +632,14 @@ describe('Split Hero', () => {
   describe('parallax reveal', () => {
     before(async () => loadStyles('/libs/c2/blocks/section-metadata/section-metadata.css'));
 
-    async function renderReveal(width, variant = true, media = MEDIA, breadcrumbs = true) {
-      await setViewport({ width, height: 900 });
+    async function renderReveal(
+      width,
+      variant = true,
+      media = MEDIA,
+      breadcrumbs = true,
+      height = 900,
+    ) {
+      await setViewport({ width, height });
       document.body.innerHTML = `
         <header class="${breadcrumbs ? 'has-breadcrumbs' : ''}" style="position:fixed;inset:0 0 auto;height:80px"></header>
         <main>
@@ -723,6 +763,63 @@ describe('Split Hero', () => {
       });
     });
 
+    [1024, 1440].forEach((width) => {
+      it(`scrolls overflowing copy into view before revealing the next section at ${width}px`, async () => {
+        const block = await renderReveal(width, true, MEDIA, true, 600);
+        const copy = block.querySelector('.split-hero-text');
+        block.querySelector('.split-hero-supporting').remove();
+        copy.insertAdjacentHTML('beforeend', `<p>${'Längerer lokalisierter Text für Adobe Acrobat. '.repeat(24)}</p>`);
+        block.querySelector('.split-hero-merch-ctas').insertAdjacentHTML(
+          'beforeend',
+          '<a href="/plans" class="con-button outline">Alle Abo-Optionen</a>',
+        );
+        await nextFrame();
+        await nextFrame();
+        await nextFrame();
+
+        const frame = block.querySelector('.split-hero-media-frame');
+        const next = block.closest('.section').nextElementSibling;
+        const initialCopy = copy.getBoundingClientRect().top;
+        const initialMedia = frame.getBoundingClientRect().width;
+        const initialLip = next.getBoundingClientRect().top;
+        const overflow = block.offsetHeight - window.innerHeight;
+        const buttons = [...block.querySelectorAll('.split-hero-merch-ctas .con-button')];
+        expect(overflow).to.be.greaterThan(0);
+        expect(buttons).to.have.length(2);
+        expect(buttons[0].getBoundingClientRect().bottom).to.be.greaterThan(window.innerHeight);
+
+        // Pinned from the first pixel: the media leads while the copy and next section hold.
+        await scrollToPosition(overflow / 2);
+        expect(block.getBoundingClientRect().top).to.be.closeTo(0, 1);
+        expect(copy.getBoundingClientRect().top).to.be.closeTo(initialCopy, 1);
+        expect(frame.getBoundingClientRect().width).to.be.lessThan(initialMedia);
+        expect(next.getBoundingClientRect().top).to.be.closeTo(initialLip, 1);
+
+        // The boosted copy pan clears both CTAs before the next section reaches them.
+        let position = overflow / 2;
+        while (buttons[1].getBoundingClientRect().bottom >= window.innerHeight && position < 3000) {
+          position += 25;
+          // eslint-disable-next-line no-await-in-loop
+          await scrollToPosition(position);
+        }
+        buttons.forEach((button) => {
+          const rect = button.getBoundingClientRect();
+          expect(rect.top).to.be.greaterThan(124);
+          expect(rect.bottom).to.be.lessThan(window.innerHeight);
+          expect(rect.bottom).to.be.at.most(next.getBoundingClientRect().top);
+          [rect.left + 8, rect.right - 8].forEach((x) => {
+            [rect.top + 8, rect.bottom - 8].forEach((y) => {
+              expect(button.contains(document.elementFromPoint(x, y))).to.be.true;
+            });
+          });
+        });
+
+        await scrollToPosition(0);
+        expect(copy.getBoundingClientRect().top).to.be.closeTo(initialCopy, 1);
+        expect(frame.getBoundingClientRect().width).to.be.closeTo(initialMedia, 1);
+      });
+    });
+
     async function scrollMobileSpan(block) {
       const span = parseFloat(block.closest('.section').style.getPropertyValue('--sh-drift-end'));
       await scrollToPosition(span);
@@ -771,6 +868,30 @@ describe('Split Hero', () => {
       expect(frame.getBoundingClientRect().width).to.be.closeTo(initial.width, 1);
     });
 
+    it('defers and batches observer notifications with resize events', async () => {
+      const observer = sinon.stub(window, 'ResizeObserver').returns({ observe() {} });
+      let measure;
+      try {
+        const block = await renderReveal(1440);
+        const notify = observer.firstCall.args[0];
+        measure = sinon.spy(block.querySelector('.split-hero-media-frame'), 'getBoundingClientRect');
+
+        for (let i = 0; i < 10; i += 1) notify();
+        window.dispatchEvent(new Event('resize'));
+        expect(measure.callCount).to.equal(0);
+        await nextFrame();
+        expect(measure.callCount).to.equal(1);
+
+        notify();
+        expect(measure.callCount).to.equal(1);
+        await nextFrame();
+        expect(measure.callCount).to.equal(2);
+      } finally {
+        measure?.restore();
+        observer.restore();
+      }
+    });
+
     it('batches repeated resize events into one measurement per frame', async () => {
       const block = await renderReveal(1440);
       const frame = block.querySelector('.split-hero-media-frame');
@@ -804,6 +925,14 @@ describe('Split Hero', () => {
       await nextFrame();
       await nextFrame();
       expect(content.offsetHeight).to.equal(800);
+      await setViewport({ width: 1440, height: 600 });
+      await nextFrame();
+      await nextFrame();
+      const overflow = block.offsetHeight - window.innerHeight;
+      expect(overflow).to.be.greaterThan(0);
+      const section = block.closest('.section');
+      const ratio = parseFloat(section.style.getPropertyValue('--sh-overflow-ratio'));
+      expect(ratio).to.be.closeTo(overflow / window.innerHeight, 0.01);
       await setViewport({ width: 1440, height: 900 });
       await nextFrame();
       await nextFrame();

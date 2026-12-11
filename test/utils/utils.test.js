@@ -259,6 +259,12 @@ describe('Utils', () => {
   });
 
   describe('core-functionality', () => {
+    let resourceEntries;
+    beforeEach(() => {
+      resourceEntries = sinon.stub(performance, 'getEntriesByName').returns([]);
+    });
+    afterEach(() => resourceEntries.restore());
+
     it('preloads blocks for performance reasons', async () => {
       document.head.innerHTML = head;
       document.body.innerHTML = await readFile({ path: './mocks/marquee.html' });
@@ -269,6 +275,11 @@ describe('Utils', () => {
       const stylePreload = document.head.querySelector('link[href*="/libs/blocks/marquee/marquee.css"]');
       expect(marqueeDecoratePreload).to.exist;
       expect(scriptPreload).to.exist;
+      [scriptPreload, marqueeDecoratePreload].forEach((link) => {
+        expect(link.rel).to.equal('modulepreload');
+        expect(link.hasAttribute('as')).to.be.false;
+        expect(link.crossOrigin).to.equal('anonymous');
+      });
       expect(stylePreload).to.exist;
     });
 
@@ -278,9 +289,9 @@ describe('Utils', () => {
 
       await utils.loadArea();
       ['merch-card.js', 'merch-quantity-select.js', 'merch-card-collection.js'].forEach((dep) => {
-        const link = document.head.querySelector(`link[rel="preload"][href$="/${dep}"]`);
+        const link = document.head.querySelector(`link[rel="modulepreload"][href$="/${dep}"]`);
         expect(link, dep).to.exist;
-        expect(link.as).to.equal('script');
+        expect(link.hasAttribute('as')).to.be.false;
         expect(link.crossOrigin).to.equal('anonymous');
       });
     });
@@ -288,12 +299,16 @@ describe('Utils', () => {
 
   describe('preloadLcpCodeFiles', () => {
     const preloadSel = 'link[rel="preload"], link[rel="modulepreload"]';
+    let resourceEntries;
 
     beforeEach(() => {
+      resourceEntries = sinon.stub(performance, 'getEntriesByName').returns([]);
       document.head.innerHTML = '';
       document.body.innerHTML = '';
       utils.setConfig(config);
     });
+
+    afterEach(() => resourceEntries.restore());
 
     it('does nothing when the disable-mep-perf-optimization kill switch is on', () => {
       document.head.innerHTML = '<meta name="disable-mep-perf-optimization" content="on">';
@@ -310,6 +325,31 @@ describe('Utils', () => {
       expect(document.head.querySelector('link[rel="stylesheet"][href*="/libs/blocks/marquee/marquee.css"]')).to.not.exist;
     });
 
+    [
+      ['marquee', ['/libs/blocks/marquee/marquee.js', '/libs/utils/decorate.js']],
+      ['tabs', ['/libs/blocks/tabs/tabs.js', '/libs/martech/attributes.js']],
+    ].forEach(([name, paths]) => {
+      it(`does not preload imported ${name} modules, but still warms styles`, () => {
+        document.body.innerHTML = `<main><div><div class="${name}"></div></div></main>`;
+        const imported = paths.map((path) => new URL(path, window.location.href).href);
+        resourceEntries.callsFake((url) => (
+          imported.includes(url) ? [{ initiatorType: 'script' }] : []
+        ));
+        utils.preloadLcpCodeFiles();
+        imported.forEach((url) => {
+          expect(document.head.querySelector(`link[href="${url}"]`)).to.not.exist;
+        });
+        expect(document.head.querySelector(`link[rel="preload"][as="style"][href$="/${name}.css"]`)).to.exist;
+      });
+    });
+
+    it('still preloads a module previously fetched without importing it', () => {
+      document.body.innerHTML = '<main><div><div class="marquee"></div></div></main>';
+      resourceEntries.returns([{ initiatorType: 'fetch' }]);
+      utils.preloadLcpCodeFiles();
+      expect(document.head.querySelector('link[rel="modulepreload"][href$="/marquee.js"]')).to.exist;
+    });
+
     it('preloads router-marquee imports alongside the block without evaluating it', () => {
       document.head.innerHTML = '<meta name="foundation" content="c2">';
       document.body.innerHTML = '<main><div><div class="router-marquee"></div></div></main>';
@@ -318,15 +358,18 @@ describe('Utils', () => {
 
       [
         '/libs/c2/blocks/router-marquee/router-marquee.js',
-        '/libs/martech/attributes.js',
-        '/libs/utils/action.js',
+        '/libs/martech/helpers.js',
+        '/libs/utils/decorate.js',
+        '/libs/c2/blocks/section-metadata/section-metadata.js',
       ].forEach((href) => {
         const links = document.head.querySelectorAll(`link[href="${window.location.origin}${href}"]`);
         expect(links.length).to.equal(1);
-        expect(links[0].rel).to.equal('preload');
-        expect(links[0].as).to.equal('script');
+        expect(links[0].rel).to.equal('modulepreload');
+        expect(links[0].hasAttribute('as')).to.be.false;
         expect(links[0].crossOrigin).to.equal('anonymous');
       });
+      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
+      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
       expect(document.querySelector('.router-marquee').dataset.blockStatus).to.be.undefined;
     });
 
@@ -334,8 +377,9 @@ describe('Utils', () => {
       document.head.innerHTML = '<meta name="foundation" content="c2">';
       document.body.innerHTML = '<main><div><div class="router-marquee hide-block"></div></div><div><div class="router-marquee"></div></div></main>';
       utils.preloadLcpCodeFiles();
-      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
-      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
+      ['/libs/martech/helpers.js', '/libs/utils/decorate.js', '/libs/c2/blocks/section-metadata/section-metadata.js'].forEach((href) => {
+        expect(document.head.querySelector(`link[href$="${href}"]`)).to.not.exist;
+      });
     });
 
     it('preloads non-commerce autoblocks but excludes merch/mas', () => {
@@ -444,6 +488,24 @@ describe('Utils', () => {
         utils.preloadLcpCodeFiles();
         await waitFor(() => merch.initService.promise, 2000);
         expect(merch.initService.promise).to.exist;
+      });
+
+      it('modulepreloads commerce.js and the merch.js static imports with first-section commerce content', async () => {
+        document.body.innerHTML = '<main><div><div class="merch-card"></div></div></main>';
+        utils.preloadLcpCodeFiles();
+        await waitFor(() => merch.initService.promise, 2000);
+        ['commerce.js', '/utils/decorate.js', '/features/placeholders.js', '/blocks/merch/autoblock.js'].forEach((path) => {
+          expect(document.head.querySelector(`link[rel="modulepreload"][href$="${path}"]`), path).to.exist;
+        });
+      });
+
+      it('starts the service but skips the commerce.js modulepreload when commerce is only in a later parallel section', async () => {
+        document.head.innerHTML = '<meta name="parallel-sections" content="2">';
+        document.body.innerHTML = '<main><div><div class="marquee"></div></div><div><div class="merch-card"></div></div></main>';
+        utils.preloadLcpCodeFiles();
+        await waitFor(() => merch.initService.promise, 2000);
+        expect(document.head.querySelectorAll('link[rel="modulepreload"][href$="commerce.js"]').length).to.equal(0);
+        document.head.innerHTML = '';
       });
 
       ['preview-token', ''].forEach((token) => {
@@ -1750,6 +1812,55 @@ describe('Utils', () => {
       observer.observe(header, { attributeFilter: ['class'] });
       await utils.loadArea();
       expect(header.classList.contains('c2-gnav-c1-host')).to.be.false;
+    });
+  });
+
+  describe('reserveCompactOverflow', () => {
+    let header;
+    let mmStub;
+    beforeEach(() => {
+      document.head.innerHTML = head;
+      header = document.createElement('header');
+      header.className = 'global-navigation c2-gnav-c1-host';
+      mmStub = sinon.stub(window, 'matchMedia').returns({ matches: false, addEventListener: () => {} });
+    });
+    afterEach(() => {
+      mmStub.restore();
+      document.head.innerHTML = head;
+    });
+    const withMeta = (content, matches = true) => {
+      if (content !== undefined) {
+        document.head.insertAdjacentHTML('beforeend', `<meta name="gnav-compact-overflow" content="${content}">`);
+      }
+      mmStub.returns({ matches, addEventListener: () => {} });
+      utils.reserveCompactOverflow(header);
+    };
+
+    it('reserves across the compact range by default', () => {
+      withMeta('on', true);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.true;
+      expect(mmStub.calledWith('(min-width: 1024px) and (max-width: 1315px)')).to.be.true;
+    });
+
+    it('does not reserve outside the compact range', () => {
+      withMeta('on', false);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
+    });
+
+    it('honours an author-provided breakpoint width', () => {
+      withMeta('1440', true);
+      expect(mmStub.calledWith('(min-width: 1024px) and (max-width: 1440px)')).to.be.true;
+    });
+
+    it('does nothing without the metadata', () => {
+      withMeta(undefined);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
+      expect(mmStub.called).to.be.false;
+    });
+
+    it('does nothing when the metadata is off', () => {
+      withMeta('off');
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
     });
   });
 
@@ -3989,6 +4100,53 @@ describe('Utils', () => {
       const region = await lingoModule.getLingoRegion();
       window.fetch = originalFetch;
       expect(region).to.be.null;
+    });
+
+    describe('when the region key suffix differs from the base prefix', () => {
+      const phase5Locales = {
+        '': { ietf: 'en-US', tk: 'hah7vzn.css' },
+        ara: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl' },
+        ae_ar: { ietf: 'ar-AE', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        mena_ar: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        'zh-hant': { ietf: 'zh-Hant', tk: 'hah7vzn.css' },
+        hk_zh: { ietf: 'zh-HK', tk: 'hah7vzn.css', base: 'zh-hant' },
+        tw: { ietf: 'zh-TW', tk: 'hah7vzn.css', base: 'zh-hant' },
+      };
+
+      const getRegion = async (pathname, country, extraConfig = {}) => {
+        const lingoMeta = document.createElement('meta');
+        lingoMeta.setAttribute('name', 'langfirst');
+        lingoMeta.setAttribute('content', 'on');
+        document.head.append(lingoMeta);
+        lingoModule.setConfig({
+          ...lingoRegionConfig,
+          locales: phase5Locales,
+          pathname,
+          ...extraConfig,
+        });
+        sessionStorage.setItem('akamai', country);
+        return lingoModule.getLingoRegion();
+      };
+
+      it('matches ae_ar on /ara', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'ae');
+        expect(region?.prefix).to.equal('/ae_ar');
+      });
+
+      it('matches hk_zh on /zh-hant', async () => {
+        const region = await getRegion('/zh-hant/creativecloud/', 'hk');
+        expect(region?.prefix).to.equal('/hk_zh');
+      });
+
+      it('prefers the country region over a mepLingoCountryToRegion group', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'ae', { mepLingoCountryToRegion: { mena_ar: ['ae', 'bh'] } });
+        expect(region?.prefix).to.equal('/ae_ar');
+      });
+
+      it('still falls back to the group for countries without their own region', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'bh', { mepLingoCountryToRegion: { mena_ar: ['ae', 'bh'] } });
+        expect(region?.prefix).to.equal('/mena_ar');
+      });
     });
   });
 

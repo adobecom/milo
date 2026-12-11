@@ -1,4 +1,5 @@
 import { createTag } from '../../../utils/utils.js';
+import { registerDiffControl } from '../../../utils/preflight-notification.js';
 import { normalizeText } from '../checks/diff/nodePath.js';
 import { SIMILARITY_THRESHOLD, textSimilarity, diffWords } from '../checks/diff/diffContent.js';
 
@@ -8,7 +9,6 @@ const MODIFIED_MODIFIER = 'is-modified';
 const WRAP_CLASS = 'preflight-diff-highlight-wrap';
 const RELATIVE_CLASS = 'preflight-diff-highlight-relative';
 const ISOLATE_CLASS = 'preflight-diff-highlight-isolate';
-const CONTROL_CLASS = 'preflight-diff-highlight-control';
 const SR_ONLY_CLASS = 'preflight-diff-sr-only';
 const INS_CLASS = 'preflight-diff-ins';
 const DEL_CLASS = 'preflight-diff-del';
@@ -18,8 +18,7 @@ const SR_LABEL = {
   [MODIFIED_MODIFIER]: 'Unpublished — changed',
 };
 
-const CONTROL_LABEL_ON = 'Unpublished changes highlighted';
-const CONTROL_LABEL_OFF = 'Unpublished changes not highlighted';
+let unregisterControl = null;
 
 const VOID_HOST_TAGS = new Set(['IMG', 'VIDEO', 'IFRAME', 'AUDIO', 'EMBED', 'OBJECT', 'CANVAS', 'INPUT']);
 const INLINE_TAGS = new Set(['A', 'ABBR', 'B', 'CODE', 'EM', 'I', 'MARK', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'U']);
@@ -119,7 +118,8 @@ function clearOverlays(root) {
 
 export function clearHighlights(root) {
   clearOverlays(root);
-  document.querySelector(`.${CONTROL_CLASS}`)?.remove();
+  unregisterControl?.();
+  unregisterControl = null;
 }
 
 function ensureOverlayHost(el) {
@@ -250,6 +250,7 @@ function markWords(el, liveEl, previewEl) {
 }
 
 const DISMISS_KEY = 'preflight-diff-hidden';
+
 const readDismissed = () => { try { return localStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; } };
 
 let highlightsDismissed = readDismissed();
@@ -259,32 +260,22 @@ export const setHighlightsDismissed = (value) => {
   try { localStorage.setItem(DISMISS_KEY, value ? '1' : '0'); } catch { /* storage may be blocked */ }
 };
 
-function showHighlightControl(root, applyOverlays, forceHighlights) {
-  document.querySelector(`.${CONTROL_CLASS}`)?.remove();
+function attachDiffControl(root, applyOverlays, forceHighlights) {
   let dismissed = !forceHighlights && areHighlightsDismissed();
-  const labelText = dismissed ? CONTROL_LABEL_OFF : CONTROL_LABEL_ON;
-  const toggleText = dismissed ? 'Show' : 'Hide';
-  const label = createTag('span', { class: 'preflight-diff-control-label', 'aria-live': 'polite' }, labelText);
-  const toggle = createTag('button', { class: 'preflight-diff-control-hide' }, toggleText);
-  const control = createTag(
-    'div',
-    { class: CONTROL_CLASS, role: 'region', 'aria-label': 'Unpublished content highlights' },
-    [label, toggle],
-  );
-  toggle.addEventListener('click', () => {
-    if (dismissed) {
-      applyOverlays();
-      toggle.textContent = 'Hide';
-      label.textContent = CONTROL_LABEL_ON;
-    } else {
+  unregisterControl = registerDiffControl({
+    active: !dismissed,
+    onToggle: () => {
+      if (dismissed) applyOverlays();
+      else clearOverlays(root);
+      dismissed = !dismissed;
+      if (!forceHighlights) setHighlightsDismissed(dismissed);
+      return !dismissed;
+    },
+    onDismiss: () => {
       clearOverlays(root);
-      toggle.textContent = 'Show';
-      label.textContent = CONTROL_LABEL_OFF;
-    }
-    dismissed = !dismissed;
-    if (!forceHighlights) setHighlightsDismissed(dismissed);
+      unregisterControl = null;
+    },
   });
-  document.body.append(control);
 }
 
 export function highlightOnPage(diff, root, forceHighlights) {
@@ -329,7 +320,7 @@ export function highlightOnPage(diff, root, forceHighlights) {
 
   if (diff?.added?.length || diff?.modified?.length) {
     if (forceHighlights || !areHighlightsDismissed()) applyOverlays();
-    showHighlightControl(root, applyOverlays, forceHighlights);
+    attachDiffControl(root, applyOverlays, forceHighlights);
   }
 
   return function cleanup() {

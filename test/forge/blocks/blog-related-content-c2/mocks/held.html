@@ -1,0 +1,30 @@
+<html>
+  <head>
+    <script type="importmap">
+      {
+        "imports": {
+          "/libs/blocks/caas/caas.js": "./caas-held.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="blog-related-content-c2" data-placement="rail">
+      <div><div>caas-heading</div><div>Related Content</div></div>
+      <div>
+        <div>caas-collection</div>
+        <div><a href="https://business.adobe.com/fragments/resources/cards/thank-you-collections/workfront">Collection (no-lazy)</a></div>
+      </div>
+    </div>
+    <script type="module">
+      // The fragment request never answers.
+      window.fetch = (resource) => {
+        window.parent.postMessage(`related-content-held:${resource}`, '*');
+        return new Promise(() => {});
+      };
+      const { default: init } = await import('/libs/forge/blocks/blog-related-content-c2/blog-related-content-c2.js');
+      init(document.querySelector('.blog-related-content-c2'))
+        .catch((e) => window.parent.postMessage(`related-content-held:error ${e.message}`, '*'));
+    </script>
+  </body>
+</html>

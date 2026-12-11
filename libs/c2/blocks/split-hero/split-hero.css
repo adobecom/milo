@@ -216,8 +216,6 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
     gap: var(--s2a-spacing-sm);
     position: relative;
 
-    > p,
-    .mas-description,
     .mas-short-description {
       font-size: var(--s2a-typography-font-size-body-sm);
       line-height: var(--s2a-typography-line-height-body-sm);
@@ -311,7 +309,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
     padding: var(--s2a-spacing-md);
   }
 
-  &.merch-md .split-hero-merch-content :is(.mas-description, .mas-short-description) {
+  &.merch-md .split-hero-merch-content .mas-short-description {
     font-size: var(--s2a-typography-font-size-body-md);
   }
 
@@ -367,7 +365,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
       padding-block-start: var(--s2a-spacing-sm);
     }
 
-    &.legal .split-hero-merch-content :is(.mas-description, .mas-short-description) {
+    &.legal .split-hero-merch-content .mas-short-description {
       font-size: var(--s2a-typography-font-size-body-md);
     }
 
@@ -611,6 +609,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
 
             .split-hero-foreground {
               --sh-pan-delay: var(--sh-d-copy-start);
+              --sh-pan-boost: min(1 - var(--sh-d-lock-rate), var(--sh-overflow-ratio, 0));
 
               align-self: flex-start;
             }
@@ -702,12 +701,12 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
 
   @keyframes sh-pan-join {
     from { transform: translateY(0); }
-    to { transform: translateY(calc(-0.5 * var(--sh-d-pan-rate) * var(--sh-pan-ramp))); }
+    to { transform: translateY(calc(-0.5 * (var(--sh-d-pan-rate) + var(--sh-pan-boost, 0)) * var(--sh-pan-ramp))); }
   }
 
   @keyframes sh-pan {
     from { transform: translateY(0); }
-    to { transform: translateY(calc(-1 * var(--sh-d-pan-rate) * (var(--sh-end) - var(--sh-pan-cruise)))); }
+    to { transform: translateY(calc(-1 * (var(--sh-d-pan-rate) + var(--sh-pan-boost, 0)) * (var(--sh-end) - var(--sh-pan-cruise)))); }
   }
 
   @keyframes sh-lock-join {
