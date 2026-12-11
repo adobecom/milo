@@ -1451,6 +1451,7 @@ export const getConfig = async (originalState, strs = {}) => {
       i18n: {
         leftPanel: {
           header: strs.filterLeftPanel || 'Refine Your Results',
+          c2header: strs.filterLeftPanel || 'Results',
           clearAllFiltersText: strs.filterClearAll || 'Clear All',
           clearAllFiltersAriaLabel: strs.filterClearAllAriaLabel || 'Clear all filters',
           mobile: {
