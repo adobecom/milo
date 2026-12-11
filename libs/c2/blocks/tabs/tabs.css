@@ -240,7 +240,6 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 
-    /* Chevron - same mask as faq.css */
     &::after {
       content: '';
       flex-shrink: 0;
@@ -248,7 +247,7 @@
       block-size: 7px;
       inline-size: 12px;
       background: currentcolor;
-      mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none'><path d='M1 1l5 5 5-5' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      mask-image: var(--icon-chevron);
       mask-position: center;
       mask-repeat: no-repeat;
     }
@@ -502,7 +501,7 @@
 }
 
 .tabs.staggered-intro-merch-cards .tab-content-container .tabpanel.tab-entering .section merch-card {
-  animation: tab-content-in 0.5s ease both;
+  animation: tab-content-in 0.5s ease backwards;
 
   &:nth-child(2) { animation-delay: 0.1s; }
   &:nth-child(3) { animation-delay: 0.2s; }

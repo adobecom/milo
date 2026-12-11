@@ -468,12 +468,33 @@ export function getMasComponentUrl(componentName, masLibsBase, hostname) {
     : `https://main--mas--adobecom.aem.live/web-components/dist/${componentName}.js`;
 }
 
+export async function polyfills() {
+  if (polyfills.promise) return polyfills.promise;
+  let isSupported = false;
+  document.createElement('div', {
+    // eslint-disable-next-line getter-return
+    get is() {
+      isSupported = true;
+    },
+  });
+
+  if (isSupported) {
+    polyfills.promise = Promise.resolve();
+  } else {
+    const { base } = getConfig();
+    polyfills.promise = loadScript(`${base}/deps/custom-elements.js`);
+  }
+  return polyfills.promise;
+}
+
 /**
  * Loads a MAS component either from external URL (if masLibs present) or from production CDN
  * @param {string} componentName - Name of the component to load (e.g., 'commerce', 'merch-card')
  * @returns {Promise} Promise that resolves when component is loaded
  */
 export async function loadMasComponent(componentName) {
+  await polyfills();
+
   // Return existing loading promise if already in progress
   if (loadingPromises.has(componentName)) {
     return loadingPromises.get(componentName);
@@ -543,25 +564,6 @@ export function getCommercePreloadUrl() {
     return 'https://commerce-stg.adobe.com/store/iframe/preload.js';
   }
   return 'https://commerce.adobe.com/store/iframe/preload.js';
-}
-
-export async function polyfills() {
-  if (polyfills.promise) return polyfills.promise;
-  let isSupported = false;
-  document.createElement('div', {
-    // eslint-disable-next-line getter-return
-    get is() {
-      isSupported = true;
-    },
-  });
-
-  if (isSupported) {
-    polyfills.promise = Promise.resolve();
-  } else {
-    const { base } = getConfig();
-    polyfills.promise = await loadScript(`${base}/deps/custom-elements.js`);
-  }
-  return polyfills.promise;
 }
 
 export async function fetchEntitlements() {
@@ -916,6 +918,8 @@ const closeModalWithoutEvent = (modalId) => {
 
   if (!document.querySelectorAll('.modal-curtain').length) {
     document.body.classList.remove('disable-scroll');
+    document.documentElement.classList.remove('disable-scroll');
+    window.lenis?.start();
   }
 
   [...document.querySelectorAll('header, main, footer')]
@@ -2151,6 +2155,12 @@ export function holdCtaUntilPrice(container) {
   withForegroundTimeout(price.checkReady().catch(() => false)).then(reveal);
 }
 
+function addAriaLabelToMasFieldCta(cta) {
+  if (!cta.ariaLabel && cta.onceSettled) {
+    cta.onceSettled().then(() => addAriaLabelToCta(cta));
+  }
+}
+
 /**
  * Hoists a resolved inline CTA into the authored em/strong and runs decorateButtons.
  * Deferred until every CTA mas-field in the container is hoisted, so a still-wrapped
@@ -2240,6 +2250,8 @@ function decorateInlineCtas(masField, content) {
     ensureInlinePriceStyle(masField);
     hoisted = masField.querySelector('a, button');
   }
+
+  addAriaLabelToMasFieldCta(hoisted);
 
   // decorateButtons would strip the <strong> and misclassify router-marquee's CTAs as outline.
   const pendingCTAs = container?.querySelectorAll('em > mas-field, strong > mas-field');
@@ -2405,6 +2417,8 @@ async function createInlineField(el, options) {
   if (isCtaFieldContent(content)) {
     return decorateInlineCtas(masField, content) ?? masField;
   }
+
+  masField.querySelectorAll('a, button').forEach((cta) => addAriaLabelToMasFieldCta(cta));
 
   // Non-CTA (block) fields never move after this point, so upgrading now is safe.
   upgradeCommerceLinks(content);

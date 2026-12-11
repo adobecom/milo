@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useRef,
   useState,
 } from '../../deps/htm-preact.js';
 import {
@@ -31,6 +32,7 @@ import MultiField from '../../ui/controls/MultiField.js';
 import '../../utils/lana.js';
 
 const LS_KEY = 'caasConfiguratorState';
+const VERSION_LS_KEY = 'caasConfiguratorVersion';
 
 const cloneObj = (obj) => JSON.parse(JSON.stringify(obj));
 
@@ -929,12 +931,13 @@ const getEncodedObject = async (obj, replacer = null) => {
 };
 
 /* c8 ignore start */
-const CopyBtn = () => {
+const CopyBtn = ({ isV2 = false }) => {
   const { state } = useContext(ConfiguratorContext);
   const [isError, setIsError] = useState();
   const [isSuccess, setIsSuccess] = useState();
   const [configUrl, setConfigUrl] = useState('');
-  const [btnText, setBtnText] = useState('Copy');
+  const defaultBtnText = isV2 ? 'Copy configuration' : 'Copy';
+  const [btnText, setBtnText] = useState(defaultBtnText);
 
   const setTempStatus = (setFn, status = true) => {
     setFn(status);
@@ -991,9 +994,9 @@ const CopyBtn = () => {
       () => {
         setTempStatus((status) => {
           if (status) {
-            setBtnText('OK!');
+            setBtnText(isV2 ? 'Copied!' : 'OK!');
           } else {
-            setBtnText('Copy');
+            setBtnText(defaultBtnText);
           }
           setIsSuccess(status);
         });
@@ -1003,7 +1006,7 @@ const CopyBtn = () => {
           if (status) {
             setBtnText('Error');
           } else {
-            setBtnText('Copy');
+            setBtnText(defaultBtnText);
           }
           setIsError(status);
         });
@@ -1011,12 +1014,13 @@ const CopyBtn = () => {
     );
   };
 
-  return html` <textarea class=${`copy-text ${(!navigator?.clipboard) ? '' : 'hide'}`}>${configUrl}</textarea>
+  return html` <textarea aria-label="Configuration URL" class=${`copy-text ${(!navigator?.clipboard) ? '' : 'hide'}`}>${configUrl}</textarea>
     <button
       class="copy-config ${isError === true ? 'is-error' : ''} ${isSuccess === true
   ? 'is-success'
   : ''}"
       onClick=${copyConfig}
+      aria-live="polite"
     >
       ${btnText}
     </button>`;
@@ -1101,7 +1105,7 @@ const idOverlayMO = () => {
   return mo;
 };
 
-const Configurator = ({ rootEl }) => {
+const Configurator = ({ rootEl, isV2 }) => {
   const [state, dispatch] = useReducer(reducer, {});
   const [isCaasLoaded, setIsCaasLoaded] = useState(false);
   const [strings, setStrings] = useState();
@@ -1109,6 +1113,24 @@ const Configurator = ({ rootEl }) => {
   const [title] = useState(rootEl.querySelector('h1, h2, h3, h4, h5, h6, p'));
   const [error, setError] = useState();
   const [cardMutationObsv, setCardMutationObsv] = useState(null);
+  const [isDarkTheme, setIsDarkTheme] = useState(
+    () => localStorage.getItem('caasConfiguratorTheme') === 'dark',
+  );
+  const previewRoot = useRef(null);
+  const [isPanelCollapsed, setIsPanelCollapsed] = useState(
+    document.body.classList.contains('panel-collapsed'),
+  );
+
+  useEffect(() => {
+    rootEl.classList.toggle('is-dark', isDarkTheme);
+    return () => rootEl.classList.remove('is-dark');
+  }, [isDarkTheme, rootEl]);
+
+  useEffect(() => {
+    if (isV2) {
+      localStorage.setItem('caasConfiguratorTheme', isDarkTheme ? 'dark' : 'light');
+    }
+  }, [isDarkTheme, isV2]);
 
   useEffect(async () => {
     caasFilesLoaded
@@ -1154,8 +1176,14 @@ const Configurator = ({ rootEl }) => {
   }, [state.tagsUrl]);
 
   useEffect(async () => {
+    // Keep the collection's imperative DOM outside Preact's managed children.
+    const previewEl = document.createElement('div');
+    previewEl.id = 'caas';
+    previewEl.className = 'caas-preview';
+    previewRoot.current.replaceChildren(previewEl);
+
     if (isCaasLoaded && strings !== undefined) {
-      await initCaas(state, strings);
+      await initCaas(state, strings, previewEl);
       /* c8 ignore next 3 */
       if (state.showIds) {
         setTimeout(() => addIdOverlays(), 500);
@@ -1164,30 +1192,104 @@ const Configurator = ({ rootEl }) => {
     }
   }, [isCaasLoaded, state, strings]);
 
-  const toogleCollapsed = () => {
-    document.body.classList.toggle('panel-collapsed');
+  const toggleCollapsed = () => {
+    setIsPanelCollapsed(document.body.classList.toggle('panel-collapsed'));
   };
+
+  const alternateUiUrl = new URL(window.location.href);
+  alternateUiUrl.searchParams.set('version', isV2 ? 'classic' : 'v2');
 
   return html`
     <${ConfiguratorContext.Provider} value=${{ state, dispatch }}>
     <div class="tool-header">
+      ${isV2 && html`<div class="config-brand" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      </div>`}
       <div class="tool-title">
+          ${isV2 && html`<p class="config-eyebrow">CaaS / Collection builder</p>`}
           ${/* c8 ignore next */''}
-          <h1>${title ? title.textContent : 'CaaS Configurator'}</h1>
+          <h1>
+            ${title ? title.textContent : 'CaaS Configurator'}
+            ${isV2 && html` <span class="beta">(Beta)</span>`}
+          </h1>
+          ${isV2 && html`<p class="config-description">Build your collection. Make it yours.</p>`}
         </div>
-        <${CopyBtn} />
+        <div class="config-header-actions">
+          <a
+            class="config-ui-switch"
+            href=${alternateUiUrl.href}
+            onClick=${() => {
+    saveStateToLocalStorage(state);
+    if (isV2) localStorage.removeItem(VERSION_LS_KEY);
+  }}
+          >${isV2 ? 'Classic' : 'NEW Modern'} UI</a>
+          <${CopyBtn} isV2=${isV2} />
+        </div>
       </div>
-      <div class="tool-content ${state.showIds && 'show-ids'}">
-        <div class="config-panel">
-          ${error && html`<div class="tool-error">${error}</div>`}
+      <div class="tool-content ${state.showIds ? 'show-ids' : ''} ${isPanelCollapsed ? 'settings-hidden' : ''}">
+        <div id="caas-settings" class="config-panel" hidden=${isV2 && isPanelCollapsed}>
+          ${isV2 && html`<div class="config-panel-heading">
+            <h2>Configuration</h2>
+            <p>Fine-tune your collection</p>
+          </div>`}
+          ${error && html`<div class="tool-error" role="status">${error}</div>`}
           <${Accordion} lskey=caasconfig items=${panels} alwaysOpen=${false} />
         </div>
-        <div>
-          <button class="collapse-panel" onClick=${() => toogleCollapsed()}>⇆</button>
-        </div>
+        ${!isV2 && html`<div>
+          <button class="collapse-panel" onClick=${toggleCollapsed} aria-label="Toggle settings" aria-expanded=${!isPanelCollapsed} aria-controls="caas-settings">⇆</button>
+        </div>`}
         <div class="content-panel">
+          ${isV2 && html`<div class="preview-toolbar">
+            <div class="preview-heading">
+              <span class="config-eyebrow">Your workspace</span>
+              <h2>Collection preview</h2>
+            </div>
+            <div class="preview-actions">
+              <button
+                type="button"
+                class="theme-toggle"
+                role="switch"
+                aria-label="Dark theme"
+                aria-checked=${isDarkTheme}
+                onClick=${() => setIsDarkTheme(!isDarkTheme)}
+              >
+                <svg aria-hidden="true" width="16" height="16"  viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
+                  ${isDarkTheme
+    ? html`<path d="M16.5 11.8A7 7 0 0 1 8.2 3.5a7 7 0 1 0 8.3 8.3Z" />`
+    : html`<circle cx="10" cy="10" r="3" /><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4" />`}
+                </svg>
+                <span>${isDarkTheme ? 'Dark' : 'Light'}</span>
+                <span class="theme-toggle-track" aria-hidden="true"></span>
+              </button>
+              <button
+                class="collapse-panel"
+                onClick=${toggleCollapsed}
+                aria-expanded=${!isPanelCollapsed}
+                aria-controls="caas-settings"
+              >
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+                  <path d="M7.5 3.5v13" />
+                </svg>
+                ${isPanelCollapsed ? 'Show settings' : 'Hide settings'}
+              </button>
+            </div>
+          </div>
+          <div class="preview-context">
+            <span>Preview updates as you make changes</span>
+            <span class="preview-layout">
+              ${defaultOptions.layoutType[state.layoutType]} layout
+              <span aria-hidden="true"> / </span>
+              ${defaultOptions.cardStyle[state.cardStyle]?.replace('...', '')}
+            </span>
+          </div>`}
           <div class="modalContainer"></div>
-          <div id="caas" class="caas-preview"></div>
+          <div ref=${previewRoot}></div>
         </div>
       </div>
     </ConfiguratorContext.Provider>`;
@@ -1195,10 +1297,36 @@ const Configurator = ({ rootEl }) => {
 
 const init = async (el) => {
   const { miloLibs, codeRoot } = getConfig();
+  const version = new URLSearchParams(window.location.search).get('version');
+  let isV2 = (version ?? localStorage.getItem(VERSION_LS_KEY)) === 'v2';
   loadStyle(`${miloLibs || codeRoot}/ui/page/page.css`);
   loadStyle(`${miloLibs || codeRoot}/blocks/caas/caas.css`);
+  if (isV2) {
+    const stylesheet = loadStyle(`${miloLibs || codeRoot}/blocks/caas-config/caas-config-v2.css`);
+    if (!stylesheet.sheet) {
+      await new Promise((resolve) => {
+        stylesheet.addEventListener('load', resolve, { once: true });
+        stylesheet.addEventListener('error', () => {
+          isV2 = false;
+          // eslint-disable-next-line no-console
+          console.warn(`Failed to load ${stylesheet.href}; falling back to Classic UI.`);
+          stylesheet.remove();
+          resolve();
+        }, { once: true });
+      });
+    }
+  }
+  if (isV2) {
+    if (localStorage.getItem(VERSION_LS_KEY) !== 'v2') {
+      localStorage.setItem(VERSION_LS_KEY, 'v2');
+    }
+  } else {
+    localStorage.removeItem(VERSION_LS_KEY);
+  }
+  el.classList.toggle('configurator-v2', isV2);
+  el.classList.toggle('is-dark', localStorage.getItem('caasConfiguratorTheme') === 'dark');
 
-  const app = html` <${Configurator} rootEl=${el} /> `;
+  const app = html` <${Configurator} rootEl=${el} isV2=${isV2} /> `;
 
   render(app, el);
 };
