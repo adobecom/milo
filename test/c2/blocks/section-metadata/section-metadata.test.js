@@ -95,7 +95,9 @@ describe('C2 section style speaker-bio', () => {
     section = document.createElement('div');
     section.className = 'section speaker-bio';
     section.innerHTML = `
-      <div class="content"><p class="photo"><picture><img alt="" style="display:block;width:100px;height:100px"></picture></p></div>
+      <div class="content"><p class="photo"><picture>
+        <img alt="" style="display:block;width:100px;height:100px">
+      </picture></p></div>
       <div class="rich-content heading-3"><div class="foreground"><div class="content">
         <h2>Name</h2><p class="role">Title, Company</p><p class="bio1">Bio one</p><p class="bio2">Bio two</p>
       </div></div></div>
