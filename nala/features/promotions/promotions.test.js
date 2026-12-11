@@ -1,7 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import { constructTestUrl } from '../../libs/commerce.js';
 import { features } from './promotions.spec.js';
 import PromoPage from './promotions.page.js';
+
+// The mep-next overlay (.mep-fab) is gated on .aem.live and the prod/stage CDN hosts,
+// so overlay tests run on the ungated .aem.page tier of the same branch.
+const PREVIEW_HOSTS = {
+  'milo.adobe.com': 'https://main--milo--adobecom.aem.page',
+  'milo.stage.adobe.com': 'https://stage--milo--adobecom.aem.page',
+};
+const toPreviewBase = (baseURL) => PREVIEW_HOSTS[new URL(baseURL).hostname]
+  || baseURL.replace('.aem.live', '.aem.page');
 
 let PROMO;
 test.beforeEach(async ({ page, baseURL }) => {
@@ -154,9 +163,7 @@ test.describe('Promotions feature test suite', () => {
 
   // @Promo-future - Validate active promo scheduled in the future
   test(`${features[5].name},${features[5].tags}`, async ({ page, baseURL }) => {
-    // Overlay requires auth on .aem.live → run on the same branch's ungated
-    // .aem.page preview tier (see spec host note).
-    const previewBase = baseURL.replace('.aem.live', '.aem.page');
+    const previewBase = toPreviewBase(baseURL);
     const testPage = constructTestUrl(previewBase, features[5].path);
     const { data } = features[5];
     const previewPage = constructTestUrl(previewBase, features[5].path, `?mep=${data.mepPath}`);
@@ -264,9 +271,7 @@ test.describe('Promotions feature test suite', () => {
 
   // @Promo-preview - Validate preview functionality
   test(`${features[8].name},${features[8].tags}`, async ({ page, baseURL }) => {
-    // Overlay requires auth on .aem.live → run on the same branch's ungated
-    // .aem.page preview tier (see spec host note).
-    const testPage = constructTestUrl(baseURL.replace('.aem.live', '.aem.page'), features[8].path);
+    const testPage = constructTestUrl(toPreviewBase(baseURL), features[8].path);
     const { data } = features[8];
     let previewPage;
     console.info('[Test Page]: ', testPage);
