@@ -56,6 +56,20 @@
   .foreground {
     padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
 
+    p:has(> .logo) {
+      margin-bottom: var(--s2a-spacing-md);
+    }
+
+    .logo {
+      display: inline-flex;
+      height: var(--s2a-spacing-lg);
+
+      img {
+        height: 100%;
+        width: auto;
+      }
+    }
+
     :is(h1, h2, h3, h4, h5, h6) {
       margin-bottom: var(--s2a-spacing-xs);
       color: var(--s2a-color-content-heading);
@@ -91,6 +105,25 @@
       animation-name: grow-featured-card-radius;
     }
   }
+
+  &.filled,
+  &.stroke {
+    border-radius: var(--s2a-border-radius-md);
+    overflow: clip;
+
+    .foreground {
+      padding: var(--s2a-spacing-lg);
+    }
+  }
+
+  &.filled {
+    background-color: var(--s2a-color-background-subtle);
+  }
+
+  &.stroke {
+    background-color: var(--s2a-color-background-default);
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+  }
 }
 
 @keyframes grow-featured-card-radius {
@@ -107,7 +140,7 @@
 
 @media (width >= 768px) {
   .base-card {
-    &.featured {
+    &.featured:not(.filled, .stroke) {
       .foreground {
         padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
       }
@@ -167,11 +200,11 @@
 
 @media (width >= 1280px) {
   .base-card {
-    &.featured .foreground {
+    &.featured:not(.filled, .stroke) .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
     }
 
-    .foreground {
+    &:not(.filled, .stroke) .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
     }
   }
