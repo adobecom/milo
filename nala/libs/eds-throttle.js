@@ -37,7 +37,6 @@ export function isEdsEdgeHost(url) {
     const { hostname } = new URL(url);
     return (
       hostname.endsWith('.aem.live')
-      || hostname.endsWith('.aem.page')
       || hostname.endsWith('.hlx.page')
       || hostname.endsWith('.hlx.live')
       || hostname === 'aem.live'
