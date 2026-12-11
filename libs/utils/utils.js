@@ -6,6 +6,18 @@ const MILO_TEMPLATES = [
   '404',
   'featured-story',
 ];
+// Forge's blocks and templates, in libs/forge. Forge owns them; they load on C2 pages.
+const FORGE_BLOCKS = [
+  'blog-ai-summary',
+  'blog-header-c2',
+  'blog-related-content-c2',
+  'blog-related-content-card',
+  'blog-side-navigation-c2',
+  'blog-tag-cta',
+];
+const FORGE_TEMPLATES = [
+  'blog-article',
+];
 const C1_BLOCKS = [
   'accordion',
   'action-item',
@@ -164,6 +176,7 @@ const C2_BLOCKS = [
   'tour',
   'visually-hidden',
 ];
+const C2_PAGE_BLOCKS = [...C2_BLOCKS, ...FORGE_BLOCKS];
 
 const AUTO_BLOCKS = [
   { adobetv: 'tv.adobe.com' },
@@ -1186,9 +1199,9 @@ export async function getLingoRegion({ useGeoLocation = false } = {}) {
 
   const localeKey = locale.prefix === '' ? 'en' : locale.prefix.replace('/', '');
 
-  let regionKey = Object.entries(regions).find(
-    ([key]) => key === country || key === `${country}_${localeKey}`,
-  )?.[0];
+  let regionKey = Object.keys(regions).find(
+    (key) => key === country || key === `${country}_${localeKey}`,
+  ) ?? Object.keys(regions).find((key) => regions[key].region === country);
 
   if (!regionKey && config.mepLingoCountryToRegion) {
     regionKey = Object.entries(config.mepLingoCountryToRegion).find(
@@ -1444,7 +1457,8 @@ export async function loadTemplate() {
   const name = template.toLowerCase().replace(/[^0-9a-z]/gi, '-');
   document.body.classList.add(name);
   const { miloLibs, codeRoot } = getConfig();
-  const base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
+  let base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
+  if (getMetadata('foundation') === 'c2' && FORGE_TEMPLATES.includes(name)) base = `${miloLibs ?? codeRoot}/forge`;
   const styleLoaded = new Promise((resolve) => {
     loadStyle(`${base}/templates/${name}/${name}.css`, resolve);
   });
@@ -1471,6 +1485,7 @@ function getBlockData(block) {
   const isC2OverrideBlock = isC2GnavOverride || isC2FooterOverride || name === 'email-collection-c2';
   const isC1Block = C1_BLOCKS.includes(name);
   const isC2Block = C2_BLOCKS.includes(name);
+  const isForgeBlock = FORGE_BLOCKS.includes(name);
   const isAutoBlock = AUTO_BLOCKS.some((autoBlock) => autoBlock[name]);
 
   const PAGE_AGNOSTIC_BLOCKS = ['preflight', 'merch-offers'];
@@ -1501,6 +1516,7 @@ function getBlockData(block) {
 
   if (miloLibs && isC1Block && (!isC2Page || isAutoBlock || isPageAgnostic)) base = miloLibs;
   if ((isC2Page || isC2OverrideBlock) && isC2Block) base = `${miloLibs ?? base}/c2`;
+  if (isC2Page && isForgeBlock) base = `${miloLibs ?? base}/forge`;
 
   let path = `${base}/blocks/${name}`;
   if (mep?.blocks?.[name]) path = mep.blocks[name];
@@ -2186,9 +2202,9 @@ async function decorateSection(section, idx) {
   const blocks = section.querySelectorAll(':scope > div[class]:not(.content)');
 
   const { doNotInline } = getConfig();
+  const blocksList = getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS;
   const blockLinks = [...blocks].reduce((blkLinks, block) => {
     const blockName = block.classList[0];
-    const blocksList = getMetadata('foundation') === 'c2' ? C2_BLOCKS : C1_BLOCKS;
     links.filter((link) => block.contains(link))
       .forEach((link) => {
         if (link.classList.contains('fragment') && link.href.includes('#_replacecell')) {
@@ -2453,8 +2469,9 @@ const STATIC_BLOCK_DEPS = {
     (blockPath) => `${blockPath.slice(0, blockPath.lastIndexOf('/'))}/autoblock.js`,
   ],
   'router-marquee': [
-    () => `${getConfig().base}/martech/attributes.js`,
-    () => `${getConfig().base}/utils/action.js`,
+    () => `${getConfig().base}/martech/helpers.js`,
+    () => `${getConfig().base}/utils/decorate.js`,
+    () => `${getConfig().base}/c2/blocks/section-metadata/section-metadata.js`,
   ],
   tabs: [() => `${getConfig().base}/martech/attributes.js`],
 };
@@ -2547,7 +2564,7 @@ export function preloadLcpCodeFiles(area = document) {
   }));
   const autoNames = new Set(sectionData.flatMap((data) => [...data.autoNames]));
   const isCommerceBlock = (name) => /^merch|^mas-/.test(name);
-  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_BLOCKS : C1_BLOCKS);
+  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS);
   [].concat(externalLibs ?? []).forEach((lib) => {
     if (Array.isArray(lib?.blocks)) lib.blocks.forEach((name) => knownBlocks.add(name));
   });
