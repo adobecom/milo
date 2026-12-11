@@ -1317,6 +1317,7 @@ export const getConfig = async (originalState, strs = {}) => {
   const products = state.detailsTextOption.startsWith('product') ? await getProducts(state) : {};
 
   const config = {
+    style: state.cardStyle.startsWith('c2-') ? 'consonant-2' : '',
     collection: {
       mode: state.theme,
       layout: {
@@ -1561,6 +1562,7 @@ export const getConfig = async (originalState, strs = {}) => {
     headers: caasRequestHeaders,
     products,
   };
+  console.log(config);
   return config;
 };
 
@@ -1681,6 +1683,7 @@ export const defaultState = {
   sortTitleAsc: false,
   sortTitleDesc: false,
   source: ['hawks'],
+  style: 'default',
   tagsUrl: 'www.adobe.com/chimera-api/tags',
   targetActivity: '',
   targetEnabled: false,

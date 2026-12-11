@@ -67,6 +67,8 @@ const defaultOptions = {
     6: '6',
   },
   cardStyle: {
+    'c2-base': 'Consonant 2: Base Card',
+    'c2-small': 'Consonant 2: Small Card',
     '1:2': '1/2 Card',
     'half-height': '1/2 Height Card',
     '3:4': '3/4 Card',
@@ -461,7 +463,7 @@ const UiPanel = () => {
     <${Input} label="Use Center Video Play Button" prop="useCenterVideoPlay" type="checkbox" />
     <${Input} label="Use Light Text" prop="useLightText" type="checkbox" />
     <${Input} label="Use Overlay Links" prop="useOverlayLinks" type="checkbox" />
-    <${Input} label="Use Rounded Corners [new]" prop="useRoundedCorners" type="checkbox" />
+    <${Input} label="Use Rounded Corners" prop="useRoundedCorners" type="checkbox" />
     <${Select} label="Card Style" prop="cardStyle" options=${defaultOptions.cardStyle} />
       ${state.cardStyle === 'blade-card' && bladeCardOptions}
       ${state.cardStyle === 'button-card' && buttonStyleOptions}
