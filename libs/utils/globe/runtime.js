@@ -1031,7 +1031,6 @@ function createGlobeRuntime(spec, {
 
   const controls = createGlobeControls(ctx, {
     name,
-    labels,
     getVisible: globeLive,
     getHintDismissed: () => build.hint.isRetired(),
     rotate: (dir) => {

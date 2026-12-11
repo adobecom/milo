@@ -19,7 +19,7 @@ const DEFAULT_LABELS = {
   play: 'Play',
   pauseIcon: 'Pause icon',
   playIcon: 'Play icon',
-  srHint: 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
+  srHint: 'Autoplay is on. Press the Play toggle to pause it.',
   reset: 'Back to first',
   next: 'Next card',
   slide: 'Slide',
@@ -52,7 +52,8 @@ const loadLabels = async () => {
 const applyLabels = (el) => {
   el.querySelectorAll('.rm-pause-play').forEach((btn) => {
     const isPlaying = btn.querySelector('.offset-filler')?.classList.contains('is-playing');
-    btn.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
+    btn.setAttribute('aria-label', labels.play);
+    btn.dataset.trackingLabel = isPlaying ? labels.pause : labels.play;
     btn.querySelector('.pause-icon')?.setAttribute('alt', labels.pauseIcon);
     btn.querySelector('.play-icon')?.setAttribute('alt', labels.playIcon);
   });
@@ -712,7 +713,9 @@ const buildPlayPause = () => {
   return createTag('button', {
     class: 'rm-pause-play',
     type: 'button',
-    'aria-label': labels.pause,
+    'aria-label': labels.play,
+    'aria-pressed': 'true',
+    'data-tracking-label': labels.pause,
   }, createTag('div', { class: 'offset-filler is-playing' }, [
     createTag('img', {
       class: 'accessibility-control pause-icon',
@@ -896,7 +899,8 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
 
   const setPlayingState = (isPlaying) => {
     filler?.classList.toggle('is-playing', isPlaying);
-    playPauseBtn?.setAttribute('aria-label', isPlaying ? labels.pause : labels.play);
+    playPauseBtn?.setAttribute('aria-pressed', String(isPlaying));
+    playPauseBtn?.setAttribute('data-tracking-label', isPlaying ? labels.pause : labels.play);
     if (srHint) srHint.hidden = !isPlaying;
   };
 
