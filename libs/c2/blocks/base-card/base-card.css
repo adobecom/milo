@@ -152,9 +152,15 @@
         }
 
         /* A list and no link (e.g. a topics list): the list sits in the right half, beside the
-           heading and text, in two columns. Otherwise it would fall into a single 1/12 column. */
+           heading and text, in two columns. Otherwise it would fall into a single 1/12 column.
+           The list spans an extra flexible row, which takes its spare height, so the text
+           keeps its normal gap under the heading. */
+        &:not(:has(> p > a)):has(> :is(ul, ol)) {
+          grid-template-rows: auto auto 1fr;
+        }
+
         &:not(:has(> p > a)) > :is(ul, ol) {
-          grid-row: 1 / span 2;
+          grid-row: 1 / -1;
           grid-column: 7 / -1;
           columns: 2;
           column-gap: var(--s2a-spacing-24, 24px);

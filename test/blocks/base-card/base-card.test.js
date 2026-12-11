@@ -122,6 +122,9 @@ describe('Base Card (featured) layout', () => {
     expect(listBox.left).to.be.above(headingBox.right);
     expect(listBox.width).to.be.above(foreground.getBoundingClientRect().width / 3);
     expect(Math.abs(listBox.top - headingBox.top)).to.be.below(2);
+    // the text keeps its normal place under the heading (the list's height doesn't push it down)
+    const text = block.querySelector('.foreground p').getBoundingClientRect();
+    expect(text.top - headingBox.bottom).to.be.below(12);
   });
 
   it('keeps the list in the normal flow below 1024px', async () => {
