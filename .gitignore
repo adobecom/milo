@@ -21,6 +21,7 @@ libs/navigation/dist/
 **/.CLAUDE.md
 mcp-server.log
 .playwright-stamp
+.playwright-mcp/
 .scout/*
 .pinata/docs/*
 .pinata/logs/

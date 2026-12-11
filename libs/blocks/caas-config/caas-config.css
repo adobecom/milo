@@ -1,26 +1,63 @@
-.input-invalid {
-  border: red solid 3px !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' height='18' viewBox='0 0 18 18' width='18'%3E%3Cdefs%3E%3Cstyle%3E .fill %7B fill: %23464646; %7D %3C/style%3E%3C/defs%3E%3Ctitle%3ES Alert 18 N%3C/title%3E%3Crect id='Canvas' fill='%23ff13dc' opacity='0' width='18' height='18' /%3E%3Cpath class='fill' d='M8.5635,1.2895.2,16.256A.5.5,0,0,0,.636,17H17.364a.5.5,0,0,0,.436-.744L9.4365,1.2895a.5.5,0,0,0-.873,0ZM10,14.75a.25.25,0,0,1-.25.25H8.25A.25.25,0,0,1,8,14.75v-1.5A.25.25,0,0,1,8.25,13h1.5a.25.25,0,0,1,.25.25Zm0-3a.25.25,0,0,1-.25.25H8.25A.25.25,0,0,1,8,11.75v-6a.25.25,0,0,1,.25-.25h1.5a.25.25,0,0,1,.25.25Z' /%3E%3C/svg%3E") !important;
+.caas-config .tool-header .config-header-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  grid-column: 4;
+  gap: 8px;
+  margin: 0 16px 16px;
 }
 
-.tool-error {
+.caas-config .tool-header .config-header-actions button.copy-config {
+  margin: 0;
+}
+
+.caas-config .tool-header a.config-ui-switch {
+  /* Shared CaaS styles hide authoring links containing this page's URL. */
+  visibility: visible !important;
+  font-size: 16px;
+  font-weight: 400;
+  text-decoration: none;
+  border: solid 1px #999;
+  padding: 4px 10px 10px;
+  border-radius: 8px;
+  height: 20px;
+  color: #000;
+  background: #eeedff;
+}
+
+.caas-config .tool-header a.config-ui-switch:hover {
+  text-decoration: underline;
+}
+
+.caas-config .tool-header a.config-ui-switch:focus-visible {
+  outline: 2px solid var(--config-accent, #5046e5);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.caas-config:not(.configurator-v2) .input-invalid {
+  border: red solid 3px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' height='18' viewBox='0 0 18 18' width='18'%3E%3Cpath fill='%23464646' d='M8.5635,1.2895.2,16.256A.5.5,0,0,0,.636,17H17.364a.5.5,0,0,0,.436-.744L9.4365,1.2895a.5.5,0,0,0-.873,0ZM10,14.75a.25.25,0,0,1-.25.25H8.25A.25.25,0,0,1,8,14.75v-1.5A.25.25,0,0,1,8.25,13h1.5a.25.25,0,0,1,.25.25Zm0-3a.25.25,0,0,1-.25.25H8.25A.25.25,0,0,1,8,11.75v-6a.25.25,0,0,1,.25-.25h1.5a.25.25,0,0,1,.25.25Z'/%3E%3C/svg%3E") !important;
+}
+
+.caas-config:not(.configurator-v2) .tool-error {
   color: red;
 }
 
-dd.content .sort-options {
+.caas-config:not(.configurator-v2) dd.content .sort-options {
   margin-left: 10px;
   margin-bottom: 10px;
 }
 
-dd.content .sort-options > .field {
+.caas-config:not(.configurator-v2) dd.content .sort-options > .field {
   margin-bottom: -5px;
 }
 
-.cardid {
+.caas-config:not(.configurator-v2) .cardid {
   display: none;
 }
 
-.show-ids .cardid {
+.caas-config:not(.configurator-v2) .show-ids .cardid {
   display: block;
   background-color: lightgreen;
   position: absolute;
@@ -28,65 +65,84 @@ dd.content .sort-options > .field {
   font-size: 12px;
 }
 
-.show-ids .cardid:hover {
+.caas-config:not(.configurator-v2) .show-ids .cardid:hover {
   background-color: #88be88;
 }
 
-.show-ids .consonant-DoubleWideCard .cardid {
+/* stylelint-disable-next-line selector-class-pattern -- CaaS library class. */
+.caas-config:not(.configurator-v2) .show-ids .consonant-DoubleWideCard .cardid {
   top: 12px;
 }
 
-.multifield .multifield {
+.caas-config:not(.configurator-v2) [class^="multifield filters"] .multifield-set {
+  position: relative;
+}
+
+.caas-config:not(.configurator-v2) dd.content .nested .field {
+  padding-left: 16px;
+  max-width: calc(var(--field-max-size) - 16px);
+  color: #bababa;
+}
+
+.caas-config:not(.configurator-v2) .multifield .multifield {
   padding: 0 0 15px;
   margin: 0 -15px 9px 0;
   border-bottom: none;
 }
 
-.multifield .multifield > .multifield-set {
+.caas-config:not(.configurator-v2) .multifield .multifield > .multifield-set {
   border: solid 1px #999;
   padding: 3px 6px;
   border-radius: 4px;
   background: #757575;
 }
 
-.multifield.filtersCustom > .multifield-set:nth-child(2) {
+.caas-config:not(.configurator-v2) .multifield[class~="filtersCustom"] > .multifield-set:nth-child(2) {
   margin-top: -16px;
 }
 
-.multifield .multifield > .multifield-set:not(:nth-child(2)) {
+.caas-config:not(.configurator-v2) .multifield .multifield > .multifield-set:not(:nth-child(2)) {
   border-top: none;
 }
 
-.config-panel dd.content .multifield .multifield .field {
-   margin-bottom: 0;
+.caas-config:not(.configurator-v2) .config-panel dd.content .multifield .multifield .field {
+  margin-bottom: 0;
 }
 
-.multifield .multifield h3 {
+.caas-config:not(.configurator-v2) .multifield .multifield h3 {
   font-size: 16px;
   font-weight: 300;
   margin: 0;
 }
 
-.multifield .multifield > .multifield-set > .multifield-fields {
+.caas-config:not(.configurator-v2) .multifield .multifield > .multifield-set > .multifield-fields {
   width: 190px;
 }
 
-.multifield .multifield > .multifield-header > .multifield-add {
+.caas-config:not(.configurator-v2) .multifield .multifield > .multifield-header > .multifield-add {
   font-size: 16px;
 }
 
-.config-panel button {
+.caas-config:not(.configurator-v2) .config-panel button {
   cursor: pointer;
 }
 
-.accordion-item:hover dt.title span,
-.accordion-item:hover dt.title button {
+.caas-config:not(.configurator-v2) [class^="multifield"] .multifield-set .up-down button {
+  height: 17px !important;
+  margin: 0;
+  clip-path: none;
+  padding: 0 6px;
+  background-color: transparent !important;
+  color: #bbb !important;
+}
+
+.caas-config:not(.configurator-v2) .accordion-item:hover dt.title span,
+.caas-config:not(.configurator-v2) .accordion-item:hover dt.title button {
   color: #fff;
   cursor: pointer;
 }
 
-/* sticky panel */
-.config-panel {
+.caas-config:not(.configurator-v2) .config-panel {
   border-top: 8px solid black;
   position: sticky;
   top: 60px;
@@ -97,21 +153,16 @@ dd.content .sort-options > .field {
   margin-bottom: 20px;
 }
 
-.config-panel::-webkit-scrollbar {
-  display: none;  /* Safari and Chrome */
+.caas-config:not(.configurator-v2) .config-panel::-webkit-scrollbar {
+  display: none;
 }
 
-/* Extends multifield */
-[class^="multifield filters"] .multifield-header h3 {
-  display: flex; 
+.caas-config:not(.configurator-v2) [class^="multifield filters"] .multifield-header h3 {
+  display: flex;
   justify-content: space-between;
 }
 
-[class^="multifield filters"] .multifield-set {
-  position: relative;
-}
-
-[class^="multifield filters"] .multifield-set .up-down {
+.caas-config:not(.configurator-v2) [class^="multifield filters"] .multifield-set .up-down {
   display: flex;
   font-weight: 300;
   position: absolute;
@@ -120,68 +171,53 @@ dd.content .sort-options > .field {
   flex-direction: column;
 }
 
-[class^="multifield filtersCustomItems"] .multifield-set .up-down {
+.caas-config:not(.configurator-v2) [class^="multifield filtersCustomItems"] .multifield-set .up-down {
   top: 10px;
 }
 
-[class^="multifield"] + .multifield-header ~ .multifield-set .up-down .move-up {
+.caas-config:not(.configurator-v2) [class^="multifield"] + .multifield-header ~ .multifield-set .up-down .move-up {
   display: none !important;
 }
 
-[class^="multifield"] .multifield-set .up-down button{
-  height: 17px !important;
-  margin: 0;
-  clip-path: none;
-  padding: 0 6px;
-  background-color: transparent !important;
-  color: #bbb !important;
-}
-
-[class^="multifield"] .multifield-set .up-down button:hover{
+.caas-config:not(.configurator-v2) [class^="multifield"] .multifield-set .up-down button:hover {
   color: #fff !important;
 }
 
-[class^="multifield"] .move-down {
+.caas-config:not(.configurator-v2) [class^="multifield"] .move-down {
   transform: rotate(180deg);
   display: inline-block;
 }
 
-.caas-config .consonant-Wrapper--carousel {
+/* stylelint-disable-next-line selector-class-pattern -- CaaS library class. */
+.caas-config:not(.configurator-v2) .consonant-Wrapper--carousel {
   width: 100%;
   margin: 0;
 }
 
-/* Indented fields for card style options */
-dd.content .nested {
+.caas-config:not(.configurator-v2) dd.content .nested {
   background: #333;
   width: calc(100% - 36px);
   margin-top: -6px;
-  padding: 1px 0 2px 0;
+  padding: 1px 0 2px;
   border: solid #666 1px;
   border-top: 0;
   border-radius: 0 0 20px 20px;
 }
 
-dd.content .nested .field {
-  padding-left: 16px;
-  max-width: calc(var(--field-max-size) - 16px);
-  color: #bababa;
-}
-
-dd.content .nested .field label {
+.caas-config:not(.configurator-v2) dd.content .nested .field label {
   margin: 0;
 }
 
-dd.content .nested .field select {
+.caas-config:not(.configurator-v2) dd.content .nested .field select {
   width: calc(100% - 20px);
 }
 
-dd.content .nested .field input[type="text"] {
+.caas-config:not(.configurator-v2) dd.content .nested .field input[type="text"] {
   width: calc(100% - 40px);
   font-family: monospace;
   font-size: 12px !important;
 }
 
-dd.content .nested .note {
+.caas-config:not(.configurator-v2) dd.content .nested .note {
   padding-left: 16px;
 }

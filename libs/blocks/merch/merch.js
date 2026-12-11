@@ -117,6 +117,7 @@ export const GeoMap = {
   ee: 'EE_et',
   eg_ar: 'EG_ar',
   eg_en: 'EG_en',
+  el: 'GR_el',
   es: 'ES_es',
   fr: 'FR_fr',
   gr_el: 'GR_el',
@@ -163,6 +164,7 @@ export const GeoMap = {
   sg: 'SG_en',
   cn: 'CN_zh',
   tw: 'TW_zh',
+  'zh-hant': 'TW_zh',
   hk_zh: 'HK_zh',
   jp: 'JP_ja',
   kr: 'KR_ko',
@@ -914,6 +916,8 @@ const closeModalWithoutEvent = (modalId) => {
 
   if (!document.querySelectorAll('.modal-curtain').length) {
     document.body.classList.remove('disable-scroll');
+    document.documentElement.classList.remove('disable-scroll');
+    window.lenis?.start();
   }
 
   [...document.querySelectorAll('header, main, footer')]
@@ -2149,6 +2153,12 @@ export function holdCtaUntilPrice(container) {
   withForegroundTimeout(price.checkReady().catch(() => false)).then(reveal);
 }
 
+function addAriaLabelToMasFieldCta(cta) {
+  if (!cta.ariaLabel && cta.onceSettled) {
+    cta.onceSettled().then(() => addAriaLabelToCta(cta));
+  }
+}
+
 /**
  * Hoists a resolved inline CTA into the authored em/strong and runs decorateButtons.
  * Deferred until every CTA mas-field in the container is hoisted, so a still-wrapped
@@ -2238,6 +2248,8 @@ function decorateInlineCtas(masField, content) {
     ensureInlinePriceStyle(masField);
     hoisted = masField.querySelector('a, button');
   }
+
+  addAriaLabelToMasFieldCta(hoisted);
 
   // decorateButtons would strip the <strong> and misclassify router-marquee's CTAs as outline.
   const pendingCTAs = container?.querySelectorAll('em > mas-field, strong > mas-field');
@@ -2411,6 +2423,8 @@ async function createInlineField(el, options) {
   if (isCtaFieldContent(content)) {
     return decorateInlineCtas(masField, content) ?? masField;
   }
+
+  masField.querySelectorAll('a, button').forEach((cta) => addAriaLabelToMasFieldCta(cta));
 
   // Non-CTA (block) fields never move after this point, so upgrading now is safe.
   upgradeCommerceLinks(content);
