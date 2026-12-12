@@ -574,15 +574,26 @@ describe('getPageSummary', () => {
     expect(loadTargetFaster).to.equal('n/a');
   });
 
-  it('Load Target Faster (v2) reflects personalization-v2 metadata when Target is on', async () => {
-    const meta = document.createElement('meta');
-    meta.name = 'personalization-v2';
-    meta.content = 'on';
-    document.head.append(meta);
+  ['on', 'off', 'false', ''].forEach((value) => {
+    it(`Load Target Faster (v2) reflects personalization-v2 metadata "${value}" when Target is on`, async () => {
+      const meta = document.createElement('meta');
+      meta.name = 'personalization-v2';
+      meta.content = value;
+      document.head.append(meta);
+      try {
+        const pairs = await getPageSummary();
+        const [, loadTargetFaster] = pairs.find(([label]) => label === 'Load Target Faster (v2)');
+        expect(loadTargetFaster).to.equal(value === 'on' ? 'on' : 'off');
+      } finally {
+        meta.remove();
+      }
+    });
+  });
+
+  it('Load Target Faster (v2) is off when personalization-v2 metadata is missing', async () => {
     const pairs = await getPageSummary();
-    const [, loadTargetFaster] = pairs.find(([l]) => l === 'Load Target Faster (v2)');
-    expect(loadTargetFaster).to.equal('on');
-    meta.remove();
+    const [, loadTargetFaster] = pairs.find(([label]) => label === 'Load Target Faster (v2)');
+    expect(loadTargetFaster).to.equal('off');
   });
 
   it('reports 0 manifests found when experiments array is empty', async () => {
