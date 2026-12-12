@@ -676,45 +676,45 @@ html[dir="rtl"] .carousel .move-indicators {
   }
 
     .carousel.disable-buttons.hinting-mobile .carousel-slides {
-    left: calc(-83.4vw - (100vw - 83.4vw) / 2);
-    transform: translateX(calc((-83.4vw - (100vw - 83.4vw) / 2) * -1));
+    left: calc((-0.834 * var(--page-width)) - (var(--page-width) - (0.834 * var(--page-width))) / 2);
+    transform: translateX(calc(((-0.834 * var(--page-width)) - (var(--page-width) - (0.834 * var(--page-width))) / 2) * -1));
     align-items: center;
   }
 
   .carousel.disable-buttons.hinting-mobile .carousel-wrapper {
-    margin-left: calc((100vw - 83.4vw) / 2);
+    margin-left: calc((var(--page-width) - (0.834 * var(--page-width))) / 2);
   }
 
   .carousel.disable-buttons.hinting-mobile .carousel-slide {
-    min-width: 83.4vw;
+    min-width: calc(0.834 * var(--page-width));
   }
 
   .carousel.disable-buttons.hinting-mobile .carousel-slides.is-ready,
   .carousel.disable-buttons.hinting-mobile .carousel-slides.is-ready.is-reversing   {
-    transform: translateX(calc((8.3vw - 16px)));
+    transform: translateX(calc(((0.083 * var(--page-width)) - 16px)));
   }
 
   .carousel.disable-buttons.hinting-mobile .carousel-slides.is-reversing {
-    transform: translateX(calc(-83.4vw - (100vw - 83.4vw) / 2));
+    transform: translateX(calc((-0.834 * var(--page-width)) - (var(--page-width) - (0.834 * var(--page-width))) / 2));
   }
 
   .carousel.disable-buttons.hinting-center-mobile .carousel-slides {
-    left: -83.4vw;
-    transform: translateX(83.4vw);
+    left: calc(-0.834 * var(--page-width));
+    transform: translateX(calc(0.834 * var(--page-width)));
     align-items: center;
   }
 
   .carousel.disable-buttons.hinting-center-mobile .carousel-slide {
-    min-width: 83.4vw;
+    min-width: calc(0.834 * var(--page-width));
   }
 
   .carousel.disable-buttons.hinting-center-mobile .carousel-slides.is-reversing {
-    transform: translateX(-83.4vw);
+    transform: translateX(calc(-0.834 * var(--page-width)));
   }
 
   .carousel.disable-buttons.hinting-center-mobile .carousel-slides.is-ready,
   .carousel.disable-buttons.hinting-center-mobile .carousel-slides.is-ready.is-reversing {
-    transform: translateX(calc((8.3vw - 16px)));
+    transform: translateX(calc(((0.083 * var(--page-width)) - 16px)));
   }
 
   .carousel.disable-buttons .carousel-slide.hide-left-hint {

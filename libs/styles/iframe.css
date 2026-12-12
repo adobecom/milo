@@ -18,7 +18,7 @@
 
 .dialog-modal .milo-video,
 .dialog-modal:not(.three-in-one) .milo-iframe {
-  min-width: 80vw;
+  min-width: calc(0.8 * var(--page-width));
 }
 
 .iframe-calendar {

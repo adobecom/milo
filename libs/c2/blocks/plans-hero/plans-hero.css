@@ -77,7 +77,7 @@
     --plans-hero-cols: 6;
 
     min-height: min-content;
-    height: 35vw;
+    height: calc(0.35 * var(--page-width));
     max-height: 600px;
   }
 

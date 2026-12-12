@@ -1031,7 +1031,7 @@ a.static:active  {
 /* Tablet up */
 @container page (min-width: 600px) {
   dialog {
-    width: 60vw;
+    width: calc(0.6 * var(--page-width));
   }
 
   dialog .fragment > *:first-child {

@@ -185,7 +185,7 @@
 
   .quiz-marquee .background-split {
     position: absolute;
-    width: calc(50vw - var(--spacing-m));
+    width: calc((0.5 * var(--page-width)) - var(--spacing-m));
     height: 100%;
     right: 0;
     top: 0;

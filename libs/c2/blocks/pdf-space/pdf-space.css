@@ -67,7 +67,7 @@
     top: 50%;
     left: 50%;
     z-index: 10;
-    width: 80vw;
+    width: calc(0.8 * var(--page-width));
     max-width: 900px;
     height: auto;
     opacity: var(--adbe-opacity, 0);
@@ -284,7 +284,7 @@
     .acrobat-desktop-mockup {
       display: block;
       width: var(--desktop-mockup-width);
-      left: calc((100vw - var(--desktop-mockup-width)) / 2);
+      left: calc((var(--page-width) - var(--desktop-mockup-width)) / 2);
     }
 
     .acrobat-desktop-panel {
@@ -292,7 +292,7 @@
     }
 
     .acrobat-title {
-      left: calc((100vw - var(--desktop-mockup-width)) / 2);
+      left: calc((var(--page-width) - var(--desktop-mockup-width)) / 2);
       width: var(--desktop-mockup-width);
       transform: translateY(var(--title-y, 150vh)) scale(var(--title-scale, 0.92));
 

@@ -271,7 +271,7 @@ a.blog-header-author-name:hover {
     inset-inline: 0;
     inset-block-start: calc(-1 * (var(--blog-divider-space) + var(--blog-divider-rule-size)));
     block-size: var(--blog-divider-rule-size);
-    border-image: var(--blog-divider-rule-image) fill 0 / 0 / 0 100vw;
+    border-image: var(--blog-divider-rule-image) fill 0 / 0 / 0 var(--page-width);
     pointer-events: none;
   }
 }

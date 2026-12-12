@@ -800,7 +800,7 @@
   .aside .split-image .modal-img-link,
   .aside.split .split-image img,
   .aside.split .split-image video {
-    width: 50vw;
+    width: calc(0.5 * var(--page-width));
     position: absolute;
     right: 0;
     object-fit: cover;
@@ -814,7 +814,7 @@
   .aside .split-image .modal-img-link,
   .aside.split.half .split-image img,
   .aside.split.half .split-image video {
-    width: 50vw;
+    width: calc(0.5 * var(--page-width));
     max-width: 1396px;
     object-position: left top;
   }
@@ -1127,7 +1127,7 @@
   .aside .split-image .modal-img-link,
   .aside.split .split-image img,
   .aside.split .split-image video {
-    width: 60.5vw;
+    width: calc(0.605 * var(--page-width));
   }
 
   .aside.split .split-image img,
@@ -1293,7 +1293,7 @@
 
 @container page (min-width: 1440px) {
   .aside.split .foreground.container .text {
-    flex: 0 0 calc(500px - 10.5vw);
+    flex: 0 0 calc(500px - (0.105 * var(--page-width)));
   }
 }
 
@@ -1363,7 +1363,7 @@
 
 /* =====  full-bleed-mobile variant ===== */
   .aside.full-bleed-mobile .foreground.container > .image {
-    width: 100vw;
+    width: var(--page-width);
   }
 
   .aside.full-bleed-mobile.inline .foreground.container > .text {

@@ -267,7 +267,7 @@
 
 @container page (min-width: 600px) {
   .email-collection {
-    width: 80vw;
+    width: calc(0.8 * var(--page-width));
   }
 
   .email-collection.no-image {

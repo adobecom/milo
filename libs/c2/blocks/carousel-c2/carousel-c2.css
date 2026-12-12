@@ -358,7 +358,7 @@
 }
 
 @keyframes slide-spread {
-  from { translate: calc(50vw * var(--slide-spread-sign, 0)) 0; }
+  from { translate: calc((0.5 * var(--page-width)) * var(--slide-spread-sign, 0)) 0; }
   to   { translate: 0 0; }
 }
 

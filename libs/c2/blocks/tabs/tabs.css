@@ -403,7 +403,7 @@
     overflow-x: clip;
 
     .tabs-wrapper {
-      width: 100vw;
+      width: var(--page-width);
       position: relative;
       left: 50%;
       transform: translateX(-50%);

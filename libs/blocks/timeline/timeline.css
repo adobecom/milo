@@ -259,8 +259,8 @@
 
 @container page (min-width: 1120px) {
   .timeline {
-    padding-left: calc((100vw - 1000px) / 2);
-    padding-right: calc((100vw - 1000px) / 2);
+    padding-left: calc((var(--page-width) - 1000px) / 2);
+    padding-right: calc((var(--page-width) - 1000px) / 2);
   }
 
   .dialog-modal .timeline {

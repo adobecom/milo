@@ -124,7 +124,7 @@
         aspect-ratio: var(--split-aside-grid-aspect-ratio, 4 / 3);
         /* Asset width is 120% of the screen - 48px (margins) with 600px max height */
         width: min(
-          calc(1.2 * (100vw - 2 * var(--split-aside-grid-gap)) - var(--split-aside-grid-border)),
+          calc(1.2 * (var(--page-width) - 2 * var(--split-aside-grid-gap)) - var(--split-aside-grid-border)),
           calc((600px - var(--split-aside-grid-border)) * var(--split-aside-grid-aspect-ratio, 4 / 3))
         );
         border-radius: var(--s2a-border-radius-xs);

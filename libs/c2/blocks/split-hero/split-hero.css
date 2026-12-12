@@ -481,7 +481,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
         --sh-m-rate-supporting: 0.12;
         --sh-m-rate-frame: 0.08;
         --sh-m-ease: ease-in;
-        --sh-d-shrink: 55vw;
+        --sh-d-shrink: calc(0.55 * var(--page-width));
         --sh-d-shrink-ease: ease-in-out;
         --sh-d-pan-ramp: 0.27;
         --sh-d-copy-start: 0.25;
@@ -574,7 +574,7 @@ body:has(header.has-breadcrumbs) .section:has(> .split-hero) {
         .section.split-hero-reveal,
         .section.split-hero-reveal + .section.rounded-corners-top {
           --sh-next-start: calc(var(--sh-d-shrink) * var(--sh-d-next-start)
-            + max(0px, (100vw - var(--sh-d-fit-width)) * var(--sh-d-next-wide-delay)));
+            + max(0px, (var(--page-width) - var(--sh-d-fit-width)) * var(--sh-d-next-wide-delay)));
           --sh-next-ramp: calc(var(--sh-d-shrink) * var(--sh-d-next-ramp));
           --sh-next-end: calc(var(--sh-next-start) + var(--sh-next-ramp));
           --sh-end: calc(var(--sh-next-end) + 100svh);

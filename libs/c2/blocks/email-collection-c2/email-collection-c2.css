@@ -273,7 +273,7 @@
 
 @container page (width >= 600px) {
   .email-collection-c2 {
-    width: 80vw;
+    width: calc(0.8 * var(--page-width));
   }
 
   .email-collection-c2.no-image {

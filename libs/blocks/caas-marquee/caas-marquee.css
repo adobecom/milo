@@ -483,7 +483,7 @@
 
   .marquee.split .media.bleed {
     position: absolute;
-    width: 50vw;
+    width: calc(0.5 * var(--page-width));
     right: 0;
     height: 100%;
   }
@@ -544,7 +544,7 @@
 
   .marquee.split .asset.bleed {
     position: absolute;
-    width: 50vw;
+    width: calc(0.5 * var(--page-width));
     right: 0;
     height: 100%;
   }
@@ -751,7 +751,7 @@
 
   .marquee.split.one-third .media.bleed {
     position: absolute;
-    width: calc(var(--grid-container-width) * 0.6667 + (100vw - var(--grid-container-width)) / 2);
+    width: calc(var(--grid-container-width) * 0.6667 + (var(--page-width) - var(--grid-container-width)) / 2);
     right: 0;
     height: 100%;
   }
@@ -1486,15 +1486,15 @@ main > .section[class*='-up'] > .content {
 
 @container page (min-width: 720px) {
   .section.grid-width-6 {
-    padding-left: calc((100vw - 600px) / 2);
-    padding-right: calc((100vw - 600px) / 2);
+    padding-left: calc((var(--page-width) - 600px) / 2);
+    padding-right: calc((var(--page-width) - 600px) / 2);
   }
 }
 
 @container page (min-width: 920px) {
   .section.grid-width-8 {
-    padding-left: calc((100vw - 800px) / 2);
-    padding-right: calc((100vw - 800px) / 2);
+    padding-left: calc((var(--page-width) - 800px) / 2);
+    padding-right: calc((var(--page-width) - 800px) / 2);
   }
 }
 
@@ -1506,8 +1506,8 @@ main > .section[class*='-up'] > .content {
 
 @container page (min-width: 1120px) {
   .section.grid-width-10 {
-    padding-left: calc((100vw - 1000px) / 2);
-    padding-right: calc((100vw - 1000px) / 2);
+    padding-left: calc((var(--page-width) - 1000px) / 2);
+    padding-right: calc((var(--page-width) - 1000px) / 2);
   }
 }
 

@@ -294,7 +294,7 @@
   height: auto;
   max-height: calc(var(--modal-max-height) - 2 * var(--tall-video-padding));
   padding-bottom: 0;
-  min-width: 90vw;
+  min-width: calc(0.9 * var(--page-width));
 }
 
 .dialog-modal {
@@ -394,7 +394,7 @@
 
 @container page (min-width: 600px) {
   .dialog-modal {
-    max-width: 80vw;
+    max-width: calc(0.8 * var(--page-width));
     width: fit-content;
   }
 
@@ -403,7 +403,7 @@
   }
 
   .dialog-modal .embed-vimeo {
-    min-width: 80vw;
+    min-width: calc(0.8 * var(--page-width));
   }
 
   .dialog-modal .milo-video {

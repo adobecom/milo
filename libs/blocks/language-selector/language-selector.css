@@ -14,8 +14,8 @@
 
 @container page (max-width: 600px) {
   .language-dropdown {
-    width: 100vw;
-    max-width: 100vw;
+    width: var(--page-width);
+    max-width: var(--page-width);
   }
 
   .language-list {
@@ -240,8 +240,8 @@
     & .language-dropdown {
       position: fixed;
       inset: auto 0 0;
-      width: 100vw;
-      max-width: 100vw;
+      width: var(--page-width);
+      max-width: var(--page-width);
       height: auto;
       padding: 0 var(--s2a-spacing-xs) var(--s2a-spacing-xs);
       border-radius: var(--s2a-border-radius-xl, 32px) var(--s2a-border-radius-xl, 32px) 0 0;
@@ -282,8 +282,8 @@
   &.mobile .language-dropdown {
     position: fixed;
     inset: auto 0 0;
-    width: 100vw;
-    max-width: 100vw;
+    width: var(--page-width);
+    max-width: var(--page-width);
     height: auto;
     padding: 0 var(--s2a-spacing-xs) var(--s2a-spacing-xs);
     border-radius: var(--s2a-border-radius-xl, 32px) var(--s2a-border-radius-xl, 32px) 0 0;

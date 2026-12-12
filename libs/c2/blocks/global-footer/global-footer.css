@@ -363,7 +363,7 @@ span.feds-footer-privacyLink-divider {
 
 @container page (min-width: 600px) {
   dialog.feds-dialog {
-    max-width: 80vw;
+    max-width: calc(0.8 * var(--page-width));
     width: fit-content;
   }
 }

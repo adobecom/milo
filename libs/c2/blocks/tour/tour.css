@@ -174,8 +174,8 @@
   --tour-drag-y: 0px;
   --tour-section-gap: var(--s2a-spacing-20);
   --tour-modal-max-width: 696px;
-  width: 100svw;
-  max-width: 100svw;
+  width: var(--page-width);
+  max-width: var(--page-width);
   height: 100svh;
   max-height: 100svh;
   background-color: transparent;
@@ -281,7 +281,7 @@
   above it the width is fixed at (--tour-modal-max-width) */
 @container page (max-width: 696px) {
   .dialog-modal:has(.tour) {
-    max-width: 100svw;
+    max-width: var(--page-width);
     .dialog-close {
       right: var(--s2a-spacing-md);
     }

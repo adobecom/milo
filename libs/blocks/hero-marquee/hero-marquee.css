@@ -542,7 +542,7 @@ body.mweb-enabled .hero-marquee .con-block.row-text:has(.action-area) + .con-blo
 
   .hero-marquee .foreground-media {
     position: absolute;
-    width: 50vw;
+    width: calc(0.5 * var(--page-width));
     height: 100%;
     right: 0;
     top: 0;

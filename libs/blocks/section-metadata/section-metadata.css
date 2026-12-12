@@ -322,8 +322,8 @@ main > .section[class*='-up'] > .content {
 
 @container page (min-width: 720px) {
   .section.grid-width-6 {
-    padding-left: calc((100vw - 600px) / 2);
-    padding-right: calc((100vw - 600px) / 2);
+    padding-left: calc((var(--page-width) - 600px) / 2);
+    padding-right: calc((var(--page-width) - 600px) / 2);
   }
 
   .section .show-more-button {
@@ -333,8 +333,8 @@ main > .section[class*='-up'] > .content {
 
 @container page (min-width: 920px) {
   .section.grid-width-8 {
-    padding-left: calc((100vw - 800px) / 2);
-    padding-right: calc((100vw - 800px) / 2);
+    padding-left: calc((var(--page-width) - 800px) / 2);
+    padding-right: calc((var(--page-width) - 800px) / 2);
   }
 }
 
@@ -346,8 +346,8 @@ main > .section[class*='-up'] > .content {
 
 @container page (min-width: 1120px) {
   .section.grid-width-10 {
-    padding-left: calc((100vw - 1000px) / 2);
-    padding-right: calc((100vw - 1000px) / 2);
+    padding-left: calc((var(--page-width) - 1000px) / 2);
+    padding-right: calc((var(--page-width) - 1000px) / 2);
   }
 }
 

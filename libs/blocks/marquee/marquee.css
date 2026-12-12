@@ -427,7 +427,7 @@
 
   .marquee.split .asset.bleed {
     position: absolute;
-    width: 50vw;
+    width: calc(0.5 * var(--page-width));
     right: 0;
     height: 100%;
   }
@@ -679,7 +679,7 @@
 
   .marquee.split.one-third .asset.bleed {
     position: absolute;
-    width: calc(var(--grid-container-width) * 0.6667 + (100vw - var(--grid-container-width)) / 2);
+    width: calc(var(--grid-container-width) * 0.6667 + (var(--page-width) - var(--grid-container-width)) / 2);
     right: 0;
     height: 100%;
   }

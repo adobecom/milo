@@ -103,7 +103,7 @@
   }
 
   .hover-list.compact-headline .hover-list-desc {
-    max-inline-size: 35vw;
+    max-inline-size: calc(0.35 * var(--page-width));
   }
 
   .hover-list-col {
@@ -198,7 +198,7 @@
     background: transparent;
     block-size: 100vh;
     border: 0;
-    inline-size: 100vw;
+    inline-size: var(--page-width);
     inset: 0;
     margin: 0;
     overflow: visible;

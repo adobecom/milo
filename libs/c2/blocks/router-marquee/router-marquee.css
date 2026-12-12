@@ -656,7 +656,7 @@
 
   .rm-controls {
     padding-block-start: var(--s2a-spacing-64);
-    padding-inline-end: calc(var(--grid-padding) - (100vw - 100%));
+    padding-inline-end: calc(var(--grid-padding) - (var(--page-width) - 100%));
   }
 
   .section:has(+ .section.parallax-move-up-fast) .rm-controls {
