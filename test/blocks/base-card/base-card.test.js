@@ -81,6 +81,40 @@ describe('Base Card', () => {
     expect(block.querySelector('.media')).to.be.null;
   });
 
+  it('keeps a single-picture first cell in foreground as logo when foreground-logo is set', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/foreground-logo.html' });
+    const block = document.querySelector('.base-card');
+    await init(block);
+
+    const foreground = block.querySelector('.foreground');
+    const media = block.querySelector('.media');
+
+    const logo = foreground.querySelector('picture.logo');
+    expect(logo).to.exist;
+    expect(logo.querySelector('img').getAttribute('src')).to.equal('https://main--federal--adobecom.aem.page/federal/icons/logo.svg');
+    expect(media.querySelector('picture.icon')).to.be.null;
+  });
+
+  it('excludes con-button CTAs from standalone-link classes and preserves body-color-solid', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/buttons.html' });
+    const block = document.querySelector('.base-card');
+    await init(block);
+
+    const foreground = block.querySelector('.foreground');
+    const buttons = foreground.querySelectorAll('a.con-button');
+    const standalone = [...foreground.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Learn more');
+
+    expect(buttons.length).to.equal(2);
+    buttons.forEach((btn) => {
+      expect(btn.classList.contains('standalone-link')).to.be.false;
+      expect(btn.classList.contains('label')).to.be.false;
+    });
+
+    expect(standalone.classList.contains('standalone-link')).to.be.true;
+    expect(standalone.classList.contains('label')).to.be.true;
+    expect(block.classList.contains('body-color-solid')).to.be.true;
+  });
+
   it('does not throw when the block has no foreground cell', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/empty.html' });
     const block = document.querySelector('.base-card');

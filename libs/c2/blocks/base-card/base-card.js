@@ -3,6 +3,7 @@ import { getFederatedUrl } from '../../../utils/utils.js';
 
 function markStandaloneLinks(foreground) {
   foreground.querySelectorAll('a').forEach((a) => {
+    if (a.classList.contains('con-button')) return;
     const parent = a.parentElement;
     if (!parent) return;
     const parentText = parent.textContent?.trim() ?? '';
