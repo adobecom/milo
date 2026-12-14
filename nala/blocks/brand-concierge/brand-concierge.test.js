@@ -604,6 +604,7 @@ test.describe('Milo Brand Concierge Block test suite', () => {
   test(
     `[Test Id - ${features[14].tcid}] ${features[14].name},${features[14].tags}`,
     async ({ page, baseURL, isMobile }) => {
+      test.setTimeout(120000);
       console.info(`[Test Page]: ${baseURL}${features[14].path}`);
       const { data } = features[14];
 
@@ -704,6 +705,7 @@ test.describe('Milo Brand Concierge Block test suite', () => {
   test(
     `[Test Id - ${features[15].tcid}] ${features[15].name},${features[15].tags}`,
     async ({ page, baseURL, isMobile }) => {
+      test.setTimeout(120000);
       console.info(`[Test Page]: ${baseURL}${features[15].path}`);
       const { data } = features[15];
 

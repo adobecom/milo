@@ -10,6 +10,7 @@ import {
   lingoActive,
   getLingoRegion,
   getFederatedUrl,
+  getFederatedContentRoot,
   loadIms,
   isAcomAssistantEnabled,
   isAupEnabled,
@@ -116,9 +117,7 @@ export function getFederalDomain(config) {
 
   if (extension) return `${DEFAULT_FEDERAL_URL.replace('aem.page', `aem.${extension}`)}/federal`;
 
-  if (env.name === 'stage') return 'https://www.stage.adobe.com/federal';
-  if (env.name === 'prod') return 'https://www.adobe.com/federal';
-  return `${DEFAULT_FEDERAL_URL}/federal`;
+  return `${getFederatedContentRoot()}/federal`;
 }
 
 async function decorateAppPrompt(el) {

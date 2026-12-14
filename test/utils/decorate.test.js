@@ -2,9 +2,10 @@
 import { expect } from '@esm-bundle/chai';
 import { setViewport } from '@web/test-runner-commands';
 import {
-  setBackgroundFocus, decorateBlockText, getButtonType,
+  setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons,
   decoratePictures, decorateViewportContent, normalizeMasFieldText,
 } from '../../libs/utils/decorate.js';
+import { createTag } from '../../libs/utils/utils.js';
 
 describe('normalizeMasFieldText', () => {
   it('can normalize body fields without wrapping other MAS roles', () => {
@@ -437,5 +438,116 @@ describe('decorateViewportContent — delimiter detection', () => {
       .map((node) => node.textContent).join('|');
 
     expect(text.match(/m0/g)).to.have.length(1);
+  });
+});
+
+describe('decorateTextOverrides (C2)', () => {
+  let foundation;
+  let decorateTextOverrides;
+
+  before(async () => {
+    foundation = createTag('meta', { name: 'foundation', content: 'c2' });
+    document.head.append(foundation);
+    // isC2 is read at module load, so import a separate C2 instance.
+    ({ decorateTextOverrides } = await import('../../libs/utils/decorate.js?c2')); // eslint-disable-line import/no-unresolved
+  });
+
+  after(() => foundation.remove());
+
+  it('keeps length variants on the block', () => {
+    const el = createTag('div', { class: 'block heading-length-md body-length-xl' });
+    el.innerHTML = '<h2 class="heading-2">Title</h2><p class="body-md">Copy</p>';
+
+    decorateTextOverrides(el);
+
+    expect(el.className).to.equal('block heading-length-md body-length-xl');
+    expect(el.querySelector('h2').className).to.equal('heading-2');
+    expect(el.querySelector('p').className).to.equal('body-md');
+  });
+
+  it('applies size overrides alongside length variants', () => {
+    const el = createTag('div', { class: 'block heading-3 heading-length-md body-lg body-length-xl' });
+    el.innerHTML = `
+      <h2 class="heading-2">Title</h2>
+      <span class="heading-length-sm">Meta</span>
+      <p class="body-md">Copy</p>`;
+
+    decorateTextOverrides(el);
+
+    expect(el.className).to.equal('block heading-length-md body-length-xl');
+    expect(el.querySelector('h2').className).to.equal('heading-3');
+    expect(el.querySelector('span').className).to.equal('heading-length-sm');
+    expect(el.querySelector('p').className).to.equal('body-lg');
+  });
+
+  it('keeps button overrides unchanged', () => {
+    const el = createTag('div', { class: 'block button-text-icon' });
+    el.innerHTML = '<a class="con-button button-md">CTA</a>';
+    decorateTextOverrides(el);
+    expect(el.className).to.equal('block');
+    expect(el.querySelector('a').className).to.equal('con-button button-text');
+
+    const nested = createTag('div', { class: 'block button-lg' });
+    nested.innerHTML = '<a class="button-text-icon button-md">CTA</a>';
+    decorateTextOverrides(nested);
+    expect(nested.querySelector('a').className).to.equal('button-lg button-md');
+  });
+
+  it('keeps applying other single-token size overrides', () => {
+    const el = createTag('div', { class: 'block body-xl' });
+    el.innerHTML = '<p class="body-md">Copy</p>';
+
+    decorateTextOverrides(el);
+
+    expect(el.className).to.equal('block');
+    expect(el.querySelector('p').className).to.equal('body-xl');
+  });
+});
+
+describe('decorateButtons', () => {
+  it('Add outline if EM is parent', () => {
+    const div = document.createElement('div');
+    const em = document.createElement('em');
+    const button = document.createElement('a');
+    em.appendChild(button);
+    div.appendChild(em);
+
+    decorateButtons(div, 'button-l');
+    expect(button.className).to.equal('con-button outline button-l');
+  });
+
+  it('but not if its already decorated with blue', () => {
+    const div = document.createElement('div');
+    const em = document.createElement('em');
+    const button = document.createElement('a');
+    button.setAttribute('class', 'blue');
+    em.appendChild(button);
+    div.appendChild(em);
+
+    decorateButtons(div, 'button-l');
+    expect(button.className).to.equal('blue con-button button-l');
+  });
+
+  it('Add blue if STRONG is parent', () => {
+    const div = document.createElement('div');
+    const strong = document.createElement('strong');
+    const button = document.createElement('a');
+    strong.appendChild(button);
+    div.appendChild(strong);
+
+    decorateButtons(div, 'button-l');
+    expect(button.className).to.equal('con-button blue button-l');
+  });
+
+  it('but not if its already decorated with outline', () => {
+    const div = document.createElement('div');
+    const strong = document.createElement('strong');
+    const button = document.createElement('a');
+    button.setAttribute('class', 'outline');
+    strong.appendChild(button);
+    div.appendChild(strong);
+
+    decorateButtons(div, 'button-l');
+    expect(button.className).to.equal('outline con-button button-l');
   });
 });
