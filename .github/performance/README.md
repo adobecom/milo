@@ -134,7 +134,6 @@ is explained by a comment in the file.
 
 | Repository variable | Effect |
 | --- | --- |
-| `PERF_CHECKS` | `on` enables the workflow. |
 | `PERF_RUNNER` | Runner label, default `gh-hosted`. |
 
 ### Initial report-only rollout
@@ -152,8 +151,9 @@ Incomplete verification gets a brief warning instead of a false regression claim
 source sizes and diagnostics stay in the workflow summary and artifacts. An existing comment is
 removed on recovery; a report skips feedback updates when its commit is no longer the PR head.
 
-Enable `PERF_CHECKS=on` only after the tooling and merger integration are on the base branch,
-and do not register these observational jobs as required branch-protection checks.
+The check runs on every non-draft pull request against `stage` from an adobecom branch. Until
+`performance-measure.yaml` is on `stage` (the pull request adding it), it passes without measuring.
+Do not register it as a required branch-protection check.
 
 ## Requirements
 

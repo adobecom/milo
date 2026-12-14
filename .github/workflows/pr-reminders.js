@@ -24,7 +24,6 @@ const main = async ({ github, context }) => {
           .catch(console.error);
   };
 
-  // Shared with merge-to-stage, so the report-only performance check is ignored here too.
   const getLatestChecks = ({ pr }) => getChecks({
     pr, github, owner: context.repo.owner, repo: context.repo.repo,
   })
