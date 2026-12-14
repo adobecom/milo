@@ -172,6 +172,7 @@ const C2_BLOCKS = [
   'social-proof',
   'split-aside-grid',
   'split-hero',
+  'stat-card',
   'tabs',
   'tour',
   'visually-hidden',

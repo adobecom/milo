@@ -1,0 +1,125 @@
+.stat-card {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0;
+
+  > div {
+    height: 100%;
+  }
+
+  .stat-content {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .stat-top {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2a-spacing-md);
+    margin-bottom: var(--s2a-spacing-xl);
+
+    .stat-media {
+      margin: 0;
+      line-height: 0;
+
+      picture {
+        display: inline-flex;
+      }
+
+      img {
+        display: block;
+        height: 24px;
+        width: auto;
+      }
+    }
+
+    .eyebrow {
+      margin: 0;
+      color: var(--s2a-color-content-eyebrow);
+    }
+  }
+
+  .stat-metric {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    margin: 0 0 var(--s2a-spacing-xs);
+
+    h2 {
+      margin: 0;
+      color: var(--s2a-color-content-heading);
+    }
+
+    .stat-unit-percent {
+      line-height: 1;
+      vertical-align: baseline;
+    }
+
+    .stat-byline {
+      color: var(--s2a-color-content-default);
+      padding-inline-start: var(--s2a-spacing-2xs);
+    }
+  }
+
+  .heading-6 {
+    margin: 0 0 var(--s2a-spacing-2xs);
+    color: var(--s2a-color-content-heading);
+  }
+
+  p {
+    margin: 0 0 var(--s2a-spacing-2xs);
+    color: var(--s2a-color-content-subtle);
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+
+  .stat-detail {
+    color: var(--s2a-color-content-subtle);
+
+    sub {
+      font-size: inherit;
+      line-height: inherit;
+      vertical-align: baseline;
+    }
+  }
+
+  p:has(.standalone-link) {
+    margin: var(--s2a-spacing-md) 0 0;
+  }
+
+  .standalone-link {
+    color: var(--s2a-color-content-default);
+    text-decoration: none;
+    display: inline-block;
+  }
+
+  &.filled {
+    background-color: var(--s2a-color-background-subtle);
+    border-radius: var(--s2a-border-radius-md);
+    padding: var(--s2a-spacing-lg);
+  }
+
+  &.stroke {
+    background-color: var(--s2a-color-background-default);
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+    border-radius: var(--s2a-border-radius-md);
+    padding: var(--s2a-spacing-lg);
+  }
+}
+
+@media (width < 768px) {
+  div.section.stat-card-section {
+    grid-template-columns: 1fr;
+    gap: var(--s2a-spacing-2xl);
+  }
+}
+
+@media (width >= 768px) {
+  .stat-card:not(.filled, .stroke) {
+    padding: 0 var(--s2a-spacing-md) 0 0;
+  }
+}
