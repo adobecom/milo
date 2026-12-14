@@ -1403,6 +1403,18 @@ describe('Merch Block', () => {
       expect(action).to.be.undefined;
     });
 
+    it('getModalAction: does not throw on empty offers', async () => {
+      const el = document.createElement('a');
+      const action = await getModalAction([], { modal: 'twp' }, el);
+      expect(action).to.be.undefined;
+    });
+
+    it('getCheckoutAction: does not throw on empty offers for modal CTAs', async () => {
+      const el = document.createElement('a');
+      const action = await getCheckoutAction([], { modal: 'twp' }, Promise.resolve(true), el);
+      expect(action).to.be.undefined;
+    });
+
     it('getDownloadAction: returns undefined on empty offers', async () => {
       const action = await getDownloadAction({ entitlement: true }, Promise.resolve(true), []);
       expect(action).to.be.undefined;
