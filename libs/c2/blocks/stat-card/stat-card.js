@@ -1,7 +1,7 @@
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
 import { getFederatedUrl } from '../../../utils/utils.js';
 
-const UNIT_PATTERN = /^(.+?)\s*(%|x)$/i;
+const UNIT_PATTERN = /^(.+?\d)\s*(%|x)$/i;
 const isSvgUrl = (url) => /\.svg(\?.*)?$/i.test(url || '');
 
 function isSoloTag(el, tag) {
@@ -66,6 +66,7 @@ function decorateTopSlot(content, isFeatured) {
   if (!isFeatured) return;
 
   const firstHeading = content.querySelector('h2, h3, h4, h5, h6');
+  if (!firstHeading) return;
   const leading = [];
   let cursor = content.firstElementChild;
   while (cursor && cursor !== firstHeading) {
@@ -108,11 +109,12 @@ function decorateDetailLines(content) {
 
 function markStandaloneLinks(content) {
   content.querySelectorAll('a').forEach((a) => {
+    if (a.classList.contains('con-button')) return;
     const parent = a.parentElement;
-    if (!parent) return;
+    if (parent?.tagName !== 'P') return;
     const parentText = parent.textContent?.trim() ?? '';
     const linkText = a.textContent?.trim() ?? '';
-    if (parentText === linkText) a.classList.add('standalone-link', 'label');
+    if (linkText && parentText === linkText) a.classList.add('standalone-link', 'label');
   });
 }
 

@@ -30,7 +30,7 @@
 
       img {
         display: block;
-        height: 24px;
+        height: var(--s2a-spacing-lg);
         width: auto;
       }
     }
@@ -87,7 +87,8 @@
     }
   }
 
-  p:has(.standalone-link) {
+  p:has(.standalone-link),
+  p.action-area {
     margin: var(--s2a-spacing-md) 0 0;
   }
 
@@ -101,6 +102,12 @@
     background-color: var(--s2a-color-background-subtle);
     border-radius: var(--s2a-border-radius-md);
     padding: var(--s2a-spacing-lg);
+
+    &.dark,
+    .dark & {
+      --s2a-color-content-subtle: var(--s2a-color-content-default);
+      --s2a-color-content-eyebrow: var(--s2a-color-content-default);
+    }
   }
 
   &.stroke {
@@ -120,6 +127,6 @@
 
 @media (width >= 768px) {
   .stat-card:not(.filled, .stroke) {
-    padding: 0 var(--s2a-spacing-md) 0 0;
+    padding-inline-end: var(--s2a-spacing-md);
   }
 }

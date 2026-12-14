@@ -1,9 +1,22 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 
-import init from '../../../libs/c2/blocks/stat-card/stat-card.js';
-
 describe('Stat Card', () => {
+  let init;
+  let foundationMeta;
+
+  before(async () => {
+    foundationMeta = document.createElement('meta');
+    foundationMeta.name = 'foundation';
+    foundationMeta.content = 'c2';
+    document.head.appendChild(foundationMeta);
+    ({ default: init } = await import('../../../libs/c2/blocks/stat-card/stat-card.js'));
+  });
+
+  after(() => {
+    foundationMeta?.remove();
+  });
+
   it('adds stat-card-section class and parses percent metric with byline, heading, detail, and standalone link', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.stat-card');
@@ -19,6 +32,10 @@ describe('Stat Card', () => {
 
     const heading = block.querySelector('h3');
     expect(heading.classList.contains('heading-6')).to.be.true;
+
+    const body = block.querySelector('p.body-md');
+    expect(body).to.exist;
+    expect(body.textContent).to.include('Body copy');
 
     const detail = block.querySelector('.stat-detail');
     expect(detail).to.exist;
@@ -55,11 +72,25 @@ describe('Stat Card', () => {
     expect(metric.querySelector('.stat-byline.eyebrow').textContent).to.equal('expansion');
   });
 
-  it('handles plain numbers with regular body copy and italicized next-line bylines', async () => {
+  it('handles plain numbers, bylines, buttons, linked headings, bare pictures, and edge cases', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/variants.html' });
-    const [plainCard, emCard] = document.querySelectorAll('.stat-card');
-    await init(plainCard);
-    await init(emCard);
+    const [
+      plainCard,
+      emCard,
+      buttonCard,
+      barePicCard,
+      headinglessCard,
+      emptyCard,
+    ] = document.querySelectorAll('.stat-card');
+
+    await Promise.all([
+      plainCard,
+      emCard,
+      buttonCard,
+      barePicCard,
+      headinglessCard,
+      emptyCard,
+    ].map((card) => init(card)));
 
     expect(plainCard.querySelector('.stat-number').textContent).to.equal('10');
     expect(plainCard.querySelector('.stat-unit')).to.be.null;
@@ -69,5 +100,25 @@ describe('Stat Card', () => {
     expect(emCard.querySelector('.stat-number').textContent).to.equal('$4.2M');
     expect(emCard.querySelector('.stat-byline').textContent).to.equal('annual savings');
     expect(emCard.querySelectorAll('p').length).to.equal(1);
+
+    const headingLink = buttonCard.querySelector('h3 a');
+    const ctaButton = buttonCard.querySelector('a.con-button');
+    const standaloneLink = buttonCard.querySelector('a.standalone-link');
+    expect(headingLink.classList.contains('standalone-link')).to.be.false;
+    expect(headingLink.classList.contains('label')).to.be.false;
+    expect(ctaButton).to.exist;
+    expect(ctaButton.classList.contains('standalone-link')).to.be.false;
+    expect(ctaButton.classList.contains('label')).to.be.false;
+    expect(standaloneLink).to.exist;
+    expect(standaloneLink.textContent.trim()).to.equal('Learn more');
+
+    const bareMedia = barePicCard.querySelector('.stat-top picture.stat-media');
+    expect(bareMedia).to.exist;
+    expect(bareMedia.querySelector('img').getAttribute('src')).to.include('/federal/icons/icon.svg');
+
+    expect(headinglessCard.querySelector('.stat-top')).to.be.null;
+    expect(headinglessCard.querySelector('p.body-md')).to.exist;
+
+    expect(emptyCard.querySelector('.stat-content')).to.be.null;
   });
 });
