@@ -37,7 +37,7 @@ The runtime, sphere, drag, modal, a11y, controls and pull quote are shared with 
 - `machineTag` restricts the query to assets with that tag; empty uses `DEFAULT_MACHINE_TAG`. Quotes and backslashes in
   it are backslash-escaped for the API.
 - `campaignId` (optional) is the `ff_campaign` value; empty or the legacy `NQCJQWSV` uses `marketing-page`. Every
-  `fireflyUrl` gets `&ff_source=adobe-com&ff_campaign=<value>`.
+  `fireflyUrl` gets `&ff_source=adobe-com&ff_campaign=<value>&locale=<page locale ietf>`.
 - `ctaLabel` is the modal CTA text; the CTA is hidden for cards without a `fireflyUrl`.
 
 ## Firefly Community API
@@ -59,7 +59,7 @@ skipped (logged at `info`).
 | `id`, `_links.rendition.href` | `renditionHref` (see Images) |
 | `_links.rendition.max_width` / `max_height` | `maxWidth` / `maxHeight`: native size, picks the modal's request axis |
 | `custom.input['firefly#prompts']` / `['firefly#originalPrompt']` / `['firefly#locale']`, `title` | `prompt`, `alt`, `lang` |
-| `urn` | `fireflyUrl`: `https://firefly.adobe.com/open?assetOrigin=community&assetType=ImageGeneration&id=<urn>` |
+| `id` | `fireflyUrl`: `https://firefly.adobe.com/image-editor?action=<encoded {"version":"1.0","svc":"imageEditor","fn":"openImage","arg":{"handle":"<id>","origin":"community"}}>` |
 | `machine_tags` `modelId:<provider>` | `modelId`: the modal icon, from `MODEL_ICON` (the API has no icon URLs) |
 | `machine_tags` `modelVersionName:<name>` | `modelVersionName`: the modal label, else `modelId` |
 

@@ -15,6 +15,7 @@ export const DEFAULT_MACHINE_TAG = 'acom_ff_globe_assets';
 const ALT_MAX_CHARS = 120;
 const FF_API_URL = 'https://community-hubs.adobe.io/api/v2/ff_community/assets';
 const FF_API_KEY = 'milo-ff-gallery-unity';
+const FF_EDITOR_URL = 'https://firefly.adobe.com/image-editor';
 const FF_SOURCE = 'adobe-com';
 const DEFAULT_FF_CAMPAIGN = 'marketing-page';
 const LEGACY_CAMPAIGN_ID = 'NQCJQWSV';
@@ -112,9 +113,8 @@ function apiAssetToCard(asset, locale) {
     [langTag(text(input?.['firefly#locale'])), text(input?.['firefly#originalPrompt'])],
     ['', text(asset.title)],
   ].find(([, v]) => v) ?? ['', ''];
-  const fireflyUrl = asset.urn
-    ? `https://firefly.adobe.com/open?assetOrigin=community&assetType=ImageGeneration&id=${asset.urn}`
-    : null;
+  const action = { version: '1.0', svc: 'imageEditor', fn: 'openImage', arg: { handle: asset.id, origin: 'community' } };
+  const fireflyUrl = `${FF_EDITOR_URL}?action=${encodeURIComponent(JSON.stringify(action))}`;
   return {
     renditionHref: componentRenditionHref(rendition.href, asset.id),
     maxWidth: rendition.max_width || null,
@@ -156,8 +156,9 @@ export async function fetchFireflyAssets(categoryId, locale, machineTag) {
   });
 }
 
-export function appendFireflyParams(cards, campaignId) {
+export function appendFireflyParams(cards, campaignId, locale) {
   const params = new URLSearchParams({ ff_source: FF_SOURCE, ff_campaign: campaignId });
+  if (locale) params.set('locale', locale);
   cards.forEach((card) => {
     if (card.fireflyUrl) card.fireflyUrl += `&${params}`;
   });
@@ -274,8 +275,9 @@ const SPEC = {
       logGlobe(NAME, 'no categoryId authored');
       return null;
     }
-    const cards = await fetchFireflyAssets(categoryId, getConfig().locale?.ietf, machineTag);
-    if (cards) appendFireflyParams(cards, campaignId);
+    const { locale } = getConfig();
+    const cards = await fetchFireflyAssets(categoryId, locale?.ietf, machineTag);
+    if (cards) appendFireflyParams(cards, campaignId, locale?.ietf);
     return cards;
   },
 };

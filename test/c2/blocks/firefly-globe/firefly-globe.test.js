@@ -377,7 +377,9 @@ describe('firefly-globe: fetchFireflyAssets', () => {
     expect(card.maxWidth).to.equal(600);
     expect(card.modelId).to.equal('firefly');
     expect(card.modelVersionName).to.equal('Firefly Image 4');
-    expect(card.fireflyUrl).to.include('id=urn:aaid:sc:1');
+    const ffUrl = new URL(card.fireflyUrl);
+    expect(ffUrl.origin + ffUrl.pathname).to.equal('https://firefly.adobe.com/image-editor');
+    expect(JSON.parse(ffUrl.searchParams.get('action'))).to.deep.equal({ version: '1.0', svc: 'imageEditor', fn: 'openImage', arg: { handle: 'asset-1', origin: 'community' } });
     expect(card.crossOrigin).to.equal('anonymous');
   });
 
@@ -591,9 +593,9 @@ describe('firefly-globe: frame state', () => {
 });
 
 describe('firefly-globe: appendFireflyParams', () => {
-  const run = (campaignId, fireflyUrl = 'https://firefly.adobe.com/open?id=1') => {
+  const run = (campaignId, locale, fireflyUrl = 'https://firefly.adobe.com/open?id=1') => {
     const cards = [{ fireflyUrl }, { fireflyUrl: null }];
-    appendFireflyParams(cards, campaignId);
+    appendFireflyParams(cards, campaignId, locale);
     return cards;
   };
 
@@ -602,5 +604,10 @@ describe('firefly-globe: appendFireflyParams', () => {
     expect(card.fireflyUrl).to.equal('https://firefly.adobe.com/open?id=1&ff_source=adobe-com&ff_campaign=spring-promo');
     expect(card.fireflyUrl).to.not.match(/promoid|mv=/);
     expect(noUrl.fireflyUrl).to.be.null;
+  });
+
+  it('adds the page locale', () => {
+    const [card] = run('spring-promo', 'ja-JP');
+    expect(card.fireflyUrl).to.equal('https://firefly.adobe.com/open?id=1&ff_source=adobe-com&ff_campaign=spring-promo&locale=ja-JP');
   });
 });
