@@ -14,11 +14,8 @@ function getActivationStart() {
 
 function getInitialFirstHiddenTime(activationStart) {
   const entries = window.performance?.getEntriesByType?.('visibility-state') || [];
-  for (const entry of entries) {
-    if (entry.name === 'hidden' && entry.startTime >= activationStart) {
-      return entry.startTime;
-    }
-  }
+  const hiddenEntry = entries.find((e) => e.name === 'hidden' && e.startTime >= activationStart);
+  if (hiddenEntry) return hiddenEntry.startTime;
   return document.visibilityState === 'hidden' ? 0 : Infinity;
 }
 
@@ -103,24 +100,50 @@ function isFragmentFromMep(fragPath, mep) {
 
 const boolStr = (val) => `${!!val}`;
 
-function updateLcpElement(lanaData, lcpEl, sectionOne, mep) {
-  const lcpElType = lcpEl?.nodeName?.toLowerCase();
-  if (lcpElType) {
-    lanaData.lcpElType = lcpElType;
-    lanaData.lcpEl = getElementInfo(lcpEl);
-    lanaData.lcpSectionOne = boolStr(sectionOne?.contains(lcpEl));
-    const closestFrag = lcpEl.closest('.fragment');
-    lanaData.isFrag = boolStr(closestFrag);
-    lanaData.isMep = closestFrag
-      ? boolStr(isFragmentFromMep(closestFrag.dataset.path, mep))
-      : 'false';
-  } else {
-    lanaData.lcpElType = 'Element Was Replaced';
-    delete lanaData.lcpEl;
-    delete lanaData.lcpSectionOne;
-    delete lanaData.isFrag;
-    delete lanaData.isMep;
-  }
+function observeLCP(lanaData, delay, mep, { activationStart, getFirstHiddenTime, onDone }) {
+  const sectionOne = document.querySelector('main > div');
+  let timerId;
+
+  const observer = new PerformanceObserver((list) => {
+    const entries = list.getEntries();
+    const firstHiddenTime = getFirstHiddenTime();
+    const validEntries = entries.filter((entry) => entry.startTime < firstHiddenTime);
+
+    if (!validEntries.length) {
+      if (entries.some((entry) => entry.startTime >= firstHiddenTime)) onDone();
+      return;
+    }
+
+    const lastEntry = validEntries[validEntries.length - 1];
+    lanaData.lcp = Math.floor(Math.max(lastEntry.startTime - activationStart, 0));
+    const lcpEl = lastEntry.element;
+    lanaData.lcpElType = lcpEl?.nodeName?.toLowerCase();
+    if (lanaData.lcpElType) {
+      lanaData.lcpEl = getElementInfo(lcpEl);
+      lanaData.lcpSectionOne = boolStr(sectionOne?.contains(lcpEl));
+      const closestFrag = lcpEl.closest('.fragment');
+      lanaData.isFrag = boolStr(closestFrag);
+      lanaData.isMep = closestFrag
+        ? boolStr(isFragmentFromMep(closestFrag.dataset.path, mep))
+        : 'false';
+    } else {
+      lanaData.lcpElType = 'Element Was Replaced';
+      delete lanaData.lcpEl;
+      delete lanaData.lcpSectionOne;
+      delete lanaData.isFrag;
+      delete lanaData.isMep;
+    }
+
+    if (timerId === undefined) {
+      timerId = setTimeout(() => {
+        onDone();
+        sendToLana(lanaData);
+      }, delay);
+    }
+  });
+
+  observer.observe({ type: 'largest-contentful-paint', buffered: true });
+  return { observer, hasLcp: () => timerId !== undefined };
 }
 
 function logMepExperiments(lanaData, mep) {
@@ -146,115 +169,54 @@ export default function webVitals(mep, {
   const resolvedDelay = parseOption(delay, DEFAULT_DELAY);
   const resolvedSampleRate = parseOption(sampleRate, DEFAULT_SAMPLE_RATE);
 
-  if (!isChrome() || Math.random() * 100 >= resolvedSampleRate) return () => {};
+  if (!isChrome() || Math.random() * 100 >= resolvedSampleRate) return;
 
   const getConsent = () => window.adobePrivacy?.activeCookieGroups().indexOf('C0002') !== -1;
 
-  let firstHiddenTime = Infinity;
-  let activationStart = 0;
-  let lcpObserver;
-  let clsObserver;
-  let timeoutId;
-  let started = false;
-  let sent = false;
-  let hasValidLcp = false;
-  let lanaData;
-  let sectionOne;
-  const removers = [];
-
-  const listen = (target, type, handler, options) => {
-    target.addEventListener(type, handler, options);
-    const remove = () => target.removeEventListener(type, handler, options);
-    removers.push(remove);
-    return remove;
-  };
-
-  const cleanup = () => {
-    clearTimeout(timeoutId);
-    timeoutId = undefined;
-    lcpObserver?.disconnect();
-    clsObserver?.disconnect();
-    lcpObserver = undefined;
-    clsObserver = undefined;
-    while (removers.length) removers.pop()();
-  };
-
-  const flush = () => {
-    if (sent || !hasValidLcp) return;
-    sent = true;
-    cleanup();
-    sendToLana(lanaData);
-  };
-
-  const processLcpEntries = (entries) => {
-    if (sent) return;
-    let sawHiddenEntry = false;
-    for (const entry of entries) {
-      if (entry.startTime >= firstHiddenTime) {
-        sawHiddenEntry = true;
-      } else {
-        lanaData.lcp = Math.floor(Math.max(entry.startTime - activationStart, 0));
-        updateLcpElement(lanaData, entry.element, sectionOne, mep);
-        hasValidLcp = true;
-      }
-    }
-
-    if (sawHiddenEntry) {
-      if (hasValidLcp) {
-        flush();
-      } else {
-        cleanup();
-      }
-      return;
-    }
-
-    if (hasValidLcp && timeoutId === undefined) {
-      timeoutId = setTimeout(flush, resolvedDelay);
-    }
-  };
-
   const start = () => {
-    activationStart = getActivationStart();
-    firstHiddenTime = getInitialFirstHiddenTime(activationStart);
+    const activationStart = getActivationStart();
+    let firstHiddenTime = getInitialFirstHiddenTime(activationStart);
     if (firstHiddenTime === 0) return;
 
-    const removeVisibilityListeners = [];
-    const onHidden = (event) => {
+    let clsObserver;
+    let lcp;
+
+    const disconnectObservers = () => {
+      lcp?.observer.disconnect();
+      clsObserver?.disconnect();
+    };
+
+    function onHidden(event) {
       if (event.type === 'visibilitychange' && document.visibilityState !== 'hidden') return;
       firstHiddenTime = Math.min(firstHiddenTime, event.timeStamp);
-      while (removeVisibilityListeners.length) removeVisibilityListeners.pop()();
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onHidden);
+      if (!lcp?.hasLcp()) disconnectObservers();
+    }
 
-      if (lcpObserver) {
-        const pending = lcpObserver.takeRecords?.() || [];
-        if (pending.length) processLcpEntries(pending);
-        if (hasValidLcp) {
-          flush();
-        } else {
-          cleanup();
-        }
-      }
+    const onDone = () => {
+      disconnectObservers();
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onHidden);
     };
 
     if (firstHiddenTime === Infinity) {
-      removeVisibilityListeners.push(
-        listen(document, 'visibilitychange', onHidden),
-        listen(window, 'pagehide', onHidden),
-      );
+      document.addEventListener('visibilitychange', onHidden);
+      window.addEventListener('pagehide', onHidden);
     }
 
-    const removeConsentListeners = [];
     const handleConsent = () => {
-      if (started || !getConsent()) return;
-      started = true;
-      while (removeConsentListeners.length) removeConsentListeners.pop()();
-      lanaData = {};
+      if (lcp || !getConsent()) return;
+      window.removeEventListener('adobePrivacy:PrivacyConsent', handleConsent);
+      window.removeEventListener('adobePrivacy:PrivacyCustom', handleConsent);
+      const lanaData = {};
       logMepExperiments(lanaData, mep);
       clsObserver = observeCLS(lanaData);
-      sectionOne = document.querySelector('main > div');
-      lcpObserver = new PerformanceObserver((list) => {
-        processLcpEntries(list.getEntries());
+      lcp = observeLCP(lanaData, resolvedDelay, mep, {
+        activationStart,
+        getFirstHiddenTime: () => firstHiddenTime,
+        onDone,
       });
-      lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
     };
 
     if (getConsent()) {
@@ -262,17 +224,13 @@ export default function webVitals(mep, {
       return;
     }
 
-    removeConsentListeners.push(
-      listen(window, 'adobePrivacy:PrivacyConsent', handleConsent, { once: true }),
-      listen(window, 'adobePrivacy:PrivacyCustom', handleConsent, { once: true }),
-    );
+    window.addEventListener('adobePrivacy:PrivacyConsent', handleConsent, { once: true });
+    window.addEventListener('adobePrivacy:PrivacyCustom', handleConsent, { once: true });
   };
 
   if (document.prerendering) {
-    listen(document, 'prerenderingchange', start, { once: true });
+    document.addEventListener('prerenderingchange', start, { once: true });
   } else {
     start();
   }
-
-  return cleanup;
 }

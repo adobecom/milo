@@ -36,14 +36,8 @@ function createMockPerformanceObserver() {
       this.callback = callback;
       this.type = null;
       this.disconnected = false;
-      this.pending = [];
       this.disconnect = sinon.spy(() => {
         this.disconnected = true;
-      });
-      this.takeRecords = sinon.spy(() => {
-        const records = this.pending;
-        this.pending = [];
-        return records;
       });
       observers.push(this);
     }
@@ -115,7 +109,6 @@ describe('Log Web Vitals', () => {
   describe('visibility, prerender, lifecycle, and defaults', () => {
     let mockPO;
     let restoreFns;
-    let cleanup;
     let lanaLog;
     let clock;
 
@@ -131,7 +124,6 @@ describe('Log Web Vitals', () => {
 
     beforeEach(() => {
       restoreFns = [];
-      cleanup = null;
       clock = null;
       mockPO = createMockPerformanceObserver();
       lanaLog = sinon.spy();
@@ -140,7 +132,6 @@ describe('Log Web Vitals', () => {
     });
 
     afterEach(() => {
-      cleanup?.();
       clock?.restore();
       mockPO.restore();
       while (restoreFns.length) restoreFns.pop()();
@@ -152,7 +143,7 @@ describe('Log Web Vitals', () => {
       restoreFns.push(stubDocumentProp('visibilityState', () => state));
       stubPerformanceEntries({ visibilityState: [{ name: 'hidden', startTime: 0 }] });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       expect(mockPO.observers).to.have.lengthOf(0);
 
       state = 'visible';
@@ -169,7 +160,7 @@ describe('Log Web Vitals', () => {
         ],
       });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       expect(mockPO.observers).to.have.lengthOf(0);
       expect(lanaLog.called).to.be.false;
     });
@@ -178,7 +169,7 @@ describe('Log Web Vitals', () => {
       restoreFns.push(stubDocumentProp('visibilityState', () => 'hidden'));
       stubPerformanceEntries({ visibilityState: [] });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       expect(mockPO.observers).to.have.lengthOf(0);
       expect(lanaLog.called).to.be.false;
     });
@@ -188,7 +179,7 @@ describe('Log Web Vitals', () => {
       restoreFns.push(stubDocumentProp('visibilityState', () => state));
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       const clsObs = mockPO.getByType('layout-shift');
       expect(lcpObs).to.exist;
@@ -213,7 +204,7 @@ describe('Log Web Vitals', () => {
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       const clsObs = mockPO.getByType('layout-shift');
 
@@ -224,6 +215,7 @@ describe('Log Web Vitals', () => {
     });
 
     it('ignores buffered entries after firstHiddenTime while keeping valid earlier LCP entries', () => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
       stubPerformanceEntries({
         visibilityState: [
@@ -233,7 +225,7 @@ describe('Log Web Vitals', () => {
         ],
       });
 
-      cleanup = logWebVitals(mepObject, { delay: 1000, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 100, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       const clsObs = mockPO.getByType('layout-shift');
 
@@ -241,6 +233,7 @@ describe('Log Web Vitals', () => {
         { startTime: 820.9, element: getHeroEl() },
         { startTime: 1800200, element: getHeroEl() },
       ]);
+      clock.tick(100);
 
       expect(lanaLog.calledOnce).to.be.true;
       const vitals = parseVitals(lanaLog.firstCall.args[0]);
@@ -259,7 +252,7 @@ describe('Log Web Vitals', () => {
         ],
       });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       const clsObs = mockPO.getByType('layout-shift');
 
@@ -270,27 +263,26 @@ describe('Log Web Vitals', () => {
       expect(clsObs.disconnect.calledOnce).to.be.true;
     });
 
-    it('flushes a valid LCP captured before hiding when visibilitychange fires before delay expires', () => {
+    it('keeps a valid pre-hide LCP and ignores post-hide candidates during the delay window', () => {
       clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       let state = 'visible';
       restoreFns.push(stubDocumentProp('visibilityState', () => state));
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
 
-      cleanup = logWebVitals(mepObject, { delay: 5000, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 1000, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
 
       lcpObs.emit([{ startTime: 410.4, element: getHeroEl() }]);
-      expect(lanaLog.called).to.be.false;
-
       state = 'hidden';
       document.dispatchEvent(new Event('visibilitychange'));
 
+      state = 'visible';
+      lcpObs.emit([{ startTime: performance.now() + 60000, element: getHeroEl() }]);
+      clock.tick(1000);
+
       expect(lanaLog.calledOnce).to.be.true;
       expect(parseVitals(lanaLog.firstCall.args[0]).lcp).to.equal('410');
-      expect(lcpObs.disconnect.calledOnce).to.be.true;
-
-      clock.tick(5000);
-      expect(lanaLog.calledOnce).to.be.true;
+      expect(lcpObs.disconnect.called).to.be.true;
     });
 
     it('subtracts activationStart for already-activated prerendered pages', () => {
@@ -305,7 +297,7 @@ describe('Log Web Vitals', () => {
         ],
       });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       lcpObs.emit([{ startTime: 15450.8, element: getHeroEl() }]);
       clock.tick(0);
@@ -326,7 +318,7 @@ describe('Log Web Vitals', () => {
         ],
       });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       lcpObs.emit([{ startTime: 600, element: getHeroEl() }]);
       clock.tick(0);
@@ -350,7 +342,7 @@ describe('Log Web Vitals', () => {
         return [];
       });
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       expect(mockPO.observers).to.have.lengthOf(0);
       expect(lanaLog.called).to.be.false;
 
@@ -377,7 +369,7 @@ describe('Log Web Vitals', () => {
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
 
-      cleanup = logWebVitals(mepObject, { delay: 100, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 100, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       const clsObs = mockPO.getByType('layout-shift');
 
@@ -395,7 +387,7 @@ describe('Log Web Vitals', () => {
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
 
-      cleanup = logWebVitals(mepObject, { delay: 100, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 100, sampleRate: 100 });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
 
       lcpObs.emit([{ startTime: 200, element: getHeroEl() }]);
@@ -412,7 +404,7 @@ describe('Log Web Vitals', () => {
       expect(vitals).to.not.have.property('isMep');
     });
 
-    it('handles delayed consent and removes duplicate consent listeners once granted', () => {
+    it('handles delayed consent and avoids duplicate observers across consent events', () => {
       clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
@@ -420,7 +412,7 @@ describe('Log Web Vitals', () => {
       let groups = ['C0001'];
       window.adobePrivacy = { activeCookieGroups: () => groups };
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
       expect(mockPO.observers).to.have.lengthOf(0);
 
       // Event without C0002 should not start observers
@@ -450,7 +442,7 @@ describe('Log Web Vitals', () => {
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
       window.adobePrivacy = { activeCookieGroups: () => groups };
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
 
       state = 'hidden';
       document.dispatchEvent(new Event('visibilitychange'));
@@ -472,11 +464,11 @@ describe('Log Web Vitals', () => {
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
 
       const randomStub = sinon.stub(Math, 'random').returns(0.6);
-      cleanup = logWebVitals(mepObject, { delay: null, sampleRate: Number.NaN });
+      logWebVitals(mepObject, { delay: null, sampleRate: Number.NaN });
       expect(mockPO.observers).to.have.lengthOf(0);
 
       randomStub.returns(0.1);
-      cleanup = logWebVitals(mepObject, { delay: null, sampleRate: Number.NaN });
+      logWebVitals(mepObject, { delay: null, sampleRate: Number.NaN });
       const lcpObs = mockPO.getByType('largest-contentful-paint');
       expect(lcpObs).to.exist;
 
@@ -492,7 +484,7 @@ describe('Log Web Vitals', () => {
       stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
       sinon.stub(Math, 'random').returns(0);
 
-      cleanup = logWebVitals(mepObject, { delay: 0, sampleRate: 0 });
+      logWebVitals(mepObject, { delay: 0, sampleRate: 0 });
       expect(mockPO.observers).to.have.lengthOf(0);
       expect(lanaLog.called).to.be.false;
     });
