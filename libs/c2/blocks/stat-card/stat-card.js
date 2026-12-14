@@ -1,7 +1,7 @@
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { getFederatedUrl } from '../../../utils/utils.js';
+import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
-const UNIT_PATTERN = /^(.+?\d)\s*(%|x)$/i;
+const UNIT_PATTERN = /^(.*?\d)\s*(%|x)$/i;
 const isSvgUrl = (url) => /\.svg(\?.*)?$/i.test(url || '');
 
 function isSoloTag(el, tag) {
@@ -27,38 +27,29 @@ function parseMetric(metricEl) {
 }
 
 function decorateMetric(metricEl) {
+  if (!metricEl.textContent.trim()) return;
   const { number, unit, byline } = parseMetric(metricEl);
   metricEl.classList.remove('heading-6');
   metricEl.classList.add('heading-2');
 
   const nodes = [];
   if (number) {
-    const numSpan = document.createElement('span');
-    numSpan.className = 'stat-number';
-    numSpan.textContent = number;
-    nodes.push(numSpan);
+    nodes.push(createTag('span', { class: 'stat-number' }, [number]));
   }
 
   if (unit) {
-    const unitSpan = document.createElement('span');
     const unitClass = unit === '%' ? 'stat-unit-percent heading-3' : 'stat-unit-multiplier';
-    unitSpan.className = `stat-unit ${unitClass}`;
-    unitSpan.textContent = unit;
-    nodes.push(unitSpan);
+    nodes.push(createTag('span', { class: `stat-unit ${unitClass}` }, [unit]));
   }
 
   metricEl.replaceChildren(...nodes);
 
-  const wrapper = document.createElement('div');
-  wrapper.className = 'stat-metric';
+  const wrapper = createTag('div', { class: 'stat-metric' });
   metricEl.replaceWith(wrapper);
   wrapper.appendChild(metricEl);
 
   if (byline) {
-    const bylineEl = document.createElement('span');
-    bylineEl.className = 'stat-byline eyebrow';
-    bylineEl.textContent = byline;
-    wrapper.appendChild(bylineEl);
+    wrapper.appendChild(createTag('span', { class: 'stat-byline eyebrow' }, [byline]));
   }
 }
 
@@ -76,8 +67,7 @@ function decorateTopSlot(content, isFeatured) {
 
   if (!leading.length) return;
 
-  const topSlot = document.createElement('div');
-  topSlot.className = 'stat-top';
+  const topSlot = createTag('div', { class: 'stat-top' });
 
   leading.forEach((node) => {
     const isBarePicture = node.tagName === 'PICTURE';
