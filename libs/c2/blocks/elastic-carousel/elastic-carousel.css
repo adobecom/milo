@@ -188,41 +188,63 @@ html[dir="rtl"] {
     }
   }
 
-  .elastic-carousel-dots {
+  .elastic-carousel-controls {
     display: none;
     justify-content: center;
     align-items: center;
+    gap: var(--s2a-spacing-2xs);
     margin-top: var(--s2a-spacing-md);
 
-    .elastic-carousel-dot {
-      display: flex;
+    .elastic-carousel-control {
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 20px;
-      height: 24px;
+      box-sizing: border-box;
+      width: 32px;
+      height: 32px;
       padding: 0;
-      border: 0;
-      background: transparent;
+      border-radius: var(--s2a-border-radius-6);
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-08);
+      background-color: var(--s2a-color-transparent-black-04);
+      color: var(--s2a-color-content-default);
       cursor: pointer;
+      transition: background-color .2s ease, border-color .2s ease;
 
-      &::after {
-        content: '';
-        display: block;
-        width: 8px;
-        height: 8px;
-        border-radius: var(--s2a-border-radius-round);
-        background-color: var(--s2a-color-gray-300);
-        transition: background-color .2s ease;
+      &:hover {
+        background-color: var(--s2a-color-transparent-black-08);
+        border-color: var(--s2a-color-transparent-black-16);
       }
 
-      &[aria-current="true"]::after {
-        background-color: var(--s2a-color-gray-1000);
+      &:active {
+        background-color: var(--s2a-color-transparent-black-12);
       }
 
       &:focus-visible {
-        outline: 2px solid var(--s2a-color-gray-1000);
+        outline: 2px solid var(--s2a-color-focus-ring-default);
         outline-offset: 2px;
-        border-radius: var(--s2a-border-radius-sm);
+      }
+
+      svg {
+        display: block;
+        flex-shrink: 0;
+
+        [dir="rtl"] & {
+          transform: scaleX(-1);
+        }
+      }
+
+      .dark & {
+        border-color: var(--s2a-color-transparent-white-24);
+        background-color: var(--s2a-color-transparent-black-64);
+        color: var(--s2a-color-gray-25);
+
+        &:hover {
+          background-color: var(--s2a-color-transparent-black-80);
+        }
+
+        &:active {
+          background-color: var(--s2a-color-transparent-black-88);
+        }
       }
     }
   }
@@ -423,7 +445,7 @@ html[dir="rtl"] {
       }
     }
 
-    .elastic-carousel-dots {
+    .elastic-carousel-controls {
       display: flex;
     }
   }
@@ -449,7 +471,8 @@ html[dir="rtl"] {
   .elastic-carousel {
     .elastic-carousel-container,
     .elastic-carousel-container .elastic-carousel-item,
-    .elastic-carousel-container .elastic-carousel-item .elastic-carousel-item-footer {
+    .elastic-carousel-container .elastic-carousel-item .elastic-carousel-item-footer,
+    .elastic-carousel-controls .elastic-carousel-control {
       transition: none;
     }
   }

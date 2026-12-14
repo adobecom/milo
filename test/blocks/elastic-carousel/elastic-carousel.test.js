@@ -21,7 +21,7 @@ describe('Elastic Carousel', () => {
     await setViewport(originalViewport);
   });
 
-  it('wraps slides in a carousel container, adds pagination dots, and sets carousel dataset roles', async () => {
+  it('wraps slides in a carousel container, adds prev/next arrow controls, and sets carousel dataset roles', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.elastic-carousel');
     await init(block);
@@ -29,7 +29,12 @@ describe('Elastic Carousel', () => {
     const container = block.querySelector('.elastic-carousel-container');
     expect(container).to.exist;
     expect(container.querySelectorAll('.elastic-carousel-item').length).to.equal(2);
-    expect(block.querySelectorAll('.elastic-carousel-dot').length).to.equal(2);
+    expect(block.querySelector('.elastic-carousel-dots')).to.not.exist;
+    const controls = block.querySelector('.elastic-carousel-controls');
+    expect(controls).to.exist;
+    expect(controls.getAttribute('aria-label')).to.equal('My Carousel controls');
+    expect(controls.querySelector('.elastic-carousel-prev')?.getAttribute('aria-label')).to.equal('Previous slide');
+    expect(controls.querySelector('.elastic-carousel-next')?.getAttribute('aria-label')).to.equal('Next slide');
 
     expect(block.dataset.role).to.equal('group');
     expect(block.dataset.ariaRoledescription).to.equal('carousel');
@@ -95,14 +100,14 @@ describe('Elastic Carousel', () => {
     expect(source.getAttribute('type')).to.equal('video/mp4');
   });
 
-  it('rewrites a federated svg media asset, omits dots for one slide, and falls back to the default carousel name', async () => {
+  it('rewrites a federated svg media asset, omits controls for one slide, and falls back to the default carousel name', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/image-asset.html' });
     const block = document.querySelector('.elastic-carousel');
     await init(block);
 
     const media = block.querySelector('.elastic-carousel-item-media img');
     expect(media.getAttribute('src')).to.equal('https://main--federal--adobecom.aem.page/federal/media/hero.svg');
-    expect(block.querySelector('.elastic-carousel-dots')).to.not.exist;
+    expect(block.querySelector('.elastic-carousel-controls')).to.not.exist;
     // link text has no pipe, so the carousel name falls back to the default
     expect(block.dataset.ariaLabel).to.equal('Adobe slides');
   });
@@ -393,7 +398,7 @@ describe('Elastic Carousel responsive geometry', () => {
           document.documentElement.setAttribute('dir', direction);
           const block = await loadCarousel();
           expect(window.matchMedia('(hover: hover)').matches).to.be.true;
-          expect(getComputedStyle(block.querySelector('.elastic-carousel-dots')).display).to.equal('none');
+          expect(getComputedStyle(block.querySelector('.elastic-carousel-controls')).display).to.equal('none');
           if (textSpacing) applyTextSpacing();
           await settleLayout();
           const cards = [...block.querySelectorAll('.elastic-carousel-item')];
@@ -484,7 +489,7 @@ describe('Elastic Carousel responsive geometry', () => {
     });
 
     [375, 768, 1024].forEach((width) => {
-      it(`renders a centered ${direction} infinite 4:3 carousel with peeking neighbors and dots at ${width}px`, async () => {
+      it(`renders a centered ${direction} infinite 4:3 carousel with peeking neighbors and control arrows at ${width}px`, async () => {
         await setViewport({ width, height: 800 });
         document.documentElement.setAttribute('dir', direction);
         const block = await loadCarousel();
@@ -516,13 +521,23 @@ describe('Elastic Carousel responsive geometry', () => {
         expect(allRects.some((r) => r.right > bounds.left && r.left < activeRect.left), 'peeking card on left').to.be.true;
         expect(allRects.some((r) => r.left < bounds.right && r.right > activeRect.right), 'peeking card on right').to.be.true;
 
-        // Pagination dots are visible and synced
-        const dotsWrap = block.querySelector('.elastic-carousel-dots');
-        expect(getComputedStyle(dotsWrap).display).to.equal('flex');
-        const dots = [...dotsWrap.querySelectorAll('.elastic-carousel-dot')];
-        expect(dots.length).to.equal(5);
-        expect(dots[0].getAttribute('aria-current')).to.equal('true');
-        expect(dots[1].hasAttribute('aria-current')).to.be.false;
+        // Left and right control arrows are visible with 32x32 buttons and 4px gap
+        const controlsWrap = block.querySelector('.elastic-carousel-controls');
+        expect(getComputedStyle(controlsWrap).display).to.equal('flex');
+        const prevBtn = controlsWrap.querySelector('.elastic-carousel-prev');
+        const nextBtn = controlsWrap.querySelector('.elastic-carousel-next');
+        expect(prevBtn).to.exist;
+        expect(nextBtn).to.exist;
+        const prevRect = prevBtn.getBoundingClientRect();
+        const nextRect = nextBtn.getBoundingClientRect();
+        expect(prevRect.width).to.be.closeTo(32, 0.5);
+        expect(prevRect.height).to.be.closeTo(32, 0.5);
+        expect(nextRect.width).to.be.closeTo(32, 0.5);
+        expect(nextRect.height).to.be.closeTo(32, 0.5);
+        const buttonGap = direction === 'rtl'
+          ? prevRect.left - nextRect.right
+          : nextRect.left - prevRect.right;
+        expect(buttonGap).to.be.closeTo(4, 0.5);
 
         // Clones are excluded from assistive tech and unique IDs are preserved
         const clones = [...block.querySelectorAll('[data-clone="true"]')];
@@ -535,7 +550,7 @@ describe('Elastic Carousel responsive geometry', () => {
         expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);
       });
 
-      it(`supports ${direction} swipe wrap-around, inactive-card tap, active-card link, and dot clicks at ${width}px`, async () => {
+      it(`supports ${direction} swipe wrap-around, inactive-card tap, active-card link, and arrow control clicks at ${width}px`, async () => {
         await setViewport({ width, height: 800 });
         document.documentElement.setAttribute('dir', direction);
         const block = await loadCarousel();
@@ -556,7 +571,6 @@ describe('Elastic Carousel responsive geometry', () => {
         expect(active.dataset.realIndex).to.equal('4');
         expect((active.getBoundingClientRect().left + active.getBoundingClientRect().right) / 2)
           .to.be.closeTo((bounds.left + bounds.right) / 2, 2);
-        expect(block.querySelectorAll('.elastic-carousel-dot')[4].getAttribute('aria-current')).to.equal('true');
         expect(block.getBoundingClientRect().height, 'height stays stable across slides')
           .to.be.closeTo(initialHeight, 1);
 
@@ -578,16 +592,33 @@ describe('Elastic Carousel responsive geometry', () => {
         active.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         expect(navAllowed, 'tapping active card follows link').to.be.true;
 
-        // Clicking a pagination dot navigates and updates aria-current
-        const dots = [...block.querySelectorAll('.elastic-carousel-dot')];
-        dots[1].click();
+        // Clicking next and prev control arrows advances and wraps smoothly one card at a time
+        const prevBtn = block.querySelector('.elastic-carousel-prev');
+        const nextBtn = block.querySelector('.elastic-carousel-next');
+        nextBtn.click();
         await settleLayout();
         finishTransitions(block);
         await settleLayout();
         active = block.querySelector('.elastic-carousel-item.active');
-        expect(active.dataset.realIndex).to.equal('1');
-        expect(dots[1].getAttribute('aria-current')).to.equal('true');
-        expect(dots[3].hasAttribute('aria-current')).to.be.false;
+        expect(active.dataset.realIndex).to.equal('4');
+
+        nextBtn.click();
+        await settleLayout();
+        finishTransitions(block);
+        container.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'transform' }));
+        await settleLayout();
+        active = block.querySelector('.elastic-carousel-item.active');
+        expect(active.hasAttribute('data-clone'), 'next wrap snaps back to real slide').to.be.false;
+        expect(active.dataset.realIndex).to.equal('0');
+
+        prevBtn.click();
+        await settleLayout();
+        finishTransitions(block);
+        container.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'transform' }));
+        await settleLayout();
+        active = block.querySelector('.elastic-carousel-item.active');
+        expect(active.hasAttribute('data-clone'), 'prev wrap snaps back to real slide').to.be.false;
+        expect(active.dataset.realIndex).to.equal('4');
       });
     });
 
@@ -756,7 +787,7 @@ describe('Elastic Carousel responsive geometry', () => {
       value: HTMLMediaElement.NETWORK_NO_SOURCE,
     });
 
-    block.querySelectorAll('.elastic-carousel-dot')[1].click();
+    block.querySelector('.elastic-carousel-next').click();
     await settleLayout();
     finishTransitions(block);
     await settleLayout();
@@ -851,7 +882,7 @@ describe('Elastic Carousel responsive geometry', () => {
           expect((active.getBoundingClientRect().left + active.getBoundingClientRect().right) / 2)
             .to.be.closeTo((bounds.left + bounds.right) / 2, 2);
           expectMediaFourByThree(active);
-          expect(getComputedStyle(block.querySelector('.elastic-carousel-dots')).display).to.equal('flex');
+          expect(getComputedStyle(block.querySelector('.elastic-carousel-controls')).display).to.equal('flex');
           window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
           expect(block.classList.contains('disable-hover')).to.be.false;
           expect(document.documentElement.scrollWidth).to.be.at.most(window.innerWidth);

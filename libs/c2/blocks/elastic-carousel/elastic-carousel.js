@@ -205,23 +205,30 @@ const buildSlide = ({ slide, index }) => {
   return slideEl;
 };
 
-const buildDots = (slidesTotal, carouselName) => {
-  const dotsContainer = createTag('div', {
-    class: 'elastic-carousel-dots',
+const CHEVRON_LEFT_SVG = '<svg aria-hidden="true" focusable="false" width="6" height="10" viewBox="0 0 6 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 1L1 5L5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEVRON_RIGHT_SVG = '<svg aria-hidden="true" focusable="false" width="6" height="10" viewBox="0 0 6 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 1L5 5L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const buildControls = (carouselName) => {
+  const controlsContainer = createTag('div', {
+    class: 'elastic-carousel-controls',
     role: 'group',
-    'aria-label': `${carouselName} pagination`,
+    'aria-label': `${carouselName} controls`,
   });
 
-  for (let i = 0; i < slidesTotal; i += 1) {
-    const dot = createTag('button', {
-      type: 'button',
-      class: 'elastic-carousel-dot',
-      'data-slide-index': i,
-      'aria-label': `Go to slide ${i + 1} of ${slidesTotal}`,
-    });
-    dotsContainer.append(dot);
-  }
-  return dotsContainer;
+  const prevButton = createTag('button', {
+    type: 'button',
+    class: 'elastic-carousel-control elastic-carousel-prev',
+    'aria-label': 'Previous slide',
+  }, CHEVRON_LEFT_SVG);
+
+  const nextButton = createTag('button', {
+    type: 'button',
+    class: 'elastic-carousel-control elastic-carousel-next',
+    'aria-label': 'Next slide',
+  }, CHEVRON_RIGHT_SVG);
+
+  controlsContainer.append(prevButton, nextButton);
+  return controlsContainer;
 };
 
 const decorateCarousel = (carousel) => {
@@ -234,7 +241,7 @@ const decorateCarousel = (carousel) => {
   carousel.replaceChildren();
   carousel.append(carouselContainer);
   if (decoratedSlides.length > 1) {
-    carousel.append(buildDots(decoratedSlides.length, carouselName));
+    carousel.append(buildControls(carouselName));
   }
   carousel.dataset.role = 'group';
   carousel.dataset.ariaRoledescription = 'carousel';
@@ -282,7 +289,8 @@ const createSlideClone = (slide, realIndex) => {
 const setupCarouselMode = (carousel) => {
   const container = carousel.querySelector('.elastic-carousel-container');
   const realSlides = [...container.querySelectorAll('.elastic-carousel-item')];
-  const dots = [...carousel.querySelectorAll('.elastic-carousel-dot')];
+  const prevButton = carousel.querySelector('.elastic-carousel-prev');
+  const nextButton = carousel.querySelector('.elastic-carousel-next');
   const controller = new AbortController();
   const { signal } = controller;
 
@@ -321,16 +329,6 @@ const setupCarouselMode = (carousel) => {
       container.removeEventListener('transitionend', snapHandler);
       snapHandler = null;
     }
-  };
-
-  const syncDots = () => {
-    dots.forEach((dot, idx) => {
-      if (idx === activeRealIndex) {
-        dot.setAttribute('aria-current', 'true');
-      } else {
-        dot.removeAttribute('aria-current');
-      }
-    });
   };
 
   const syncActiveVideo = () => {
@@ -426,7 +424,6 @@ const setupCarouselMode = (carousel) => {
 
     activeRealIndex = Number(targetItem.dataset.realIndex);
     trackIndex = clampedIdx;
-    syncDots();
 
     if (!animate || prefersReducedMotion()) {
       if (isCloneIndex(trackIndex)) {
@@ -514,7 +511,6 @@ const setupCarouselMode = (carousel) => {
 
     mountClones();
     trackIndex = clonesActive ? CLONE_COUNT + activeRealIndex : activeRealIndex;
-    syncDots();
     measureAndPosition();
     requestAnimationFrame(() => {
       if (enabled && !isDragging) measureAndPosition();
@@ -698,12 +694,14 @@ const setupCarouselMode = (carousel) => {
     }
   }, { signal });
 
-  // Pagination dots click
-  dots.forEach((dot, idx) => {
-    dot.addEventListener('click', () => {
-      goToRealIndex(idx, { animate: true });
-    }, { signal });
-  });
+  // Previous / next arrow controls
+  prevButton?.addEventListener('click', () => {
+    stepSlide(-1);
+  }, { signal });
+
+  nextButton?.addEventListener('click', () => {
+    stepSlide(1);
+  }, { signal });
 
   const mediaQuery = window.matchMedia(CAROUSEL_MODE_QUERY);
   mediaQuery.addEventListener('change', syncMode, { signal });
