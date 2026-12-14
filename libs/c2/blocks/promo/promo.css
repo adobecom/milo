@@ -5,7 +5,7 @@
   --promo-copy-max-width: 395px;
   --promo-logo-height: 18px;
   --promo-overlap: var(--s2a-spacing-xl);
-  --promo-parallax-rise: var(--s2a-spacing-80);
+  --promo-parallax-rise: 80px;
   --promo-parallax-range: 240px;
 
   box-sizing: border-box;
