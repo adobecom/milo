@@ -1,0 +1,53 @@
+name: Performance
+
+# The pull request's only performance check. It starts performance-measure.yaml on the base branch
+# and takes that run's result. Off unless the repository variable PERF_CHECKS is "on".
+# merge-to-stage.js finds this check by this file name. See .github/performance/README.md.
+on:
+  pull_request:
+    branches: [stage]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+# A push or a description edit (demo URLs) restarts the check; other edits leave it running.
+concurrency:
+  group: performance-check-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && !github.event.changes.body && !github.event.changes.base && github.run_id || 'latest' }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Performance check
+    # Fork pull requests get a read-only token, which cannot start the measurement.
+    if: >-
+      vars.PERF_CHECKS == 'on' && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'edited' || github.event.changes.body || github.event.changes.base)
+    runs-on: ${{ vars.PERF_RUNNER || 'gh-hosted' }}
+    timeout-minutes: 75
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Measure the pull request
+        id: run
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          id=$(gh api --method POST "repos/$GH_REPO/actions/workflows/performance-measure.yaml/dispatches" \
+            -f ref="$BASE" -f "inputs[pr]=$PR" -f "inputs[head_sha]=$HEAD_SHA" \
+            -F return_run_details=true --jq .workflow_run_id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
+          echo "Measurement: $url"
+          echo "[Measurement run]($url)" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$id" --exit-status --interval 30 > /dev/null
+
+      - name: Stop the measurement
+        if: cancelled() && steps.run.outputs.id
+        run: gh run cancel "${{ steps.run.outputs.id }}"

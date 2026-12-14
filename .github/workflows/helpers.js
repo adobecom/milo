@@ -173,8 +173,23 @@ const addFiles = ({ pr, github, owner, repo }) =>
       return pr;
     });
 
-const getChecks = ({ pr, github, owner, repo }) =>
-  github.rest.checks
+// Report-only for now: the performance check never blocks a merge. Set to false to enforce it.
+const IGNORE_PERFORMANCE_CHECKS = true;
+const PERFORMANCE_WORKFLOW = 'performance-check.yaml';
+
+// Check suites of the performance workflow's runs for this commit; its checks are matched by
+// these IDs rather than by name.
+const getPerformanceSuites = ({ pr, github, owner, repo }) =>
+  github.rest.actions
+    .listWorkflowRuns({ owner, repo, workflow_id: PERFORMANCE_WORKFLOW, head_sha: pr.head.sha })
+    .then(({ data }) => new Set(data.workflow_runs.map((run) => run.check_suite_id)))
+    .catch(() => new Set());
+
+const getChecks = async ({ pr, github, owner, repo }) => {
+  const ignored = IGNORE_PERFORMANCE_CHECKS
+    ? await getPerformanceSuites({ pr, github, owner, repo })
+    : new Set();
+  return github.rest.checks
     .listForRef({ owner, repo, ref: pr.head.sha })
     .then(({ data }) => {
       const checksByName = data.check_runs.reduce((map, check) => {
@@ -187,9 +202,11 @@ const getChecks = ({ pr, github, owner, repo }) =>
         }
         return map;
       }, new Map());
-      pr.checks = Array.from(checksByName.values());
+      pr.checks = Array.from(checksByName.values())
+        .filter((check) => !ignored.has(check.check_suite?.id));
       return pr;
     });
+};
 
 const getReviews = ({ pr, github, owner, repo }) =>
   github.rest.pulls
