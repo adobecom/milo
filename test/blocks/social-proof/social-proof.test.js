@@ -163,4 +163,14 @@ describe('Social Proof', () => {
     const spans = block.querySelectorAll('figcaption span');
     expect([...spans].map((s) => s.textContent)).to.deep.equal(['Jane Doe', 'CEO, Acme']);
   });
+
+  it('keeps the CTA when the content has no heading', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/cta-logo.html' });
+    const block = document.querySelector('.social-proof');
+    const heading = block.querySelector('h3');
+    heading.replaceWith(Object.assign(document.createElement('p'), { textContent: heading.textContent }));
+    init(block);
+
+    expect(block.querySelector('.foreground .action-area .con-button')).to.exist;
+  });
 });

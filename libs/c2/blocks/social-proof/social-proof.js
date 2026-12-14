@@ -31,10 +31,10 @@ function groupQuoteAndActions(quote, actions) {
   return group;
 }
 
-function createContent(foreground, actions) {
+function createContent(foreground) {
   const heading = foreground?.querySelector('h1, h2, h3, h4, h5, h6');
   if (!heading) return;
-  const quote = groupQuoteAndActions(heading, actions);
+  const quote = groupQuoteAndActions(heading, extractActions(foreground));
   const content = createTag('div', { class: 'content' });
   [...foreground.children].forEach((child) => {
     if (child !== quote) content.appendChild(child);
@@ -101,7 +101,7 @@ function decorate(block) {
   }
   decorateBlockText(foreground, { heading: HEADING, body: BODY, button: BUTTON });
   hangOpeningQuote(foreground?.querySelector('h1, h2, h3, h4, h5, h6'));
-  createContent(foreground, extractActions(foreground));
+  createContent(foreground);
 }
 
 export default function init(el) {
