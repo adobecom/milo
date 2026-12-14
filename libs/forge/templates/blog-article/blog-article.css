@@ -1,0 +1,922 @@
+/* blog-article template: the article layer for C2 blog posts, loaded by the page metadata
+   `template: blog-article`. Ported from Forge's blog article layer and edited here since. */
+/* stylelint-disable selector-class-pattern -- CaaS owns the mixed-case class names. */
+/* stylelint-disable no-descending-specificity -- each rule outweighs the rule it answers. */
+
+main {
+  --blog-c2-title-size: var(--s2a-font-size-3xl);
+  --blog-c2-title-leading: var(--s2a-font-line-height-32);
+  --blog-c2-title-tracking: var(--s2a-font-letter-spacing-3xl);
+
+  /* The guides' dots: 2px every 5px (no token for 5). */
+  --blog-c2-guide-color: var(--s2a-color-border-subtle);
+  --blog-c2-header-divider-dots: var(--blog-c2-guide-color) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 5px;
+  --blog-c2-header-divider-rule-image: repeating-linear-gradient(to right, var(--blog-c2-header-divider-dots));
+  --blog-c2-sheet-overlap: var(--s2a-spacing-xl);
+  --blog-c2-side-title-size: var(--s2a-font-size-md);
+  --blog-c2-side-title-leading: 1;
+  --blog-c2-summary-heading-size: var(--s2a-font-size-lg);
+  --blog-c2-summary-heading-leading: var(--s2a-font-line-height-20);
+  --blog-c2-heading-size-h2: var(--s2a-font-size-2xl);
+  --blog-c2-heading-size-h3: var(--s2a-font-size-xl);
+  --blog-c2-heading-size-minor: var(--s2a-font-size-lg);
+  --blog-c2-body-size: var(--s2a-font-size-md);
+  --blog-c2-body-leading: var(--s2a-font-line-height-20);
+  --blog-c2-heading-tracking-h2: var(--s2a-font-letter-spacing-4xl);
+  --blog-c2-jump-row-size: var(--s2a-spacing-32);
+  --blog-c2-jump-box-padding: var(--s2a-spacing-md);
+  --blog-c2-frame-space: var(--s2a-spacing-lg);
+  --blog-c2-page-margin-sm: var(--s2a-spacing-lg);
+  --blog-c2-paragraph-space: var(--s2a-spacing-md);
+  --blog-c2-heading-space-h3: var(--s2a-spacing-xl);
+  --blog-c2-heading-space-below: var(--s2a-spacing-md);
+  --blog-c2-section-space: var(--s2a-spacing-3xl);
+  --blog-c2-end-spacing: var(--s2a-spacing-lg);
+  --blog-c2-hairline-color: var(--s2a-color-transparent-black-08);
+  --blog-c2-toggle-fill: var(--s2a-color-transparent-black-04);
+
+  /* Figma's frame (the XL 1600 plus margins) and text widths; no tokens */
+  --blog-c2-container-width: 1920px;
+  --blog-c2-text-width: 708px;
+  --color-gray-100: var(--s2a-color-gray-50);
+  --color-gray-200: var(--s2a-color-gray-100);
+  --color-gray-300: var(--s2a-color-gray-300);
+  --color-gray-400: var(--s2a-color-gray-400);
+  --color-gray-500: var(--s2a-color-gray-500);
+  --color-gray-600: var(--s2a-color-gray-600);
+  --color-gray-700: var(--s2a-color-gray-700);
+  --color-gray-800: var(--s2a-color-gray-800);
+
+  /* C2 widens its grid margins from 768px; the blog keeps the phone margin below 1024px. */
+  --grid-margin-width: var(--blog-c2-page-margin-sm);
+  --grid-margin-width-target: var(--blog-c2-page-margin-sm);
+
+  /* For the C1 blocks an article can hold (accordion, tabs). */
+  --grid-container-width: calc(100% - 2 * var(--blog-c2-page-margin-sm));
+  --grid-margins-width: var(--blog-c2-page-margin-sm);
+}
+
+@media (width >= 1024px) {
+  main {
+    --blog-c2-title-size: var(--s2a-font-size-6xl);
+    --blog-c2-title-leading: var(--s2a-font-line-height-48);
+    --blog-c2-heading-size-h2: var(--s2a-font-size-3xl);
+    --blog-c2-heading-size-h3: var(--s2a-font-size-2xl);
+    --blog-c2-heading-size-minor: var(--s2a-font-size-xl);
+    --blog-c2-body-size: var(--s2a-font-size-lg);
+    --blog-c2-body-leading: var(--s2a-font-line-height-24);
+    --blog-c2-summary-heading-size: var(--s2a-font-size-xl);
+    --blog-c2-side-title-leading: var(--s2a-font-line-height-18);
+    --blog-c2-end-spacing: var(--s2a-spacing-3xl);
+  }
+}
+
+@media (width >= 1280px) {
+  main {
+    --blog-c2-title-size: var(--s2a-font-size-7xl);
+    --blog-c2-side-title-size: var(--s2a-font-size-lg);
+    --blog-c2-heading-size-h2: var(--s2a-font-size-6xl);
+    --blog-c2-heading-tracking-h2: var(--s2a-font-letter-spacing-xl);
+    --blog-c2-body-size: var(--s2a-font-size-xl);
+    --blog-c2-summary-heading-size: var(--s2a-font-size-2xl);
+    --blog-c2-summary-heading-leading: var(--s2a-font-line-height-24);
+  }
+}
+
+/* From 1024px the guides sit on the grid margins: C2's, or a centred 1920px frame on wider
+   screens. The doubled classes outweigh the header's frame and the nav's own placement. */
+@media (width >= 1024px) {
+  main {
+    --grid-margin-width: max(var(--grid-margin-width-base), calc((100% - var(--blog-c2-container-width)) / 2));
+
+    /* Back to the page's own C2 values. */
+    --grid-margin-width-target: inherit;
+    --grid-container-width: inherit;
+    --grid-margins-width: inherit;
+  }
+
+  main > .blog-article-section.blog-article-section,
+  main .blog-side-navigation-c2.blog-side-navigation-c2 {
+    --blog-c2-grid-column: calc((100% - 2 * var(--grid-margin-width) - (var(--grid-columns) - 1) * var(--grid-gutter)) / var(--grid-columns));
+    --blog-c2-side-navigation-column: calc(4 * var(--blog-c2-grid-column) + 3 * var(--grid-gutter) - 2 * var(--blog-c2-column-pad));
+    --blog-c2-side-navigation-column-gap: calc(3 * var(--blog-c2-column-pad));
+    --blog-c2-header-divider-inline-space: calc(var(--blog-c2-column-pad) - var(--s2a-border-width-sm));
+  }
+
+  main .blog-side-navigation-c2.blog-side-navigation-c2 {
+    inset-inline-start: calc(var(--grid-margin-width) + var(--blog-c2-column-pad));
+  }
+}
+
+@media (width >= 1280px) {
+  main > .blog-article-section.blog-article-section,
+  main .blog-side-navigation-c2.blog-side-navigation-c2 {
+    --blog-c2-side-navigation-column: calc((100% - 2 * var(--grid-margin-width)) * 0.33 - 2 * var(--blog-c2-column-pad));
+  }
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote, table) {
+  margin-block: 0 var(--blog-c2-paragraph-space);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol) {
+  color: var(--s2a-color-content-subtle);
+  font-size: var(--blog-c2-body-size);
+  line-height: var(--blog-c2-body-leading);
+}
+
+/* Body copy stops at the text width where the column is wider: below 1024px and from 1441px. */
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
+  box-sizing: border-box;
+  max-inline-size: var(--blog-c2-text-width);
+}
+
+@media (width >= 1024px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+  main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
+    box-sizing: content-box;
+    max-inline-size: none;
+  }
+}
+
+@media (width >= 1441px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(p, ul, ol, blockquote),
+  main .blog-ai-summary .ai-summary-content :is(p, ul, ol) {
+    box-sizing: border-box;
+    max-inline-size: var(--blog-c2-text-width);
+  }
+
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > p:has(picture, video, iframe) {
+    max-inline-size: none;
+  }
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content li + li {
+  margin-block-start: var(--s2a-spacing-xs);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(h2, h3, h4, h5, h6) {
+  margin-block: var(--blog-c2-heading-space-h3) var(--blog-c2-heading-space-below);
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  line-height: 1;
+  letter-spacing: var(--s2a-font-letter-spacing-4xl);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h2 {
+  margin-block-start: var(--blog-c2-section-space);
+  font-size: var(--blog-c2-heading-size-h2);
+  letter-spacing: var(--blog-c2-heading-tracking-h2);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :first-child {
+  margin-block-start: 0;
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > :first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > :first-child {
+  margin-block-start: var(--blog-c2-paragraph-space);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > :is(h2, h3, h4, h5, h6):first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > :is(h2, h3, h4, h5, h6):first-child {
+  margin-block-start: var(--blog-c2-heading-space-h3);
+}
+
+/* Same space above an h2, whether it shares its section with paragraphs or sits alone. */
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h2:first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.content) + .content > h2:first-child,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .section > :not(.content) + .content > h2:first-child {
+  margin-block-start: var(--blog-c2-section-space);
+}
+
+main > .blog-divider-frame ~ .blog-article-start:not([hidden]) > .content:first-child > :first-child {
+  margin-block-start: 0;
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > h3 {
+  font-size: var(--blog-c2-heading-size-h3);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content > :is(h4, h5, h6) {
+  font-size: var(--blog-c2-heading-size-minor);
+}
+
+/* The rail's two labels. Only the block's default heading class (or none) takes this look: an
+   authored heading-N, on the heading or on the block, keeps its own. */
+main .blog-related-content-c2:not([class*="heading-"]) > :is(h1, h2, h3, h4, h5, h6):is(.heading-6, :not([class*="heading-"])),
+main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > p {
+  color: var(--s2a-color-content-heading);
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-size: var(--blog-c2-side-title-size);
+  line-height: var(--blog-c2-side-title-leading);
+  letter-spacing: var(--s2a-font-letter-spacing-5xl);
+  text-transform: none;
+}
+
+main .blog-ai-summary:not([class*="heading-"]) :is(h1, h2, h3, h4, h5, h6):is(.heading-5, :not([class*="heading-"])) {
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-size: var(--blog-c2-summary-heading-size);
+  line-height: var(--blog-c2-summary-heading-leading);
+  letter-spacing: var(--s2a-font-letter-spacing-4xl);
+}
+
+main .aside :is(h1, h2, h3, h4, h5, h6) {
+  letter-spacing: -0.02em;
+}
+
+main .blog-header-c2 {
+  color: var(--s2a-color-content-default);
+}
+
+main .blog-header-title h1 {
+  color: var(--s2a-color-content-heading);
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  line-height: 1;
+}
+
+/* Only the title's default heading-2 (or none); an authored heading-N keeps its own size. */
+main .blog-header-content:not([class*="heading-"]) .blog-header-title h1:is(.heading-2, :not([class*="heading-"])) {
+  font-size: var(--blog-c2-title-size);
+  line-height: var(--blog-c2-title-leading);
+  letter-spacing: var(--blog-c2-title-tracking);
+}
+
+main,
+main .dark {
+  --text-color: var(--s2a-color-content-default);
+  --link-color: var(--s2a-color-content-default);
+  --link-hover-color: var(--s2a-color-content-default);
+}
+
+@media (width >= 1024px) {
+  /* The header's divider gap: first lines a frame space under the sheet's top. */
+  main {
+    --blog-c2-guide-color: var(--s2a-color-border-disabled);
+    --blog-c2-header-divider-gap: calc(var(--blog-c2-frame-space) - var(--blog-c2-sheet-overlap));
+  }
+
+  .dark main {
+    --blog-c2-guide-color: var(--s2a-color-gray-700);
+  }
+
+  main > .blog-divider-frame ~ .blog-article-start > .blog-ai-summary:first-child {
+    margin-block-start: 0;
+  }
+}
+
+@media (width >= 1024px) {
+  main {
+    --blog-c2-frame-space: var(--s2a-spacing-3xl);
+    --blog-c2-column-pad: var(--s2a-spacing-3xl);
+    --blog-c2-title-tracking: var(--s2a-font-letter-spacing-xl);
+  }
+
+  main > .blog-article-section.blog-article-section {
+    margin-inline-end: calc(var(--grid-margin-width) + var(--blog-c2-column-pad));
+  }
+}
+
+@media (width >= 1280px) {
+  main {
+    --blog-c2-title-leading: var(--s2a-font-line-height-56);
+    --blog-c2-title-tracking: var(--s2a-font-letter-spacing-lg);
+  }
+}
+
+@media (width >= 1441px) {
+  main {
+    --blog-c2-frame-space: var(--s2a-spacing-80);
+    --blog-c2-column-pad: var(--s2a-spacing-80);
+  }
+}
+
+main .blog-related-content-c2 .consonant-Wrapper-inner.consonant-Wrapper-inner {
+  width: 100%;
+  margin: 0;
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo):has(> :not(.metadata, .section-metadata, .card-metadata)):not(:has(~ .section:not([hidden], [data-footer-promo], .footer-promo) > :not(.metadata, .section-metadata, .card-metadata))) {
+  /* A rail taller than the article extends it. */
+  padding-block-end: calc(var(--blog-c2-end-spacing) + var(--blog-c2-side-navigation-overflow-size, 0px));
+}
+
+@media (width >= 1024px) {
+  main .blog-ai-summary {
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+    border-radius: var(--s2a-border-radius-md);
+    background-color: var(--s2a-color-background-subtle);
+  }
+}
+
+/* The doubled class outweighs the block's own box. */
+main .blog-side-navigation-c2.blog-side-navigation-c2 nav:not(.is-floating) > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-sm);
+  padding: var(--blog-c2-jump-box-padding);
+  border: var(--s2a-border-width-sm) solid var(--blog-c2-hairline-color);
+  border-radius: var(--s2a-border-radius-sm);
+  background: var(--s2a-color-background-subtle);
+  box-shadow: none;
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li,
+main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li:has(> a[aria-current="location"]) {
+  gap: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li > a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--blog-c2-jump-row-size);
+  padding: 0;
+  color: var(--s2a-color-content-default);
+  font-size: var(--s2a-font-size-sm);
+  font-weight: var(--s2a-font-weight-body);
+  line-height: var(--s2a-font-line-height-18);
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul > li > a[aria-current="location"] {
+  font-weight: var(--s2a-font-weight-label);
+}
+
+/* While the toggle shows, rows without it keep its column free, so titles share one measure. */
+main .blog-side-navigation-c2.blog-side-navigation-c2 nav > ul:has(> li > .blog-side-navigation-toggle:not([hidden])) > li:not(:has(> .blog-side-navigation-toggle)) > a {
+  padding-inline-end: var(--blog-c2-jump-row-size);
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-toggle {
+  align-self: flex-start;
+  margin: 0;
+  border: var(--s2a-border-width-sm) solid var(--blog-c2-hairline-color);
+  border-radius: var(--s2a-border-radius-6);
+  background: var(--blog-c2-toggle-fill);
+  color: var(--s2a-color-content-default);
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-toggle:not([aria-expanded="true"]):hover {
+  background: var(--blog-c2-hairline-color);
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-toggle[aria-expanded="true"] {
+  border-color: var(--s2a-color-transparent-white-24);
+  background: var(--s2a-color-background-inverse);
+  color: var(--s2a-color-content-inverse);
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 :is(nav a, .blog-side-navigation-toggle):focus-visible {
+  outline-offset: var(--s2a-border-width-md);
+}
+
+/* Inputs to the block's floating bar and pending-size calcs. */
+main .blog-side-navigation-c2.blog-side-navigation-c2,
+main > .blog-article-section.blog-article-section {
+  --blog-c2-side-navigation-row-size: var(--blog-c2-jump-row-size);
+  --blog-c2-side-navigation-row-gap: var(--s2a-spacing-sm);
+  --blog-c2-side-navigation-label-size: calc(var(--blog-c2-side-title-size) * var(--blog-c2-side-title-leading));
+  --blog-c2-side-navigation-list-chrome: calc(2 * var(--blog-c2-jump-box-padding) + 2 * var(--s2a-border-width-sm));
+}
+
+main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > nav:not(.is-floating) {
+  padding-inline: var(--grid-margin-width);
+}
+
+@media (width >= 1024px) {
+  main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > nav:not(.is-floating) {
+    padding-inline: 0;
+  }
+
+  main .blog-side-navigation-c2.blog-side-navigation-c2 .blog-side-navigation-panel > p {
+    margin-block-end: var(--s2a-spacing-md);
+  }
+}
+
+.dark main {
+  --blog-c2-hairline-color: var(--s2a-color-transparent-white-08);
+  --blog-c2-toggle-fill: var(--s2a-color-transparent-white-04);
+}
+
+@media (width >= 1441px) {
+  main {
+    --blog-c2-end-spacing: var(--s2a-spacing-80);
+  }
+}
+
+/* A dark Aside after the article (authored or the footer promotion): the sheet's bottom corners
+   round into its black, painted over the article's last pixels so nothing moves. */
+main > .blog-article-end + .section:is(
+  :has(> .aside-c2.dark:first-child),
+  :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
+) {
+  --blog-c2-aside-ground: var(--s2a-color-gray-1000);
+  --blog-c2-aside-margin: var(--s2a-spacing-lg);
+  --blog-c2-aside-space: var(--s2a-spacing-64);
+
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    inset-block-end: 100%;
+    block-size: var(--s2a-border-radius-xl);
+    background:
+      radial-gradient(
+        circle var(--s2a-border-radius-xl) at 100% 0,
+        transparent calc(var(--s2a-border-radius-xl) - 1px),
+        var(--blog-c2-aside-ground) var(--s2a-border-radius-xl)
+      ) left bottom / var(--s2a-border-radius-xl) 100% no-repeat,
+      radial-gradient(
+        circle var(--s2a-border-radius-xl) at 0 0,
+        transparent calc(var(--s2a-border-radius-xl) - 1px),
+        var(--blog-c2-aside-ground) var(--s2a-border-radius-xl)
+      ) right bottom / var(--s2a-border-radius-xl) 100% no-repeat;
+    pointer-events: none;
+  }
+
+  .aside-c2.boxed .inner {
+    margin-inline: 0;
+    padding: var(--blog-c2-aside-space) var(--blog-c2-aside-margin) 0;
+    border-radius: 0;
+    background-color: var(--blog-c2-aside-ground);
+  }
+
+  .aside-c2.boxed .background {
+    border-radius: 0;
+  }
+}
+
+@media (width >= 1024px) {
+  main > .blog-article-end + .section:is(
+    :has(> .aside-c2.dark:first-child),
+    :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
+  ) {
+    --blog-c2-aside-margin: 106px; /* Figma; no token */
+    --blog-c2-aside-space: var(--s2a-spacing-80);
+
+    .aside-c2.boxed .inner {
+      column-gap: 0;
+    }
+  }
+}
+
+@media (width >= 1280px) {
+  main > .blog-article-end + .section:is(
+    :has(> .aside-c2.dark:first-child),
+    :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
+  ) {
+    --blog-c2-aside-margin: var(--s2a-spacing-128);
+    --blog-c2-aside-space: var(--s2a-spacing-128);
+
+    .aside-c2.boxed:not(.media-first) .foreground {
+      grid-column: 2 / span 4;
+    }
+  }
+}
+
+@media (width >= 1441px) {
+  main > .blog-article-end + .section:is(
+    :has(> .aside-c2.dark:first-child),
+    :has(> div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child)
+  ) {
+    /* The grid margin wins once wider, as at 2560, keeping the Aside in the centred 1920 frame. */
+    --blog-c2-aside-margin: max(var(--s2a-spacing-160), var(--grid-margin-width, 0px));
+  }
+}
+
+/* With no dark Aside, the same corners round into the C2 footer's black. */
+main:has(> .blog-article-end):has(~ footer.global-footer):not(:has(
+  > .blog-article-end + .section > .aside-c2.dark:first-child,
+  > .blog-article-end + .section > div:first-child > .fragment > .section:first-child > .aside-c2.dark:first-child
+))::after {
+  --blog-c2-footer-ground: var(--s2a-color-gray-1000);
+
+  content: "";
+  display: block;
+  position: relative;
+  z-index: 1;
+  margin-block-start: calc(-1 * var(--s2a-border-radius-xl));
+  block-size: var(--s2a-border-radius-xl);
+  background:
+    radial-gradient(
+      circle var(--s2a-border-radius-xl) at 100% 0,
+      transparent calc(var(--s2a-border-radius-xl) - 1px),
+      var(--blog-c2-footer-ground) var(--s2a-border-radius-xl)
+    ) left bottom / var(--s2a-border-radius-xl) 100% no-repeat,
+    radial-gradient(
+      circle var(--s2a-border-radius-xl) at 0 0,
+      transparent calc(var(--s2a-border-radius-xl) - 1px),
+      var(--blog-c2-footer-ground) var(--s2a-border-radius-xl)
+    ) right bottom / var(--s2a-border-radius-xl) 100% no-repeat;
+  pointer-events: none;
+}
+
+/* The last visible block's trailing margin goes; hidden metadata often follows it. */
+main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > :nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])):not(.content),
+main > .blog-divider-frame ~ .blog-article-end.section:not([hidden]) > .content:nth-last-child(1 of :not(.metadata, .section-metadata, .card-metadata, [hidden])) > :last-child {
+  margin-block-end: 0;
+}
+
+/* Until figure-c2's fix lands: it caps a tall image's height but not its width, stretching it. */
+main .figure-c2 img {
+  object-fit: contain;
+}
+
+main .accordion .descr-term .accordion-heading {
+  font-size: var(--s2a-typography-font-size-heading-5);
+  line-height: var(--s2a-typography-line-height-heading-5);
+  letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+}
+
+main .accordion .descr-term .accordion-heading .accordion-trigger {
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-size: var(--s2a-typography-font-size-heading-5);
+  line-height: var(--s2a-typography-line-height-heading-5);
+  letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) :is(.figure-c2, .blog-related-content-card, .quote, .comparison-table-c2) {
+  margin-block: var(--blog-c2-section-space);
+}
+
+@media (width >= 1024px) {
+  main .blog-ai-summary {
+    margin-block-end: var(--blog-c2-section-space);
+  }
+}
+
+@media (width >= 1441px) {
+  main {
+    --blog-c2-section-space: var(--s2a-spacing-80);
+    --blog-c2-heading-space-h3: var(--s2a-spacing-3xl);
+  }
+}
+
+main .quote {
+  --quote-content-min-height: auto;
+  --quote-gap: var(--s2a-spacing-lg);
+
+  max-width: none;
+  padding: 0;
+  margin-inline: 0;
+}
+
+main .quote .foreground::before,
+main .quote .foreground::after,
+main .quote .quote-frame {
+  display: none;
+}
+
+main .quote .quote-copy {
+  max-inline-size: var(--blog-c2-text-width);
+  color: var(--s2a-color-content-default);
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-style: normal;
+  font-size: var(--blog-c2-heading-size-h2);
+  line-height: 1;
+  letter-spacing: var(--blog-c2-heading-tracking-h2);
+  text-align: start;
+}
+
+@media (width >= 1024px) {
+  main .quote .quote-copy {
+    max-inline-size: none;
+  }
+}
+
+main .quote .quote-copy > *,
+main .quote .quote-copy :is(em, i, strong, b) {
+  max-width: none;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+main .quote .quote-name {
+  color: var(--s2a-color-content-default);
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-body);
+  font-style: normal;
+  font-size: var(--blog-c2-body-size);
+  line-height: var(--blog-c2-body-leading);
+}
+
+main .quote .quote-role {
+  color: var(--s2a-color-content-subtle);
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-body);
+  font-style: normal;
+  font-size: var(--s2a-font-size-md);
+  line-height: var(--s2a-font-line-height-20);
+}
+
+main .comparison-table-c2 {
+  --blog-c2-table-stroke: var(--s2a-color-transparent-black-04);
+  --blog-c2-table-head-size: var(--s2a-font-size-md);
+  --blog-c2-table-head-leading: var(--s2a-font-line-height-16);
+
+  border: var(--s2a-border-width-sm) solid var(--blog-c2-table-stroke);
+  border-radius: var(--s2a-border-radius-12);
+  overflow: clip;
+  background-color: var(--s2a-color-background-default);
+  color: var(--s2a-color-content-default);
+}
+
+:is(.dark main, main .dark) .comparison-table-c2 {
+  --blog-c2-table-stroke: var(--s2a-color-transparent-white-04);
+}
+
+main .comparison-table-c2 .header-cards-container {
+  position: static;
+  gap: 0;
+  padding: 0;
+}
+
+main .comparison-table-c2 :is(.header-content, .ct-header-item-card),
+main .comparison-table-c2 .table-row :is(.table-row-header, .table-cell) {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 var(--s2a-border-width-sm) var(--blog-c2-table-stroke);
+}
+
+main .comparison-table-c2 :is(.header-content, .ct-header-item-card) {
+  padding: var(--s2a-spacing-lg);
+  background-color: transparent;
+  animation: none;
+  transition: none;
+  align-content: center;
+  justify-content: center;
+}
+
+main .comparison-table-c2 .header-content,
+main .comparison-table-c2 .table-row .table-row-header {
+  background-color: var(--s2a-color-background-subtle);
+}
+
+main .comparison-table-c2 .header-content .ct-header-item-header,
+main .comparison-table-c2 .ct-header-item-card .sub-header-item-container {
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+main .comparison-table-c2 .header-content .ct-header-item-header :is(p, strong, h1, h2, h3, h4, h5, h6),
+main .comparison-table-c2 .ct-header-item-card .sub-header-item-container :is(p, strong, h1, h2, h3, h4, h5, h6) {
+  justify-content: center;
+  color: var(--s2a-color-content-default);
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-size: var(--blog-c2-table-head-size);
+  line-height: var(--blog-c2-table-head-leading);
+  letter-spacing: var(--s2a-font-letter-spacing-5xl);
+  text-align: center;
+}
+
+main .comparison-table-c2 .table-row {
+  border-bottom: 0;
+}
+
+main .comparison-table-c2 .table-row :is(.table-row-header, .table-cell) {
+  padding: var(--s2a-spacing-md);
+  font-family: var(--body-font-family);
+  font-weight: var(--s2a-font-weight-body);
+  font-size: var(--s2a-font-size-md);
+  line-height: var(--s2a-font-line-height-20);
+  letter-spacing: 0;
+  text-align: center;
+}
+
+main .comparison-table-c2 .table-row .table-row-header {
+  display: block;
+  align-content: center;
+  text-align: start;
+}
+
+main .comparison-table-c2 .table-row .table-cell p,
+main .comparison-table-c2 .table-row .table-row-header :is(p, strong, b) {
+  font-weight: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
+
+/* The block's flex row would split a link from its sentence. */
+main .comparison-table-c2 .table-row .table-cell p {
+  display: block;
+}
+
+/* The second selector outranks the block's dark rule, which sets every cell to gray-900. */
+main .comparison-table-c2 .table-container :not(a),
+:is(.dark main, main .dark) .comparison-table-c2 .table-container :not(a) {
+  color: var(--s2a-color-content-default);
+}
+
+/* One group needs no toggle: its title repeats the header. */
+main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-column-header {
+  display: none;
+}
+
+main .comparison-table-c2:not(:has(.table-container ~ .table-container)) .table-body.hide {
+  display: block;
+}
+
+@media (width >= 1024px) {
+  main .comparison-table-c2 {
+    --blog-c2-table-head-leading: var(--s2a-font-line-height-18);
+  }
+}
+
+/* From 900px the block's auto margins shrink a narrow table and centre it; it fills the column. */
+@media (width >= 900px) {
+  main .comparison-table-c2 {
+    width: auto;
+    margin-inline: 0;
+    column-gap: 0;
+  }
+
+  main .comparison-table-c2 .header-cards-container {
+    align-self: stretch;
+  }
+}
+
+/* Below 900px the block stacks rows and swaps columns through selects; the blog keeps the grid
+   and scrolls inside the table. blog-article.js gives a scrolling table focus and a name. */
+@media (width < 900px) {
+  main .comparison-table-c2 {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) repeat(var(--ct-card-count, 2), minmax(140px, 1fr));
+    overflow-x: auto;
+  }
+
+  main .comparison-table-c2 .header-content {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  main .comparison-table-c2 .header-cards-container {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    grid-template-columns: repeat(var(--ct-card-count, 2), minmax(0, 1fr));
+    align-self: stretch;
+  }
+
+  main .comparison-table-c2 .header-content-wrapper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  main .comparison-table-c2 .table-container {
+    grid-column: 1 / -1;
+  }
+
+  main .comparison-table-c2 .table-row {
+    grid-template-columns: minmax(0, 1fr) repeat(var(--ct-card-count, 2), minmax(0, 1fr));
+  }
+
+  main .comparison-table-c2 .table-row .table-row-header {
+    grid-column: auto;
+  }
+
+  main .comparison-table-c2 .mobile-filter-select,
+  main .comparison-table-c2 .mobile-title-row::after {
+    display: none;
+  }
+}
+
+/* Every column always shows, so the block's column picker has nothing to do. */
+main .comparison-table-c2 :is(.ct-header-item-card, .accessibility-header-cell).hidden {
+  display: block;
+}
+
+main .comparison-table-c2 .table-cell.hidden {
+  display: flex;
+}
+
+main .comparison-table-c2 .mobile-title-row {
+  margin-block-start: 0;
+}
+
+@media (width >= 1280px) {
+  main .comparison-table-c2 {
+    --blog-c2-table-head-size: var(--s2a-font-size-lg);
+  }
+}
+
+/* The rule under the tags: solid and edge to edge on phones, the guides' dots from 1024px. */
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .blog-tag-cta {
+  position: relative;
+  margin-block: var(--blog-c2-section-space) 0;
+  padding-block-end: calc(var(--blog-c2-section-space) + var(--s2a-border-width-md));
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .blog-tag-cta::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  block-size: var(--s2a-border-width-md);
+  border-image: linear-gradient(var(--s2a-color-border-subtle) 0 0) fill 0 / 0 / 0 100vw;
+}
+
+@media (width >= 1024px) {
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .blog-tag-cta::after {
+    --blog-c2-tag-rule-pad: var(--blog-c2-column-pad, var(--blog-c2-frame-space, 48px));
+
+    inset-inline: calc(-1 * var(--blog-c2-tag-rule-pad));
+    border-image: none;
+    background-image: var(--blog-c2-header-divider-rule-image, repeating-linear-gradient(to right, var(--s2a-color-border-subtle) 0 var(--s2a-border-width-md), transparent var(--s2a-border-width-md) 5px));
+  }
+}
+
+main .faq {
+  border-block-start: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-12);
+}
+
+main .faq-item {
+  border-block-end: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+}
+
+main .faq-item:last-child {
+  border-block-end: 0;
+}
+
+.dark main .faq,
+main .dark .faq,
+main .faq.dark {
+  border-block-start-color: var(--s2a-color-transparent-white-12);
+}
+
+:is(.dark main, main .dark) .faq-item {
+  border-block-end-color: var(--s2a-color-transparent-white-12);
+}
+
+/* 548px is faq.css's own cap; on phones the answer also clears the trigger's gap and icon. */
+main .faq-item > .faq-panel {
+  max-inline-size: min(calc(548 / 16 * 1rem), calc(100% - var(--s2a-spacing-2xl) - var(--s2a-spacing-sm)));
+  color: var(--s2a-color-content-default);
+}
+
+/* An authored heading override replaces heading-5, so its own look wins. */
+main .faq-trigger > .faq-question.heading-5 {
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-size: var(--s2a-font-size-xl);
+  line-height: 1;
+  letter-spacing: var(--s2a-font-letter-spacing-4xl);
+}
+
+/* The FAQ's title is the heading authored right before the list. */
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .rich-content:has(+ .faq) .content {
+  max-width: none;
+}
+
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .rich-content:has(+ .faq) .content > h2,
+main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content:has(+ .faq) > h2:last-child {
+  align-self: stretch;
+  margin-block-end: var(--s2a-spacing-sm);
+  font-family: var(--heading-font-family);
+  font-weight: var(--s2a-font-weight-heading);
+  font-size: var(--s2a-font-size-6xl);
+  line-height: 1;
+  letter-spacing: var(--s2a-font-letter-spacing-xl);
+  text-align: start;
+}
+
+@media (width >= 1024px) {
+  main .faq-item > .faq-panel {
+    max-inline-size: calc(548 / 16 * 1rem);
+  }
+}
+
+@media (width >= 1280px) {
+  main .faq-trigger > .faq-question.heading-5 {
+    font-size: var(--s2a-font-size-2xl);
+  }
+
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .rich-content:has(+ .faq) .content > h2,
+  main > .blog-divider-frame ~ .section:not([hidden], [data-footer-promo], .footer-promo) .content:has(+ .faq) > h2:last-child {
+    font-size: var(--s2a-font-size-7xl);
+    letter-spacing: var(--s2a-font-letter-spacing-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main .con-button,
+  main .icon-button,
+  main .icon-button path,
+  main a.standalone-link::after {
+    transition: none;
+  }
+}

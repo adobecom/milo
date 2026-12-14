@@ -13,6 +13,7 @@ import merch, {
   buildCta,
   getCheckoutContext,
   initService,
+  loadMasComponent,
   polyfills,
   fetchCheckoutLinkConfigs,
   getCheckoutLinkConfig,
@@ -45,6 +46,7 @@ import merch, {
   addAriaLabelToCta,
   AUP_SDK_READY_EVENT,
   waitForAupSdk,
+  overrideOptions,
 } from '../../../libs/blocks/merch/merch.js';
 import { decorateCardCtasWithA11y, localizePreviewLinks } from '../../../libs/blocks/merch/autoblock.js';
 
@@ -276,6 +278,49 @@ describe('Merch Block', () => {
     }
   });
 
+  it('waits for the custom-elements polyfill before loading MAS components', async () => {
+    const originalPolyfills = polyfills.promise;
+    let releasePolyfills;
+    polyfills.promise = new Promise((resolve) => { releasePolyfills = resolve; });
+    const getElement = sinon.spy(customElements, 'get');
+    const loaded = loadMasComponent('mas-commerce-service');
+
+    try {
+      await delay(0);
+      expect(getElement.calledWith('mas-commerce-service')).to.be.false;
+      releasePolyfills();
+      await loaded;
+      expect(getElement.calledWith('mas-commerce-service')).to.be.true;
+    } finally {
+      releasePolyfills();
+      await loaded;
+      getElement.restore();
+      polyfills.promise = originalPolyfills;
+    }
+  });
+
+  it('shares the pending custom-elements polyfill across concurrent callers', async () => {
+    const originalPolyfills = polyfills.promise;
+    const createElement = document.createElement.bind(document);
+    const createElementStub = sinon.stub(document, 'createElement').callsFake((tag, options) => (
+      tag === 'div' && options ? createElement(tag) : createElement(tag, options)
+    ));
+    const append = sinon.stub(document.head, 'append');
+    polyfills.promise = undefined;
+
+    try {
+      const first = polyfills();
+      const second = polyfills();
+      expect(append.calledOnce).to.be.true;
+      append.firstCall.args[0].dispatchEvent(new Event('load'));
+      await Promise.all([first, second]);
+    } finally {
+      append.restore();
+      createElementStub.restore();
+      polyfills.promise = originalPolyfills;
+    }
+  });
+
   it('does not decorate merch with bad content', async () => {
     let el = document.querySelector('.bad-content');
     expect(await merch(el)).to.be.undefined;
@@ -403,6 +448,30 @@ describe('Merch Block', () => {
       expect(s.locale).to.equal('es_PR');
       expect(s.language).to.equal('es');
       expect(s.country).to.equal('US');
+    });
+
+    [
+      { prefix: '/el', language: 'el', country: 'GR', locale: 'el_GR', market: 'CY' },
+      { prefix: '/zh-hant', language: 'zh', country: 'TW', locale: 'zh_TW', market: 'MO' },
+    ].forEach(({ prefix, language, country, locale, market }) => {
+      it(`should use the commerce language and default market for ${prefix}`, () => {
+        expect(getMiloLocaleSettings({ prefix })).to.deep.equal({ language, country, locale });
+      });
+
+      it(`should preserve the ${prefix} language and locale for expansion markets`, async () => {
+        const previousCountry = sessionStorage.getItem('akamai');
+        const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
+        sessionStorage.setItem('akamai', market);
+        document.head.append(geoDetectionMeta);
+        try {
+          const settings = await getLocaleSettings({ prefix });
+          expect(settings).to.deep.equal({ language, country: market, locale });
+        } finally {
+          if (previousCountry === null) sessionStorage.removeItem('akamai');
+          else sessionStorage.setItem('akamai', previousCountry);
+          geoDetectionMeta.remove();
+        }
+      });
     });
 
     it('should use geo locale for lang-first sites', async () => {
@@ -920,6 +989,28 @@ describe('Merch Block', () => {
       const el = document.createElement('a');
       const params = new URLSearchParams();
       expect(await getCheckoutContext(el, params)).to.be.null;
+    });
+
+    it('keeps Genuine NC params in extraOptions', async () => {
+      const el = document.createElement('a');
+      const params = new URLSearchParams('osi=abc&type=checkoutUrl&closeWindow=1&openBrowser=1&static=0&takeAction=1&exitApp=1');
+      const context = await getCheckoutContext(el, params);
+      expect(JSON.parse(context.extraOptions)).to.deep.equal({ closeWindow: '1', openBrowser: '1', static: '0', takeAction: '1', exitApp: '1' });
+    });
+
+    it('forwards only the authored Genuine NC params', async () => {
+      const el = document.createElement('a');
+      const params = new URLSearchParams('osi=abc&type=checkoutUrl&static=0&exitApp=1');
+      const context = await getCheckoutContext(el, params);
+      expect(JSON.parse(context.extraOptions)).to.deep.equal({ static: '0', exitApp: '1' });
+    });
+
+    it('drops unlisted params and keeps allowed ones', async () => {
+      const el = document.createElement('a');
+      const params = new URLSearchParams('osi=abc&type=checkoutUrl&foo=bar&promoid=test');
+      const extra = JSON.parse((await getCheckoutContext(el, params)).extraOptions);
+      expect(extra.foo).to.be.undefined;
+      expect(extra.promoid).to.equal('test');
     });
   });
 
@@ -2309,6 +2400,96 @@ describe('Merch Block', () => {
       window.location.hash = prevHash;
     });
 
+    describe('scroll cleanup on pricing filter hashes', () => {
+      let previousLenis;
+      let getC2Modal;
+      let getLegacyModal;
+
+      before(async () => {
+        ({ getModal: getC2Modal } = await import('../../../libs/c2/blocks/modal/modal.js'));
+        ({ getModal: getLegacyModal } = await import('../../../libs/blocks/modal/modal.js'));
+      });
+
+      beforeEach(() => {
+        previousLenis = window.lenis;
+        window.lenis = { stop: sinon.spy(), start: sinon.spy() };
+        document.querySelectorAll('.dialog-modal, .modal-curtain').forEach((el) => el.remove());
+        document.documentElement.classList.remove('disable-scroll');
+        document.body.classList.remove('disable-scroll');
+        window.history.replaceState(null, '', '#filter=acrobat-pdf&pricing=individuals');
+      });
+
+      afterEach(() => {
+        window.lenis = previousLenis;
+        document.querySelectorAll('.dialog-modal, .modal-curtain').forEach((el) => el.remove());
+        document.documentElement.classList.remove('disable-scroll');
+        document.body.classList.remove('disable-scroll');
+        document.querySelectorAll('header, main, footer')
+          .forEach((el) => el.removeAttribute('aria-disabled'));
+      });
+
+      it('restores C2 scrolling after removing the last modal and curtain', async () => {
+        await getC2Modal(null, {
+          id: 'pricing-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        modalState.isOpen = true;
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.true;
+        expect(window.lenis.stop.calledOnce).to.be.true;
+
+        expect(await updateModalState()).to.be.false;
+
+        expect(document.querySelector('.dialog-modal, .modal-curtain')).to.be.null;
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.false;
+        expect(window.lenis.start.calledOnce).to.be.true;
+        expect(window.location.hash).to.equal('#filter=acrobat-pdf&pricing=individuals');
+      });
+
+      it('preserves legacy body scroll cleanup without Lenis', async () => {
+        window.lenis = undefined;
+        await getLegacyModal(null, {
+          id: 'pricing-legacy-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        expect(document.body.classList.contains('disable-scroll')).to.be.true;
+
+        await updateModalState();
+
+        expect(document.querySelector('.dialog-modal, .modal-curtain')).to.be.null;
+        expect(document.body.classList.contains('disable-scroll')).to.be.false;
+      });
+
+      it('keeps scrolling locked until all modal curtains are removed', async () => {
+        await getC2Modal(null, {
+          id: 'pricing-first-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        await getC2Modal(null, {
+          id: 'pricing-second-scroll-modal',
+          title: 'Pricing',
+          content: document.createElement('div'),
+        });
+        document.body.classList.add('disable-scroll');
+
+        await updateModalState();
+
+        expect(document.querySelectorAll('.modal-curtain')).to.have.lengthOf(1);
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.true;
+        expect(document.body.classList.contains('disable-scroll')).to.be.true;
+        expect(window.lenis.start.called).to.be.false;
+
+        await updateModalState();
+
+        expect(document.querySelector('.dialog-modal, .modal-curtain')).to.be.null;
+        expect(document.documentElement.classList.contains('disable-scroll')).to.be.false;
+        expect(document.body.classList.contains('disable-scroll')).to.be.false;
+        expect(window.lenis.start.calledOnce).to.be.true;
+      });
+    });
+
     it('closes the modal on back navigation on catalog page when filters were selected', async () => {
       modalState.isOpen = false;
       const modal = document.createElement('div');
@@ -3068,6 +3249,41 @@ describe('Merch Block', () => {
       window.history.pushState({}, '', '/?maslibs=feature-branch');
       expect(getMasLibs()).to.equal('https://feature-branch--mas--adobecom.aem.live/web-components/dist');
     });
+  });
+});
+
+describe('overrideOptions method', () => {
+  const withRows = (rows) => setConfig({
+    ...getConfig(),
+    mep: { inBlock: { mas: { fragments: { f1: rows } } } },
+  });
+
+  it('sets pzn for card links', () => {
+    withRows({ '': { action: 'replace', content: 't1', pzn: 'pzn-cc-lapsed' } });
+    expect(overrideOptions('f1', { fragment: 'f1' })).to.deep.equal({ fragment: 't1', pzn: 'pzn-cc-lapsed' });
+  });
+
+  it('sets pzn for field links via the card-level row', () => {
+    withRows({ '': { action: 'replace', content: 't1', pzn: 'pzn-cc-lapsed' } });
+    expect(overrideOptions('f1', { fragment: 'f1', field: 'prices' }))
+      .to.deep.equal({ fragment: 't1', field: 'prices', pzn: 'pzn-cc-lapsed' });
+  });
+
+  it('does not add pzn for commands without it', () => {
+    withRows({ '': { action: 'replace', content: 't2' } });
+    expect(overrideOptions('f1', { fragment: 'f1' })).to.deep.equal({ fragment: 't2' });
+  });
+
+  it('does not apply a card-level row without pzn to field links', () => {
+    withRows({ '': { action: 'replace', content: 't2' } });
+    const options = { fragment: 'f1', field: 'prices' };
+    expect(overrideOptions('f1', options)).to.equal(options);
+  });
+
+  it('returns options unchanged when no command matches', () => {
+    withRows({});
+    const options = { fragment: 'f1' };
+    expect(overrideOptions('f1', options)).to.equal(options);
   });
 });
 
