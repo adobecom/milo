@@ -1,12 +1,13 @@
 /* eslint-disable no-use-before-define */
 import { expect } from '@esm-bundle/chai';
 import { readFile } from '@web/test-runner-commands';
+import sinon from 'sinon';
 import { getConfig, loadDeferred } from '../../libs/utils/utils.js';
 
 document.head.innerHTML = `
-  <meta name="pageperf" content="on">';
-  <meta name="pageperf-rate" content="100">';
-  <meta name="pageperf-delay" content="0">';
+  <meta name="pageperf" content="on">
+  <meta name="pageperf-rate" content="100">
+  <meta name="pageperf-delay" content="0">
 `;
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
@@ -18,6 +19,10 @@ describe('Log Web Vitals Utils', () => {
     intervalId = setInterval(() => {
       window.dispatchEvent(new Event('adobePrivacy:PrivacyCustom'));
     }, 100);
+  });
+
+  afterEach(() => {
+    sinon.restore();
   });
 
   after(() => {
@@ -62,6 +67,36 @@ describe('Log Web Vitals Utils', () => {
       },
     };
     loadDeferred(document, undefined, getConfig());
+  }).timeout(5000);
+
+  it('falls back to default sampleRate (50) and delay (1000) when metadata is omitted', async () => {
+    document.head.innerHTML = '<meta name="pageperf" content="on">';
+    const lanaLog = sinon.spy();
+    window.lana = { log: lanaLog };
+
+    const randomStub = sinon.stub(Math, 'random').returns(0.6);
+    await loadDeferred(document, undefined, getConfig());
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(lanaLog.called).to.be.false;
+
+    const setTimeoutSpy = sinon.spy(window, 'setTimeout');
+    randomStub.returns(0.1);
+    await loadDeferred(document, undefined, getConfig());
+    const delayCall = await new Promise((resolve) => {
+      const check = () => {
+        const match = setTimeoutSpy.getCalls().find((call) => call.args[1] === 1000);
+        if (match) {
+          resolve(match);
+        } else {
+          setTimeout(check, 20);
+        }
+      };
+      check();
+    });
+    expect(lanaLog.called).to.be.false;
+    clearTimeout(delayCall.returnValue);
+    delayCall.args[0]();
+    expect(lanaLog.calledOnce).to.be.true;
   }).timeout(5000);
 });
 

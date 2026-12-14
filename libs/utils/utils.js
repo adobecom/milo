@@ -2922,10 +2922,12 @@ export async function loadDeferred(area, blocks, config) {
   }
 
   if (getMetadata('pageperf') === 'on') {
+    const delay = parseInt(getMetadata('pageperf-delay'), 10);
+    const sampleRate = parseInt(getMetadata('pageperf-rate'), 10);
     import('./logWebVitals.js')
       .then((mod) => mod.default(getConfig().mep, {
-        delay: getMetadata('pageperf-delay'),
-        sampleRate: parseInt(getMetadata('pageperf-rate'), 10),
+        delay: Number.isNaN(delay) ? undefined : delay,
+        sampleRate: Number.isNaN(sampleRate) ? undefined : sampleRate,
       }));
   }
   if (config.mep?.preview) {
