@@ -53,6 +53,9 @@ function setTooltipPosition(tooltips) {
       updatedPosition = 'left';
     } else if (willOverflowLeft && willOverflowLeftAtBottom) {
       updatedPosition = 'right';
+    } else if (willOverflowRight && willOverflowLeft) {
+      // Neither side fits (e.g. a centered trigger on mobile), so stack it vertically
+      updatedPosition = willCutoffBottom ? 'top' : 'bottom';
     } else if ((willOverflowRight && willCutoffTop) || (willOverflowLeft && willCutoffTop)) {
       updatedPosition = (willOverflowRightAtBottom && 'left') || (willOverflowLeftAtBottom && 'right') || 'bottom';
     } else if ((willOverflowRight !== willOverflowLeft) && !willCutoffBottom) {
