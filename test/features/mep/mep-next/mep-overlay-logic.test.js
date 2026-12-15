@@ -534,8 +534,15 @@ describe('getManifestList', () => {
 });
 
 describe('getPageSummary', () => {
-  beforeEach(() => setConfig(config));
-  afterEach(() => setConfig(config));
+  let performanceStub;
+  beforeEach(() => {
+    setConfig(config);
+    performanceStub = sinon.stub(window.performance, 'getEntriesByType').returns([{ serverTiming: [] }]);
+  });
+  afterEach(() => {
+    performanceStub.restore();
+    setConfig(config);
+  });
 
   it('returns a promise that resolves to an array of label-value pairs', async () => {
     const pairs = await getPageSummary();
@@ -574,7 +581,14 @@ describe('getPageSummary', () => {
     expect(loadTargetFaster).to.equal('n/a');
   });
 
-  ['on', 'off', 'false', ''].forEach((value) => {
+  [
+    ['on', 'on'],
+    [' ON ', 'on'],
+    ['personalization-v2', 'on'],
+    ['off', 'off'],
+    ['false', 'on'],
+    ['', 'off'],
+  ].forEach(([value, expected]) => {
     it(`Load Target Faster (v2) reflects personalization-v2 metadata "${value}" when Target is on`, async () => {
       const meta = document.createElement('meta');
       meta.name = 'personalization-v2';
@@ -583,8 +597,45 @@ describe('getPageSummary', () => {
       try {
         const pairs = await getPageSummary();
         const [, loadTargetFaster] = pairs.find(([label]) => label === 'Load Target Faster (v2)');
-        expect(loadTargetFaster).to.equal(value === 'on' ? 'on' : 'off');
+        expect(loadTargetFaster).to.equal(expected);
       } finally {
+        meta.remove();
+      }
+    });
+  });
+
+  it('Load Target Faster (v2) is off for signed-in users even with metadata on', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'personalization-v2';
+    meta.content = 'on';
+    document.head.append(meta);
+    performanceStub.returns([{ serverTiming: [{ name: 'sis', description: '1' }] }]);
+    try {
+      const pairs = await getPageSummary();
+      const [, loadTargetFaster] = pairs.find(([label]) => label === 'Load Target Faster (v2)');
+      expect(loadTargetFaster).to.equal('off');
+    } finally {
+      meta.remove();
+    }
+  });
+
+  [
+    ['on', 'off', 'on'],
+    ['off', 'on', 'off'],
+  ].forEach(([param, metadata, expected]) => {
+    it(`Load Target Faster (v2) honors URL override "${param}" over metadata "${metadata}"`, async () => {
+      const meta = document.createElement('meta');
+      meta.name = 'personalization-v2';
+      meta.content = metadata;
+      document.head.append(meta);
+      const paramStub = sinon.stub(URLSearchParams.prototype, 'get').callThrough();
+      paramStub.withArgs('personalization-v2').returns(param);
+      try {
+        const pairs = await getPageSummary();
+        const [, loadTargetFaster] = pairs.find(([label]) => label === 'Load Target Faster (v2)');
+        expect(loadTargetFaster).to.equal(expected);
+      } finally {
+        paramStub.restore();
         meta.remove();
       }
     });

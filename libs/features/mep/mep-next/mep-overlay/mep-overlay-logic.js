@@ -14,6 +14,7 @@ import {
   getGeoLocalePrefix,
   resolveDetectedMarketCountry,
   getPromoMepEnablement,
+  enablePersonalizationV2,
   getMarketConfig,
   marketsLangForLocale,
 } from '../../../../utils/utils.js';
@@ -366,7 +367,7 @@ function getTargetIntegration() {
 
 function getLoadTargetFaster() {
   if (!isTargetOn()) return 'n/a';
-  return getMetadata('personalization-v2') === 'on' ? 'on' : 'off';
+  return enablePersonalizationV2() ? 'on' : 'off';
 }
 
 function getPromoMetadata() {
