@@ -1094,6 +1094,31 @@ describe('Merch Block', () => {
       });
     });
 
+    [
+      { prefix: 'br', ietf: 'pt-BR', market: 'PT', expectedLocale: 'pt_PT', expectedCountry: null },
+      { prefix: 'br', ietf: 'pt-BR', market: 'BR', expectedLocale: 'pt_BR', expectedCountry: 'BR' },
+      { prefix: 'pt', ietf: 'pt-PT', market: 'PT', expectedLocale: 'pt_PT', expectedCountry: 'PT' },
+    ].forEach(({ prefix, ietf, market, expectedLocale, expectedCountry }) => {
+      it(`uses ${expectedLocale} with country ${expectedCountry} for the /${prefix} page and validated market ${market}`, async () => {
+        setConfig({ ...config, pathname: `/${prefix}/test.html`, locales: { [prefix]: { ietf } } });
+        const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
+        document.head.append(geoDetectionMeta);
+        sessionStorage.setItem('akamai', market);
+        getConfig().marketsConfig = { data: [{ prefix, defaultMarket: prefix, supportedRegions: 'br,pt' }] };
+        try {
+          const service = await initService(true);
+          expect(service.settings.language).to.equal('pt');
+          expect(service.settings.locale).to.equal(expectedLocale);
+          expect(service.getAttribute('country')).to.equal(expectedCountry);
+        } finally {
+          geoDetectionMeta.remove();
+          sessionStorage.removeItem('akamai');
+          delete getConfig().marketsConfig;
+          setConfig(config);
+        }
+      });
+    });
+
     it('resolves en_US to en_GB without a country for validated market GB', async () => {
       const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
       document.head.append(geoDetectionMeta);
