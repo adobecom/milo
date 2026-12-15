@@ -7,6 +7,8 @@ on:
   pull_request:
     branches: [stage]
     types: [opened, reopened, synchronize, ready_for_review, edited]
+    paths:
+      - 'libs/**'
 
 permissions:
   contents: read

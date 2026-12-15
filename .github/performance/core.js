@@ -52,11 +52,7 @@ export function pageUrl(url, { martechOff = true } = {}) {
 }
 
 export function isRuntimePath(path = '') {
-  return path.startsWith('libs/')
-    && !/\.(md|txt)$/i.test(path)
-    && !/(^|\/)\./.test(path)
-    && !/(^|\/)(test|tests|__tests__)\//i.test(path)
-    && !/\.(test|spec)\.[cm]?js$/i.test(path);
+  return path.startsWith('libs/');
 }
 
 // Parses `git diff --name-status -M` output.
