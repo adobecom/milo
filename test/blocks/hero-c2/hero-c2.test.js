@@ -202,6 +202,13 @@ describe('hero-c2', () => {
       expect(document.querySelector('link[href*="merch-widget.css"]')).to.exist;
     });
 
+    it('keeps other authored markup, such as lists, in order', async () => {
+      const block = await build('merch', row(left(COPY, `<p>Intro</p><ul><li>Item</li></ul>${BUTTONS}`), ''), row('', IMAGE));
+      const content = block.querySelector('.merch-widget-content');
+      expect([...content.children].map((el) => el.tagName)).to.deep.equal(['P', 'UL', 'DIV']);
+      expect(content.querySelector('ul').textContent).to.equal('Item');
+    });
+
     it('applies block-level text overrides to the widget content', async () => {
       const block = await build('merch body-lg', row(left(COPY, MERCH), ''), row('', IMAGE));
       const description = block.querySelector('.merch-widget-content > div');

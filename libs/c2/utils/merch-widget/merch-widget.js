@@ -33,7 +33,7 @@ export default function buildMerchWidget(col) {
   normalizeMasFieldText(col, 'md', MAS_BODY_FIELDS);
 
   const content = createTag('div', { class: 'merch-widget-content' });
-  [...col.querySelectorAll(':scope > :is(p, h1, h2, h3, h4, h5, h6, mas-field, div)')]
+  [...col.children]
     .filter((el) => el.textContent.trim() || el.matches('mas-field')
       || el.querySelector('mas-field, [is="inline-price"], .con-button, a[data-wcs-osi]'))
     .forEach((el) => content.append(el.closest('mas-field') || el));
