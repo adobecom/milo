@@ -141,8 +141,8 @@ function watchParallax(el) {
   window.addEventListener('resize', update, { passive: true });
 }
 
-// The promo overlays the next section, so pad that section by the part of the promo below the seam,
-// unless its authored padding is already bigger
+// The promo overlays the next section, so push that section's content down by the part of the
+// promo below the seam, then keep its authored top spacing on top of that
 function clearNextSection(el) {
   const section = el.closest('.section');
   const next = section?.nextElementSibling;
@@ -151,8 +151,9 @@ function clearNextSection(el) {
   const update = () => {
     const overlap = height + el.offsetTop - section.offsetHeight;
     next.style.removeProperty('padding-block-start');
-    const authored = parseFloat(getComputedStyle(next).paddingBlockStart);
-    if (overlap > authored) next.style.paddingBlockStart = `${overlap}px`;
+    if (overlap <= 0) return;
+    const authored = parseFloat(getComputedStyle(next).paddingBlockStart) || 0;
+    next.style.paddingBlockStart = `${overlap + authored}px`;
   };
   new ResizeObserver(([entry]) => {
     height = entry.borderBoxSize[0].blockSize;

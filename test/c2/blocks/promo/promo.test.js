@@ -125,7 +125,7 @@ describe('C2 promo', () => {
     expect(mobileCard.querySelector('.promo-content.live').textContent).to.include('Mobile promo is live');
   });
 
-  it('pads the next section by the part of the parallax promo below the seam', async () => {
+  it('pads the next section by the part of the parallax promo below the seam plus its own spacing', async () => {
     document.body.innerHTML = `
       <style>.section { position: relative; } .promo.parallax { position: absolute; inset-block-start: -32px; } .next { padding-block-start: 40px; } .next.tall { padding-block-start: 1000px; }</style>
       <div class="section"><div class="promo parallax"><div><div><h2>Promo</h2><p style="block-size: 200px">Copy</p></div></div></div></div>
@@ -133,24 +133,23 @@ describe('C2 promo', () => {
     const block = document.querySelector('.promo');
     await init(block);
     const next = document.querySelectorAll('.section')[1];
-    const clears = () => Math.abs(parseFloat(next.style.paddingBlockStart)
-      - (block.getBoundingClientRect().height - 32)) < 0.01;
-    await waitFor(clears);
-    expect(clears()).to.be.true;
+    const clears = (authored) => () => Math.abs(parseFloat(next.style.paddingBlockStart)
+      - (block.getBoundingClientRect().height - 32 + authored)) < 0.01;
+    await waitFor(clears(40));
+    expect(clears(40)()).to.be.true;
 
     block.querySelector('p').style.blockSize = '100px';
-    await waitFor(clears);
-    expect(clears()).to.be.true;
+    await waitFor(clears(40));
+    expect(clears(40)()).to.be.true;
 
-    // Bigger authored padding is kept, also when its class is added after the promo is measured
+    // Authored spacing is added below the promo, also when its class is added after measuring
     next.classList.add('tall');
-    await waitFor(() => !next.style.paddingBlockStart);
-    expect(next.style.paddingBlockStart).to.equal('');
-    expect(getComputedStyle(next).paddingBlockStart).to.equal('1000px');
+    await waitFor(clears(1000));
+    expect(clears(1000)()).to.be.true;
 
     next.classList.remove('tall');
-    await waitFor(clears);
-    expect(clears()).to.be.true;
+    await waitFor(clears(40));
+    expect(clears(40)()).to.be.true;
   });
 
   it('stops the countdown when the block is removed', async () => {
