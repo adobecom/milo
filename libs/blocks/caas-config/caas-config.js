@@ -69,8 +69,8 @@ const defaultOptions = {
     6: '6',
   },
   cardStyle: {
-    'c2-base': 'Consonant 2: Base Card',
-    'c2-small': 'Consonant 2: Small Card',
+    'c2-base-card': 'Consonant 2: Base Card',
+    'c2-small-card': 'Consonant 2: Small Card...',
     '1:2': '1/2 Card',
     'half-height': '1/2 Height Card',
     '3:4': '3/4 Card',
@@ -450,7 +450,19 @@ const UiPanel = () => {
 
   const customCardOptions = html`
     <div class="nested">
-      <${Input} label="Custom Card HTML" prop="customCard" type="text" />
+       <${Input} label="Hide Description" prop="flexCardHideDescription" type="checkbox" />
+    </div>
+  `;
+
+  const c2SmallCardOptions = html`
+    <div class="nested">
+       <${Input} label="Hide Image Thumbnail" prop="c2SmallHideImage" type="checkbox" />
+       <${Input} label="Hide Details Text (Eyebrow)" prop="c2SmallHideDetailsText" type="checkbox" />
+       <${Input} label="Hide Content-Type Icon" prop="c2SmallHideIcon" type="checkbox" />
+       <${Input} label="Hide Logo" prop="c2SmallHideLogo" type="checkbox" />
+       <${Input} label="Hide Title" prop="c2SmallHideTitle" type="checkbox" />
+       <${Input} label="Hide Description" prop="c2SmallHideDescription" type="checkbox" />
+       <${Input} label="Hide CTAs" prop="c2SmallHideCTAs" type="checkbox" />
     </div>
   `;
 
@@ -472,13 +484,14 @@ const UiPanel = () => {
       ${state.cardStyle === 'editorial-card' && editorialCardOptions}
       ${state.cardStyle === 'flex-card' && flexCardOptions}
       ${state.cardStyle === 'custom-card' && customCardOptions}
+      ${state.cardStyle === 'c2-small-card' && c2SmallCardOptions}
     <${Select} options=${defaultOptions.cardTitleAccessibilityLevel} prop="cardTitleAccessibilityLevel" label="Card Accessibility Title Level" />
     <${Select} label="Layout" prop="container" options=${defaultOptions.container} />
       ${state.container === 'carousel' && carouselOptions}
     <${Select} label="Layout Type" prop="layoutType" options=${defaultOptions.layoutType} />
     <${Select} label="Grid Gap (Gutter)" prop="gutter" options=${defaultOptions.gutter} />
     <${Select} label="Theme" prop="theme" options=${defaultOptions.theme} />
-    <${Select} label="Details Text" prop="detailsTextOption" options=${defaultOptions.detailsTextOption} />
+    <${Select} label="Details Text (Eyebrow)" prop="detailsTextOption" options=${defaultOptions.detailsTextOption} />
     <${Select}
       label="Card Hover Effect"
       prop="cardHoverEffect"

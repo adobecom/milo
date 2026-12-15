@@ -1435,6 +1435,25 @@ export const getConfig = async (originalState, strs = {}) => {
           },
         }
       ),
+      // Include c2SmallCardOptions when configured
+      ...((state.cardStyle === 'c2-small-card'
+        && (state.c2SmallHideImage
+          || state.c2SmallHideLogo
+          || state.c2SmallHideIcon
+          || state.c2SmallHideDetailsText
+          || state.c2SmallHideTitle
+          || state.c2SmallHideCTAs))
+        && {
+          c2SmallCard: {
+            hideImage: !!state.c2SmallHideImage,
+            hideLogo: !!state.c2SmallHideLogo,
+            hideIcon: !!state.c2SmallHideIcon,
+            hideDetailsText: !!state.c2SmallHideDetailsText,
+            hideTitle: !!state.c2SmallHideTitle,
+            hideCTAs: !!state.c2SmallHideCTAs,
+          },
+        }
+      ),
     },
     hideCtaIds: hideCtaIds.split(URL_ENCODED_COMMA),
     hideCtaTags,

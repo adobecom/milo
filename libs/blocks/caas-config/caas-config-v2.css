@@ -634,7 +634,7 @@ body:has(.caas-config.is-dark) #tagselect-modal-container {
 
 .caas-config .config-panel dd.content .nested {
   padding: 12px;
-  margin: -4px 0 18px;
+  margin: -20px 0 18px;
   border: 1px solid var(--config-border);
   border-radius: 8px;
   background: var(--config-subtle);
