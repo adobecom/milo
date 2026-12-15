@@ -1,4 +1,4 @@
-import { createTag } from '../../../utils/utils.js';
+import { createTag, isAcomAssistantEnabled } from '../../../utils/utils.js';
 import { initAnalytics } from './bc-analytics.js';
 import {
   decorateBackground,
@@ -12,6 +12,7 @@ import {
   updateReplicatedValue,
   handleConsent,
   hasChatCookie,
+  isC2,
 } from './bc-utils.js';
 import {
   loadWebclient,
@@ -25,6 +26,12 @@ import {
 } from './bc-bootstrap.js';
 
 const variants = {};
+let useAcomAssistant = false;
+
+async function routeAcomAssistantInput(options) {
+  const { default: acomAssistantRouteInput } = await import('./acom-assistant-bootstrap.js');
+  return acomAssistantRouteInput(options);
+}
 
 function checkGlobal() {
   const params = new URLSearchParams(window.location.search);
@@ -37,7 +44,13 @@ function checkGlobal() {
   return false;
 }
 
-function routeInput(text) {
+function routeInput({ text, cards, source = 'input' }) {
+  if (useAcomAssistant) {
+    routeAcomAssistantInput({ text, cards, source }).catch((error) => {
+      window.lana?.log?.(`AcomAssistant: failed to open chat (${error.message})`, { tags: 'acom-assistant', severity: 'error' });
+    });
+    return;
+  }
   if (checkGlobal()) {
     const isOpen = document.body.classList.contains('bc-side-open');
     if (isOpen) bcBootstrap(text, mountId);
@@ -50,7 +63,7 @@ function routeInput(text) {
   }
 }
 
-function handleInput(text, input) {
+function handleInput(text, input, cards) {
   const textWrapper = input.querySelector('.bc-textarea-grow-wrap');
   const textArea = input.querySelector('textarea');
   const submitButton = input.querySelector('.input-field-button');
@@ -59,37 +72,50 @@ function handleInput(text, input) {
   submitButton.disabled = true;
   textArea.blur();
 
-  routeInput(text);
+  routeInput({ text, cards });
 }
 
-function handleSuggestedPrompt(text, cards, event) {
+function handleSuggestedPrompt(text, event, cards) {
   event.target.blur();
-  routeInput(text);
+  routeInput({ text, cards, source: 'prompt' });
 }
 
-function handleFloatingButton() {
-  routeInput(null);
+function handleFloatingButton(cards) {
+  routeInput({ cards });
 }
 
 export default async function init(el) {
   // Reset variant flags so each block decorates independently of any prior init.
   Object.keys(variants).forEach((key) => delete variants[key]);
+  useAcomAssistant = isAcomAssistantEnabled();
 
   handleConsent(el);
   window.addEventListener('adobePrivacy:PrivacyReject', () => handleConsent(el));
   window.addEventListener('adobePrivacy:PrivacyCustom', () => handleConsent(el));
-  window.addEventListener('feds:signOut', () => {
-    if (!window.adobe?.concierge?.clearHistory) {
-      loadWebclient();
-    }
-    if (window.adobe?.concierge?.clearHistory) {
-      if (document.body.classList.contains('bc-side-open')) {
-        const closeButton = document.querySelector('#brand-concierge-side button.dialog-close');
-        closeButton.click();
-      }
-      window.adobe.concierge.clearHistory();
-    }
+
+  window.addEventListener('bc:side-modal-open', () => {
+    document.body.classList.add('bc-side-open');
+    localStorage.setItem('bc-side-overlay', 'open');
   });
+  window.addEventListener('bc:side-modal-close', () => {
+    document.body.classList.remove('bc-side-open');
+    localStorage.setItem('bc-side-overlay', 'closed');
+  });
+
+  if (!useAcomAssistant) {
+    window.addEventListener('feds:signOut', () => {
+      if (!window.adobe?.concierge?.clearHistory) {
+        loadWebclient();
+      }
+      if (window.adobe?.concierge?.clearHistory) {
+        if (document.body.classList.contains('bc-side-open')) {
+          const closeButton = document.querySelector('#brand-concierge-side button.dialog-close');
+          closeButton.click();
+        }
+        window.adobe.concierge.clearHistory();
+      }
+    });
+  }
 
   sideOverlayTop();
   initAnalytics('BC-Inline-shown');
@@ -108,6 +134,10 @@ export default async function init(el) {
     }
   }
   const [background, header, cards, input, legal] = rows;
+  // Bind handlers to this block's cards so multiple BC blocks don't share prompts.
+  const onInput = (text, inputEl) => handleInput(text, inputEl, cards);
+  const onPrompt = (text, cardSection, event) => handleSuggestedPrompt(text, event, cards);
+  const onFloatingButton = () => handleFloatingButton(cards);
 
   setAuthoredContent(header, cards, input);
 
@@ -158,18 +188,18 @@ export default async function init(el) {
   }
 
   if (variants.isFloatingButton || variants.isFloatingButtonOnly) {
-    decorateFloatingButton(el, input, handleFloatingButton, variants);
+    decorateFloatingButton(el, input, onFloatingButton, variants);
   }
 
   if (variants.isDefault) {
     decorateBackground(el, background);
     decorateHeader(el, header);
     if (variants.inputFirst) {
-      decorateInput(el, input, { handle: handleInput });
-      decorateCards(el, cards, { handle: handleSuggestedPrompt });
+      decorateInput(el, input, { handle: onInput });
+      decorateCards(el, cards, { handle: onPrompt });
     } else {
-      decorateCards(el, cards, { handle: handleSuggestedPrompt });
-      decorateInput(el, input, { handle: handleInput });
+      decorateCards(el, cards, { handle: onPrompt });
+      decorateInput(el, input, { handle: onInput });
     }
     decorateLegal(el, legal);
   }
@@ -177,8 +207,8 @@ export default async function init(el) {
   if (variants.isHero) {
     decorateBackground(el, background);
     decorateHeader(el, header);
-    decorateInput(el, input, { handle: handleInput });
-    decorateCards(el, cards, { handle: handleSuggestedPrompt });
+    decorateInput(el, input, { handle: onInput });
+    decorateCards(el, cards, { handle: onPrompt });
     decorateLegal(el, legal);
   }
 
@@ -200,9 +230,11 @@ export default async function init(el) {
   }
 
   if (variants.isFloatingInput || variants.isFloatingInputOnly) {
-    const floatingInputEvents = { inputHandle: handleInput, cardHandle: handleSuggestedPrompt };
+    const floatingInputEvents = { inputHandle: onInput, cardHandle: onPrompt };
     decorateFloatingInput(el, cards, input, floatingInputEvents, variants);
   }
+
+  if (isC2()) el.classList.add('is-c2');
 
   rows.forEach((row) => {
     el.removeChild(row);
@@ -210,6 +242,15 @@ export default async function init(el) {
   if (gradientRow) el.removeChild(gradientRow);
 
   window.dispatchEvent(new CustomEvent('bc:ready', { detail: 'brand-concierge' }));
+
+  if (useAcomAssistant) {
+    import('./acom-assistant-bootstrap.js')
+      .then(({ ensureAcomAssistant }) => ensureAcomAssistant(cards))
+      .catch((error) => {
+        window.lana?.log?.(`AcomAssistant: failed to preload client (${error.message})`, { tags: 'acom-assistant', severity: 'error' });
+      });
+    return;
+  }
 
   if (!hasChatCookie()) localStorage.setItem('bc-side-overlay', 'closed');
   if (localStorage.getItem('bc-side-overlay') === 'open' && !document.body.classList.contains('bc-side-open') && !isMobile()) {

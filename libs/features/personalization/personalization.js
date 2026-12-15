@@ -104,6 +104,8 @@ const isDamContent = (path) => path?.includes('/content/dam/');
 export const normalizePath = (p, localize = true) => {
   let path = p;
 
+  if (path?.includes('#_dnn')) return path.replace('#_dnn', '');
+
   if (isDamContent(path) || !path?.includes('/')) return path;
 
   const isFederal = path.includes('/federal/');
@@ -217,6 +219,24 @@ const getUpdatedHref = (el, content, action) => {
   return newContent;
 };
 
+const MEDIA_SEL = 'img[src*="media_"], source[srcset*="media_"]';
+
+const isBrokenImage = (el) => {
+  const img = el.tagName === 'IMG' ? el : el.parentElement?.querySelector('img');
+  return !!img?.complete && !img.naturalWidth;
+};
+
+const recordRemovedMedia = (el) => {
+  const { mep } = getConfig();
+  if (!mep) return;
+  [el, ...el.querySelectorAll(MEDIA_SEL)]
+    .filter((m) => m.matches(MEDIA_SEL) && !isBrokenImage(m))
+    .forEach((m) => {
+      mep.removedMedia ??= new Set();
+      mep.removedMedia.add(m.getAttribute(m.tagName === 'IMG' ? 'src' : 'srcset'));
+    });
+};
+
 const createFrag = async (el, action, content, manifestId, targetManifestId) => {
   if (action === 'replace') el.classList.add(CLASS_EL_DELETE, CLASS_EL_REPLACE);
   let href = content;
@@ -226,7 +246,8 @@ const createFrag = async (el, action, content, manifestId, targetManifestId) => 
   } catch {
     // ignore
   }
-  const a = createTag('a', { href }, content);
+  const a = createTag('a', { href });
+  a.textContent = content;
   addIds(a, manifestId, targetManifestId);
   let containerType = 'other';
   const parent = el.parentElement;
@@ -266,10 +287,11 @@ export const createContent = async (
     return el;
   }
   if (getSelectorType(content) !== SELECTOR_TYPES.fragment) {
-    const newContent = replacePlaceholders(content);
+    // without <body>, DOMParser hoists leading <style>/<link> into <head> and they'd be dropped
+    const newContent = [...sanitizeHtmlBody(`<body>${replacePlaceholders(content)}</body>`).childNodes];
 
     if (action === 'replace') {
-      el.innerHTML = newContent;
+      el.replaceChildren(...newContent);
 
       return el;
     }
@@ -288,11 +310,12 @@ export const handleTwpButtons = (el, selector) => {
   if (getSelectorType(selector) === SELECTOR_TYPES.twpButtons) {
     const secondaryButton = el.closest('p')?.querySelector('em') || el.closest('div')?.querySelector('em');
     if (secondaryButton) {
-      const wrapper = secondaryButton.parentElement;
-      const html = wrapper.innerHTML;
-      let result = html.replace(/<em/g, '<strong');
-      result = result.replace(/<\/em/g, '</strong');
-      wrapper.innerHTML = result;
+      secondaryButton.parentElement.querySelectorAll('em').forEach((em) => {
+        const strong = createTag('strong');
+        [...em.attributes].forEach(({ name, value }) => strong.setAttribute(name, value));
+        strong.append(...em.childNodes);
+        em.replaceWith(strong);
+      });
     }
   }
 };
@@ -442,6 +465,7 @@ export async function replaceInner(path, element) {
   const html = await fetchData(plainPath, DATA_TYPE.TEXT, { redirect: 'error' });
   if (!html) return false;
 
+  recordRemovedMedia(element);
   element.replaceChildren(...Array.from(sanitizeHtmlBody(html).childNodes));
   const { decorateArea } = getConfig();
   if (decorateArea) decorateArea(element);
@@ -519,6 +543,7 @@ function registerInBlockActions(command) {
         return {
           fragment: searchParams.get('fragment') || searchParams.get('query'),
           field: searchParams.get('field') || '',
+          ...(searchParams.get('pzn') && { pzn: searchParams.get('pzn') }),
         };
       };
       const { fragment: sourceFragment, field } = getFragmentParams(blockSelector);
@@ -526,7 +551,9 @@ function registerInBlockActions(command) {
       if (blockSelector) {
         config.mep.inBlock[blockName].fragments ??= {};
         const { fragments } = config.mep.inBlock[blockName];
-        command.content = getFragmentParams(command.content).fragment;
+        const { fragment: targetFragment, pzn } = getFragmentParams(command.content);
+        command.content = targetFragment;
+        if (pzn) command.pzn = pzn;
         fragments[blockSelector] ??= {};
         fragments[blockSelector][field] = command;
         let overridesParent = document.querySelector('div.mas-overrides');
@@ -534,8 +561,14 @@ function registerInBlockActions(command) {
           overridesParent = createTag('div', { style: 'display: none;', class: 'mas-overrides' });
           document.body.appendChild(overridesParent);
         }
-        if (!overridesParent.querySelector(`aem-fragment[fragment="${command.content}"]`)) {
-          overridesParent.appendChild(createTag('aem-fragment', { fragment: command.content }));
+        const preloadSelector = command.pzn
+          ? `aem-fragment[fragment="${command.content}"][pzn="${command.pzn}"]`
+          : `aem-fragment[fragment="${command.content}"]:not([pzn])`;
+        if (!overridesParent.querySelector(preloadSelector)) {
+          overridesParent.appendChild(createTag('aem-fragment', {
+            fragment: command.content,
+            ...(command.pzn && { pzn: command.pzn }),
+          }));
         }
       }
       return;
@@ -740,7 +773,10 @@ export const updateFragDataProps = (a, inline, sections, fragment) => {
 
 export const deleteMarkedEls = (rootEl = document) => {
   [...rootEl.querySelectorAll(`.${CLASS_EL_DELETE}`)]
-    .forEach((el) => el.remove());
+    .forEach((el) => {
+      recordRemovedMedia(el);
+      el.remove();
+    });
 };
 
 export function addSectionAnchors(rootEl = document) {
@@ -1514,6 +1550,7 @@ export async function applyPers({ manifests }) {
   experiments = await Promise.all(
     experiments.map((exp) => getManifestConfig(exp, config.mep?.variantOverride)),
   );
+  if (config.mep.lcpCheck) config.mep.lcpExperiments = experiments.map((exp) => exp && { ...exp });
   experiments = cleanAndSortManifestList(experiments, config);
   parseNestedPlaceholders(config);
 
@@ -1701,13 +1738,13 @@ async function handleMartechTargetInteraction(
   let targetAjoPropositions = [];
   if (config?.mep?.enablePersV2 && targetInteractionPromise) {
     const { targetInteractionData, respTime, respStartTime } = await targetInteractionPromise;
-    sendTargetResponseAnalytics(false, respStartTime, calculatedTimeout);
+    sendTargetResponseAnalytics(!!targetInteractionData.timedOut, respStartTime, calculatedTimeout);
     if (targetInteractionData.result) {
       const roundedResponseTime = roundToQuarter(respTime?.duration ?? respTime);
       performance.clearMarks();
       performance.clearMeasures();
       try {
-        window.lana.log(`${targetAjo} response time: ${roundedResponseTime}`, {
+        window.lana.log(`${targetAjo} response time: ${roundedResponseTime} | pzn=v2`, {
           tags: 'martech',
           errorType: 'e',
           sampleRate: 0.5,
@@ -1757,10 +1794,12 @@ export async function init(enablements = {}) {
     isPostLCP = true;
   } else {
     for (const [key, promise] of Object.entries(promises)) promises[key] = await promise;
+    const preview = mepButton !== 'off'
+      && (config.env?.name !== 'prod' || mepParam || mepParam === '' || mepButton);
     config.mep = {
       updateFragDataProps,
-      preview: (mepButton !== 'off'
-        && (config.env?.name !== 'prod' || mepParam || mepParam === '' || mepButton)),
+      preview,
+      lcpCheck: preview && new URLSearchParams(window.location.search.toLowerCase()).has('meplcp'),
       variantOverride: parseMepParam(mepParam),
       highlight: (mepHighlight !== undefined && mepHighlight !== 'false'),
       targetEnabled: target,
@@ -1773,6 +1812,8 @@ export async function init(enablements = {}) {
       akamaiCode: akamaiCode?.toLowerCase(),
       consentState: getMepConsentConfig(),
     };
+    const lcpEl = config.mep.lcpCheck && document.querySelector('body > main > div');
+    if (lcpEl) config.mep.lcpSection = { clone: lcpEl.cloneNode(true) };
 
     manifests = manifests.concat(await combineMepSources(
       pzn,
@@ -1803,17 +1844,21 @@ export async function init(enablements = {}) {
   try {
     if (manifests?.length) await applyPers({ manifests });
     if (config.mep?.preview) {
-      loadLink(`${config.base}/utils/market.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
-      // Flatten the preview.js → caas/utils.js → {lingo-active, getUuid} discovery chain
+      // Flatten mep-next → caas/utils.js → {lingo-active, getUuid,
+      // caasIdentity, collectionIdentity} discovery chain
       loadLink(`${config.base}/utils/lingo-active.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
       loadLink(`${config.base}/utils/getUuid.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
-      // TEMP: ?mepnext=off -> preview.js, else mep-next; gate + toLowerCase() hack die on removal.
-      const previewSrc = new URLSearchParams(window.location.search.toLowerCase()).get('mepnext') === 'off'
-        ? './preview.js' : '../mep/mep-next/mep-next.js';
-      import(previewSrc).then(({ saveToMmm }) => saveToMmm()).catch((e) => {
+      loadLink(`${config.base}/utils/caasIdentity.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
+      loadLink(`${config.base}/blocks/caas/collectionIdentity.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
+      import('../mep/mep-next/mep-next.js').then(({ saveToMmm }) => saveToMmm()).catch((e) => {
         log(`MEP save error: ${e.toString()}`);
         window.lana?.log(`MEP save error: ${e.toString()}`);
       });
+      if (config.mep.lcpCheck) {
+        import('../mep/mep-next/mep-lcp-check.js')
+          .then(({ default: checkLcpImages }) => checkLcpImages())
+          .catch((e) => log(`MEP LCP check error: ${e.toString()}`));
+      }
     }
   } catch (e) {
     log(`MEP Error: ${e.toString()}`);

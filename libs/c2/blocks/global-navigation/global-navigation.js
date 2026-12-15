@@ -2,6 +2,7 @@ import {
   getEnv,
   getConfig,
   getMetadata,
+  getGnavSource,
   localizeLink,
   localizeLinkAsync,
   appendHtmlToLink,
@@ -9,9 +10,19 @@ import {
   lingoActive,
   getLingoRegion,
   getFederatedUrl,
+  getFederatedContentRoot,
   loadIms,
+  isAcomAssistantEnabled,
+  isAupEnabled,
+  getValidatedMarket,
+  isTrustedAutoBlock,
+  loadBlock,
+  isC2GnavOnC1Host,
+  shouldBlockFreeTrialLinks,
 } from '../../../utils/utils.js';
-import { isDesktop, loadStyles } from '../../../blocks/global-navigation/utilities/utilities.js';
+import { isDesktop, lanaLog, loadStyles } from '../../../blocks/global-navigation/utilities/utilities.js';
+
+const loadAcomAssistantGnavModule = () => import('../../../features/acom-assistant-gnav.js');
 
 const MOBILE_UA_REGEX = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Touch/i;
 
@@ -19,10 +30,70 @@ const DEFAULT_FEDERAL_URL = 'https://main--federal--adobecom.aem.page';
 
 // Resolve hrefs only; decorateLinksAsync would also run decorateSVG and turn
 // federal's authored .svg icon anchors into <picture> (MWPW-198294).
-async function localizeGnavLinks(body) {
+// #_dnt links are left intact so federal can honor the marker itself.
+export async function localizeGnavLinks(body) {
   await Promise.all([...body.querySelectorAll('a')].map(async (a) => {
+    if (a.href.includes('#_dnt')) return;
     a.href = await localizeLinkAsync(a.href, window.location.hostname, false, a);
   }));
+}
+
+function getModalUrl(a) {
+  let url;
+  try {
+    url = new URL(a.href);
+  } catch (e) {
+    window.lana?.log(`Cannot make URL from C2 Gnav modal link - ${a.href}: ${e.toString()}`, {
+      tags: 'global-navigation',
+      severity: 'error',
+    });
+    return null;
+  }
+  const isFragment = getConfig().autoBlocks.some(
+    (candidate) => candidate.fragment && isTrustedAutoBlock(candidate.fragment, url),
+  );
+  if (!isFragment
+    || a.hasAttribute('data-wcs-osi')
+    || a.href === window.location.href
+    || a.href.split('/').pop().includes('.')
+    || a.textContent.match('media_.*.mp4')
+    || a.dataset.mepLingoSectionSwap
+    || a.dataset.mepLingoBlockSwap
+    || !url.hash
+    || url.hash.includes('#_inline')
+    || url.hash.includes('#_replacecell')
+    || url.hash.includes('#_dnb')) return null;
+  return url;
+}
+
+function decorateModalLink(a) {
+  const url = getModalUrl(a);
+  if (!url) return false;
+
+  a.dataset.modalPath = url.pathname;
+  a.dataset.modalHash = url.hash;
+  a.href = url.hash;
+  a.className = `modal link-block ${[...a.classList].join(' ')}`;
+  if (url.hash.startsWith('#transcript')) {
+    a.classList.add('video-transcript-source');
+    import('../../../features/video-transcript/video-transcript.js');
+  }
+  return true;
+}
+
+export async function decorateModalLinks(root) {
+  const modals = [...root.querySelectorAll('a[href]:not([data-modal-path])')]
+    .filter((link) => decorateModalLink(link));
+  await Promise.all(modals.map((link) => loadBlock(link)));
+}
+
+export function shouldBlockGnavLink(el) {
+  if (shouldBlockFreeTrialLinks(el)) return true;
+  const modalUrl = el instanceof HTMLAnchorElement ? getModalUrl(el) : null;
+  if (!modalUrl) return false;
+  const modal = el.cloneNode(true);
+  modal.dataset.modalPath = modalUrl.pathname;
+  return shouldBlockFreeTrialLinks(modal);
 }
 
 export function getFederalDomain(config) {
@@ -46,9 +117,7 @@ export function getFederalDomain(config) {
 
   if (extension) return `${DEFAULT_FEDERAL_URL.replace('aem.page', `aem.${extension}`)}/federal`;
 
-  if (env.name === 'stage') return 'https://www.stage.adobe.com/federal';
-  if (env.name === 'prod') return 'https://www.adobe.com/federal';
-  return `${DEFAULT_FEDERAL_URL}/federal`;
+  return `${getFederatedContentRoot()}/federal`;
 }
 
 async function decorateAppPrompt(el) {
@@ -82,7 +151,12 @@ async function decorateAppPrompt(el) {
 }
 
 // Mirrors c1 gnav's decorateBrandConciergeGlobal
-async function loadBrandConcierge(block) {
+export async function loadBrandConcierge(block) {
+  if (isAcomAssistantEnabled()) {
+    const { decorateAcomAssistantGnavBlock } = await loadAcomAssistantGnavModule();
+    decorateAcomAssistantGnavBlock(block);
+    return;
+  }
   const { base } = getConfig();
   const [{ default: initBrandConcierge }] = await Promise.all([
     import('../brand-concierge-global/brand-concierge-global.js'),
@@ -91,14 +165,43 @@ async function loadBrandConcierge(block) {
   await initBrandConcierge(block);
 }
 
+// Mirrors c1 gnav's AUP SDK lifecycle: eager preload once IMS is ready (or after a
+// late IMS load), lazy init via fetchAUPSDKInstance, and retry after a failed preload.
+export function initAupSdk({ imsReady, unavEnabled }) {
+  let instancePromise = null;
+  const fetchAUPSDKInstance = () => {
+    if (!instancePromise) {
+      instancePromise = import('../../../blocks/global-navigation/utilities/aup-sdk.js')
+        .then(({ preloadAupSdk }) => preloadAupSdk());
+      instancePromise.catch(() => { instancePromise = null; });
+    }
+    return instancePromise;
+  };
+  const preload = () => {
+    if (!isAupEnabled(unavEnabled)) return;
+    fetchAUPSDKInstance().catch((e) => lanaLog({
+      message: 'GNAV: eager AUP SDK preload failed; falling back to lazy init',
+      e,
+      tags: 'universalnav',
+      errorType: 'i',
+      severity: 'info',
+    }));
+  };
+  imsReady.then(preload, (error) => {
+    if (error?.message === 'IMS timeout') {
+      window.addEventListener('onImsLibInstance', preload, { once: true });
+    }
+  });
+  return fetchAUPSDKInstance;
+}
+
 export default async function init(el) {
   const config = getConfig();
   const isLingo = lingoActive();
   const federalDomain = getFederalDomain(config);
   const federalGnavUrl = new URL('libs/global-navigation/dist/main.js', `${federalDomain}/`).href;
 
-  const isGnavOverrideOnC1 = getMetadata('foundation') !== 'c2' && getMetadata('gnav-foundation') === 'c2';
-  if (isGnavOverrideOnC1) el.classList.add('c2-gnav-c1-host');
+  if (isC2GnavOnC1Host()) el.classList.add('c2-gnav-c1-host');
 
   // Unlike the c1 gnav block, nothing else on a standalone c2 page bootstraps
   // IMS. Without this, window.adobeIMS never initializes and UNAV's internal
@@ -110,12 +213,18 @@ export default async function init(el) {
   // original promise so UNAV can wait for readiness and recover from a timeout.
   imsReady.catch((error) => {
     if (error?.message === 'IMS timeout') return;
-    window.lana?.log?.('Failed to initialize IMS for federal global navigation', {
-      error,
+    lanaLog({
+      message: 'Failed to initialize IMS for federal global navigation',
+      e: error,
       tags: 'global-navigation',
       errorType: 'i',
     });
   });
+
+  const universalNavMeta = getMetadata('universal-nav')?.toLowerCase();
+  const unavEnabled = universalNavMeta === 'on'
+    || !!universalNavMeta?.split(',').map((option) => option.trim()).filter(Boolean).length;
+  const fetchAUPSDKInstance = initAupSdk({ imsReady, unavEnabled });
 
   const placeholdersPromise = (async () => {
     const { fetchPlaceholders, getGeoIpPlaceholders } = await import('../../../features/placeholders.js');
@@ -167,17 +276,12 @@ export default async function init(el) {
   };
 
   const { main } = await import(federalGnavUrl);
-  const gnavUrl = new URL(getMetadata('gnav-source') || `${config.locale?.contentRoot ?? window.location.origin}/gnav`, window.location.href);
+  const gnavUrl = new URL(await getGnavSource(), window.location.href);
   const lingoRegion = isLingo ? await getLingoRegion({ useGeoLocation: true }) : null;
 
-  const universalNavMeta = getMetadata('universal-nav')?.toLowerCase();
-  const unavEnabled = universalNavMeta === 'on'
-    || !!universalNavMeta?.split(',').map((option) => option.trim()).filter(Boolean).length;
   const countryCodePromise = (async () => {
     const { isMasGeoDetectionEnabled } = await import('../../../blocks/merch/merch.js');
     if (!isMasGeoDetectionEnabled()) return undefined;
-    const base = config.miloLibs || config.codeRoot;
-    const { getValidatedMarket } = await import(`${base}/utils/market.js`);
     return (await getValidatedMarket())?.toUpperCase();
   })().catch(() => undefined);
 
@@ -191,6 +295,7 @@ export default async function init(el) {
     mountpoint: el,
     unavEnabled,
     imsReady,
+    fetchAUPSDKInstance,
     placeholders: placeholdersPromise,
     miloConfig: config,
     countryCode: countryCodePromise,
@@ -205,22 +310,44 @@ export default async function init(el) {
       merch: async (link) => (await import('../../../blocks/merch/merch.js')).default(link),
       masCard: async (link) => (await import('../../../blocks/merch-card-autoblock/merch-card-autoblock.js')).default(link),
     },
+    decorateModalLinks,
+    shouldBlockLink: shouldBlockGnavLink,
     loadBrandConcierge,
     appendHtmlToLink,
     convertStageLinks: ({ anchors, hostname, href }) => {
       convertStageLinks({ anchors, config, hostname, href });
     },
   }).catch((error) => {
-    window.lana?.log?.('Failed to initialize federal global navigation', {
-      error,
+    lanaLog({
+      message: 'Failed to initialize federal global navigation',
+      e: error,
       tags: 'global-navigation',
       errorType: 'e',
     });
     return {};
   });
-  gnavPromise.then(() => {
+  gnavPromise.then(async (nav) => {
+    if (typeof nav?.reloadUnav === 'function') {
+      // Preserve the legacy host-auth refresh entry point for C2 navigation.
+      window.feds = window.feds || {};
+      window.feds.nav = window.feds.nav || {};
+      window.feds.nav.reloadUnav = nav.reloadUnav.bind(nav);
+    }
     requestAnimationFrame(() => window.lenis?.resize());
     decorateAppPrompt(el);
+    if (isAcomAssistantEnabled()) {
+      try {
+        const { decorateAcomAssistantGnav } = await loadAcomAssistantGnavModule();
+        decorateAcomAssistantGnav(el);
+      } catch (error) {
+        lanaLog({
+          message: 'AcomAssistant: failed to load GNav module',
+          e: error,
+          tags: 'acom-assistant',
+          severity: 'error',
+        });
+      }
+    }
   });
   config.federal = { fedsGlobalNavigation: gnavPromise };
 }

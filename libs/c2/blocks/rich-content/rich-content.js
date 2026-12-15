@@ -1,11 +1,34 @@
-import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { createTag, getFederatedUrl, scrollToHashedElement } from '../../../utils/utils.js';
-import { debounce } from '../../../utils/action.js';
+import { decorateBlockText, decorateViewportContent, normalizeMasFieldText } from '../../../utils/decorate.js';
+import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const HERO_OVERLAY_PROP = '--rc-hero-overlay';
+const NAV_HEIGHT_PROP = '--rc-nav-height';
+
+// Lets focused links clear the sticky header when tabbing back into the section.
+async function initNavHeight(el) {
+  const section = el.closest('.section');
+  const header = document.querySelector('header');
+  if (!section || !header) return;
+  const { getGnavHeight } = await import('../../../blocks/global-navigation/utilities/utilities.js');
+  const observer = new ResizeObserver(() => {
+    if (!section.isConnected) {
+      observer.disconnect();
+      return;
+    }
+    try {
+      section.style.setProperty(NAV_HEIGHT_PROP, `${getGnavHeight()}px`);
+    } catch {
+      // Local nav not in the DOM yet; the header resize will retry.
+    }
+  });
+  observer.observe(header);
+  // getGnavHeight() also counts the promo, which sits outside the header.
+  const promo = document.querySelector('.feds-promo-aside-wrapper');
+  if (promo) observer.observe(promo);
+}
 
 function hangOpeningQuote(header) {
-  if (!header) return;
+  if (!header || header.querySelector('mas-field')) return;
   const openingQuotes = /^(\p{Pi}|["„‚「『｢﹁﹃＂⹂])/u;
   const match = header.textContent.match(openingQuotes);
   if (!match) return;
@@ -15,15 +38,23 @@ function hangOpeningQuote(header) {
   header.prepend(span);
 }
 
-function decorateText(el) {
+function decorateMasText(el) {
   decorateBlockText(el);
+  const bodyClass = [...(el.querySelector(':scope > [class*="body-"]')?.classList ?? [])]
+    .find((cls) => cls.startsWith('body-'));
+  normalizeMasFieldText(el, bodyClass?.slice(5) ?? 'md');
+}
+
+function decorateText(el) {
+  decorateMasText(el);
   const firstText = el?.querySelector('h1, h2, h3, h4, h5, h6, p');
   hangOpeningQuote(firstText);
 }
 
 function promoteParagraphHeading(content, headingSize = '2', skipFirst = false) {
   if (!content || content.querySelector('h1, h2, h3, h4, h5, h6')) return;
-  const ps = [...content.querySelectorAll('p')];
+  const ps = [...content.querySelectorAll('p, div[class*="body-"]')]
+    .filter((paragraph) => !paragraph.closest('mas-field'));
   const target = skipFirst ? ps[1] : ps[0];
   if (!target) return;
   const bodyClass = [...target.classList].find((c) => c.startsWith('body-'));
@@ -37,6 +68,47 @@ function isJumpLinkRow(el) {
 function getSectionHash(anchor) {
   const id = anchor.hash?.split('#')[1];
   return id ? `#${id}` : '';
+}
+
+function getJumpTarget(hash) {
+  if (!hash) return null;
+  let id;
+  try {
+    id = decodeURIComponent(hash.slice(1));
+  } catch {
+    return null;
+  }
+  const target = document.getElementById(id);
+  return target?.classList.contains('dialog-modal') ? null : target;
+}
+
+// Scroll to the resolved element, not the hash: scrollToHashedElement skips
+// IDs with `=` or ones that aren't valid selectors (e.g. `#2024-plans`).
+async function scrollToJumpTarget(target) {
+  let navHeight;
+  try {
+    const { getGnavHeight } = await import('../../../blocks/global-navigation/utilities/utilities.js');
+    navHeight = getGnavHeight();
+  } catch {
+    navHeight = document.querySelector('header')?.offsetHeight || 0;
+  }
+  const top = target.getBoundingClientRect().top + window.scrollY - navHeight;
+  window.scrollTo({ top, behavior: 'smooth' });
+}
+
+const isVisible = (el) => (el.checkVisibility
+  ? el.checkVisibility({ visibilityProperty: true })
+  : el.getClientRects().length > 0);
+
+// Focus the first visible heading so screen readers announce only the title;
+// hidden headings (viewport variants, visibility:hidden) can't take focus.
+function focusJumpTarget(target) {
+  const el = [...target.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(isVisible) ?? target;
+  if (!el.hasAttribute('tabindex')) {
+    el.setAttribute('tabindex', '-1');
+    el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+  }
+  el.focus({ preventScroll: true });
 }
 
 function decorateJumpLinks(content, foreground) {
@@ -56,14 +128,15 @@ function decorateJumpLinks(content, foreground) {
     anchor.addEventListener('click', (e) => {
       e.preventDefault();
       const hash = getSectionHash(anchor);
+      const target = getJumpTarget(hash);
+      if (!target) return;
       if (window.lenis?.scrollTo) {
-        const target = document.querySelector(`#${hash.slice(1)}:not(.dialog-modal)`);
-        if (!target) return;
         const offset = -(document.querySelector('.global-navigation')?.offsetHeight || 0);
         window.lenis.scrollTo(target, { offset, force: true });
-        return;
+      } else {
+        scrollToJumpTarget(target);
       }
-      scrollToHashedElement(hash);
+      focusJumpTarget(target);
     });
     list.append(createTag('li', {}, anchor));
   });
@@ -127,7 +200,7 @@ function decorateMediaVariant(container) {
   }
 
   if (ctaCell && ctaCell !== mediaCell && hasCellContent(ctaCell)) {
-    decorateBlockText(ctaCell);
+    decorateMasText(ctaCell);
     ctaCell.classList.add('cta-area');
     container.append(ctaCell);
   }
@@ -180,10 +253,13 @@ export default function init(el) {
   const viewports = decorateViewportContent(el, decorate);
 
   if (el.classList.contains('media') && [...el.classList].some((cls) => SPACING_CLASS_RE.test(cls))) {
-    window.addEventListener('resize', debounce(() => applyMediaSpacing(el)));
+    import('../../../utils/action.js').then(({ debounce }) => {
+      window.addEventListener('resize', debounce(() => applyMediaSpacing(el)));
+    });
   }
 
   applyHeroOverlay(el);
+  if (el.classList.contains('merch-moment')) initNavHeight(el);
   if (viewports.hasViewportVariations) {
     const observer = new MutationObserver(() => applyHeroOverlay(el));
     observer.observe(el, { childList: true });
