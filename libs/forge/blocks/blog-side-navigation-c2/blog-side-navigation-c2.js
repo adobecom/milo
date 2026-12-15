@@ -1,6 +1,5 @@
 import { createTag, getConfig, loadBlock, MILO_EVENTS } from '../../../utils/utils.js';
-import { replaceKey } from '../../../features/placeholders.js';
-import { getBlogSections, groupHeader } from '../blog-header-c2/blog-utils.js';
+import { getBlogSections, groupHeader, loadReplaceKey } from '../blog-header-c2/blog-utils.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
@@ -532,11 +531,11 @@ function moveToHeaderSection(block, header) {
 }
 
 // Loaded one at a time, sections wait as pending. Loaded in parallel, milo keeps each hidden,
-// with a status, until it shows; the nav's own section is the one loading it.
-function isArticleLoading(main, headerSection, block, ownSection) {
+// with a status, until it shows. The nav's own section counts once the nav has moved out of it:
+// emptied, it isn't an article section; beside the AI summary, it still is, and still hidden.
+function isArticleLoading(main, headerSection, block) {
   return !!main.querySelector(':scope > .section[data-status="pending"]')
-    || getArticleSections(headerSection, block)
-      .some((section) => section !== ownSection && section.dataset.status);
+    || getArticleSections(headerSection, block).some((section) => section.dataset.status);
 }
 
 export default async function init(el) {
@@ -555,10 +554,9 @@ export default async function init(el) {
     return;
   }
 
-  const ownSection = el.closest('.section');
   moveToHeaderSection(el, header);
   const headerSection = header.closest('.section');
-  if (!deferred && isArticleLoading(main, headerSection, el, ownSection)) {
+  if (!deferred && isArticleLoading(main, headerSection, el)) {
     // Place and size the sections while still hidden, so they reveal in their final column.
     el.classList.add('is-pending');
     const pendingSections = getArticleSections(headerSection, el);
@@ -624,7 +622,8 @@ export default async function init(el) {
     return;
   }
 
-  const label = authoredHeading || await replaceKey('jump-to-section', getConfig());
+  const label = authoredHeading
+    || await loadReplaceKey().then((replaceKey) => replaceKey('jump-to-section', getConfig()));
   const nav = createTag('nav', { 'aria-label': label });
   const list = createTag('ul');
 
