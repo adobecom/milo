@@ -82,15 +82,15 @@
     }
 
     .icon {
-      height: 24px;
-      width: 24px;
+      height: var(--s2a-spacing-lg);
+      width: var(--s2a-spacing-lg);
       position: absolute;
       top: var(--s2a-spacing-md);
       inset-inline-start: var(--s2a-spacing-md);
     }
 
     .icon img {
-      width: 24px;
+      width: var(--s2a-spacing-lg);
     }
 
     > div,
