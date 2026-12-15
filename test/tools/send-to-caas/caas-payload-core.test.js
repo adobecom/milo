@@ -1,6 +1,7 @@
 import { expect } from '@esm-bundle/chai';
-import { stub } from 'sinon';
+import { stub, useFakeTimers } from 'sinon';
 import getUuid from '../../../libs/utils/getUuid.js';
+import taxonomy from './mocks/taxonomy.js';
 
 const {
   buildCaasXdmPayload,
@@ -8,6 +9,7 @@ const {
   getCaasIds,
   getProdUrl,
   initBulkPublisherLingoMapping,
+  setConfig,
 } = await import('../../../tools/send-to-caas/caas-payload-core.js');
 
 const buildDom = (metadataRows) => {
@@ -17,6 +19,157 @@ const buildDom = (metadataRows) => {
   const html = `<!DOCTYPE html><html><head></head><body><div class="card-metadata">${rows}</div></body></html>`;
   return new DOMParser().parseFromString(html, 'text/html');
 };
+
+describe('caas-payload-core: live taxonomy and required contentType', () => {
+  let core;
+  let fetchStub;
+  let instance = 0;
+  const pageUrl = 'https://business.adobe.com/blog/monster-energy-adobe-max';
+  const customerBlogDom = () => buildDom([
+    ['CardImage', 'https://example.com/card.jpg'],
+    ['Tags', 'caas:content-type/customer-blog,caas:industry/automotive,caas:topic/creativity'],
+  ]);
+  const build = (dom = customerBlogDom()) => core.buildCaasXdmPayload({ dom, pageUrl, host: 'business.adobe.com', repo: 'bacom' });
+
+  beforeEach(async () => {
+    instance += 1;
+    core = await import(`../../../tools/send-to-caas/caas-payload-core.js?taxonomy=${instance}`);
+    fetchStub = stub(window, 'fetch').resolves({ ok: true, json: async () => taxonomy });
+  });
+
+  afterEach(() => fetchStub.restore());
+
+  it('partitions by the publishing UI host rather than the content page host', async () => {
+    await build();
+    expect(fetchStub.firstCall.args[0]).to.equal(
+      `https://www.adobe.com/chimera-api/tags?s=${encodeURIComponent(window.location.host)}`,
+    );
+    expect(fetchStub.firstCall.args[0]).not.to.include('s=business.adobe.com');
+  });
+
+  it('separates hosts and ports, preserves same-origin URLs, and supports server fetches', async () => {
+    for (const [origin, expected] of [
+      ['https://milo.adobe.com', '?s=milo.adobe.com'],
+      ['https://preview.example.com:8443', '?s=preview.example.com%3A8443'],
+      ['https://www.adobe.com', ''],
+      ['http://www.adobe.com', '?s=www.adobe.com'],
+      [null, ''],
+    ]) {
+      core.setConfig({ taxonomyRequestOrigin: origin });
+      await core.loadCaasTags();
+      expect(fetchStub.calledWith(`https://www.adobe.com/chimera-api/tags${expected}`)).to.be.true;
+    }
+    // The final server request reuses the successful same-origin load.
+    expect(fetchStub.callCount).to.equal(4);
+  });
+
+  it('coalesces concurrent loads and caches only valid live taxonomy', async () => {
+    await Promise.all([core.loadCaasTags(), core.loadCaasTags()]);
+    await core.loadCaasTags();
+    expect(fetchStub.callCount).to.equal(1);
+    const result = await build();
+    expect(result.errors).to.deep.equal([]);
+    expect(result.tagErrors).to.deep.equal([]);
+    expect(result.caasProps.contentType).to.equal('caas:content-type/customer-blog');
+    expect(result.caasProps.tags.map(({ id }) => id)).to.deep.equal([
+      'caas:content-type/customer-blog',
+      'caas:industry/automotive',
+      'caas:topic/creativity',
+    ]);
+  });
+
+  const invalidLoads = [
+    ['network failure', () => Promise.reject(new Error('Failed to fetch')), /Failed to fetch/],
+    ['synchronous fetch failure', () => { throw new Error('fetch unavailable'); }, /fetch unavailable/],
+    ['HTTP error', async () => ({ ok: false, status: 503, statusText: 'Unavailable' }), /HTTP 503/],
+    ['invalid JSON', async () => ({ ok: true, json: async () => { throw new SyntaxError('Invalid JSON'); } }), /Invalid JSON/],
+    ...[
+      null,
+      {},
+      { namespaces: { caas: { tags: [] } } },
+      { namespaces: { caas: { tags: {} } } },
+      { namespaces: { caas: { tags: { broken: { title: 'incomplete' } } } } },
+      { namespaces: { caas: { tags: { ...taxonomy.namespaces.caas.tags, broken: null } } } },
+    ].map((json, index) => [
+      `invalid taxonomy structure ${index + 1}`,
+      async () => ({ ok: true, json: async () => json }),
+      /Invalid taxonomy/,
+    ]),
+  ];
+
+  invalidLoads.forEach(([label, response, expected]) => {
+    it(`stops on ${label} without fallback and recovers on retry in the same tab`, async () => {
+      const fallback = stub().resolves(taxonomy);
+      core.setConfig({ getCaasTagsFallback: fallback });
+      fetchStub.onFirstCall().callsFake(response);
+      let error;
+      try {
+        await build();
+      } catch (e) {
+        error = e;
+      }
+      expect(error).to.be.instanceOf(Error);
+      expect(error.message).to.match(expected);
+      expect(error.message).to.include(fetchStub.firstCall.args[0]);
+      expect(error.message).to.include('retry');
+      expect(fallback.called).to.be.false;
+      const recovered = await build();
+      expect(recovered.errors).to.deep.equal([]);
+      expect(recovered.caasProps.contentType).to.equal('caas:content-type/customer-blog');
+      expect(fetchStub.callCount).to.equal(2);
+    });
+  });
+
+  it('clears a rejected coalesced request so a later attempt can recover', async () => {
+    fetchStub.onFirstCall().rejects(new Error('offline'));
+    const results = await Promise.allSettled([core.loadCaasTags(), core.loadCaasTags()]);
+    expect(results.map(({ status }) => status)).to.deep.equal(['rejected', 'rejected']);
+    await core.loadCaasTags();
+    expect(fetchStub.callCount).to.equal(2);
+  });
+
+  ['fetch', 'response body'].forEach((stalled) => {
+    it(`bounds a stalled ${stalled}, aborts it, and permits a successful retry`, async () => {
+      const clock = useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const pending = new Promise(() => {});
+        fetchStub.onFirstCall().returns(stalled === 'fetch'
+          ? pending : Promise.resolve({ ok: true, json: () => pending }));
+        const failed = core.loadCaasTags().catch((error) => error);
+        await clock.tickAsync(15000);
+        const error = await failed;
+        expect(error.message).to.include('Taxonomy request timed out');
+        expect(fetchStub.firstCall.args[1].signal.aborted).to.be.true;
+        await core.loadCaasTags();
+        expect(fetchStub.callCount).to.equal(2);
+        expect(clock.countTimers()).to.equal(0);
+      } finally {
+        clock.restore();
+      }
+    });
+  });
+
+  it('rejects missing contentType before returning a publishable payload', async () => {
+    const result = await build(buildDom([
+      ['CardImage', 'https://example.com/card.jpg'],
+      ['Tags', 'caas:industry/automotive,caas:content-type/not-real'],
+    ]));
+    expect(result.caasProps).to.be.null;
+    expect(result.errors.join()).to.include('Missing required contentType');
+    expect(result.tagErrors).to.deep.equal(['caas:content-type/not-real']);
+  });
+
+  it('keeps unsupported tags non-fatal when a valid contentType exists', async () => {
+    const result = await build(buildDom([
+      ['CardImage', 'https://example.com/card.jpg'],
+      ['ContentType', 'article'],
+      ['Tags', 'caas:industry/automotive,unsupported-tag'],
+    ]));
+    expect(result.errors).to.deep.equal([]);
+    expect(result.tagErrors).to.deep.equal(['unsupported-tag']);
+    expect(result.caasProps.contentType).to.equal('article');
+  });
+});
 
 describe('caas-payload-core: getProdUrl', () => {
   it('returns a scheme-qualified URL with a normalized leading slash', () => {
@@ -50,14 +203,13 @@ describe('caas-payload-core: buildCaasXdmPayload card identity', () => {
   let fetchStub;
 
   beforeEach(() => {
-    // Stub the tag-taxonomy network fetch so these tests never depend on
-    // live internet access; loadCaasTags() falls back to undefined tags,
-    // which is exactly what exercises the primarytag-miss crash fix below.
-    fetchStub = stub(window, 'fetch').rejects(new Error('network disabled in test'));
+    fetchStub = stub(window, 'fetch').resolves({ ok: true, json: async () => taxonomy });
+    setConfig({ contentType: 'article' });
   });
 
   afterEach(() => {
     fetchStub.restore();
+    setConfig({ contentType: undefined });
   });
 
   it('hashes contentId/entityId from a scheme-less prodUrl, matching the legacy bulk tool\'s convention', async () => {
@@ -160,12 +312,13 @@ describe('caas-payload-core: forced-.html card identity', () => {
   let fetchStub;
 
   beforeEach(() => {
-    // Same reason as the sibling describe above: never depend on live internet.
-    fetchStub = stub(window, 'fetch').rejects(new Error('network disabled in test'));
+    fetchStub = stub(window, 'fetch').resolves({ ok: true, json: async () => taxonomy });
+    setConfig({ contentType: 'article' });
   });
 
   afterEach(() => {
     fetchStub.restore();
+    setConfig({ contentType: undefined });
   });
 
   const dom = () => buildDom([['CardTitle', 'Test card'], ['CardImage', 'https://example.com/img.jpg']]);

@@ -643,14 +643,14 @@ export const caasAutoPublish = async ({
       variants.push(await buildVariant(entry));
     }
 
-    const failed = variants.find((variant) => variant.errors?.length);
-    if (failed) return { skipped: false, error: 'metadata-errors', errors: failed.errors };
     // Only pages with a caas:content-type tag participate. Pages without one
     // (product/solution/index/etc.) are a normal skip, not an error. Tags come
     // from the dom, so every variant agrees -- checking one is enough.
     if (!hasContentTypeTag(variants[0]?.tags)) {
       return { skipped: true, reason: 'no-content-type-tag' };
     }
+    const failed = variants.find((variant) => variant.errors?.length);
+    if (failed) return { skipped: false, error: 'metadata-errors', errors: failed.errors };
 
     const accessToken = await getAuthToken();
     if (!accessToken) return { skipped: false, error: 'no-auth-token' };

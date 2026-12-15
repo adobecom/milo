@@ -22,6 +22,10 @@ import {
   setConfig,
 } from '../tools/send-to-caas/caas-payload-core.js';
 
+// The poller's window.location describes the content page, not a browser making
+// a CORS request. Server fetches deliberately use the unpartitioned taxonomy URL.
+setConfig({ taxonomyRequestOrigin: null });
+
 export {
   buildCaasXdmPayload,
   getCaasIds,

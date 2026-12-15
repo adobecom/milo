@@ -1,6 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import { stub } from 'sinon';
 import * as core from '../../../tools/send-to-caas/caas-payload-core.js';
+import taxonomy from './mocks/taxonomy.js';
 
 // `tools/send-to-caas/caas-payload-builder.js` is a COMMITTED build artifact.
 // The milo-caas scheduled service fetches it from milo.adobe.com and runs it in
@@ -20,6 +21,13 @@ import * as core from '../../../tools/send-to-caas/caas-payload-core.js';
 // that the artifact and the source agree on every identity-critical input.
 describe('caas-payload-builder bundle is not stale', () => {
   let bundle;
+  let code;
+  const instantiate = () => {
+    const scope = { milo: undefined };
+    // eslint-disable-next-line no-new-func
+    new Function('self', code).call(scope, scope);
+    return scope.milo;
+  };
 
   // Shared by both getCaasIds matrices below. The `/blog` fixtures are what
   // make the parity guard see the extensionless-section carve-out at all:
@@ -42,20 +50,49 @@ describe('caas-payload-builder bundle is not stale', () => {
   before(async () => {
     const res = await fetch('/tools/send-to-caas/caas-payload-builder.js');
     expect(res.ok, 'bundle is not fetchable').to.be.true;
-    const code = await res.text();
+    code = await res.text();
     // The UMD wrapper assigns to `self.milo`; give it an isolated target rather
     // than letting it land on the test page's real window.
-    const scope = { milo: undefined };
     // The UMD wrapper resolves its target as `(this || self).milo`, so `this`
     // has to be the isolated scope too -- otherwise it lands on the real window.
-    // eslint-disable-next-line no-new-func
-    new Function('self', code).call(scope, scope);
-    bundle = scope.milo;
+    bundle = instantiate();
   });
 
   it('exposes the API the poller depends on', () => {
     ['buildCaasXdmPayload', 'getCaasIds', 'getProdUrl', 'hasCardMetadata', 'setConfig']
       .forEach((fn) => expect(bundle?.[fn], `bundle is missing ${fn}`).to.be.a('function'));
+  });
+
+  it('uses server taxonomy requests, fails explicitly, retries, and validates contentType', async () => {
+    const api = instantiate();
+    const fetchStub = stub(window, 'fetch').callsFake(async () => new Response(JSON.stringify(taxonomy)));
+    fetchStub.onFirstCall().resolves(new Response('unavailable', { status: 503 }));
+    try {
+      const dom = new DOMParser().parseFromString(`<html><head></head><body>
+        <div class="card-metadata">
+          <div><div>CardImage</div><div>https://example.com/card.jpg</div></div>
+          <div><div>Tags</div><div>caas:content-type/customer-blog</div></div>
+        </div></body></html>`, 'text/html');
+      const args = { dom, pageUrl: 'https://business.adobe.com/blog/test', repo: 'bacom' };
+      let error;
+      try {
+        await api.buildCaasXdmPayload(args);
+      } catch (e) {
+        error = e;
+      }
+      expect(error?.message).to.include('Unable to load CaaS taxonomy');
+      expect(fetchStub.firstCall.args[0]).to.equal('https://www.adobe.com/chimera-api/tags');
+      const recovered = await api.buildCaasXdmPayload(args);
+      expect(recovered.errors).to.deep.equal([]);
+      expect(recovered.caasProps.contentType).to.equal('caas:content-type/customer-blog');
+      dom.querySelector('.card-metadata > div:last-child').remove();
+      const missing = await api.buildCaasXdmPayload(args);
+      expect(missing.caasProps).to.be.null;
+      expect(missing.errors.join()).to.include('Missing required contentType');
+      expect(fetchStub.callCount).to.equal(2);
+    } finally {
+      fetchStub.restore();
+    }
   });
 
   it('agrees with the source on getProdUrl for every authored htmlExt form', () => {
@@ -124,13 +161,14 @@ describe('caas-payload-builder bundle is not stale', () => {
     // Stub the tag-taxonomy fetch so this never depends on live network, and
     // run the two builders SEQUENTIALLY -- buildCaasXdmPayload is documented
     // non-reentrant (it threads module-global config/tag state).
-    const fetchStub = stub(window, 'fetch').rejects(new Error('network disabled in test'));
+    const fetchStub = stub(window, 'fetch').resolves({ ok: true, json: async () => taxonomy });
     try {
       const rows = [
         ['CardTitle', 'Bundle parity'],
         ['CardDescription', 'Body copy for the parity fixture.'],
         ['CardImage', 'https://example.com/img.jpg'],
         ['primaryTag', 'caas:content-type/article'],
+        ['Tags', 'caas:content-type/article'],
         ['CTA2Text', 'Learn more'],
         ['CTA2Url', 'https://business.adobe.com/resources/y'],
       ];

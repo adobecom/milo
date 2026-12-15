@@ -27,6 +27,7 @@ import {
   loadCaasTags,
   runLanguageFirstRetry,
   setConfig,
+  validateCaasPayload,
 } from './caas-payload-core.js';
 // Only the browser wrapper imports utils.js — the standalone backend bundle
 // (build/caas-payload-builder.js) imports straight from the leaf and never
@@ -37,17 +38,11 @@ const HLX_ADMIN_STATUS = 'https://admin.hlx.page/status';
 const URL_POSTXDM = 'https://14257-milocaasproxy.adobeio-static.net/api/v1/web/milocaas/postXDM';
 const URL_POSTXDM_DEV = 'https://14257-milocaasproxy-dev.adobeio-static.net/api/v1/web/milocaas/postXDM';
 
-// Inject the lazy local tag-taxonomy fallback used by loadCaasTags when the
-// network fetch to the chimera tags API fails. The leaf (caas-payload-core.js)
-// stays free of the 706KB data module so it can be bundled standalone; the
-// browser loads it on demand only when actually needed.
-// Also inject the site's real configured locale subset (mirrors
+// Inject the site's real configured locale subset (mirrors
 // libs/blocks/caas/utils.js's own pageConfigHelper().locales read, at the same
 // module-eval timing) so getPageLocale/localizeCtaUrl match against the site's
 // actual locales instead of the leaf's full fallback table.
 setConfig({
-  getCaasTagsFallback: () => import('../../libs/blocks/caas-config/caas-tags.js')
-    .then((m) => m.default),
   // `|| {}`, not the bare value: an explicit empty object (site has no
   // locales configured at all -- Object.keys gives [], a correct no-op,
   // matching pre-refactor behavior) must stay distinguishable from `undefined`
@@ -79,6 +74,7 @@ const isPagePublished = async () => {
 };
 
 const postDataToCaaS = async ({ accessToken, caasEnv, caasProps, draftOnly }) => {
+  validateCaasPayload(caasProps);
   const isDev = new URLSearchParams(window.location.search).get('caas-env') === 'dev';
   const postXdmUrl = isDev ? URL_POSTXDM_DEV : URL_POSTXDM;
   const resolvedEnv = isDev ? 'dev' : caasEnv;
@@ -128,4 +124,5 @@ export {
   postDataToCaaS,
   runLanguageFirstRetry,
   setConfig,
+  validateCaasPayload,
 };
