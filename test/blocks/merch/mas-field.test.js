@@ -3,6 +3,7 @@ import sinon from 'sinon';
 import { getConfig, setConfig, updateConfig } from '../../../libs/utils/utils.js';
 import { mepMasStudioUrls } from '../../../libs/blocks/merch/mas-mep-utils.js';
 import { decoratePromo } from '../../../libs/blocks/global-navigation/utilities/menu/menu.js';
+import decorateAside from '../../../libs/blocks/global-navigation/features/aside/aside.js';
 import { stubVisibility } from '../../helpers/visibility.js';
 import { waitFor as waitForCondition } from '../../helpers/waitfor.js';
 
@@ -307,6 +308,85 @@ describe('mas-field', () => {
       expect(frag).to.exist;
       expect(frag.getAttribute('fragment')).to.equal('9de46774-dafe-4f3e-badd-0cbeed37ea08');
       expect(frag.getAttribute('field')).to.not.exist;
+    });
+
+    it('initializes all promo fields while connected in hidden staging', async () => {
+      const previousConfig = getConfig();
+      const fetchStub = window.fetch;
+      const stagingContainers = new Set();
+      const fieldPrototype = customElements.get('mas-field').prototype;
+      const originalCheckReady = fieldPrototype.checkReady;
+      const checkReady = sinon.stub(fieldPrototype, 'checkReady').callsFake(function ready() {
+        expect(this.isConnected, 'fields must connect before readiness is checked').to.be.true;
+        expect([...stagingContainers].some((container) => container.contains(this))).to.be.true;
+        return originalCheckReady.call(this);
+      });
+      const promoPath = `${window.location.origin}/test/fragments/staged-promo`;
+      const headerElem = document.createElement('header');
+      const fedsPromoWrapper = document.createElement('div');
+      document.body.append(headerElem, fedsPromoWrapper);
+      try {
+        setConfig({ codeRoot: '/libs' });
+        window.fetch = async (url, options) => {
+          if (url.includes('staged-promo.plain.html')) {
+            const link = document.querySelector(`a[href="${promoPath}"]`);
+            expect(link.isConnected).to.be.true;
+            stagingContainers.add(link.parentElement);
+            expect(link.parentElement.style.display).to.equal('none');
+            const fields = Array.from({ length: 9 }, (_, index) => `<a href="https://mas.adobe.com/studio.html#content-type=merch-card&fragment=staged-${index}&field=promoText">Promo</a>`).join(' ');
+            return new Response(`<div><div class="aside promobar dark"><div><div><p>${fields}</p></div></div></div></div>`);
+          }
+          return fetchStub(url, options);
+        };
+
+        const aside = await decorateAside({ headerElem, fedsPromoWrapper, promoPath });
+
+        expect(checkReady.callCount).to.equal(9);
+        expect([...aside.querySelectorAll('mas-field')].every((field) => field.querySelector('[data-role="mas-field-content"]'))).to.be.true;
+        expect([...stagingContainers].every((container) => !container.isConnected)).to.be.true;
+        fedsPromoWrapper.append(aside);
+        expect(aside.isConnected).to.be.true;
+      } finally {
+        checkReady.restore();
+        window.fetch = fetchStub;
+        headerElem.remove();
+        fedsPromoWrapper.remove();
+        updateConfig(previousConfig);
+      }
+    });
+
+    it('removes hidden promo staging when the fragment has no aside', async () => {
+      const previousConfig = getConfig();
+      const fetchStub = window.fetch;
+      const promoPath = `${window.location.origin}/test/fragments/invalid-staged-promo`;
+      const headerElem = document.createElement('header');
+      headerElem.classList.add('has-promo');
+      const fedsPromoWrapper = document.createElement('div');
+      document.body.append(headerElem, fedsPromoWrapper);
+      let stagingContainer;
+      try {
+        setConfig({ codeRoot: '/libs' });
+        window.fetch = async (url, options) => {
+          if (url.includes('invalid-staged-promo.plain.html')) {
+            stagingContainer = document.querySelector(`a[href="${promoPath}"]`).parentElement;
+            expect(stagingContainer.isConnected).to.be.true;
+            return new Response('<div><p>No promo aside</p></div>');
+          }
+          return fetchStub(url, options);
+        };
+
+        const aside = await decorateAside({ headerElem, fedsPromoWrapper, promoPath });
+
+        expect(aside).to.equal('');
+        expect(stagingContainer.isConnected).to.be.false;
+        expect(fedsPromoWrapper.isConnected).to.be.false;
+        expect(headerElem.classList.contains('has-promo')).to.be.false;
+      } finally {
+        window.fetch = fetchStub;
+        headerElem.remove();
+        fedsPromoWrapper.remove();
+        updateConfig(previousConfig);
+      }
     });
 
     it('creates mas-field with description field', async () => {
