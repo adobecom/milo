@@ -309,6 +309,17 @@ const validateProps = async (prodHost, publishingModal) => {
     showAlert(`<h3>All CaaS Properties</h3><pre id="json" style="white-space:pre-wrap;font-size:14px;">${mdStr}</pre>`);
   };
 
+  if (errors.length) {
+    publishingModal.close();
+    const msg = [
+      '<p>There were problems with the following:</p>',
+      errors.join('<br>'),
+      '<p>Publishing to CaaS aborted, please fix errors and try again.</p>',
+    ].join('');
+    showAlert(msg, { error: true, onClose: setPublishingFalse });
+    return false;
+  }
+
   const { draftOnly, caasEnv, okToContinue, useHtml } = await verifyInfoModal(
     tags,
     tagErrors,
@@ -318,17 +329,6 @@ const validateProps = async (prodHost, publishingModal) => {
   if (!okToContinue) {
     setPublishingFalse();
     publishingModal.close();
-    return false;
-  }
-
-  if (errors.length) {
-    publishingModal.close();
-    const msg = [
-      '<p>There were problems with the following:</p>',
-      errors.join('<br>'),
-      '<p>Publishing to CaaS aborted, please fix errors and try again.</p>',
-    ].join('');
-    showAlert(msg, { error: true, onClose: setPublishingFalse });
     return false;
   }
 

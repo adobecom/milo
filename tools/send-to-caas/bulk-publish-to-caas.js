@@ -16,6 +16,7 @@ import {
   postDataToCaaS,
   getConfig,
   setConfig,
+  validateCaasPayload,
 } from './send-utils.js';
 import { getGrayboxExperienceId } from '../../libs/blocks/caas/utils.js';
 import {
@@ -203,7 +204,7 @@ const showErrorTable = (errorArr) => {
   /* eslint-enable no-plusplus */
 };
 
-const processData = async (data, accessToken) => {
+export const processData = async (data, accessToken) => {
   const errorArr = [];
   const successArr = [];
   let index = 0;
@@ -212,6 +213,13 @@ const processData = async (data, accessToken) => {
   dryRunPayloads.clear();
 
   const statusModal = showAlert('', { btnText: 'Cancel', onClose: () => { keepGoing = false; } });
+  try {
+    await loadCaasTags();
+  } catch (e) {
+    statusModal.close();
+    showAlert(e.message, { error: true });
+    return;
+  }
   const {
     caasEnv,
     draftOnly,
@@ -302,6 +310,7 @@ const processData = async (data, accessToken) => {
       const grayboxExperienceId = getGrayboxExperienceId(host, '');
 
       const caasProps = getCaasProps(caasMetadata, pageUrl);
+      validateCaasPayload(caasProps);
 
       // Add graybox experience ID to caasProps if found
       if (grayboxExperienceId) {
@@ -972,7 +981,6 @@ const init = async () => {
   // inside the .catch, rejecting init() and leaving the whole page unwired.
   await loadTingleModalFiles(loadScript, loadStyle);
   const presets = await getPresetsData();
-  await loadCaasTags();
   loadFromLS();
   // After loadFromLS, so the stored htmlIdentity exists to be reconciled.
   reconcileHtmlIdentity(presets);

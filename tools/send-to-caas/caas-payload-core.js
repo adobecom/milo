@@ -25,14 +25,9 @@ import {
   isHtmlIdentityEnabled,
   isLegacyHtmlExtEnabled,
 } from '../../libs/utils/caasIdentity.js';
-// The 706KB caas-tags.js taxonomy is NOT imported here. It is only needed as a
-// fallback when the network tag fetch fails, so the host injects it lazily via
-// setConfig({ getCaasTagsFallback }). Keeping it out of the leaf means: (a) the
-// browser never eagerly downloads 706KB when the network fetch succeeds, and
-// (b) the standalone UMD bundle stays small and single-file (a static import
-// would bloat it; a dynamic import would force an unsupported code-split).
 
 const CAAS_TAG_URL = 'https://www.adobe.com/chimera-api/tags';
+const CAAS_TAG_TIMEOUT_MS = 15000;
 const VALID_URL_RE = /(http(s)?:\/\/.)?(www\.)?[-a-zA-Z0-9@:%._+~#=]{2,256}\.[a-z]{2,6}\b([-a-zA-Z0-9@:%_+.~#?&//=]*)/;
 const VALID_MODAL_RE = /fragments(.*)#[a-zA-Z0-9_-]+$/;
 
@@ -719,30 +714,59 @@ const findTag = (tags, searchStr, ignore = []) => {
   return matchingTag;
 };
 
-// Memoized like fetchLingoSiteMapping above; keeps last-good tags on a failed re-fetch.
+const isTagTree = (tree) => tree !== null && typeof tree === 'object'
+  && !Array.isArray(tree) && Object.values(tree).every((tag) => (
+  tag !== null && typeof tag === 'object'
+    && ['title', 'name', 'path', 'tagID'].every((key) => typeof tag[key] === 'string')
+    && (tag.tags === undefined || isTagTree(tag.tags))
+));
+
 const [getCaasTags, loadCaasTags] = (() => {
   let tags;
+  const loads = new Map();
   return [
     () => tags,
     async () => {
-      if (tags) return;
-      try {
-        const resp = await fetch(CAAS_TAG_URL);
-        if (resp.ok) {
-          const json = await resp.json();
-          tags = json.namespaces.caas.tags;
-          return;
-        }
-      } catch (e) {
-        // ignore
+      const { taxonomyRequestOrigin = typeof window !== 'undefined' ? window.location?.origin : null } = getConfig();
+      const url = new URL(CAAS_TAG_URL);
+      if (taxonomyRequestOrigin && taxonomyRequestOrigin !== url.origin) {
+        url.searchParams.set('s', new URL(taxonomyRequestOrigin).host);
       }
-      // Network fetch failed — use the host-injected fallback taxonomy if present.
-      // The browser injects a lazy loader (see send-utils.js); the milo-caas
-      // server path has network access so it normally never reaches here.
-      const { getCaasTagsFallback } = getConfig();
-      if (getCaasTagsFallback) {
-        const fallback = await getCaasTagsFallback();
-        tags = fallback?.namespaces?.caas?.tags;
+      const requestUrl = url.href;
+      if (!loads.has(requestUrl)) {
+        const load = (async () => {
+          const controller = new globalThis.AbortController();
+          let timeout;
+          const deadline = new Promise((resolve, reject) => {
+            timeout = globalThis.setTimeout(() => {
+              reject(new Error('Taxonomy request timed out after 15 seconds'));
+              controller.abort();
+            }, CAAS_TAG_TIMEOUT_MS);
+          });
+          try {
+            const fetchTags = async () => {
+              const resp = await fetch(requestUrl, { signal: controller.signal });
+              if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText || ''}`.trim());
+              const json = await resp.json();
+              const liveTags = json?.namespaces?.caas?.tags;
+              if (!isTagTree(liveTags) || !Object.keys(liveTags).length) {
+                throw new Error('Invalid taxonomy: expected a non-empty namespaces.caas.tags tree');
+              }
+              return liveTags;
+            };
+            return await Promise.race([fetchTags(), deadline]);
+          } finally {
+            globalThis.clearTimeout(timeout);
+          }
+        })();
+        loads.set(requestUrl, load);
+      }
+      const load = loads.get(requestUrl);
+      try {
+        tags = await load;
+      } catch (e) {
+        if (loads.get(requestUrl) === load) loads.delete(requestUrl);
+        throw new Error(`Unable to load CaaS taxonomy from ${requestUrl}: ${e.message}. Check network access and retry publishing.`);
       }
     }];
 })();
@@ -1279,6 +1303,17 @@ const getCaasProps = (p, pageUrl = null) => {
   return caasProps;
 };
 
+const getContentTypeError = (contentType) => (
+  typeof contentType === 'string' && contentType.trim()
+    ? undefined
+    : 'Missing required contentType. Add a valid caas:content-type tag or ContentType to Card Metadata.'
+);
+
+const validateCaasPayload = (caasProps) => {
+  const error = getContentTypeError(caasProps?.contentType);
+  if (error) throw new Error(error);
+};
+
 const getCaaSMetadata = async (pageMd, options) => {
   const md = {};
   const errors = [];
@@ -1300,6 +1335,8 @@ const getCaaSMetadata = async (pageMd, options) => {
   if (!md.contenttype && tags.length) {
     md.contenttype = tags.find((tag) => tag.startsWith('caas:content-type'));
   }
+  const contentTypeError = getContentTypeError(md.contenttype);
+  if (contentTypeError) errors.push(contentTypeError);
 
   return { caasMetadata: md, errors, tags, tagErrors };
 };
@@ -1578,4 +1615,5 @@ export {
   isDisabledOnPage,
   loadCaasTags,
   setConfig,
+  validateCaasPayload,
 };
