@@ -3453,7 +3453,31 @@ export async function loadArea(area = document) {
   }
 
   const htmlSections = [...area.querySelectorAll(isDoc ? 'body > main > div' : ':scope > div')];
-  htmlSections.forEach((section) => { section.className = 'section'; section.dataset.status = 'pending'; });
+  htmlSections.forEach((section) => {
+    const { masonry, masonryTablet, masonryDesktop } = section.dataset;
+    if (masonry !== undefined && getMetadata('foundation') === 'c2'
+      && !section.querySelector(':scope > .section-metadata')) {
+      // DA emits section metadata as attributes rather than a block.
+      const metadata = createTag('div', { class: 'section-metadata' });
+      const spans = [masonry];
+      if (masonryTablet !== undefined || masonryDesktop !== undefined) {
+        spans.push(masonryTablet || masonry, masonryDesktop || masonryTablet || masonry);
+      }
+      const styles = [...section.classList].filter((name) => name !== 'section').join(', ');
+      [['style', styles], ['masonry', ...spans]].forEach((values) => {
+        const row = createTag('div');
+        values.forEach((value) => {
+          const cell = createTag('div');
+          cell.textContent = value;
+          row.append(cell);
+        });
+        metadata.append(row);
+      });
+      section.append(metadata);
+    }
+    section.className = 'section';
+    section.dataset.status = 'pending';
+  });
 
   if (area.querySelector('a[href*="/fragments/"], a[data-mep-lingo-section-swap], a[data-mep-lingo-block-swap], a[href*="#_inline"]')) {
     loadLink(`${config.base}/blocks/fragment/fragment.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });

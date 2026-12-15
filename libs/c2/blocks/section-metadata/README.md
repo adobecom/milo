@@ -32,6 +32,21 @@ mobile, tablet, desktop. Include one span entry per content item.
 | style | container, bento, product-bento | | |
 | masonry | full-width, full-width, full-width, full-width | full-width, full-width, full-width, full-width | full-width, span 8, span 4, full-width |
 
+For DA pages, use one value cell per row instead. DA's preview conversion retains
+only the first value cell of section metadata. Separate viewport keys preserve
+all three settings:
+
+| Key | Value |
+| --- | --- |
+| style | container, bento, product-bento |
+| masonry | full-width, full-width, full-width, full-width |
+| masonry-tablet | full-width, full-width, full-width, full-width |
+| masonry-desktop | full-width, span 8, span 4, full-width |
+
+Milo restores these DA section attributes into the existing C2 metadata block
+before loading the section. A native metadata block takes precedence when present.
+Omitted tablet values inherit mobile; omitted desktop values inherit tablet.
+
 Omit the final span from each masonry value if there is no plan-links paragraph.
 Do not add `stack-mobile`; that animation targets explore-card, not these cards.
 Use normal authored strong/emphasis CTA formatting. The dark card's primary CTA
