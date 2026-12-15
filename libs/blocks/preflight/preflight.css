@@ -517,7 +517,7 @@ span.preflight-time {
 .preflight-structure-columns {
   margin: 0 var(--s2a-spacing-16) var(--s2a-spacing-24);
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s2a-spacing-16);
 }
 
@@ -525,14 +525,14 @@ span.preflight-time {
 .preflight-columns {
   margin: var(--s2a-spacing-24) var(--s2a-spacing-16) 0;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s2a-spacing-16);
 }
 
 .preflight-item {
   margin-bottom: var(--s2a-spacing-16);
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--s2a-spacing-16);
   align-items: center;
   padding: var(--s2a-spacing-16);
@@ -613,6 +613,7 @@ span.preflight-time {
 .preflight-item-description {
   margin: 0;
   color: var(--preflight-fg-subtle);
+  overflow-wrap: anywhere;
 }
 
 .problem-links {
@@ -1914,6 +1915,6 @@ img:hover ~ .asset-meta,
   .preflight-structure-columns,
   .preflight-columns,
   .accessibility-columns {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
