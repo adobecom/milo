@@ -410,6 +410,17 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   gap: var(--grid-gutter);
 }
 
+/* nav-offset: the first section starts below the overlay global navigation. C2 pulls main up
+   under the nav (styles.css) and its hero blocks add the nav height themselves; a section of
+   default content or rich-content doesn't, so its text sat under the nav. The section background
+   still runs under the nav; the section's own top spacing is kept and starts below the nav. */
+.section.nav-offset::before {
+  content: '';
+  display: block;
+  grid-column: 1 / -1;
+  height: var(--global-height-nav, 80px);
+}
+
 .section-background {
   z-index: 0;
 
@@ -610,6 +621,12 @@ body:has(header.local-nav) .section.bento.stack-mobile {
 
   .section[class*='grid-width-'] {
     display: block;
+  }
+
+  /* Card grids keep their grid when stacked, so the cards keep their gap (as block, a
+     two-up, grid-width-6 section stacked base cards with no space between them) */
+  .section[class*='grid-width-']:is(.two-up, .three-up, .four-up, .five-up, .six-up, .base-card-section) {
+    display: grid;
   }
 }
 

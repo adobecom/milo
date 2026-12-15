@@ -525,3 +525,41 @@
     width: auto;
   }
 }
+
+/* fit: below 768px the tabs share the column width and long labels wrap, instead of a row that
+   runs past the column edge (the block clips its full-bleed scrolling row, so the last pill was
+   cut off). Opt-in: `Tabs (center, pill, fit)`. */
+@media (width < 768px) {
+  .tabs.fit {
+    > .tabs-wrapper {
+      width: 100%;
+      left: auto;
+      transform: none;
+      overflow-x: visible;
+    }
+
+    [role='tablist'] {
+      width: 100%;
+      margin: 0;
+    }
+
+    [role='tablist'] .tab-list-container {
+      width: 100%;
+      min-width: 0;
+    }
+
+    [role='tablist'] .btn-wrapper {
+      flex: 1 1 0;
+      min-width: 0;
+      align-items: stretch;
+    }
+
+    [role='tablist'] button.tab-button {
+      width: 100%;
+      height: auto;
+      min-height: 40px;
+      padding: var(--s2a-spacing-2xs) var(--s2a-spacing-sm);
+      white-space: normal;
+    }
+  }
+}

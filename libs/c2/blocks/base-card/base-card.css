@@ -115,7 +115,9 @@
   }
 }
 
-@media (768px <= width < 1280px) {
+/* wrapped rows keep 40px between them at every width (the 8px grid gutter left a card's text
+   almost touching the next row's image from 1280px) */
+@media (width >= 768px) {
   div.section.base-card-section {
     row-gap: var(--s2a-spacing-2xl);
   }
