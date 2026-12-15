@@ -172,7 +172,8 @@ video {
 }
 :root:has(meta[name="foundation"][content="c2"]) {
   .video-button {
-    --play-pause-button-size: 32px;
+    --play-pause-button-size: 24px;
+    --play-pause-button-hit-area: 48px;
   }
 
   button.play-pause-button {
@@ -188,8 +189,8 @@ video {
     justify-content: center;
     position: absolute;
     z-index: 1;
-    inset-inline-end: var(--s2a-spacing-md);
-    inset-block-end: var(--s2a-spacing-md);
+    inset-inline-end: var(--play-pause-button-inset, var(--s2a-spacing-md));
+    inset-block-end: var(--play-pause-button-inset, var(--s2a-spacing-md));
 
     svg path {
       fill: var(--s2a-color-gray-25);
@@ -226,23 +227,29 @@ video {
     }
   }
 
+  @media (width < 1280px) {
+    button.play-pause-button::before {
+      content: '';
+      position: absolute;
+      inset: calc(50% - var(--play-pause-button-hit-area) / 2);
+    }
+  }
+
   @media (width >= 768px) {
     button.play-pause-button {
-      inset-inline-end: var(--s2a-spacing-lg);
-      inset-block-end: var(--s2a-spacing-lg);
+      inset-inline-end: var(--play-pause-button-inset, var(--s2a-spacing-lg));
+      inset-block-end: var(--play-pause-button-inset, var(--s2a-spacing-lg));
     }
   }
 
   @media (width >= 1280px) {
-    button.play-pause-button {
-      inset-inline-end: var(--s2a-spacing-xl);
-      inset-block-end: var(--s2a-spacing-xl);
-    }
-  }
-
-  @media (width >= 1440px) {
     .video-button {
-      --play-pause-button-size: 48px;
+      --play-pause-button-size: 32px;
+    }
+
+    button.play-pause-button {
+      inset-inline-end: var(--play-pause-button-inset, var(--s2a-spacing-xl));
+      inset-block-end: var(--play-pause-button-inset, var(--s2a-spacing-xl));
     }
   }
 }

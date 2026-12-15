@@ -2,6 +2,7 @@ import { decorateBlockText, decorateViewportContent, syncPausePlayIcon, USER_PAU
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const DEFAULT_TEXT_CONFIG = { heading: '6', body: 'md' };
+const CONTENT_BELOW = 'content-below';
 let videoObserver = null;
 
 function isSvgUrl(url) { return /\.svg(\?.*)?$/i.test(url || ''); }
@@ -63,8 +64,8 @@ function replaceVideoIntersectionObserver(medias) {
 
 function getCardType(block) {
   const CARD_TYPE = ['card-overlay', 'card-stacked'];
-  if (block.classList.contains('reverse')) return CARD_TYPE.reverse();
   if (block.classList.contains('equal')) return [CARD_TYPE[1], CARD_TYPE[1]];
+  if (block.classList.contains('reverse')) return CARD_TYPE.reverse();
   if (block.classList.contains('featured')) return [CARD_TYPE[0]];
 
   return CARD_TYPE;
@@ -110,10 +111,24 @@ function decorate(block, el) {
 
   block.replaceChildren(...cards);
 
-  if (!block.classList.contains('dark')) {
+  if (!block.classList.contains('dark') && !block.classList.contains(CONTENT_BELOW)) {
     block.querySelector('.card-overlay')?.classList.add('dark');
   }
   replaceVideoIntersectionObserver(medias);
+}
+
+// Viewport containers are decorated before their variants are known, so undo the forced dark here.
+function decorateViewportContentBelow(el, viewports) {
+  if (!viewports?.hasViewportVariations) return;
+  const { content, allVariants } = viewports;
+  const isBlockContentBelow = el.classList.contains(CONTENT_BELOW)
+    && !allVariants.includes(CONTENT_BELOW);
+
+  Object.values(content).forEach(({ container, variants }) => {
+    if (!isBlockContentBelow && !variants.includes(CONTENT_BELOW)) return;
+    const containerEl = container.children.length ? container : el;
+    containerEl.querySelector('.card-overlay')?.classList.remove('dark');
+  });
 }
 
 const CARD_INDEX = { first: 0, second: 1 };
@@ -169,5 +184,6 @@ function decorateCardCustomization(el, viewports) {
 
 export default function init(el) {
   const viewports = decorateViewportContent(el, decorate);
+  decorateViewportContentBelow(el, viewports);
   decorateCardCustomization(el, viewports);
 }
