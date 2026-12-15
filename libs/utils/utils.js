@@ -152,6 +152,7 @@ const C2_BLOCKS = [
   'hub-hero',
   'iframe',
   'logo-ticker',
+  'marquee-dual-card',
   'martech-metadata',
   'modal-metadata',
   'modal',

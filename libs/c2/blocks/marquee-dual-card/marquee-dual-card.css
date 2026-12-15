@@ -1,0 +1,244 @@
+.marquee-dual-card {
+  /* The 1920px frame has 128px gutters; retain the shared container at other sizes. */
+  --grid-margin-width: clamp(var(--s2a-spacing-lg), 6.6667%, var(--s2a-layout-lg));
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-xl);
+  padding-block: var(--s2a-spacing-4xl);
+  color: var(--s2a-color-content-default);
+}
+
+.marquee-dual-card-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2a-spacing-xs);
+  text-align: center;
+
+  > .body-md:not(.action-area) {
+    /* Figma caps the offer copy at 680px. */
+    max-inline-size: 680px;
+    text-wrap: balance;
+  }
+
+  .action-area {
+    margin-block-start: var(--s2a-spacing-lg);
+  }
+}
+
+.marquee-dual-card .action-area {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2a-spacing-xs);
+}
+
+.marquee-dual-card-footer {
+  text-align: center;
+
+  a {
+    color: inherit;
+    text-underline-offset: var(--s2a-border-width-md);
+  }
+}
+
+.marquee-dual-card a:focus-visible {
+  outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+  outline-offset: var(--s2a-spacing-2xs);
+}
+
+.marquee-dual-card-lockup {
+  display: flex;
+  align-items: center;
+  gap: var(--s2a-spacing-2xs);
+  margin-block-end: var(--s2a-spacing-md);
+
+  p {
+    font-size: var(--s2a-typography-font-size-eyebrow);
+    font-weight: var(--s2a-font-weight-eyebrow);
+    color: var(--s2a-color-content-default);
+  }
+
+  img {
+    display: block;
+    inline-size: var(--s2a-spacing-xl);
+    block-size: var(--s2a-spacing-xl);
+  }
+}
+
+.marquee-dual-card-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2a-spacing-md);
+}
+
+.marquee-dual-card-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: clip;
+  border-radius: var(--s2a-border-radius-md);
+}
+
+.marquee-dual-card-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-2xs);
+  padding: var(--s2a-spacing-lg);
+  box-sizing: border-box;
+
+  > :is(.heading-6, .body-md, .action-area, ul, ol) {
+    /* Figma limits card copy to 500px. */
+    max-inline-size: 500px;
+  }
+
+  > .body-md:not(.action-area):not(:has(> a)) {
+    color: var(--s2a-color-content-subtle);
+  }
+
+  > .action-area {
+    margin-block-start: var(--s2a-spacing-20);
+  }
+
+  > p:has(> a:not(.con-button)) {
+    margin-block-start: var(--s2a-spacing-20);
+    font-weight: var(--s2a-font-weight-label);
+    font-size: var(--s2a-typography-font-size-label);
+  }
+
+  > p > a:not(.con-button) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--s2a-spacing-lg);
+    gap: var(--s2a-spacing-xs);
+    color: inherit;
+    text-decoration: none;
+
+    &::after {
+      content: '';
+      inline-size: var(--s2a-spacing-2xs);
+      block-size: var(--s2a-spacing-2xs);
+      border-block-start: var(--s2a-border-width-sm) solid;
+      border-inline-end: var(--s2a-border-width-sm) solid;
+      transform: rotate(45deg);
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.marquee-dual-card-feature-label {
+  border-block-start: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-16);
+  padding-block-start: var(--s2a-spacing-lg);
+  margin-block-start: var(--s2a-spacing-20);
+  margin-block-end: var(--s2a-spacing-xs);
+  font-size: var(--s2a-typography-font-size-body-sm);
+  line-height: var(--s2a-typography-line-height-body-sm);
+  color: var(--s2a-color-content-subtle);
+}
+
+.marquee-dual-card-features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-xs);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: start;
+    gap: var(--s2a-spacing-2xs);
+  }
+
+  img {
+    display: block;
+    inline-size: var(--s2a-spacing-20);
+    block-size: var(--s2a-spacing-20);
+  }
+
+  picture {
+    flex-shrink: 0;
+  }
+}
+
+.marquee-dual-card-artwork {
+  position: relative;
+  order: 1;
+  block-size: calc(var(--s2a-layout-xl) * 2);
+  pointer-events: none;
+  overflow: clip;
+
+  img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    object-fit: cover;
+    object-position: center top;
+  }
+}
+
+.marquee-dual-card-secondary .marquee-dual-card-artwork img {
+  object-fit: contain;
+}
+
+/* The only supplied frame is 1920px. Smaller widths retain a stacked layout. */
+@media (width >= 1280px) {
+  .marquee-dual-card-cards {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .marquee-dual-card-copy {
+    /* Figma's 600px card height is a minimum so translated copy can grow. */
+    min-block-size: 600px;
+  }
+
+  .marquee-dual-card-card:not(.marquee-dual-card-secondary) .marquee-dual-card-copy {
+    padding-inline-end: 50%;
+  }
+
+  .marquee-dual-card-artwork {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    block-size: auto;
+
+    img {
+      /* Preserve Figma's artwork crop relative to its 1100 x 600 card. */
+      inset-block-start: 3.36%;
+      inset-inline-start: 45.26%;
+      inline-size: 59.18%;
+      block-size: auto;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+
+      /* These artwork-matched scrims have no design-system color tokens. */
+      background:
+        linear-gradient(-5.78deg, rgb(228 212 201 / 0%) 79.506%, #e4d4c9 86.725%),
+        linear-gradient(267.65deg, rgb(228 212 201 / 0%) 47.332%, #e4d4c9 52.845%);
+    }
+  }
+
+  .marquee-dual-card-secondary {
+    .marquee-dual-card-artwork img {
+      /* Preserve the crop of the 548 x 600 Creative Cloud card. */
+      inset-block-start: 35.85%;
+      inset-inline-start: 8.03%;
+      inline-size: 92%;
+    }
+
+    .marquee-dual-card-artwork::after {
+      background: linear-gradient(-73.49deg, rgb(19 19 19 / 0%) 64.043%, var(--s2a-color-gray-900) 78.955%);
+    }
+  }
+}
