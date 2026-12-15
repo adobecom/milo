@@ -15,9 +15,12 @@
 }
 
 .dialog-modal {
+  --dialog-modal-padding: var(--s2a-spacing-md);
+
   background: #fff;
   border-radius: 6px;
   margin: auto;
+  padding: var(--dialog-modal-padding);
   position: fixed;
   top: 0;
   left: 0;
@@ -31,17 +34,22 @@
   visibility: visible;
   overflow: hidden;
   z-index: var(--modal-z-index);
+
+  :is(video, img, .milo-video iframe) {
+    border-radius: var(--s2a-spacing-xs);
+  }
 }
 
 .dialog-modal > .fragment {
   isolation: isolate;
   overflow-y: auto;
-  max-height: var(--modal-max-height);
+  max-height: calc(var(--modal-max-height) - 2 * var(--dialog-modal-padding));
 }
 
 .dialog-modal.upgrade-flow-modal,
 .dialog-modal.three-in-one,
 .dialog-modal.aup-modal {
+  box-sizing: border-box;
   height: 100%;
   width: 100%;
   max-height: 100%;
@@ -251,6 +259,10 @@
   margin: 0 0 4px;
 }
 
+.dialog-modal p:has(video) {
+  line-height: 0;
+}
+
 .region-selector-text > div > p:first-of-type {
   font-size: 24px;
 }
@@ -298,24 +310,38 @@
 }
 
 .dialog-modal {
-  --dialog-modal-close-size: 12px;
-  --dialog-modal-close-line-width: calc(var(--dialog-modal-close-size) * 1.33);
-  --dialog-modal-close-line-thickness: 2px;
-  --dialog-modal-close-bg: transparent;
+  --dialog-modal-close-size: 32px;
+  --dialog-modal-close-line-width: calc(var(--dialog-modal-close-size) * 0.285);
+  --dialog-modal-close-line-thickness: 1px;
+  --dialog-modal-close-line-color: var(--s2a-color-gray-25);
+  --dialog-modal-close-radius: var(--s2a-border-radius-6);
+  --dialog-modal-close-border: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-white-24);
+  --dialog-modal-close-bg: var(--s2a-color-transparent-black-64);
+  --dialog-modal-close-bg-hover: var(--s2a-color-transparent-black-80);
   --dialog-modal-close-outline-color: var(--modal-focus-color);
   --close-button-circle-size: 40px;
   --close-button-circle-line-width: calc(var(--close-button-circle-size) * 0.375);
   --close-button-circle-bg: var(--s2a-color-gray-200);
   --close-button-circle-outline-color: var(--s2a-color-blue-1000);
+  --close-button-circle-line-color: var(--s2a-color-gray-1000);
+  --close-button-circle-line-thickness: 2px;
   border-radius: var(--s2a-spacing-md);
 
   button.dialog-close {
     width: var(--dialog-modal-close-size);
     height: var(--dialog-modal-close-size);
+    border-radius: var(--dialog-modal-close-radius);
+    border: var(--dialog-modal-close-border);
     background: var(--dialog-modal-close-bg);
-    border: none;
+    backdrop-filter: blur(4px);
     right: var(--s2a-spacing-lg);
     top: var(--s2a-spacing-lg);
+    transition: background 0.25s ease;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--dialog-modal-close-bg-hover);
+    }
 
     svg {
       display: none;
@@ -329,7 +355,7 @@
       top: 50%;
       width: var(--dialog-modal-close-line-width);
       height: var(--dialog-modal-close-line-thickness);
-      background: var(--s2a-color-gray-1000);
+      background: var(--dialog-modal-close-line-color);
       border-radius: var(--dialog-modal-close-line-thickness);
       transform-origin: center;
     }
@@ -354,6 +380,11 @@
   --dialog-modal-close-line-width: var(--close-button-circle-line-width);
   --dialog-modal-close-bg: var(--close-button-circle-bg);
   --dialog-modal-close-outline-color: var(--close-button-circle-outline-color);
+  --dialog-modal-close-bg-hover: var(--close-button-circle-bg);
+  --dialog-modal-close-radius: 50%;
+  --dialog-modal-close-border: none;
+  --dialog-modal-close-line-color: var(--close-button-circle-line-color);
+  --dialog-modal-close-line-thickness: var(--close-button-circle-line-thickness);
 }
 
 @media (width < 768px) {
@@ -362,6 +393,11 @@
     --dialog-modal-close-line-width: var(--close-button-circle-line-width);
     --dialog-modal-close-bg: var(--close-button-circle-bg);
     --dialog-modal-close-outline-color: var(--close-button-circle-outline-color);
+    --dialog-modal-close-bg-hover: var(--close-button-circle-bg);
+    --dialog-modal-close-radius: 50%;
+    --dialog-modal-close-border: none;
+    --dialog-modal-close-line-color: var(--close-button-circle-line-color);
+    --dialog-modal-close-line-thickness: var(--close-button-circle-line-thickness);
   }
 }
 
@@ -371,6 +407,11 @@
     --dialog-modal-close-line-width: var(--close-button-circle-line-width);
     --dialog-modal-close-bg: var(--close-button-circle-bg);
     --dialog-modal-close-outline-color: var(--close-button-circle-outline-color);
+    --dialog-modal-close-bg-hover: var(--close-button-circle-bg);
+    --dialog-modal-close-radius: 50%;
+    --dialog-modal-close-border: none;
+    --dialog-modal-close-line-color: var(--close-button-circle-line-color);
+    --dialog-modal-close-line-thickness: var(--close-button-circle-line-thickness);
   }
 }
 
@@ -380,6 +421,11 @@
     --dialog-modal-close-line-width: var(--close-button-circle-line-width);
     --dialog-modal-close-bg: var(--close-button-circle-bg);
     --dialog-modal-close-outline-color: var(--close-button-circle-outline-color);
+    --dialog-modal-close-bg-hover: var(--close-button-circle-bg);
+    --dialog-modal-close-radius: 50%;
+    --dialog-modal-close-border: none;
+    --dialog-modal-close-line-color: var(--close-button-circle-line-color);
+    --dialog-modal-close-line-thickness: var(--close-button-circle-line-thickness);
   }
 }
 
@@ -394,6 +440,8 @@
 
 @media (min-width: 600px) {
   .dialog-modal {
+    --modal-video-max-width: 1920px;
+
     max-width: 80vw;
     width: fit-content;
   }
@@ -409,19 +457,32 @@
   .dialog-modal .milo-video {
     padding-bottom: 0;
     height: auto;
-    aspect-ratio: var(--aspect-ratio-wide);
+    aspect-ratio: var(--aspect-ratio-wide, 16 / 9);
     max-height: var(--modal-max-height);
   }
 
   .dialog-modal.tall-video {
     --modal-width-var: 50vw;
+    --dialog-modal-padding: var(--tall-video-padding);
 
     max-width: var(--modal-width-var);
-    padding: var(--tall-video-padding);
+    padding: var(--dialog-modal-padding);
   }
 
   .dialog-modal.tall-video .milo-video {
     min-width: var(--modal-width-var);
+  }
+
+  .dialog-modal:not(.tall-video) > .fragment video {
+    max-width: min(100%, var(--modal-video-max-width));
+  }
+
+  /* Let the fragment scroll rather than shrinking the AdobeTV player. */
+  .dialog-modal:not(.tall-video) > .fragment .milo-video:has(> iframe.adobetv) {
+    width: min(80vw, var(--modal-video-max-width));
+    min-width: 0;
+    max-width: 100%;
+    max-height: none;
   }
 
   .region-selector .content {
@@ -556,15 +617,15 @@
 
   .dialog-modal {
     button.dialog-close {
-      right: calc(2 * var(--s2a-spacing-lg));
-      top: calc(2 * var(--s2a-spacing-lg));
+      right: calc(2 * var(--s2a-spacing-md));
+      top: calc(2 * var(--s2a-spacing-md));
     }
   }
 
   [dir="rtl"] {
     .dialog-modal {
       button.dialog-close {
-        left: calc(2 * var(--s2a-spacing-lg));
+        left: calc(2 * var(--s2a-spacing-md));
       }
     }
   }
