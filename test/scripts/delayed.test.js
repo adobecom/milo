@@ -6,9 +6,12 @@ import loadDelayed, {
   loadGoogleLogin,
   addRUMCampaignTrackingParameters,
   loadPreflightResults,
+  isDaPreview,
+  isPreflightAutoDisabled,
   shouldAutoHighlight,
 } from '../../libs/scripts/delayed.js';
 import { getMetadata, getConfig, setConfig, loadIms } from '../../libs/utils/utils.js';
+import { waitFor } from '../helpers/waitfor.js';
 
 describe('Delayed', () => {
   const loadScript = sinon.stub().returns(() => new Promise((resolve) => { resolve(); }));
@@ -136,21 +139,20 @@ describe('loadPreflightResults', () => {
     window.history.replaceState(null, '', originalUrl);
     document.querySelector('main')?.remove();
     document.querySelector('.milo-preflight-overlay')?.remove();
-    document.querySelector('.preflight-diff-highlight-control')?.remove();
   });
 
   it('does not fetch content or render highlights on localhost by default', async () => {
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
-    await loadPreflightResults();
+    await loadPreflightResults(getConfig, getMetadata);
     expect(fetchStub.called).to.equal(false);
-    expect(document.querySelector('.preflight-diff-highlight-control')).to.be.null;
+    expect(document.querySelector('.milo-preflight-overlay')).to.be.null;
   });
 
   it('does not render the publish notification on local hosts', async () => {
     // web-test-runner serves on localhost, so the isLocal branch is exercised
     // and the sidekick quality-check notification must be skipped.
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
-    await loadPreflightResults();
+    await loadPreflightResults(getConfig, getMetadata);
     expect(document.querySelector('.milo-preflight-overlay')).to.be.null;
   });
 
@@ -165,7 +167,7 @@ describe('loadPreflightResults', () => {
     document.body.insertAdjacentHTML('beforeend', '<main></main>');
 
     let settled = false;
-    const loading = loadPreflightResults().then(() => { settled = true; });
+    const loading = loadPreflightResults(getConfig, getMetadata).then(() => { settled = true; });
     await started;
     await Promise.resolve();
     const settledBeforeFetch = settled;
@@ -174,6 +176,58 @@ describe('loadPreflightResults', () => {
     expect(settledBeforeFetch).to.equal(false);
     expect(settled).to.equal(true);
     expect(fetchStub.calledWithMatch('.plain.html')).to.equal(true);
+  });
+
+  it('skips auto-preflight when metadata or config sets preflight to off', async () => {
+    setParam('autoHighlight', 'on');
+    document.body.innerHTML = '<main></main>';
+    await loadPreflightResults(() => ({ preflight: 'off' }), () => '');
+    expect(fetchStub.called).to.equal(false);
+    await loadPreflightResults(() => ({}), (name) => (name === 'preflight' ? 'OFF' : ''));
+    expect(fetchStub.called).to.equal(false);
+  });
+
+  it('shows only the draft status bar in DA Live Preview, even when preflight is off', async function test() {
+    this.timeout(10000);
+    const url = window.location.href;
+    document.body.innerHTML = '<main></main>';
+    window.history.replaceState(null, '', '?dapreview=local');
+    await loadPreflightResults(() => ({ preflight: 'off' }), (name) => (name === 'preflight' ? 'off' : ''));
+    window.history.replaceState(null, '', url);
+    const bar = document.documentElement.querySelector(':scope > .draft-status');
+    const diffFetched = fetchStub.getCalls().some(({ args }) => String(args[0]).includes('.plain.html'));
+    expect(bar).to.exist;
+    expect(diffFetched).to.equal(false);
+    await waitFor(() => bar.dataset.status !== 'checking', 5000, 50);
+    bar.querySelector('.notification-close').click();
+  });
+
+  it('skips auto-preflight when metadata or config sets preflight to off', async () => {
+    document.body.innerHTML = '<main></main>';
+    await loadPreflightResults(() => ({ preflight: 'off' }), () => '');
+    expect(fetchStub.called).to.equal(false);
+    await loadPreflightResults(() => ({}), (name) => (name === 'preflight' ? 'OFF' : ''));
+    expect(fetchStub.called).to.equal(false);
+  });
+});
+
+describe('isPreflightAutoDisabled', () => {
+  it('returns true when metadata or config disables preflight', () => {
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'Off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'off' }))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'on' }))).to.be.false;
+    expect(isPreflightAutoDisabled(() => '', () => ({}))).to.be.false;
+  });
+});
+
+describe('isPreflightAutoDisabled', () => {
+  it('returns true when metadata or config disables preflight', () => {
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled((n) => (n === 'preflight' ? 'Off' : ''), () => ({}))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'off' }))).to.be.true;
+    expect(isPreflightAutoDisabled(() => '', () => ({ preflight: 'on' }))).to.be.false;
+    expect(isPreflightAutoDisabled(() => '', () => ({}))).to.be.false;
   });
 });
 
@@ -196,10 +250,31 @@ describe('shouldAutoHighlight', () => {
     ['preview', 'dapreview=on', false],
     ['localhost', 'dapreview=local&autoHighlight=on', false],
     ['preview', 'quick-edit=on&autoHighlight=on', false],
+    ['preview', 'quick-edit=', true],
   ].forEach(([host, query, expected]) => {
     it(`${expected ? 'highlights' : 'skips'} ${host} ${query ? `with ${query}` : 'without parameters'}`, () => {
       const params = new URLSearchParams(query);
       expect(shouldAutoHighlight({ ...hosts[host], params })).to.equal(expected);
+    });
+  });
+});
+
+describe('isDaPreview', () => {
+  [
+    ['main--da-bacom--adobecom.preview.da.live', '?quick-edit=on&controller=parent', true],
+    ['main--cc--adobecom.stage-preview.da.live', '?dapreview=on', true],
+    ['main--milo--adobecom.aem.page', '?quick-edit=on', true],
+    ['localhost', '?dapreview=local', true],
+    ['127.0.0.1', '?quick-edit=on', true],
+    ['main--milo--adobecom.aem.page', '', false],
+    ['localhost', '?quick-edit=', false],
+    ['main--milo--adobecom.aem.live', '?quick-edit=on', false],
+    ['www.adobe.com', '?dapreview=on', false],
+    ['main--milo--adobecom.preview.da.live.evil.com', '?quick-edit=on', false],
+    ['evil-preview.da.live', '?quick-edit=on', false],
+  ].forEach(([hostname, search, expected]) => {
+    it(`${expected ? 'detects' : 'ignores'} ${hostname}${search}`, () => {
+      expect(isDaPreview({ hostname, search })).to.equal(expected);
     });
   });
 });

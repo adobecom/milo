@@ -1,7 +1,14 @@
 /* eslint-disable no-underscore-dangle */
-import { getCountry, setMarket, pageExist, getCookie, getMetadata } from '../../utils/utils.js';
+import {
+  getCountry,
+  setMarket,
+  pageExist,
+  getCookie,
+  getMetadata,
+  marketsLangForLocale,
+  norm,
+} from '../../utils/utils.js';
 import loadMarketsData, { appendCountryParam, getMarketLabel } from '../../utils/marketHelper.js';
-import { marketsLangForLocale, norm } from '../../utils/market.js';
 
 let config;
 let createTag;
@@ -450,7 +457,11 @@ function buildContent(
   }
 
   const currentEntry = getMarketsLangEntry();
-  const siteCountry = norm(currentPagePrefix) || 'us';
+  const prefixCode = norm(currentPagePrefix) || 'us';
+  // Language sites (e.g. ara, el) are not country codes; use the row's default market instead.
+  const ownRegions = currentEntry?.supportedRegions?.split(',').map((r) => r.trim().toLowerCase());
+  const prefixIsMarket = !ownRegions || ownRegions.includes(prefixCode);
+  const siteCountry = prefixIsMarket ? prefixCode : (currentEntry?.defaultMarket || prefixCode);
   const regionCode = useGeo ? siteCountry : '';
   const stayLangKey = getLangKeyForModalMarket(currentEntry || {});
   const stayLabel = useGeo && regionCode && markets?.length
@@ -458,7 +469,7 @@ function buildContent(
       markets,
       regionCode,
       stayLangKey,
-      siteCountry,
+      prefixIsMarket ? siteCountry : currentPagePrefix,
     )
     : getCurrentSiteLabel();
   const currentPageUrl = window.location.hash ? document.location.href : '#';

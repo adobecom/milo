@@ -4,7 +4,6 @@ import {
   getConfig,
   getMetadata,
   isAupEnabled,
-  isAupSelectOn,
   loadIms,
   loadStyle,
   loadLana,
@@ -18,6 +17,7 @@ import {
   getLingoRegion,
   lingoActive,
   isAcomAssistantEnabled,
+  getValidatedMarket,
 } from '../../utils/utils.js';
 
 const cssPromise = (async () => {
@@ -69,13 +69,7 @@ const [utilities, placeholders, merch, { processTrackingLabels }] = await Promis
 ]);
 
 const { replaceKey, replaceKeyArray } = placeholders;
-const {
-  AUP_SDK_READY_EVENT,
-  getAupModalHashCleanup,
-  getAupModalTitle,
-  getMiloLocaleSettings,
-  isMasGeoDetectionEnabled,
-} = merch;
+const { getMiloLocaleSettings, isMasGeoDetectionEnabled } = merch;
 
 const {
   clearSignOutCookies,
@@ -127,12 +121,6 @@ const {
 export { updateGnavActiveLink };
 
 const SIGNIN_CONTEXT = getConfig()?.signInContext;
-
-// Mirrors Milo modal close tracking (`${hash}:modalClose:${source}` daa-ll in modal.js).
-export async function sendAupDialogCloseAnalytics(modalHash, source) {
-  const { sendAnalytics } = await import('../../martech/helpers.js');
-  sendAnalytics(`${modalHash?.replace('#', '') || 'aup-workflow'}:modalClose:${source}`);
-}
 
 function getHelpChildren() {
   const { unav } = getConfig();
@@ -636,12 +624,10 @@ class Gnav {
       this.decorateMainNav,
       this.decorateTopNav,
       this.decorateTopnavWrapper,
+      this.addChangeEventListeners,
       this.revealGnav,
       this.decorateAcomAssistantGnav,
       this.ims,
-      this.addChangeEventListeners,
-      this.initCompactOverflow,
-      this.initToolbarCtaOverflow,
     ];
     const fetchKeyboardNav = () => {
       setupKeyboardNav(this.isLocalNav());
@@ -664,10 +650,49 @@ class Gnav {
 
   revealGnav = async () => {
     await cssPromise;
+    // Attach compact listeners and make the first measurement before revealing.
+    this.initCompactOverflow();
+    this.initToolbarCtaOverflow();
+    if (this.dynamicReflowEnabled && typeof this.measureCompact === 'function') {
+      const deadline = performance.now() + 1200;
+      // Reserve the self-hosted profile slot so it's measured before it loads.
+      this.reserveProfileWidth();
+      // Brand/logo images have no reserved box and load after render, so wait
+      // for them — otherwise the row is measured too narrow and snaps on load.
+      const imgs = [...(this.elements.topnav?.querySelectorAll('img') ?? [])]
+        .filter((img) => !img.complete);
+      if (imgs.length) {
+        const imgCap = Math.max(0, deadline - performance.now());
+        await Promise.race([
+          Promise.all(imgs.map((img) => img.decode().catch(() => {}))),
+          new Promise((resolve) => { setTimeout(resolve, imgCap); }),
+        ]);
+      }
+      // Webfonts apply in multiple passes, so one fonts.ready can leave the nav
+      // measured with a narrower fallback weight. Re-measure (header still hidden)
+      // until the width is stable, so the first painted frame is final.
+      let prev = this.measureCompact();
+      while (performance.now() < deadline) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => { requestAnimationFrame(resolve); });
+        const width = this.measureCompact();
+        if (width === prev) break;
+        prev = width;
+      }
+    }
     this.block.classList.remove('gnav-hide');
     this.block.classList.add('ready');
     performance.mark('Gnav-Visible');
     logPerformance('Gnav-Time-To-Visible', 'Gnav-Start', 'Gnav-Visible');
+  };
+
+  // Reserve the self-hosted profile slot width before it's decorated so the
+  // compact measurement counts it up front. No-op for UNAV pages.
+  reserveProfileWidth = () => {
+    const slot = this.blocks.profile?.decoratedElem;
+    if (!(slot instanceof HTMLElement)) return;
+    const signedIn = window.adobeIMS?.isSignedInUser?.() === true;
+    slot.style.minWidth = signedIn ? '44px' : '92px';
   };
 
   ims = async () => (window.adobeIMS?.initialized ? this.imsReady() : loadIms()
@@ -925,7 +950,7 @@ class Gnav {
       // firing feds:compactchange here would race it and blank the popup.
       if (!isDesktop.matches) {
         if (wasCompact) header.classList.remove('is-compact');
-        return;
+        return -1;
       }
       const { navWrapper } = this.elements;
       if (this.newMobileNav && navWrapper instanceof HTMLElement) navWrapper.style.transition = 'none';
@@ -966,6 +991,7 @@ class Gnav {
         requestAnimationFrame(() => navWrapper.style.removeProperty('transition'));
       }
       if (shouldCompact !== wasCompact) window.dispatchEvent(new CustomEvent('feds:compactchange'));
+      return contentWidth;
     };
 
     const schedule = () => { if (rafId === null) rafId = requestAnimationFrame(measure); };
@@ -976,7 +1002,9 @@ class Gnav {
     new MutationObserver(schedule).observe(topnav, { childList: true, subtree: true });
     isDesktop.addEventListener('change', schedule);
     document.fonts?.ready?.then(schedule);
-    schedule();
+    // Exposed so revealGnav can re-measure to a stable width before revealing.
+    this.measureCompact = measure;
+    measure();
   };
 
   // Hide the toolbar CTAs (pinned clone + product entry) if they'd collide with
@@ -1015,7 +1043,7 @@ class Gnav {
     isDesktop.addEventListener('change', schedule);
     if (this.dynamicReflowEnabled) window.addEventListener('feds:compactchange', schedule);
     document.fonts?.ready?.then(schedule);
-    schedule();
+    measure();
   };
 
   loadDelayed = async () => {
@@ -1054,7 +1082,8 @@ class Gnav {
   imsReady = async () => {
     if (!window.adobeIMS.isSignedInUser() || !this.useUniversalNav) setUserProfile({});
     if (isAupEnabled(this.useUniversalNav)) {
-      this.aupsdkInstancePromise = Gnav.preloadAupSdk();
+      this.aupsdkInstancePromise = import('./utilities/aup-sdk.js')
+        .then(({ preloadAupSdk }) => preloadAupSdk());
       this.aupsdkInstancePromise.catch((e) => {
         this.aupsdkInstancePromise = null;
         lanaLog({
@@ -1109,6 +1138,7 @@ class Gnav {
     // If user is not signed in, decorate the 'Sign In' element
     if (!isSignedInUser) {
       await decorateSignIn({ rawElem, decoratedElem });
+      decoratedElem.style.removeProperty('min-width');
       return;
     }
 
@@ -1159,6 +1189,7 @@ class Gnav {
 
     this.blocks.profile.buttonElem = await decorateProfileTrigger({ avatar });
     decoratedElem.append(this.blocks.profile.buttonElem);
+    decoratedElem.style.removeProperty('min-width');
 
     // Decorate the profile dropdown
     // after user interacts with button or after 3s have passed
@@ -1187,190 +1218,6 @@ class Gnav {
     delete this.blocks.profile.buttonElem;
     delete this.blocks.profile.dropdownInstance;
     await this.decorateProfile();
-  };
-
-  static preloadAupSdk = async () => {
-    const config = getConfig();
-    const { imsClientId } = config;
-    const cdnEnvironment = config.env.name === 'prod' ? 'prod' : 'stage';
-    const commerceEnvironment = new URLSearchParams(window.location.search).get('commerce.env');
-    const allowOverride = config.env.name !== 'prod';
-    let environment = cdnEnvironment;
-    if (allowOverride && commerceEnvironment?.toLowerCase() === 'prod') environment = 'prod';
-    const lingoRegion = lingoActive() ? await getLingoRegion() : null;
-    const locale = lingoRegion?.ietf || config.locale?.ietf || 'en-US';
-
-    await loadScript(
-      `https://shared-components.${cdnEnvironment === 'prod' ? '' : `${cdnEnvironment}.`}adobe.com/aup-sdk/stable/main.js`,
-      null,
-      { mode: 'async' },
-    );
-
-    let cancelActiveDialog;
-    let dialogRequest = 0;
-    const claimedAupModalHashes = new WeakSet();
-    window.aupsdk = window.aupsdk || await window.AUPSDK.preloadSDK('adobe-com-stable', {
-      appId: 'adobe_com',
-      apiKey: imsClientId,
-      getAccessToken: () => Promise.resolve(window.adobeIMS?.getAccessToken()?.token),
-      getProfile: async () => (
-        window.adobeIMS?.isSignedInUser() ? window.adobeIMS.getProfile() : undefined
-      ),
-      environment,
-      cdnEnvironment,
-      locale,
-      appName: 'adobecom',
-      appVersion: '1.0',
-      colorScheme: isDarkMode() ? 'dark' : 'light',
-      showDialog: async (element, options, closeCallback) => {
-        dialogRequest += 1;
-        const request = dialogRequest;
-        const availableAupCleanup = getAupModalHashCleanup();
-        const canClaimHash = availableAupCleanup && !claimedAupModalHashes.has(availableAupCleanup);
-        const cleanupAupModalHash = canClaimHash
-          ? availableAupCleanup : undefined;
-        if (cleanupAupModalHash) claimedAupModalHashes.add(cleanupAupModalHash);
-        const modalHash = cleanupAupModalHash && window.location.hash;
-        const modalTitle = cleanupAupModalHash && getAupModalTitle();
-        const isIframe = element.tagName === 'IFRAME';
-        const controller = new AbortController();
-        let dialog;
-        let closeMiloModal;
-        let finishLoading;
-        let onNavigation;
-        let onWorkflowClose;
-        let onWorkflowSuccess;
-        let requestClose;
-        let closing;
-        let settled = false;
-        let workflowClosed = false;
-        let workflowSucceeded = false;
-        const cleanup = () => {
-          controller.abort();
-          finishLoading?.();
-          element.removeEventListener('close', onWorkflowClose);
-          element.removeEventListener('success', onWorkflowSuccess);
-          window.removeEventListener('popstate', onNavigation);
-          window.removeEventListener('hashchange', onNavigation);
-          if (cancelActiveDialog === requestClose) cancelActiveDialog = undefined;
-          cleanupAupModalHash?.();
-        };
-        const finishWorkflow = () => {
-          if (settled) return;
-          settled = true;
-          if (!workflowClosed) {
-            element.dispatchEvent(new Event('cancel'));
-            if (!workflowClosed) element.dispatchEvent(new Event('close'));
-          }
-          cleanup();
-          closeCallback({ type: 'close' });
-        };
-        requestClose = () => {
-          if (closing) return closing;
-          if (settled) return undefined;
-          if (dialog) closing = closeMiloModal(dialog);
-          else finishWorkflow();
-          return closing;
-        };
-        onWorkflowSuccess = () => {
-          workflowSucceeded = true;
-        };
-        onWorkflowClose = () => {
-          // Closes started by the Milo modal (button, curtain, Escape) carry their own daa-ll
-          // and settle first; an unsettled close from the workflow is the user dismissing it.
-          if (dialog && !settled && !closing && !workflowSucceeded) {
-            sendAupDialogCloseAnalytics(modalHash, 'buttonClose');
-          }
-          workflowClosed = true;
-          requestClose();
-        };
-        onNavigation = () => {
-          if (modalHash && window.location.hash !== modalHash) requestClose();
-        };
-        element.addEventListener('close', onWorkflowClose);
-        element.addEventListener('success', onWorkflowSuccess);
-        try {
-          const isC2 = getMetadata('foundation')?.toLowerCase() === 'c2';
-          const [{ getModal, closeModal }] = await Promise.all([
-            import(isC2 ? '../../c2/blocks/modal/modal.js' : '../modal/modal.js'),
-            ...(isIframe ? [
-              import(`${config.base}/features/spectrum-web-components/dist/theme.js`),
-              import(`${config.base}/features/spectrum-web-components/dist/progress-circle.js`),
-            ] : []),
-          ]);
-          closeMiloModal = closeModal;
-          if (settled) return;
-          if (request !== dialogRequest || (modalHash && window.location.hash !== modalHash)) {
-            await requestClose();
-            return;
-          }
-          await cancelActiveDialog?.();
-          if (request !== dialogRequest || (modalHash && window.location.hash !== modalHash)) {
-            await requestClose();
-            return;
-          }
-          const content = document.createElement('div');
-          content.className = 'aup-workflow-content';
-          const title = options?.title || element.getAttribute('aria-label')
-            || modalTitle || element.getAttribute('title');
-          const labelledBy = element.getAttribute('aria-labelledby');
-          if (isIframe) {
-            const spinner = toFragment`
-              <sp-theme system="spectrum" color="light" scale="medium" class="aup-loading-indicator">
-                <sp-progress-circle label="Loading content" indeterminate size="l"></sp-progress-circle>
-              </sp-theme>`;
-            content.classList.add('loading');
-            content.appendChild(spinner);
-            finishLoading = () => {
-              element.removeEventListener('app_loaded', finishLoading);
-              content.classList.remove('loading');
-              dialog?.classList.add('hide-close-button');
-              spinner.remove();
-              finishLoading = undefined;
-            };
-            element.addEventListener('app_loaded', finishLoading, { once: true });
-          }
-          content.appendChild(element);
-          window.addEventListener('popstate', onNavigation);
-          window.addEventListener('hashchange', onNavigation);
-          dialog = await getModal(null, {
-            id: 'aup-workflow-dialog',
-            class: 'aup-modal',
-            content,
-            title,
-            hash: modalHash,
-            signal: controller.signal,
-            closeEvent: 'closeModal',
-            closeCallback: finishWorkflow,
-          });
-          if (settled) {
-            if (dialog?.isConnected) await closeMiloModal(dialog);
-            return;
-          }
-          if (request !== dialogRequest || (modalHash && window.location.hash !== modalHash)) {
-            await requestClose();
-            return;
-          }
-          if (!finishLoading) dialog.classList.add('hide-close-button');
-          if (labelledBy) {
-            dialog.setAttribute('aria-labelledby', labelledBy);
-            dialog.removeAttribute('aria-label');
-          } else if (title) {
-            dialog.setAttribute('aria-label', title);
-          }
-          cancelActiveDialog = requestClose;
-        } catch (e) {
-          cleanup();
-          throw e;
-        }
-      },
-    });
-
-    const features = ['useToasts'];
-    if (isAupSelectOn()) features.push('tmp_aupsdk_ucv3_in_iframe');
-    await window.aupsdk.updateConfig({ miniAppContext: { features } });
-    window.dispatchEvent(new CustomEvent(AUP_SDK_READY_EVENT));
-    return window.aupsdk;
   };
 
   decorateUniversalNav = async () => {
@@ -1425,8 +1272,6 @@ class Gnav {
 
     let countryCode = getMiloLocaleSettings(getConfig().locale)?.country || 'US';
     if (isMasGeoDetectionEnabled?.()) {
-      const base = getConfig().miloLibs || getConfig().codeRoot;
-      const { getValidatedMarket } = await import(`${base}/utils/market.js`);
       countryCode = (await getValidatedMarket() || countryCode).toUpperCase();
     }
 
@@ -1437,7 +1282,8 @@ class Gnav {
       return {
         fetchAUPSDKInstance: async () => {
           if (this.aupsdkInstancePromise) return this.aupsdkInstancePromise;
-          this.aupsdkInstancePromise = Gnav.preloadAupSdk();
+          this.aupsdkInstancePromise = import('./utilities/aup-sdk.js')
+            .then(({ preloadAupSdk }) => preloadAupSdk());
           return this.aupsdkInstancePromise;
         },
       };

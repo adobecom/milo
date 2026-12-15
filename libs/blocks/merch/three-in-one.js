@@ -7,6 +7,7 @@ import '../../features/spectrum-web-components/dist/progress-circle.js';
 import { sanitizeUrl, sanitizeTarget } from './sanitize.js';
 
 export const MSG_SUBTYPE = {
+  AppInitiated: 'AppInitiated',
   AppLoaded: 'AppLoaded',
   EXTERNAL: 'EXTERNAL',
   SWITCH: 'SWITCH',
@@ -50,7 +51,9 @@ export const reloadIframe = ({ iframe, theme, msgWrapper, handleTimeoutError }) 
   startLoadTimeout(iframe, handleTimeoutError);
 };
 
-export const showErrorMsg = async ({ iframe, miloIframe, showBtn, theme, handleTimeoutError }) => {
+export const showErrorMsg = async ({
+  iframe, miloIframe, showBtn, theme, handleTimeoutError, onRetry,
+}) => {
   theme.style.display = 'none';
   iframe.style.display = 'none';
   const [errorRefresh, errorTryLater, tryAgain] = await replaceKeyArray(['error-refresh', 'error-try-later', 'try-again'], getConfig());
@@ -75,7 +78,9 @@ export const showErrorMsg = async ({ iframe, miloIframe, showBtn, theme, handleT
 
   if (showBtn) {
     const btn = createTag('button', { class: 'try-again-btn' }, `${tryAgain}`, { parent: msgWrapper });
-    btn.addEventListener('click', () => reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError }));
+    btn.addEventListener('click', () => (onRetry
+      ? onRetry({ iframe, theme, msgWrapper })
+      : reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError })));
   }
 };
 
@@ -96,6 +101,7 @@ export const handle3in1IFrameEvents = ({ data: msgData, origin }) => {
   const relatedMerchCards = document.querySelectorAll(`a[data-modal-id="${threeInOne?.id}"]`);
   if (!threeInOne) return;
   switch (subType) {
+    case MSG_SUBTYPE.AppInitiated:
     case MSG_SUBTYPE.AppLoaded:
       iframe?.setAttribute('data-pageloaded', 'true');
       clearLoadTimeout(iframe);

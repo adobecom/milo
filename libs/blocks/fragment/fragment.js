@@ -1,6 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import {
   createTag, getConfig, loadArea, localizeLinkAsync, customFetch, getGeoLocalePrefix, isTrustedUrl,
+  inheritViewportContent,
 } from '../../utils/utils.js';
 
 const fragMap = {};
@@ -32,7 +33,7 @@ const updateFragMap = async (fragment, a, href) => {
   if (!fragLinksWithLocalizations.length) return;
 
   const parentHref = a.closest('[data-path]')?.getAttribute('data-path');
-  if (document.body.contains(a) && !a.parentElement?.closest('.fragment') && !parentHref) {
+  if (document.body.contains(a) && !a.closest('.dialog-modal') && !a.parentElement?.closest('.fragment') && !parentHref) {
     // eslint-disable-next-line no-use-before-define
     fragMap[href] = new Tree(href);
     fragLinksWithLocalizations.forEach((localizedHref) => {
@@ -56,6 +57,12 @@ const updateFragMap = async (fragment, a, href) => {
 
 const insertInlineFrag = async (sections, a, relHref) => {
   // Inline fragments only support one section, other sections are ignored
+  const contentCount = [...sections]
+    .filter((s) => [...s.children].some((child) => !child.matches('.metadata')))
+    .length;
+  if (contentCount > 1) {
+    window.lana?.log(`Inline fragment ${relHref} has ${contentCount} content sections; only the first is rendered`, { tags: 'fragment', severity: 'warning' });
+  }
   const rowOrCellInsertContainer = a.closest('[data-mep-replace-type]');
   const rowOrCellInsertValue = rowOrCellInsertContainer?.getAttribute('data-mep-replace-type');
   const section = sections[0];
@@ -69,6 +76,8 @@ const insertInlineFrag = async (sections, a, relHref) => {
   } else if (rowOrCellInsertValue === 'cell' && fragmentBlock) {
     fragChildren = fragmentBlock?.querySelector(':scope > div')?.querySelectorAll(':scope > div') || [];
   } else {
+    // Inherit while still raw: nested fragments below decorate the content before the 2nd pass
+    inheritViewportContent(section);
     fragChildren = [...section.children];
   }
   if (!fragChildren.length) return;

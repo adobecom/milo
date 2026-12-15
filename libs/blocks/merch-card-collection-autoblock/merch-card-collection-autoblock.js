@@ -1,4 +1,5 @@
-import { createTag, getConfig, loadStyle, localizeLinkAsync } from '../../utils/utils.js';
+import { createTag, getConfig, getFedsPlaceholderConfig, loadStyle, localizeLinkAsync } from '../../utils/utils.js';
+import { replaceKey } from '../../features/placeholders.js';
 import { debounce } from '../../utils/action.js';
 import { postProcessAutoblock, handleCustomAnalyticsEvent } from '../merch/autoblock.js';
 import { mepMasStudioUrls } from '../merch/mas-mep-utils.js';
@@ -49,22 +50,22 @@ function getTimeoutPromise(timeout) {
 }
 
 async function loadDependencies(options) {
-  /** Load lit first as it's needed by MAS components */
+  const dependencyPromises = [
+    loadMasComponent(MAS_MERCH_CARD),
+    loadMasComponent(MAS_MERCH_CARD_COLLECTION),
+  ];
+  if (options.sidenav) dependencyPromises.push(loadMasComponent(MAS_MERCH_SIDENAV));
+  const componentsPromise = Promise.all(dependencyPromises);
+  loadMasComponent(MAS_MERCH_QUANTITY_SELECT).catch(() => {});
+  componentsPromise.catch(() => {});
 
-  /** Load service */
   const servicePromise = initService();
   const success = await Promise.race([servicePromise, getTimeoutPromise(DEPS_TIMEOUT)]);
   if (!success) {
     throw new Error('Failed to initialize mas commerce service');
   }
 
-  const dependencyPromises = [
-    loadMasComponent(MAS_MERCH_CARD),
-    loadMasComponent(MAS_MERCH_QUANTITY_SELECT),
-    loadMasComponent(MAS_MERCH_CARD_COLLECTION),
-  ];
-  if (options.sidenav) dependencyPromises.push(loadMasComponent(MAS_MERCH_SIDENAV));
-  await Promise.all(dependencyPromises);
+  await componentsPromise;
 }
 
 // The sidenav, and the header it brings (search, filters, sort), are the only
@@ -149,13 +150,17 @@ const svgIcon = (markup) => createTag('span', { class: 'product-pricing-icon' },
 const COLLECTION_LITERALS_CHANGED = 'merch-card-collection:literals-changed';
 
 // "Show more" step. MAS defaults every collection to 27.
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 16;
 
 const mountedCollections = new WeakSet();
 // Each drawer's title needs a page-unique id for aria-labelledby.
 let drawerCount = 0;
 
 const hashParams = () => new URLSearchParams(window.location.hash.slice(1));
+
+// A filter state always has a key=value; a bare id (e.g. #mini-plans-web-cta-creative-cloud-card)
+// is a modal deeplink, which must not reset the bar.
+export const isModalHash = (hash) => hash.length > 1 && !hash.includes('=');
 
 // Sorted so a given filter set always produces the same hash.
 function writeHash(params) {
@@ -259,7 +264,7 @@ export function filterBarLabels(params, groups, placeholders, resultCount, categ
     applied: `${applied} ${placeholders.filtersApplied}`,
     trigger: `${placeholders.allFilters} (${applied})`,
     results,
-    // Zero results is announced by the empty state.
+    // Zero is left to the caller, which announces the empty state's text.
     announce: resultCount ? results : '',
     empty: resultCount === 0 ? emptyResultsMarkup(placeholders, {
       resultCount,
@@ -552,16 +557,30 @@ function buildProductPricingBar(collection, groups) {
   const triggerAttrs = { class: 'product-pricing-filter-trigger', type: 'button', 'aria-haspopup': 'dialog' };
   const trigger = createTag('button', triggerAttrs, [svgIcon(SLIDERS_ICON), triggerLabel]);
 
-  const pillGroups = barGroups(groups).map((group) => createTag(
-    'div',
-    {
-      // Collapsed to its active pill by CSS.
-      class: `product-pricing-filter-group${group.category ? ' product-pricing-filter-group-active-only' : ''}`,
-      role: 'radiogroup',
-      'aria-label': group.title,
-    },
-    group.options.map((opt) => buildPill(opt, group, 'bar')),
-  ));
+  // Category pills, so their name can say they are filters.
+  const categoryPills = [];
+  const pillGroups = barGroups(groups).map((group) => {
+    const pillEls = group.options.map((opt) => buildPill(opt, group, 'bar'));
+    if (group.category) {
+      pillEls.forEach((pill, i) => categoryPills.push({ input: pill.querySelector('input'), label: group.options[i].label }));
+    }
+    return createTag(
+      'div',
+      {
+        // Collapsed to its active pill by CSS.
+        class: `product-pricing-filter-group${group.category ? ' product-pricing-filter-group-active-only' : ''}`,
+        role: 'radiogroup',
+        'aria-label': group.title,
+      },
+      pillEls,
+    );
+  });
+  const nameCategoryPills = (word) => categoryPills.forEach(({ input, label }) => input.setAttribute('aria-label', `${label} ${word}`));
+  nameCategoryPills('filter');
+  replaceKey('filter-pill-suffix', getFedsPlaceholderConfig()).then((word) => {
+    // An unresolved key comes back as its de-hyphenated text.
+    if (word && word !== 'filter pill suffix') nameCategoryPills(word);
+  }).catch(() => {});
   // Inside the scroller, so the trigger scrolls with the pills. Outside it, the
   // trigger would hold 141px of a 300px row on mobile.
   const pills = createTag('div', { class: 'product-pricing-filter-pills' }, [trigger, ...pillGroups]);
@@ -587,7 +606,12 @@ function buildProductPricingBar(collection, groups) {
   const row = createTag('div', { class: 'product-pricing-filter-row' }, [prev, pills, next]);
 
   const searchInput = createTag('input', { class: 'product-pricing-filter-search-input', type: 'search', placeholder: placeholders.searchText, 'aria-label': placeholders.searchText });
-  const search = createTag('div', { class: 'product-pricing-filter-search', role: 'search' }, [searchInput, svgIcon(SEARCH_ICON)]);
+  // A real button: the native clear of type=search has no name and no keyboard access.
+  // no-track keeps the existing daa-ll positions of every later button and link.
+  const clearBtn = createTag('button', { class: 'product-pricing-filter-search-clear no-track', type: 'button' }, svgIcon(CLOSE_ICON));
+  // Gnav search's translated label for its own clear button. Hidden by CSS until set.
+  replaceKey('clear-results', getFedsPlaceholderConfig()).then((label) => clearBtn.setAttribute('aria-label', label));
+  const search = createTag('div', { class: 'product-pricing-filter-search', role: 'search' }, [searchInput, svgIcon(SEARCH_ICON), clearBtn]);
 
   const root = createTag('div', { class: 'product-pricing-filter-bar' }, [row, search]);
   const update = () => {
@@ -605,7 +629,7 @@ function buildProductPricingBar(collection, groups) {
   // Stacking resizes the bar, so update on the next frame.
   const resize = new ResizeObserver(() => requestAnimationFrame(update));
   [root, pills, ...pills.children].forEach((el) => resize.observe(el));
-  return { root, trigger, triggerLabel, searchInput };
+  return { root, trigger, triggerLabel, searchInput, clearBtn };
 }
 
 export function mountProductPricingFilter(collection, container) {
@@ -640,23 +664,33 @@ export function mountProductPricingFilter(collection, container) {
 
   const { placeholders = {} } = collection.data;
   const { searchInput } = bar;
-  // Replaces the grid when a filter set matches nothing.
-  const emptyEl = createTag('div', { class: 'product-pricing-results', role: 'status', 'aria-live': 'polite' });
-  // Screen readers get the count, which the empty state does not cover.
+  // Replaces the grid when a filter set matches nothing. Not live: it is
+  // display:none until filled, and a region that appears filled is not announced.
+  const emptyEl = createTag('div', { class: 'product-pricing-results' });
+  // Always rendered, so screen readers hear the count or the empty state's text.
   const countEl = createTag('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   let resultCount;
+  let countedSearch;
   const renderLabels = (params) => {
     const off = isCategoryOff(params, offTags);
     const labels = filterBarLabels(params, activeGroups(params), placeholders, resultCount, off);
+    // A count from the previous search must not be announced while the new one settles.
+    const fresh = (params.get('search') || '') === countedSearch;
     // Renders repeat for one change, and the drawer counts would re-announce the same text.
     if (drawer.applied.textContent !== labels.applied) drawer.applied.textContent = labels.applied;
     bar.triggerLabel.textContent = labels.trigger;
     if (drawer.results.textContent !== labels.results) drawer.results.textContent = labels.results;
+    if (!fresh) drawer.results.setAttribute('aria-hidden', 'true');
+    else drawer.results.removeAttribute('aria-hidden');
     emptyEl.innerHTML = labels.empty;
-    // Same text again would be re-announced.
-    if (countEl.textContent !== labels.announce) countEl.textContent = labels.announce;
+    const emptyText = emptyEl.textContent.trim();
+    let announce = '';
+    if (fresh) {
+      if (resultCount === 0 && emptyText) announce = emptyText;
+      else announce = labels.announce || emptyText || labels.results;
+    }
+    if (countEl.textContent !== announce) countEl.textContent = announce;
   };
-  // The selected pill stays live. Search is ignored.
   const renderAvailability = (params) => {
     const active = activeGroups(params);
     const unavailable = unavailablePills(loadedCards(collection), active, params);
@@ -701,6 +735,13 @@ export function mountProductPricingFilter(collection, container) {
     if (next.params) writeHash(next.params);
   }));
 
+  // Same path as deleting the term, so the prior filters come back.
+  bar.clearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    searchInput.focus();
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   surfaces.forEach((root) => root.addEventListener('change', (e) => {
     const input = e.target.closest('.product-pricing-pill input');
     if (!input) return;
@@ -716,11 +757,18 @@ export function mountProductPricingFilter(collection, container) {
   });
   collection.addEventListener(COLLECTION_LITERALS_CHANGED, (e) => {
     resultCount = e.detail?.resultCount;
+    countedSearch = hashParams().get('search') || '';
     settle();
     render(hashParams());
     collection.toggleAttribute('data-edu-only', eduOnly(loadedCards(collection)));
   });
-  window.addEventListener('hashchange', sync);
+  const syncUnlessModal = () => {
+    if (!isModalHash(window.location.hash)) sync();
+  };
+  window.addEventListener('hashchange', syncUnlessModal);
+  // Closing a modal restores the filter hash with pushState, which fires no hashchange.
+  // modal.js restores it right after this event, so read the hash on the next task.
+  window.addEventListener('milo:modal:closed', () => setTimeout(syncUnlessModal));
   const initial = hashParams();
   const missing = seedParams(initial, groups);
   if (missing.length) {
