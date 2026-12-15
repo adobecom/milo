@@ -371,11 +371,24 @@ function createDropdown(
     const normalListHeight = list.getBoundingClientRect().height;
     const normalHeight = popover.getBoundingClientRect().height;
     const chromeHeight = normalHeight - normalListHeight;
-    const header = document.querySelector('header.global-navigation');
+    const header = document.querySelector('header');
     const nav = header?.getBoundingClientRect();
     const visibleNav = nav && nav.bottom > 0 && nav.top < window.innerHeight
       && getComputedStyle(header).visibility !== 'hidden';
-    const boundary = visibleNav ? nav.bottom + 8 : 8;
+    const subnavCandidates = document.querySelectorAll(
+      'header .feds-breadcrumbs-wrapper, header .feds-breadcrumbs,'
+      + ' header .feds-localnav-bar, .feds-localnav',
+    );
+    let navBottom = visibleNav ? nav.bottom : 0;
+    subnavCandidates.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom > 0 && rect.top < window.innerHeight && rect.height > 0
+        && getComputedStyle(el).visibility !== 'hidden'
+        && getComputedStyle(el).display !== 'none') {
+        navBottom = Math.max(navBottom, rect.bottom);
+      }
+    });
+    const boundary = visibleNav ? navBottom + 8 : 8;
 
     if (scrollOnOpen) {
       scrollOnOpen = false;
@@ -409,7 +422,7 @@ function createDropdown(
     }
     const bounds = popover.getBoundingClientRect();
     popover.classList.toggle('overlaps-gnav', !!visibleNav
-      && bounds.top < nav.bottom && bounds.bottom > nav.top
+      && bounds.top < navBottom && bounds.bottom > nav.top
       && bounds.left < nav.right && bounds.right > nav.left);
   };
   const scheduleFit = () => {
