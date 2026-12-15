@@ -457,7 +457,7 @@ const UiPanel = () => {
   const c2SmallCardOptions = html`
     <div class="nested">
        <${Input} label="Hide Image Thumbnail" prop="c2SmallHideImage" type="checkbox" />
-       <${Input} label="Hide Details Text (Eyebrow)" prop="c2SmallHideDetailsText" type="checkbox" />
+       <${Input} label="Hide Details Text (Product Icon)" prop="c2SmallHideDetailsText" type="checkbox" />
        <${Input} label="Hide Content-Type Icon" prop="c2SmallHideIcon" type="checkbox" />
        <${Input} label="Hide Logo" prop="c2SmallHideLogo" type="checkbox" />
        <${Input} label="Hide Title" prop="c2SmallHideTitle" type="checkbox" />
