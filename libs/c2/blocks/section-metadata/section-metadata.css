@@ -744,3 +744,258 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     }
   }
 }
+
+.section.bento.product-bento {
+  /* Match the supplied 1920px frame's gutters and artwork colors. */
+  --grid-margin-width: clamp(var(--s2a-spacing-lg), 6.6667%, var(--s2a-layout-lg));
+  --grid-gutter: var(--s2a-spacing-md);
+
+  padding-block: var(--s2a-spacing-4xl);
+  color: var(--s2a-color-content-default);
+  background-color: #fff;
+
+  &.base-card-section {
+    gap: var(--grid-gutter);
+  }
+
+  .rich-content.bento-intro {
+    margin: 0 0 var(--s2a-spacing-md);
+  }
+
+  .bento-intro .content > .body-md:not(.action-area) {
+    text-wrap: balance;
+  }
+
+  .bento-intro .action-area {
+    margin-block-start: var(--s2a-spacing-lg);
+  }
+
+  a:focus-visible {
+    outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+    outline-offset: var(--s2a-spacing-2xs);
+  }
+
+  > .content {
+    text-align: center;
+    margin-block-start: var(--s2a-spacing-md);
+    background-color: inherit;
+
+    a {
+      color: inherit;
+      text-underline-offset: var(--s2a-border-width-md);
+    }
+  }
+
+  .base-card {
+    isolation: isolate;
+    overflow: clip;
+    border-radius: var(--s2a-border-radius-md);
+    background-color: #e4d4c9;
+
+    > div {
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .foreground {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: var(--s2a-spacing-2xs);
+      padding: var(--s2a-spacing-lg);
+      box-sizing: border-box;
+
+      > :is(h3, p, ul) {
+        max-inline-size: 500px;
+      }
+
+      h3 {
+        font-size: var(--s2a-typography-font-size-heading-6);
+        line-height: var(--s2a-typography-line-height-heading-6);
+        letter-spacing: var(--s2a-typography-letter-spacing-heading-6);
+        margin: 0;
+      }
+
+      > .action-area,
+      > p:has(> a) {
+        margin-block-start: var(--s2a-spacing-20);
+      }
+
+      .standalone-link {
+        display: inline-flex;
+        align-items: center;
+        margin: 0;
+        gap: var(--s2a-spacing-xs);
+      }
+
+      /* Keep explicit CTA targets instead of base-card's stretched link. */
+      .standalone-link::before,
+      .con-button.standalone-link::after {
+        content: none;
+      }
+
+      .standalone-link:not(.con-button) {
+        min-block-size: var(--s2a-spacing-lg);
+
+        &::after {
+          content: '';
+          inline-size: var(--s2a-spacing-2xs);
+          block-size: var(--s2a-spacing-2xs);
+          border-block-start: var(--s2a-border-width-sm) solid;
+          border-inline-end: var(--s2a-border-width-sm) solid;
+          mask: none;
+          background: none;
+          transform: rotate(45deg);
+        }
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+
+      > p:has(+ ul) {
+        border-block-start: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-16);
+        padding-block-start: var(--s2a-spacing-lg);
+        margin-block: var(--s2a-spacing-20) var(--s2a-spacing-xs);
+        font-size: var(--s2a-typography-font-size-body-sm);
+        line-height: var(--s2a-typography-line-height-body-sm);
+      }
+
+      ul {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s2a-spacing-xs);
+        padding: 0;
+        margin: 0;
+        list-style: none;
+        font-size: var(--s2a-typography-font-size-body-sm);
+        line-height: var(--s2a-typography-line-height-body-sm);
+      }
+
+      li {
+        display: flex;
+        align-items: start;
+        gap: var(--s2a-spacing-2xs);
+
+        picture {
+          flex-shrink: 0;
+        }
+
+        img {
+          display: block;
+          inline-size: var(--s2a-spacing-20);
+          block-size: var(--s2a-spacing-20);
+        }
+      }
+
+      > p:first-child {
+        display: flex;
+        align-items: center;
+        gap: var(--s2a-spacing-2xs);
+        margin-block-end: var(--s2a-spacing-md);
+        font-size: var(--s2a-typography-font-size-eyebrow);
+        color: var(--s2a-color-content-default);
+
+        img {
+          display: block;
+          inline-size: var(--s2a-spacing-xl);
+          block-size: var(--s2a-spacing-xl);
+        }
+      }
+    }
+
+    .media {
+      block-size: calc(var(--s2a-layout-xl) * 2);
+      z-index: 0;
+      clip-path: none;
+
+      picture.parallax-scale-down {
+        animation: none;
+        transform: none;
+      }
+
+      picture:not(.icon) img {
+        inline-size: 100%;
+        block-size: 100%;
+        object-fit: cover;
+        object-position: center top;
+        aspect-ratio: auto;
+        animation: none;
+        transform: none;
+      }
+    }
+
+    &:hover .media picture:not(.icon) img {
+      transform: none;
+    }
+
+    &.dark {
+      background-color: var(--s2a-color-gray-900);
+
+      .con-button.blue {
+        background-color: var(--s2a-color-gray-25);
+        border-color: var(--s2a-color-gray-25);
+        color: var(--s2a-color-gray-1000);
+      }
+
+      .media picture:not(.icon) img {
+        object-fit: contain;
+      }
+    }
+  }
+
+  @media (width < 768px) {
+    --grid-columns: 1;
+  }
+
+  /* Only the desktop frame was supplied; retain stacked content below it. */
+  @media (width >= 1280px) {
+    .base-card {
+      .foreground {
+        min-block-size: 600px;
+      }
+
+      &.bento-primary .foreground {
+        padding-inline-end: 50%;
+      }
+
+      .media {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        block-size: auto;
+
+        picture:not(.icon) img {
+          /* Preserve the crop of the 1100 x 600 Photoshop design card. */
+          position: absolute;
+          inset-block-start: 3.36%;
+          inset-inline-start: 45.26%;
+          inline-size: 59.18%;
+          block-size: auto;
+        }
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background:
+            linear-gradient(-5.78deg, rgb(228 212 201 / 0%) 79.506%, #e4d4c9 86.725%),
+            linear-gradient(267.65deg, rgb(228 212 201 / 0%) 47.332%, #e4d4c9 52.845%);
+        }
+      }
+
+      &.bento-secondary {
+        .media picture:not(.icon) img {
+          /* Preserve the crop of the 548 x 600 Creative Cloud design card. */
+          inset-block-start: 35.85%;
+          inset-inline-start: 8.03%;
+          inline-size: 92%;
+        }
+
+        .media::after {
+          background: linear-gradient(-73.49deg, rgb(19 19 19 / 0%) 64.043%, var(--s2a-color-gray-900) 78.955%);
+        }
+      }
+    }
+  }
+}
