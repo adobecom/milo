@@ -38,13 +38,16 @@ all three settings:
 
 | Key | Value |
 | --- | --- |
-| style | container, bento, product-bento |
+| style | container |
+| layout | bento, product-bento |
 | masonry | full-width, full-width, full-width, full-width |
 | masonry-tablet | full-width, full-width, full-width, full-width |
 | masonry-desktop | full-width, span 8, span 4, full-width |
 
 Milo restores these DA section attributes into the existing C2 metadata block
-before loading the section. A native metadata block takes precedence when present.
+before loading the section. Bento classes may be authored in either `style` or
+`layout`; both use the existing C2 styling handler.
+A native metadata block takes precedence when present.
 Omitted tablet values inherit mobile; omitted desktop values inherit tablet.
 
 Omit the final span from each masonry value if there is no plan-links paragraph.

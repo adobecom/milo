@@ -3454,7 +3454,7 @@ export async function loadArea(area = document) {
 
   const htmlSections = [...area.querySelectorAll(isDoc ? 'body > main > div' : ':scope > div')];
   htmlSections.forEach((section) => {
-    const { masonry, masonryTablet, masonryDesktop } = section.dataset;
+    const { masonry, masonryTablet, masonryDesktop, layout } = section.dataset;
     if (masonry !== undefined && getMetadata('foundation') === 'c2'
       && !section.querySelector(':scope > .section-metadata')) {
       // DA emits section metadata as attributes rather than a block.
@@ -3464,7 +3464,11 @@ export async function loadArea(area = document) {
         spans.push(masonryTablet || masonry, masonryDesktop || masonryTablet || masonry);
       }
       const styles = [...section.classList].filter((name) => name !== 'section').join(', ');
-      [['style', styles], ['masonry', ...spans]].forEach((values) => {
+      const rows = [['style', styles], ['masonry', ...spans]];
+      if (layout !== undefined) {
+        rows.push(['layout', layout.split(',').map((style) => style.trim()).join(', ')]);
+      }
+      rows.forEach((values) => {
         const row = createTag('div');
         values.forEach((value) => {
           const cell = createTag('div');
