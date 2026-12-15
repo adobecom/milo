@@ -1046,8 +1046,38 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
   }
 
   mas-mnemonic {
-    vertical-align: middle;
-    margin-inline-end: var(--s2a-spacing-2xs);
+    --mod-img-width: var(--rc-promo-icon-size);
+    --mod-img-height: var(--rc-promo-icon-size);
+
+    display: block;
+    width: var(--rc-promo-icon-size);
+    height: var(--rc-promo-icon-size);
+    margin-block: var(--s2a-spacing-none) var(--s2a-spacing-md);
+    margin-inline: auto;
+
+    @media (width >= 1024px) {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      margin-block: var(--s2a-spacing-none);
+      margin-inline: var(--s2a-spacing-none) var(--s2a-spacing-2xs);
+    }
+  }
+
+  @media (width >= 1024px) {
+    [data-role="mas-field-content"]:has(mas-mnemonic:only-of-type) {
+      position: relative;
+      display: block;
+      padding-inline-start: calc(var(--rc-promo-icon-size) + var(--s2a-spacing-md));
+
+      mas-mnemonic:only-of-type {
+        position: absolute;
+        inset-inline-start: 0;
+        inset-block-start: 50%;
+        transform: translateY(-50%);
+        margin: var(--s2a-spacing-none);
+      }
+    }
   }
 
   :is(a.con-button, a.accent) {
