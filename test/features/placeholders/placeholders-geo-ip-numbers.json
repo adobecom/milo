@@ -1,0 +1,12 @@
+{
+  "total": 3,
+  "offset": 0,
+  "limit": 3,
+  "data": [
+    { "Key": "support-phone-geo-ip", "Default": "+1 800 000 0000", "US": "+1 800 111 1111", "HK": "+852 3000 0000", "hk_zh": "+852 3000 9999", "CA": "", "CA_fr": "+1 800 333 3333" },
+    { "Key": "sales-phone-geo-ip", "Default": "", "US": "+1 800 555 0000", "HK": "", "hk_zh": "", "CA": "", "CA_fr": "" },
+    { "Key": "cleared-phone-geo-ip", "Default": "+1 800 000 0001", "US": "--none--", "HK": "", "hk_zh": "", "CA": "", "CA_fr": "" }
+  ],
+  "columns": ["Key", "Default", "US", "HK", "hk_zh", "CA", "CA_fr"],
+  ":type": "sheet"
+}
