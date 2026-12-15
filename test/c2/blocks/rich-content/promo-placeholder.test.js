@@ -48,14 +48,38 @@ describe('C2 rich-content promo-placeholder slot', () => {
     const hero = document.querySelector('.router-marquee');
 
     expect(root.getPropertyValue('--feds-promo-bar-height').trim()).to.equal('72px');
+    expect(root.getPropertyValue('--mas-promo-h').trim()).to.equal('');
     expect(body.paddingTop).to.equal('72px');
     expect(main.marginTop).to.equal('-152px');
     expect(getComputedStyle(promo).display).to.equal('flex');
     expect(getComputedStyle(promo).minHeight).to.equal('72px');
     expect(getComputedStyle(promo).maxHeight).to.equal('none');
     expect(getComputedStyle(promo).overflowX).to.equal('clip');
+    expect(getComputedStyle(promo.querySelector('a.con-button')).minHeight).to.equal('32px');
     expect(getComputedStyle(hero).borderTopLeftRadius).to.equal('22px');
     expect(getComputedStyle(hero).borderTopRightRadius).to.equal('22px');
+  });
+
+  it('does not override non-size heading-length / body-length variant classes inside promo content', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = `
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder promo-resolved">
+            <div class="foreground">
+              <div class="content">
+                <span class="heading-length-md" style="font-weight: 400;">Length variant</span>
+                <span class="body-length-xl" style="font-weight: 400;">Body length</span>
+                <div class="heading-2">Promo copy</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>`;
+
+    expect(getComputedStyle(document.querySelector('.heading-length-md')).fontWeight).to.equal('400');
+    expect(getComputedStyle(document.querySelector('.body-length-xl')).fontWeight).to.equal('400');
+    expect(getComputedStyle(document.querySelector('.heading-2')).fontWeight).to.equal('700');
   });
 
   it('uses 112px mobile min-height and 44px CTA touch target without clipping long copy', async () => {
