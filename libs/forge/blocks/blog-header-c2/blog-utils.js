@@ -1,7 +1,15 @@
 import { createTag, getConfig } from '../../../utils/utils.js';
-import { replaceKey } from '../../../features/placeholders.js';
 
 // Helpers shared by the blog blocks, which export only init.
+
+// placeholders.js loads on first use: as a static import it was one more fetch, after the
+// header's own files, before the title could show. Once loaded, callers get it in a microtask.
+let replaceKeyLoaded;
+export const loadReplaceKey = () => {
+  replaceKeyLoaded ??= import('../../../features/placeholders.js')
+    .then(({ replaceKey }) => replaceKey);
+  return replaceKeyLoaded;
+};
 
 // Fetched media is copied, not cloned: only these attributes reach the page, so no inline
 // handler, style or unexpected element comes along.
@@ -101,6 +109,7 @@ export function readingTimePlaceholder(minutes) {
 
 export async function getReadingTimeText(minutes, config) {
   const { key, format } = readingTimePlaceholder(minutes);
+  const replaceKey = await loadReplaceKey();
   return format(await replaceKey(key, config));
 }
 
@@ -109,10 +118,10 @@ export async function getReadingTimeText(minutes, config) {
 export function setPlaceholderText(node, placeholder, config) {
   const { key, english = key.replaceAll('-', ' '), format = (label) => label } = placeholder;
   node.textContent = format(english);
-  return replaceKey(key, config).then((label) => {
+  return loadReplaceKey().then((replaceKey) => replaceKey(key, config).then((label) => {
     const text = format(label === key.replaceAll('-', ' ') ? english : label);
     if (node.textContent !== text) node.textContent = text;
-  });
+  }));
 }
 
 // milo's preflight asks for one block in the first section, so the header shares this element

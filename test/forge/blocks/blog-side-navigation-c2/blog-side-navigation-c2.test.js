@@ -1396,10 +1396,14 @@ describe('blog-side-navigation-c2 section list', () => {
     const moves = {};
     try {
       await setViewport({ width: 412, height: 823 });
-      for (const ownSection of [false, true]) {
+      const PLACEMENTS = {
+        header: 'in the header section',
+        own: 'in its own section',
+        article: 'in the article\'s first section',
+      };
+      for (const [placement, label] of Object.entries(PLACEMENTS)) {
         for (const summary of [false, true]) {
-          const name = `${ownSection ? 'in its own section' : 'in the header section'}`
-            + `${summary ? ', after a summary' : ''}`;
+          const name = `${label}${summary ? ', after a summary' : ''}`;
           const { main, block } = buildArticle('<p>Intro</p><h2>First section</h2><p>Copy</p>'
             + '<h2>Second section</h2><p>Copy</p>');
           const [headerSection, articleSection] = main.children;
@@ -1407,13 +1411,15 @@ describe('blog-side-navigation-c2 section list', () => {
             articleSection.insertAdjacentHTML('afterbegin', '<div class="blog-ai-summary" style="height: 300px"></div>');
           }
           const sections = [...main.children];
-          if (ownSection) {
+          if (placement === 'own') {
             const navigationSection = document.createElement('div');
             navigationSection.className = 'section';
             navigationSection.append(block);
             headerSection.after(navigationSection);
             sections.splice(1, 0, navigationSection);
           }
+          // Authored beside the AI summary: the nav's own section is the article's last.
+          if (placement === 'article') articleSection.prepend(block);
           // Milo decorates the first sections at once, so none is pending, and shows each once it
           // and the ones before it have loaded.
           sections.forEach((section) => { section.dataset.status = 'decorated'; });
@@ -1423,7 +1429,14 @@ describe('blog-side-navigation-c2 section list', () => {
             await Promise.resolve();
           }
           const text = articleSection.querySelector('.content');
-          const tops = () => [articleSection, text].map((item) => item.getBoundingClientRect().top);
+          // The panel counts once it shows: a visible panel that moves is a layout shift too.
+          const panelTop = () => {
+            const title = block.querySelector('.blog-side-navigation-panel > p');
+            return title?.checkVisibility({ visibilityProperty: true })
+              ? title.getBoundingClientRect().top : null;
+          };
+          const tops = () => [articleSection, text].map((item) => item.getBoundingClientRect().top)
+            .concat(panelTop());
           const shown = tops();
           await frame();
           await frame();
@@ -1432,7 +1445,8 @@ describe('blog-side-navigation-c2 section list', () => {
           await frame();
           await frame();
           const built = tops();
-          if (built.some((top, index) => Math.abs(top - shown[index]) > 1)) {
+          if (built.some((top, index) => shown[index] !== null
+            && Math.abs(top - shown[index]) > 1)) {
             moves[name] = `${shown.join(', ')} to ${built.join(', ')}`;
           }
           main.remove();
