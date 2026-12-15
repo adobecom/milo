@@ -578,6 +578,69 @@ describe('Market selector block', () => {
     }
   });
 
+  it('clears a localnav bar that overflows the header box', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const block = document.querySelector('.market-selector');
+    getConfig().marketsConfig.languages.data.push(...Array.from({ length: 12 }, (_, index) => ({
+      prefix: `test-${index}`,
+      nativeName: `Language ${index}`,
+      supportedRegions: 'us',
+      defaultMarket: 'us',
+    })));
+    const header = document.createElement('header');
+    header.className = 'global-navigation';
+    header.style.cssText = 'position: sticky; top: 0; z-index: 10; height: 64px;';
+    const bar = document.createElement('button');
+    bar.className = 'feds-localnav-bar';
+    bar.style.cssText = 'position: absolute; top: 64px; left: 0; width: 100%; height: 52px;';
+    header.append(bar);
+    const spacer = document.createElement('div');
+    spacer.style.height = '550px';
+    const tail = document.createElement('div');
+    tail.style.height = '900px';
+    const footer = document.createElement('footer');
+    footer.className = 'global-footer';
+    footer.style.setProperty('--s2a-spacing-xs', '8px');
+    footer.style.setProperty('--s2a-spacing-2xs', '4px');
+    const wrapper = document.createElement('div');
+    wrapper.className = 'feds-footer-wrapper';
+    const style = document.createElement('style');
+    style.textContent = `${await readFile({ path: '../../../libs/c2/blocks/global-footer/global-footer.css' })}
+      ${await readFile({ path: '../../../libs/blocks/market-selector/market-selector.css' })}`;
+    const onCleanup = sinon.spy();
+    block.classList.add('market-selector-c2');
+    block.replaceWith(footer);
+    wrapper.append(block);
+    footer.append(wrapper);
+    document.body.prepend(header, spacer);
+    document.body.append(tail);
+    try {
+      document.head.append(style);
+      await setViewport({ width: 1000, height: 600 });
+      await init(block, {
+        onCleanup,
+        focusOnPointerOpen: false,
+        routeWheelToList: true,
+        fitAboveGnav: true,
+      });
+      const [language] = block.querySelectorAll('.market-selector-button');
+      const popover = language.nextElementSibling;
+      window.scrollBy(0, language.getBoundingClientRect().top - 220);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      language.click();
+      await new Promise((resolve) => { setTimeout(resolve, 550); });
+      await new Promise(requestAnimationFrame);
+      expect(popover.getBoundingClientRect().top)
+        .to.be.at.least(bar.getBoundingClientRect().bottom + 7);
+    } finally {
+      onCleanup.firstCall?.args[0]();
+      style.remove();
+      window.scrollTo(0, 0);
+      await setViewport(originalViewport);
+    }
+  });
+
   it('scrolls immediately on opening when reduced motion is preferred', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     const block = document.querySelector('.market-selector');

@@ -376,7 +376,8 @@ function createDropdown(
     const visibleNav = nav && nav.bottom > 0 && nav.top < window.innerHeight
       && getComputedStyle(header).visibility !== 'hidden';
     const subnavCandidates = document.querySelectorAll(
-      'header .feds-breadcrumbs-wrapper, header .feds-breadcrumbs, .feds-localnav',
+      'header .feds-breadcrumbs-wrapper, header .feds-breadcrumbs,'
+      + ' header .feds-localnav-bar, .feds-localnav',
     );
     let navBottom = visibleNav ? nav.bottom : 0;
     subnavCandidates.forEach((el) => {
