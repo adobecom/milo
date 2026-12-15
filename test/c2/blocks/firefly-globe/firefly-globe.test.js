@@ -9,7 +9,8 @@ import {
   parseAuthoredContent,
   buildGlobeDom,
   fetchFireflyAssets,
-  appendFireflyParams,
+  setFireflyUrls,
+  prefillCtaModel,
 } from '../../../../libs/c2/blocks/firefly-globe/firefly-globe.js';
 
 // Helpers
@@ -377,9 +378,7 @@ describe('firefly-globe: fetchFireflyAssets', () => {
     expect(card.maxWidth).to.equal(600);
     expect(card.modelId).to.equal('firefly');
     expect(card.modelVersionName).to.equal('Firefly Image 4');
-    const ffUrl = new URL(card.fireflyUrl);
-    expect(ffUrl.origin + ffUrl.pathname).to.equal('https://firefly.adobe.com/image-editor');
-    expect(JSON.parse(ffUrl.searchParams.get('action'))).to.deep.equal({ version: '1.0', svc: 'imageEditor', fn: 'openImage', arg: { handle: 'asset-1', origin: 'community' } });
+    expect(card.fireflyArg).to.deep.equal({ handle: 'asset-1', origin: 'community' });
     expect(card.crossOrigin).to.equal('anonymous');
   });
 
@@ -592,22 +591,93 @@ describe('firefly-globe: frame state', () => {
   });
 });
 
-describe('firefly-globe: appendFireflyParams', () => {
-  const run = (campaignId, locale, fireflyUrl = 'https://firefly.adobe.com/open?id=1') => {
-    const cards = [{ fireflyUrl }, { fireflyUrl: null }];
-    appendFireflyParams(cards, campaignId, locale);
+describe('firefly-globe: setFireflyUrls', () => {
+  const go = 'https://firefly.adobe.com/go?action=%7B%22version%22%3A%221.0%22%2C%22svc%22%3A%22imageEditor%22%2C%22fn%22%3A%22openImage%22%2C%22arg%22%3A%7B%22handle%22%3A%22a1%22%7D%7D';
+  const run = (campaignId, locale) => {
+    const cards = [{ fireflyArg: { handle: 'a1' } }];
+    setFireflyUrls(cards, campaignId, locale);
     return cards;
   };
 
   it('adds ff_source and the authored ff_campaign, without promoid/mv', () => {
-    const [card, noUrl] = run('spring-promo');
-    expect(card.fireflyUrl).to.equal('https://firefly.adobe.com/open?id=1&ff_source=adobe-com&ff_campaign=spring-promo');
+    const [card] = run('spring-promo');
+    expect(card.fireflyUrl).to.equal(`${go}&ff_source=adobe-com&ff_campaign=spring-promo`);
     expect(card.fireflyUrl).to.not.match(/promoid|mv=/);
-    expect(noUrl.fireflyUrl).to.be.null;
   });
 
   it('adds the page locale', () => {
     const [card] = run('spring-promo', 'ja-JP');
-    expect(card.fireflyUrl).to.equal('https://firefly.adobe.com/open?id=1&ff_source=adobe-com&ff_campaign=spring-promo&locale=ja-JP');
+    expect(card.fireflyParams).to.equal('ff_source=adobe-com&ff_campaign=spring-promo&locale=ja-JP');
+    expect(card.fireflyUrl).to.equal(`${go}&${card.fireflyParams}`);
+  });
+});
+
+describe('firefly-globe: model prefill on modal open', () => {
+  let fetchStub;
+  const baseUrl = 'https://firefly.adobe.com/go?action=%7B%22version%22%3A%221.0%22%2C%22svc%22%3A%22imageEditor%22%2C%22fn%22%3A%22openImage%22%2C%22arg%22%3A%7B%22handle%22%3A%22a1%22%2C%22origin%22%3A%22community%22%7D%7D&locale=ja-JP';
+  const meta = (id) => ({
+    fireflyArg: { handle: 'a1', origin: 'community' },
+    fireflyParams: 'locale=ja-JP',
+    fireflyUrl: baseUrl,
+    renditionHref: `https://cdn.cp.adobe.io/content/2/dcx/${id}/rendition/output/resource/version/0/x`,
+  });
+  const manifest = (generationModel) => ({ ok: true, json: async () => ({ 'firefly#model': { generationModel } }) });
+  const gpt = manifest({ name: 'gpt-image', version: '2' });
+  const action = (url) => JSON.parse(new URL(url).searchParams.get('action'));
+  const cta = (href = baseUrl) => {
+    const el = document.createElement('a');
+    el.href = href;
+    return el;
+  };
+
+  afterEach(() => {
+    fetchStub?.restore();
+    delete window.lana;
+  });
+
+  it('switches the CTA to externalOpenImageWithInstruct with the manifest model, fetching once per asset', async () => {
+    fetchStub = sinon.stub(window, 'fetch').resolves(gpt);
+    const el = cta();
+    await prefillCtaModel(el, meta('m1'));
+    expect(action(el.href)).to.deep.equal({
+      version: '1.0',
+      svc: 'imageEditor',
+      fn: 'externalOpenImageWithInstruct',
+      arg: { handle: 'a1', origin: 'community', modelId: 'gpt-image', modelVersion: '2' },
+    });
+    expect(el.href.endsWith('&locale=ja-JP')).to.be.true;
+    expect(el.href).to.not.include('+');
+    await prefillCtaModel(cta(), meta('m1'));
+    expect(fetchStub.calledOnceWith('https://cdn.cp.adobe.io/content/2/dcx/m1/content/manifest/version/0')).to.be.true;
+  });
+
+  it('keeps the openImage link when the manifest has no model, or the CTA moved to another card', async () => {
+    fetchStub = sinon.stub(window, 'fetch').resolves(manifest({ name: 'flux' }));
+    const noModel = cta();
+    await prefillCtaModel(noModel, meta('m2'));
+    expect(noModel.getAttribute('href')).to.equal(baseUrl);
+
+    fetchStub.resolves(gpt);
+    const moved = cta();
+    const pending = prefillCtaModel(moved, meta('m3'));
+    moved.href = '/other';
+    await pending;
+    expect(moved.getAttribute('href')).to.equal('/other');
+  });
+
+  it('logs to lana and retries on the next open when the request fails', async () => {
+    window.lana = { log: sinon.spy() };
+    fetchStub = sinon.stub(window, 'fetch');
+    fetchStub.onCall(0).rejects(new Error('offline'));
+    fetchStub.onCall(1).resolves({ ok: false, status: 500 });
+    fetchStub.onCall(2).resolves(gpt);
+    const el = cta();
+    await prefillCtaModel(el, meta('m4'));
+    await prefillCtaModel(el, meta('m4'));
+    expect(el.getAttribute('href')).to.equal(baseUrl);
+    expect(window.lana.log.firstCall.args[0]).to.include('model prefill failed (offline)');
+    expect(window.lana.log.secondCall.args[0]).to.include('status 500');
+    await prefillCtaModel(el, meta('m4'));
+    expect(action(el.href).fn).to.equal('externalOpenImageWithInstruct');
   });
 });

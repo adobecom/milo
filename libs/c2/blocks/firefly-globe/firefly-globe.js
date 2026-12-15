@@ -15,7 +15,7 @@ export const DEFAULT_MACHINE_TAG = 'acom_ff_globe_assets';
 const ALT_MAX_CHARS = 120;
 const FF_API_URL = 'https://community-hubs.adobe.io/api/v2/ff_community/assets';
 const FF_API_KEY = 'milo-ff-gallery-unity';
-const FF_EDITOR_URL = 'https://firefly.adobe.com/image-editor';
+const FF_GO_URL = 'https://firefly.adobe.com/go';
 const FF_SOURCE = 'adobe-com';
 const DEFAULT_FF_CAMPAIGN = 'marketing-page';
 const LEGACY_CAMPAIGN_ID = 'NQCJQWSV';
@@ -102,6 +102,11 @@ function tagValue(tags, prefix) {
   return tags?.find((t) => t.startsWith(prefix))?.slice(prefix.length) ?? '';
 }
 
+function fireflyGoUrl(fn, arg, params) {
+  const action = { version: '1.0', svc: 'imageEditor', fn, arg };
+  return `${FF_GO_URL}?action=${encodeURIComponent(JSON.stringify(action))}&${params}`;
+}
+
 function apiAssetToCard(asset, locale) {
   // eslint-disable-next-line no-underscore-dangle
   const rendition = asset?._links?.rendition;
@@ -113,8 +118,6 @@ function apiAssetToCard(asset, locale) {
     [langTag(text(input?.['firefly#locale'])), text(input?.['firefly#originalPrompt'])],
     ['', text(asset.title)],
   ].find(([, v]) => v) ?? ['', ''];
-  const action = { version: '1.0', svc: 'imageEditor', fn: 'openImage', arg: { handle: asset.id, origin: 'community' } };
-  const fireflyUrl = `${FF_EDITOR_URL}?action=${encodeURIComponent(JSON.stringify(action))}`;
   return {
     renditionHref: componentRenditionHref(rendition.href, asset.id),
     maxWidth: rendition.max_width || null,
@@ -124,7 +127,7 @@ function apiAssetToCard(asset, locale) {
     modelVersionName: tagValue(asset.machine_tags, 'modelVersionName:'),
     prompt,
     lang,
-    fireflyUrl,
+    fireflyArg: { handle: asset.id, origin: 'community' },
     crossOrigin: 'anonymous',
   };
 }
@@ -156,11 +159,12 @@ export async function fetchFireflyAssets(categoryId, locale, machineTag) {
   });
 }
 
-export function appendFireflyParams(cards, campaignId, locale) {
+export function setFireflyUrls(cards, campaignId, locale) {
   const params = new URLSearchParams({ ff_source: FF_SOURCE, ff_campaign: campaignId });
   if (locale) params.set('locale', locale);
   cards.forEach((card) => {
-    if (card.fireflyUrl) card.fireflyUrl += `&${params}`;
+    card.fireflyParams = `${params}`;
+    card.fireflyUrl = fireflyGoUrl('openImage', card.fireflyArg, card.fireflyParams);
   });
 }
 
@@ -208,6 +212,29 @@ export function buildGlobeDom(el, { labels, touchHint, ctaLabel = '', pullQuote 
   });
 }
 
+const assetModels = new Map();
+
+async function fetchAssetModel(manifestUrl) {
+  const resp = await fetch(manifestUrl);
+  if (!resp.ok) throw new Error(`status ${resp.status}`);
+  const { name, version } = (await resp.json())['firefly#model']?.generationModel ?? {};
+  const valid = [name, version].every((v) => typeof v === 'string' && v);
+  return valid ? { modelId: name, modelVersion: version } : null;
+}
+
+export async function prefillCtaModel(ctaEl, meta) {
+  const manifestUrl = `${meta.renditionHref.split('/rendition/')[0]}/content/manifest/version/0`;
+  try {
+    if (!assetModels.has(manifestUrl)) assetModels.set(manifestUrl, fetchAssetModel(manifestUrl));
+    const model = await assetModels.get(manifestUrl);
+    if (!model || ctaEl.getAttribute('href') !== meta.fireflyUrl) return;
+    ctaEl.href = fireflyGoUrl('externalOpenImageWithInstruct', { ...meta.fireflyArg, ...model }, meta.fireflyParams);
+  } catch (e) {
+    assetModels.delete(manifestUrl);
+    logGlobe(NAME, `model prefill failed (${e.message}): ${manifestUrl}`);
+  }
+}
+
 export function renderModalContent(targetEl, meta, iconBaseUrl) {
   const modelLabel = meta.modelVersionName || meta.modelId || '';
   const iconEl = targetEl.querySelector('.globe-modal-model-icon');
@@ -222,6 +249,7 @@ export function renderModalContent(targetEl, meta, iconBaseUrl) {
   ctaEl.hidden = !meta.fireflyUrl;
   if (meta.fireflyUrl) ctaEl.href = meta.fireflyUrl;
   else ctaEl.removeAttribute('href');
+  if (meta.fireflyArg && meta.renditionHref) prefillCtaModel(ctaEl, meta);
   return { descEl, speech: [[modelLabel], [meta.prompt, meta.lang]] };
 }
 
@@ -277,7 +305,7 @@ const SPEC = {
     }
     const { locale } = getConfig();
     const cards = await fetchFireflyAssets(categoryId, locale?.ietf, machineTag);
-    if (cards) appendFireflyParams(cards, campaignId, locale?.ietf);
+    if (cards) setFireflyUrls(cards, campaignId, locale?.ietf);
     return cards;
   },
 };

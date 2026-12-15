@@ -8,7 +8,7 @@ The runtime, sphere, drag, modal, a11y, controls and pull quote are shared with 
 
 | File | Holds |
 | --- | --- |
-| `firefly-globe.js` | In order: authoring (`parseAuthoredContent`, `fetchFireflyAssets`, `appendFireflyParams`, `buildGlobeDom`, `renderModalContent`, `fireflyRenditionUrl`); the timeline (`deriveFrame` for `sphereFormT` and `scrollT`, and the travel camera pair); then the `spec`: `BREAKPOINTS`, content loading, and hooks for the entry camera, the entry lift and the browse target |
+| `firefly-globe.js` | In order: authoring (`parseAuthoredContent`, `fetchFireflyAssets`, `setFireflyUrls`, `buildGlobeDom`, `renderModalContent`, `fireflyRenditionUrl`); the timeline (`deriveFrame` for `sphereFormT` and `scrollT`, and the travel camera pair); then the `spec`: `BREAKPOINTS`, content loading, and hooks for the entry camera, the entry lift and the browse target |
 
 ## Differences from globe-gallery
 
@@ -59,12 +59,16 @@ skipped (logged at `info`).
 | `id`, `_links.rendition.href` | `renditionHref` (see Images) |
 | `_links.rendition.max_width` / `max_height` | `maxWidth` / `maxHeight`: native size, picks the modal's request axis |
 | `custom.input['firefly#prompts']` / `['firefly#originalPrompt']` / `['firefly#locale']`, `title` | `prompt`, `alt`, `lang` |
-| `id` | `fireflyUrl`: `https://firefly.adobe.com/image-editor?action=<encoded {"version":"1.0","svc":"imageEditor","fn":"openImage","arg":{"handle":"<id>","origin":"community"}}>` |
+| `id` | `fireflyUrl`: Firefly Studio deeplink (`/go?action=`) with `handle: <id>, origin: 'community'`; the `urn` 404s as a handle |
 | `machine_tags` `modelId:<provider>` | `modelId`: the modal icon, from `MODEL_ICON` (the API has no icon URLs) |
 | `machine_tags` `modelVersionName:<name>` | `modelVersionName`: the modal label, else `modelId` |
 
 Observed providers (2026-09): `google` is "Gemini 3 (Nano Banana Pro)" and `openai` is "GPT Image 2". Assets also carry
 owner, stats and timestamp fields the block doesn't read.
+
+The listing has no model IDs the Firefly editor accepts (`docVersion` doesn't map to them), so opening a card reads
+`firefly#model.generationModel` from the asset manifest and, if found, switches the CTA to
+`externalOpenImageWithInstruct` with that model. Models the editor lacks fall back to its default.
 
 ### Prompt and locale
 
