@@ -1,4 +1,4 @@
-import { handleFocalpoint } from '../../utils/decorate.js';
+import { handleFocalpoint, decoratePictures } from '../../utils/decorate.js';
 import { createTag, getFedsPlaceholderConfig } from '../../utils/utils.js';
 
 const replacePlaceholder = async (key) => {
@@ -166,6 +166,7 @@ export default async function init(el) {
   if (metadata.masonry) handleMasonry(metadata.masonry.text, section);
   if (metadata.delay) handleDelay(metadata.delay.text, section);
   if (metadata.anchor) handleAnchor(metadata.anchor.text, section);
+  if (metadata.images) decoratePictures(section, metadata.images.text);
   if (metadata['collapse-ups-mobile']?.text === 'on') await handleCollapseSection(section);
   addListAttrToSection(section);
 }

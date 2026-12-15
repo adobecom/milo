@@ -259,6 +259,12 @@ describe('Utils', () => {
   });
 
   describe('core-functionality', () => {
+    let resourceEntries;
+    beforeEach(() => {
+      resourceEntries = sinon.stub(performance, 'getEntriesByName').returns([]);
+    });
+    afterEach(() => resourceEntries.restore());
+
     it('preloads blocks for performance reasons', async () => {
       document.head.innerHTML = head;
       document.body.innerHTML = await readFile({ path: './mocks/marquee.html' });
@@ -269,6 +275,11 @@ describe('Utils', () => {
       const stylePreload = document.head.querySelector('link[href*="/libs/blocks/marquee/marquee.css"]');
       expect(marqueeDecoratePreload).to.exist;
       expect(scriptPreload).to.exist;
+      [scriptPreload, marqueeDecoratePreload].forEach((link) => {
+        expect(link.rel).to.equal('modulepreload');
+        expect(link.hasAttribute('as')).to.be.false;
+        expect(link.crossOrigin).to.equal('anonymous');
+      });
       expect(stylePreload).to.exist;
     });
 
@@ -278,9 +289,9 @@ describe('Utils', () => {
 
       await utils.loadArea();
       ['merch-card.js', 'merch-quantity-select.js', 'merch-card-collection.js'].forEach((dep) => {
-        const link = document.head.querySelector(`link[rel="preload"][href$="/${dep}"]`);
+        const link = document.head.querySelector(`link[rel="modulepreload"][href$="/${dep}"]`);
         expect(link, dep).to.exist;
-        expect(link.as).to.equal('script');
+        expect(link.hasAttribute('as')).to.be.false;
         expect(link.crossOrigin).to.equal('anonymous');
       });
     });
@@ -288,12 +299,16 @@ describe('Utils', () => {
 
   describe('preloadLcpCodeFiles', () => {
     const preloadSel = 'link[rel="preload"], link[rel="modulepreload"]';
+    let resourceEntries;
 
     beforeEach(() => {
+      resourceEntries = sinon.stub(performance, 'getEntriesByName').returns([]);
       document.head.innerHTML = '';
       document.body.innerHTML = '';
       utils.setConfig(config);
     });
+
+    afterEach(() => resourceEntries.restore());
 
     it('does nothing when the disable-mep-perf-optimization kill switch is on', () => {
       document.head.innerHTML = '<meta name="disable-mep-perf-optimization" content="on">';
@@ -310,6 +325,31 @@ describe('Utils', () => {
       expect(document.head.querySelector('link[rel="stylesheet"][href*="/libs/blocks/marquee/marquee.css"]')).to.not.exist;
     });
 
+    [
+      ['marquee', ['/libs/blocks/marquee/marquee.js', '/libs/utils/decorate.js']],
+      ['tabs', ['/libs/blocks/tabs/tabs.js', '/libs/martech/attributes.js']],
+    ].forEach(([name, paths]) => {
+      it(`does not preload imported ${name} modules, but still warms styles`, () => {
+        document.body.innerHTML = `<main><div><div class="${name}"></div></div></main>`;
+        const imported = paths.map((path) => new URL(path, window.location.href).href);
+        resourceEntries.callsFake((url) => (
+          imported.includes(url) ? [{ initiatorType: 'script' }] : []
+        ));
+        utils.preloadLcpCodeFiles();
+        imported.forEach((url) => {
+          expect(document.head.querySelector(`link[href="${url}"]`)).to.not.exist;
+        });
+        expect(document.head.querySelector(`link[rel="preload"][as="style"][href$="/${name}.css"]`)).to.exist;
+      });
+    });
+
+    it('still preloads a module previously fetched without importing it', () => {
+      document.body.innerHTML = '<main><div><div class="marquee"></div></div></main>';
+      resourceEntries.returns([{ initiatorType: 'fetch' }]);
+      utils.preloadLcpCodeFiles();
+      expect(document.head.querySelector('link[rel="modulepreload"][href$="/marquee.js"]')).to.exist;
+    });
+
     it('preloads router-marquee imports alongside the block without evaluating it', () => {
       document.head.innerHTML = '<meta name="foundation" content="c2">';
       document.body.innerHTML = '<main><div><div class="router-marquee"></div></div></main>';
@@ -318,15 +358,18 @@ describe('Utils', () => {
 
       [
         '/libs/c2/blocks/router-marquee/router-marquee.js',
-        '/libs/martech/attributes.js',
-        '/libs/utils/action.js',
+        '/libs/martech/helpers.js',
+        '/libs/utils/decorate.js',
+        '/libs/c2/blocks/section-metadata/section-metadata.js',
       ].forEach((href) => {
         const links = document.head.querySelectorAll(`link[href="${window.location.origin}${href}"]`);
         expect(links.length).to.equal(1);
-        expect(links[0].rel).to.equal('preload');
-        expect(links[0].as).to.equal('script');
+        expect(links[0].rel).to.equal('modulepreload');
+        expect(links[0].hasAttribute('as')).to.be.false;
         expect(links[0].crossOrigin).to.equal('anonymous');
       });
+      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
+      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
       expect(document.querySelector('.router-marquee').dataset.blockStatus).to.be.undefined;
     });
 
@@ -334,8 +377,9 @@ describe('Utils', () => {
       document.head.innerHTML = '<meta name="foundation" content="c2">';
       document.body.innerHTML = '<main><div><div class="router-marquee hide-block"></div></div><div><div class="router-marquee"></div></div></main>';
       utils.preloadLcpCodeFiles();
-      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
-      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
+      ['/libs/martech/helpers.js', '/libs/utils/decorate.js', '/libs/c2/blocks/section-metadata/section-metadata.js'].forEach((href) => {
+        expect(document.head.querySelector(`link[href$="${href}"]`)).to.not.exist;
+      });
     });
 
     it('preloads non-commerce autoblocks but excludes merch/mas', () => {
@@ -444,6 +488,24 @@ describe('Utils', () => {
         utils.preloadLcpCodeFiles();
         await waitFor(() => merch.initService.promise, 2000);
         expect(merch.initService.promise).to.exist;
+      });
+
+      it('modulepreloads commerce.js and the merch.js static imports with first-section commerce content', async () => {
+        document.body.innerHTML = '<main><div><div class="merch-card"></div></div></main>';
+        utils.preloadLcpCodeFiles();
+        await waitFor(() => merch.initService.promise, 2000);
+        ['commerce.js', '/utils/decorate.js', '/features/placeholders.js', '/blocks/merch/autoblock.js'].forEach((path) => {
+          expect(document.head.querySelector(`link[rel="modulepreload"][href$="${path}"]`), path).to.exist;
+        });
+      });
+
+      it('starts the service but skips the commerce.js modulepreload when commerce is only in a later parallel section', async () => {
+        document.head.innerHTML = '<meta name="parallel-sections" content="2">';
+        document.body.innerHTML = '<main><div><div class="marquee"></div></div><div><div class="merch-card"></div></div></main>';
+        utils.preloadLcpCodeFiles();
+        await waitFor(() => merch.initService.promise, 2000);
+        expect(document.head.querySelectorAll('link[rel="modulepreload"][href$="commerce.js"]').length).to.equal(0);
+        document.head.innerHTML = '';
       });
 
       ['preview-token', ''].forEach((token) => {
@@ -1690,6 +1752,115 @@ describe('Utils', () => {
       await utils.loadArea();
       console.log(document.querySelector('.feds-localnav'));
       expect(document.querySelector('.feds-localnav')).to.exist;
+    });
+  });
+
+  describe('C2 gnav on a C1 page', () => {
+    const setHead = (meta) => {
+      document.head.innerHTML = head + Object.entries(meta)
+        .map(([name, content]) => `<meta name="${name}" content="${content}">`).join('');
+    };
+    const decorateHeaderWith = async (meta) => {
+      setHead(meta);
+      document.body.innerHTML = '<header></header><main></main>';
+      await utils.loadArea();
+      return document.querySelector('header').classList;
+    };
+
+    after(() => { document.head.innerHTML = head; });
+
+    it('detects the C2-gnav-on-C1 combination from metadata', () => {
+      setHead({ 'gnav-foundation': 'c2' });
+      expect(utils.isC2GnavOnC1Host()).to.be.true;
+      setHead({ 'gnav-foundation': 'c2', foundation: 'c2' });
+      expect(utils.isC2GnavOnC1Host()).to.be.false;
+      setHead({});
+      expect(utils.isC2GnavOnC1Host()).to.be.false;
+    });
+
+    it('tags the header when it is decorated, before the nav block loads', async () => {
+      const classes = await decorateHeaderWith({ 'gnav-foundation': 'c2', localnav: 'true' });
+      expect(classes.contains('c2-gnav-c1-host')).to.be.true;
+    });
+
+    it('does not tag C1 headers', async () => {
+      const classes = await decorateHeaderWith({ localnav: 'true' });
+      expect(classes.contains('global-navigation')).to.be.true;
+      expect(classes.contains('c2-gnav-c1-host')).to.be.false;
+    });
+
+    it('does not tag a header authored as another block', async () => {
+      const classes = await decorateHeaderWith({ 'gnav-foundation': 'c2', header: 'custom-header' });
+      expect(classes.contains('c2-gnav-c1-host')).to.be.false;
+    });
+
+    it('does not tag a header whose block is not global-navigation', async () => {
+      const classes = await decorateHeaderWith({ 'gnav-foundation': 'c2', header: 'custom-header global-navigation' });
+      expect(classes.contains('global-navigation')).to.be.true;
+      expect(classes.contains('c2-gnav-c1-host')).to.be.false;
+    });
+
+    it('re-syncs the tag if gnav metadata changes before the nav loads (post-LCP MEP)', async () => {
+      setHead({ 'gnav-foundation': 'c2' });
+      document.body.innerHTML = '<header></header><main><div><p>Content</p></div></main>';
+      const header = document.querySelector('header');
+      const observer = new MutationObserver(() => {
+        if (!header.classList.contains('c2-gnav-c1-host')) return;
+        observer.disconnect();
+        document.head.querySelector('meta[name="gnav-foundation"]').content = 'c1';
+      });
+      observer.observe(header, { attributeFilter: ['class'] });
+      await utils.loadArea();
+      expect(header.classList.contains('c2-gnav-c1-host')).to.be.false;
+    });
+  });
+
+  describe('reserveCompactOverflow', () => {
+    let header;
+    let mmStub;
+    beforeEach(() => {
+      document.head.innerHTML = head;
+      header = document.createElement('header');
+      header.className = 'global-navigation c2-gnav-c1-host';
+      mmStub = sinon.stub(window, 'matchMedia').returns({ matches: false, addEventListener: () => {} });
+    });
+    afterEach(() => {
+      mmStub.restore();
+      document.head.innerHTML = head;
+    });
+    const withMeta = (content, matches = true) => {
+      if (content !== undefined) {
+        document.head.insertAdjacentHTML('beforeend', `<meta name="gnav-compact-overflow" content="${content}">`);
+      }
+      mmStub.returns({ matches, addEventListener: () => {} });
+      utils.reserveCompactOverflow(header);
+    };
+
+    it('reserves across the compact range by default', () => {
+      withMeta('on', true);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.true;
+      expect(mmStub.calledWith('(min-width: 1024px) and (max-width: 1315px)')).to.be.true;
+    });
+
+    it('does not reserve outside the compact range', () => {
+      withMeta('on', false);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
+    });
+
+    it('honours an author-provided breakpoint width', () => {
+      withMeta('1440', true);
+      expect(mmStub.calledWith('(min-width: 1024px) and (max-width: 1440px)')).to.be.true;
+    });
+
+    it('does nothing without the metadata', () => {
+      withMeta(undefined);
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
+      expect(mmStub.called).to.be.false;
+    });
+
+    it('does nothing when the metadata is off', () => {
+      withMeta('off');
+      expect(header.classList.contains('c2-reserve-compact')).to.be.false;
     });
   });
 
@@ -3930,6 +4101,53 @@ describe('Utils', () => {
       window.fetch = originalFetch;
       expect(region).to.be.null;
     });
+
+    describe('when the region key suffix differs from the base prefix', () => {
+      const phase5Locales = {
+        '': { ietf: 'en-US', tk: 'hah7vzn.css' },
+        ara: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl' },
+        ae_ar: { ietf: 'ar-AE', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        mena_ar: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        'zh-hant': { ietf: 'zh-Hant', tk: 'hah7vzn.css' },
+        hk_zh: { ietf: 'zh-HK', tk: 'hah7vzn.css', base: 'zh-hant' },
+        tw: { ietf: 'zh-TW', tk: 'hah7vzn.css', base: 'zh-hant' },
+      };
+
+      const getRegion = async (pathname, country, extraConfig = {}) => {
+        const lingoMeta = document.createElement('meta');
+        lingoMeta.setAttribute('name', 'langfirst');
+        lingoMeta.setAttribute('content', 'on');
+        document.head.append(lingoMeta);
+        lingoModule.setConfig({
+          ...lingoRegionConfig,
+          locales: phase5Locales,
+          pathname,
+          ...extraConfig,
+        });
+        sessionStorage.setItem('akamai', country);
+        return lingoModule.getLingoRegion();
+      };
+
+      it('matches ae_ar on /ara', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'ae');
+        expect(region?.prefix).to.equal('/ae_ar');
+      });
+
+      it('matches hk_zh on /zh-hant', async () => {
+        const region = await getRegion('/zh-hant/creativecloud/', 'hk');
+        expect(region?.prefix).to.equal('/hk_zh');
+      });
+
+      it('prefers the country region over a mepLingoCountryToRegion group', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'ae', { mepLingoCountryToRegion: { mena_ar: ['ae', 'bh'] } });
+        expect(region?.prefix).to.equal('/ae_ar');
+      });
+
+      it('still falls back to the group for countries without their own region', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'bh', { mepLingoCountryToRegion: { mena_ar: ['ae', 'bh'] } });
+        expect(region?.prefix).to.equal('/mena_ar');
+      });
+    });
   });
 
   describe('loadIms with Lingo locale', () => {
@@ -4446,44 +4664,104 @@ describe('utils.js market — getMarketConfig()', () => {
 
   it('fetches and caches marketsConfig when not present', async () => {
     const mockData = { languages: { data: [{ prefix: '', langName: 'English' }] } };
+    let resolveData;
+    const dataPromise = new Promise((resolve) => { resolveData = resolve; });
+    const jsonStub = sinon.stub().returns(dataPromise);
     setConfig({ locale: { prefix: '' } });
-    sinon.stub(window, 'fetch').resolves({
+    const fetchStub = sinon.stub(window, 'fetch').resolves({
       ok: true,
-      json: () => Promise.resolve(mockData),
+      json: jsonStub,
     });
 
-    const result = await getMarketConfig();
+    const first = getMarketConfig();
+    await Promise.resolve();
+    const second = getMarketConfig();
+    resolveData(mockData);
+    const [result, concurrentResult] = await Promise.all([first, second]);
     expect(result).to.not.be.null;
     expect(result.languages).to.be.an('array');
     expect(result.languages[0].langName).to.equal('English');
+    expect(concurrentResult).to.deep.equal(result);
+    expect(utils.getConfig().marketsConfig).to.equal(mockData);
+    expect(await getMarketConfig()).to.deep.equal(result);
+    expect(fetchStub.calledOnce).to.be.true;
+    expect(jsonStub.calledOnce).to.be.true;
   });
 
   it('returns cached config on subsequent calls', async () => {
     const mockData = { languages: { data: [{ prefix: 'de', langName: 'German' }] } };
     setConfig({ marketsConfig: mockData, locale: { prefix: '' } });
+    const fetchStub = sinon.stub(window, 'fetch');
 
     const result = await getMarketConfig();
     expect(result.languages[0].langName).to.equal('German');
+    expect(fetchStub.called).to.be.false;
+    expect(utils.getConfig().marketsConfig).to.equal(mockData);
   });
 
-  it('returns null on fetch failure', async () => {
+  it('keeps a replacement configuration request separate until it resolves', async () => {
+    const oldData = { data: [{ prefix: 'de' }] };
+    const newData = { data: [{ prefix: 'fr' }] };
+    let resolveData;
+    const dataPromise = new Promise((resolve) => { resolveData = resolve; });
+    let resolveNewData;
+    const newDataPromise = new Promise((resolve) => { resolveNewData = resolve; });
+    const fetchStub = sinon.stub(window, 'fetch');
+    fetchStub.onFirstCall().resolves({ ok: true, json: () => dataPromise });
+    fetchStub.onSecondCall().resolves({ ok: true, json: () => newDataPromise });
+    setConfig({});
+    const first = getMarketConfig();
+
+    setConfig({});
+    const second = getMarketConfig();
+    resolveData(oldData);
+    expect(await first).to.deep.equal({ languages: oldData.data });
+    expect(utils.getConfig().marketsConfig).to.be.undefined;
+
+    const third = getMarketConfig();
+    resolveNewData(newData);
+    const results = await Promise.all([second, third]);
+    expect(results).to.deep.equal([{ languages: newData.data }, { languages: newData.data }]);
+    expect(fetchStub.calledTwice).to.be.true;
+    expect(utils.getConfig().marketsConfig).to.equal(newData);
+  });
+
+  it('logs network failures and retries a shared failed request', async () => {
+    const mockData = { data: [{ prefix: '', langName: 'English' }] };
     setConfig({ locale: { prefix: '' } });
-    sinon.stub(window, 'fetch').rejects(new Error('Network error'));
+    const fetchStub = sinon.stub(window, 'fetch');
+    fetchStub.onFirstCall().rejects(new Error('Network error'));
+    fetchStub.onSecondCall().resolves({ ok: true, json: () => Promise.resolve(mockData) });
     window.lana = { log: sinon.stub() };
 
-    const result = await getMarketConfig();
-    expect(result).to.be.null;
+    const results = await Promise.all([getMarketConfig(), getMarketConfig()]);
+    expect(results).to.deep.equal([null, null]);
+    expect(window.lana.log.calledWithExactly('Market Utils Error: Network error')).to.be.true;
+    expect(utils.getConfig().marketsConfig).to.be.undefined;
+    expect(await getMarketConfig()).to.deep.equal({ languages: mockData.data });
+    expect(fetchStub.calledTwice).to.be.true;
     delete window.lana;
   });
 
-  it('returns null when fetch response is not ok', async () => {
-    setConfig({ locale: { prefix: '' } });
-    sinon.stub(window, 'fetch').resolves({ ok: false, status: 500 });
-    window.lana = { log: sinon.stub() };
+  [
+    ['non-OK response', { ok: false, status: 500 }, 'Failed to load market config'],
+    ['invalid JSON', { ok: true, json: () => Promise.reject(new Error('Invalid JSON')) }, 'Invalid JSON'],
+  ].forEach(([failure, response, error]) => {
+    it(`logs ${failure} and retries without caching the failure`, async () => {
+      const mockData = { data: [{ prefix: '', langName: 'English' }] };
+      setConfig({});
+      const fetchStub = sinon.stub(window, 'fetch');
+      fetchStub.onFirstCall().resolves(response);
+      fetchStub.onSecondCall().resolves({ ok: true, json: () => Promise.resolve(mockData) });
+      window.lana = { log: sinon.stub() };
 
-    const result = await getMarketConfig();
-    expect(result).to.be.null;
-    delete window.lana;
+      expect(await getMarketConfig()).to.be.null;
+      expect(window.lana.log.calledWithExactly(`Market Utils Error: ${error}`)).to.be.true;
+      expect(utils.getConfig().marketsConfig).to.be.undefined;
+      expect(await getMarketConfig()).to.deep.equal({ languages: mockData.data });
+      expect(fetchStub.calledTwice).to.be.true;
+      delete window.lana;
+    });
   });
 
   it('handles marketsConfig with flat data array', async () => {

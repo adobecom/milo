@@ -1,4 +1,4 @@
-import { decorateBlockText, normalizeMasFieldText } from '../../../utils/decorate.js';
+import { decorateBlockText, isTextVariant, normalizeMasFieldText } from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
 import { getGnavHeight } from '../../../blocks/global-navigation/utilities/utilities.js';
@@ -223,7 +223,7 @@ const initCarouselPosition = (hubHero) => {
 
 const initHeaderPin = (hubHero, header) => {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    || CSS.supports('(not (animation-timeline: view())) or (-moz-appearance: none)');
+    || !CSS.supports('animation-timeline: view()');
   if (reducedMotion || !isMobile()) return;
 
   const pinController = new AbortController();
@@ -704,10 +704,14 @@ const decorateHubHeroCTA = (heroHeader) => {
   }
   const linkEl = [...heroHeader.querySelectorAll('a')].find((link) => !link.closest('mas-field'));
   const href = linkEl?.href;
-  const sourceText = (linkEl ? linkEl.textContent : '').trim();
-  const [ctaText, ariaLabel = ctaText] = sourceText.split('|').map((s) => s.trim());
+  const ctaText = (linkEl ? linkEl.textContent : '').trim();
+  const ariaLabel = linkEl?.getAttribute('aria-label');
   const arrow = createTag('span', { class: 'icon-button', 'aria-hidden': 'true' }, icons?.arrowRightWhite);
-  const cta = createTag('a', { href, class: 'promo-cta', 'aria-label': ariaLabel }, [img, ctaText, arrow]);
+  const cta = createTag('a', {
+    href,
+    class: 'promo-cta',
+    ...(ariaLabel && { 'aria-label': ariaLabel }),
+  }, [img, ctaText, arrow]);
   cta.addEventListener('focus', (e) => {
     if (e.currentTarget.matches(':focus-visible')) scrollHubHeroTo(e.currentTarget, 0);
   });
@@ -814,7 +818,8 @@ const initCarouselSizes = (hubHero, header, grid, carousel) => {
   }).observe(document.body, { childList: true, subtree: true });
 };
 
-const findSize = (classes, key) => classes.find((item) => item.match(key))?.split(key)?.[1];
+const findSize = (classes, key) => classes
+  .find((item) => item.match(key) && !isTextVariant(item))?.split(key)?.[1];
 
 export default async function init(el) {
   el.classList.toggle('touch-scroll', window.matchMedia(CAROUSEL_TOUCH_SCROLL_QUERY).matches);
