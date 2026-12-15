@@ -5,29 +5,53 @@ const HERO_OVERLAY_PROP = '--rc-hero-overlay';
 const NAV_HEIGHT_PROP = '--rc-nav-height';
 const PROMO_BAR_HEIGHT_PROP = '--feds-promo-bar-height';
 
-// Keeps --feds-promo-bar-height synced to the resolved Section 0 promo bar so
-// sticky GNav sits flush below it at every breakpoint and copy length.
+// Keeps --feds-promo-bar-height, promo landmark semantics, and header's
+// .feds-promo-showing state synced to the resolved Section 0 promo bar so
+// sticky GNav and fixed popups sit flush at every breakpoint and copy length.
 function syncPromoBarHeight(el) {
   if (!el.matches('main > .section:first-child > .rich-content.promo-placeholder')) return;
   const root = document.documentElement;
+  const setPromoShowing = (showing) => {
+    document.querySelector('header.global-navigation')
+      ?.classList.toggle('feds-promo-showing', showing);
+  };
+  const syncSemantics = (resolved) => {
+    if (resolved) {
+      if (!el.hasAttribute('role')) el.setAttribute('role', 'region');
+      if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', 'Promotion');
+      if (!el.hasAttribute('daa-lh')) el.setAttribute('daa-lh', 'promo-bar');
+    } else {
+      el.removeAttribute('role');
+      el.removeAttribute('aria-label');
+    }
+  };
   const update = () => {
-    if (!el.classList.contains('promo-resolved')) {
+    const resolved = el.classList.contains('promo-resolved');
+    syncSemantics(resolved);
+    if (!resolved) {
       root.style.removeProperty(PROMO_BAR_HEIGHT_PROP);
+      setPromoShowing(false);
       return;
     }
     const height = Math.round(el.getBoundingClientRect().height);
     if (height > 0) root.style.setProperty(PROMO_BAR_HEIGHT_PROP, `${height}px`);
   };
-  update();
-  const observer = new ResizeObserver(() => {
+  const io = new IntersectionObserver(([entry]) => {
+    setPromoShowing(entry.isIntersecting && el.classList.contains('promo-resolved'));
+  });
+  const ro = new ResizeObserver(() => {
     if (!el.isConnected) {
       root.style.removeProperty(PROMO_BAR_HEIGHT_PROP);
-      observer.disconnect();
+      setPromoShowing(false);
+      ro.disconnect();
+      io.disconnect();
       return;
     }
     update();
   });
-  observer.observe(el);
+  update();
+  ro.observe(el);
+  io.observe(el);
 }
 
 // Lets focused links clear the sticky header when tabbing back into the section.

@@ -995,7 +995,7 @@
   }
 }
 
-body:has(.global-navigation):has(main > .section:first-child > .rich-content.promo-placeholder.promo-resolved) {
+body:has(.global-navigation):has(main > .section:first-child > .rich-content.promo-placeholder.promo-resolved):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu), .feds-menu-wrapper.is-open)) {
   padding-block-start: var(--feds-promo-bar-height);
 
   main {
@@ -1003,9 +1003,13 @@ body:has(.global-navigation):has(main > .section:first-child > .rich-content.pro
   }
 }
 
-body:has(main > .section:first-child > .rich-content.promo-placeholder.promo-resolved):not(:has(header.feds-header-scrolled)) header:not(:has(.feds-menu-active:not(.small-menu))) {
+body:has(main > .section:first-child > .rich-content.promo-placeholder.promo-resolved):not(:has(header.feds-header-scrolled)) header:not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu), .feds-menu-wrapper.is-open)) {
   border-start-start-radius: var(--s2a-border-radius-lg);
   border-start-end-radius: var(--s2a-border-radius-lg);
+}
+
+body:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu), .feds-menu-wrapper.is-open) main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
+  display: none;
 }
 
 main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
@@ -1016,6 +1020,7 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
   --rc-promo-cta-padding-y: 9px;
 
   position: relative;
+  z-index: 2;
   width: 100%;
   display: flex;
   align-items: center;
@@ -1058,9 +1063,9 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
     @media (width >= 1024px) {
       display: inline-flex;
       align-items: center;
-      vertical-align: middle;
+      vertical-align: -6px;
       margin-block: var(--s2a-spacing-none);
-      margin-inline: var(--s2a-spacing-none) var(--s2a-spacing-2xs);
+      margin-inline: var(--s2a-spacing-none) var(--s2a-spacing-sm);
     }
   }
 
@@ -1068,6 +1073,10 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
     [data-role="mas-field-content"]:has(mas-mnemonic:only-of-type) {
       position: relative;
       display: block;
+      width: fit-content;
+      min-height: var(--rc-promo-icon-size);
+      align-content: center;
+      margin-inline: auto;
       padding-inline-start: calc(var(--rc-promo-icon-size) + var(--s2a-spacing-md));
 
       mas-mnemonic:only-of-type {
@@ -1091,7 +1100,7 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
     padding-inline: var(--s2a-spacing-lg);
     border-radius: var(--s2a-border-radius-round);
     border: var(--s2a-border-width-md) solid currentcolor;
-    font-family: var(--s2a-font-family-label);
+    font-family: var(--body-font-family, "Adobe Clean", sans-serif);
     font-size: var(--s2a-typography-font-size-label);
     line-height: var(--s2a-typography-line-height-label);
     font-weight: var(--s2a-font-weight-adobe-clean-bold);
@@ -1122,19 +1131,29 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
       .heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6,
       .body-xs, .body-sm, .body-md, .body-lg, .body-xl
     ) {
+      width: auto;
+      min-width: 0;
+      max-width: none;
       margin: var(--s2a-spacing-none);
-      font-family: var(--s2a-font-family-label);
+      font-family: var(--body-font-family, "Adobe Clean", sans-serif);
       font-size: var(--s2a-typography-font-size-label);
       line-height: var(--s2a-typography-line-height-label);
       font-weight: var(--s2a-font-weight-adobe-clean-bold);
       letter-spacing: var(--s2a-typography-letter-spacing-label);
       color: inherit;
       text-align: center;
+      text-wrap: unset;
     }
 
     a:not(.con-button, .accent) {
       color: inherit;
       font-weight: var(--s2a-font-weight-adobe-clean-bold);
+
+      &:focus-visible {
+        outline: var(--s2a-border-width-2) solid var(--s2a-color-border-knockout);
+        outline-offset: var(--s2a-border-width-2);
+        box-shadow: 0 0 0 var(--s2a-border-width-2) var(--s2a-color-border-inverse);
+      }
     }
 
     .action-area {
@@ -1163,9 +1182,10 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
   }
 
   a.con-button.outline {
-    color: var(--s2a-color-button-content-primary-outlined-default);
+    color: var(--s2a-color-button-content-primary-outlined-default, var(--s2a-color-content-default));
     background-color: transparent;
     border-color: currentcolor;
+    backdrop-filter: none;
 
     &:hover {
       background-color: var(--s2a-color-transparent-black-08);
@@ -1182,22 +1202,21 @@ main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
     }
   }
 
-  .foreground .content > p.eyebrow {
+  .foreground .content > p:is(.eyebrow, :has(> picture:only-child, > img:only-child)) {
     margin: var(--s2a-spacing-none);
-    line-height: 0;
-  }
 
-  .foreground .content > p.eyebrow img[src] {
-    width: var(--rc-promo-icon-size);
-    height: var(--rc-promo-icon-size);
-    object-fit: contain;
-    flex-shrink: 0;
-  }
-}
+    &:has(> picture:only-child, > img:only-child) {
+      line-height: 0;
+    }
 
-body:has(.feds-menu-active:not(.small-menu)) main > .section:first-child > .rich-content.promo-placeholder.promo-resolved,
-body:has(.feds-popup.is-open:not(.small-menu)) main > .section:first-child > .rich-content.promo-placeholder.promo-resolved {
-  visibility: hidden;
+    img[src],
+    svg {
+      width: var(--rc-promo-icon-size);
+      height: var(--rc-promo-icon-size);
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+  }
 }
 
 main > .section:first-child:has(> .rich-content.promo-placeholder.promo-resolved) {
@@ -1207,7 +1226,7 @@ main > .section:first-child:has(> .rich-content.promo-placeholder.promo-resolved
     background-color: var(--s2a-color-gray-1000);
   }
 
-  > :is(.router-marquee, .split-hero) {
+  > :is(.router-marquee, .split-hero, .hub-hero, .offer-hero, .plans-hero, .product-marquee-grid) {
     border-start-start-radius: var(--s2a-border-radius-lg);
     border-start-end-radius: var(--s2a-border-radius-lg);
     overflow: clip;

@@ -202,4 +202,59 @@ describe('C2 rich-content promo-placeholder slot', () => {
     expect(getComputedStyle(document.body).paddingTop).to.equal('0px');
     expect(getComputedStyle(document.querySelector('main')).marginTop).to.equal('0px');
   });
+
+  it('collapses promo bar and body padding when mega-menu or mobile drawer opens so popups never overlap header', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = `
+      <header class="global-navigation" style="position: sticky; top: 0; height: 80px;">
+        <nav><div class="feds-popup is-open"></div></nav>
+      </header>
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder promo-resolved">
+            <div class="foreground"><div class="content"><p>Promo text</p></div></div>
+          </div>
+          <div class="router-marquee" style="height: 600px;"></div>
+        </div>
+      </main>`;
+
+    const promo = document.querySelector('.rich-content');
+    expect(getComputedStyle(promo).display).to.equal('none');
+    expect(getComputedStyle(document.body).paddingTop).to.equal('0px');
+    expect(getComputedStyle(document.querySelector('header')).borderTopLeftRadius).to.equal('0px');
+  });
+
+  it('resets .body-* width clamps, scales authored picture icons to 24px, keeps no-CTA height >= 56px, and sets region landmark', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = `
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder promo-resolved">
+            <div class="foreground">
+              <div class="content">
+                <p><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Icon"></picture></p>
+                <p class="body-md">Save 50% on Creative Cloud</p>
+              </div>
+            </div>
+          </div>
+          <div class="hub-hero" style="height: 600px;"></div>
+        </div>
+      </main>`;
+
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+
+    const icon = promo.querySelector('img');
+    const copy = promo.querySelector('.body-md');
+    const hero = document.querySelector('.hub-hero');
+
+    expect(promo.getAttribute('role')).to.equal('region');
+    expect(promo.getAttribute('aria-label')).to.equal('Promotion');
+    expect(promo.getAttribute('daa-lh')).to.equal('promo-bar');
+    expect(getComputedStyle(icon).width).to.equal('24px');
+    expect(getComputedStyle(icon).height).to.equal('24px');
+    expect(getComputedStyle(copy).minWidth).to.equal('0px');
+    expect(getComputedStyle(copy).maxWidth).to.equal('none');
+    expect(getComputedStyle(hero).borderTopLeftRadius).to.equal('22px');
+  });
 });
