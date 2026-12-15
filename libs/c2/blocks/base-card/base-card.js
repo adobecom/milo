@@ -14,12 +14,12 @@ function markStandaloneLinks(foreground) {
 
 const isSvgUrl = (url) => /\.svg(\?.*)?$/i.test(url || '');
 
-function decorateIconPicture(firstCell, className) {
-  if (firstCell?.childElementCount !== 1 || firstCell?.firstElementChild?.tagName !== 'PICTURE') {
+function decorateIconPicture(cell, className) {
+  if (cell?.childElementCount !== 1 || cell?.firstElementChild?.tagName !== 'PICTURE') {
     return null;
   }
 
-  const picture = firstCell.firstElementChild;
+  const picture = cell.firstElementChild;
   const img = picture.querySelector('img');
   if (img?.hasAttribute('src') && isSvgUrl(img?.src)) {
     img.src = getFederatedUrl(img.getAttribute('src'));
@@ -36,10 +36,11 @@ function decorateCard(block, root) {
 
   foreground.classList.add('foreground');
   decorateBlockText(foreground, { heading: '5' });
+  foreground.querySelectorAll('.con-button.blue').forEach((btn) => btn.classList.replace('blue', 'fill'));
   markStandaloneLinks(foreground);
 
-  const isForegroundLogo = root.classList.contains('foreground-logo');
-  if (isForegroundLogo) decorateIconPicture(foreground.children[0], 'logo');
+  const [firstCell, logoCell] = foreground.children;
+  decorateIconPicture(logoCell, 'logo');
 
   if (!media) return;
 
@@ -47,10 +48,7 @@ function decorateCard(block, root) {
   if (root.classList.contains('featured')) media.classList.add('parallax-featured-card-media');
   media.querySelector('picture')?.classList.add('parallax-scale-down');
 
-  if (isForegroundLogo) return;
-
   // Move icon from foreground to media overlay
-  const firstCell = foreground.children[0];
   const iconPicture = decorateIconPicture(firstCell, 'icon');
   if (!iconPicture) return;
 

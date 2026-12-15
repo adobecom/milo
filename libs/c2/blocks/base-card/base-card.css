@@ -20,7 +20,7 @@
     padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
 
     p:has(> .logo) {
-      margin-bottom: var(--s2a-spacing-md);
+      margin-block-end: var(--s2a-spacing-md);
     }
 
     .logo {
@@ -205,7 +205,7 @@
     }
 
     .foreground p:has(> .standalone-link) a {
-      margin-top: 0;
+      margin-block-start: 0;
     }
 
     &:not(.aspect-auto) .media picture:not(.icon) img {

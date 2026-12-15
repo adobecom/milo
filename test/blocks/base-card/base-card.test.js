@@ -81,18 +81,48 @@ describe('Base Card', () => {
     expect(block.querySelector('.media')).to.be.null;
   });
 
-  it('keeps a single-picture first cell in foreground as logo when foreground-logo is set', async () => {
+  it('keeps the second picture above the copy as a logo while moving the first picture to the media corner', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/foreground-logo.html' });
     const block = document.querySelector('.base-card');
+    const [authoredIcon, authoredLogo] = block.querySelectorAll('picture');
     await init(block);
 
     const foreground = block.querySelector('.foreground');
     const media = block.querySelector('.media');
 
     const logo = foreground.querySelector('picture.logo');
-    expect(logo).to.exist;
+    expect(logo).to.equal(authoredLogo);
     expect(logo.querySelector('img').getAttribute('src')).to.equal('https://main--federal--adobecom.aem.page/federal/icons/logo.svg');
-    expect(media.querySelector('picture.icon')).to.be.null;
+    expect(foreground.firstElementChild.firstElementChild).to.equal(logo);
+    expect(foreground.children[1].textContent.trim()).to.equal('Eyebrow text');
+
+    const icon = media.querySelector('picture.icon');
+    expect(icon).to.equal(authoredIcon);
+    expect(icon.querySelector('img').getAttribute('src')).to.equal('https://main--federal--adobecom.aem.page/federal/icons/icon.svg');
+    expect(icon.classList.contains('logo')).to.be.false;
+  });
+
+  it('does not decorate a logo when only a corner icon is authored', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/icon.html' });
+    const block = document.querySelector('.base-card');
+    const authoredIcon = block.querySelector('picture');
+    await init(block);
+
+    expect(block.querySelector('.media picture.icon')).to.equal(authoredIcon);
+    expect(block.querySelector('picture.logo')).to.be.null;
+    expect(block.querySelector('.foreground').firstElementChild.tagName).to.equal('H3');
+  });
+
+  it('decorates the separately authored logo when there is no media cell', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/foreground-logo.html' });
+    const block = document.querySelector('.base-card');
+    block.firstElementChild.children[1].remove();
+    const [authoredIcon, authoredLogo] = block.querySelectorAll('picture');
+    await init(block);
+
+    expect(block.querySelector('.foreground picture.logo')).to.equal(authoredLogo);
+    expect(authoredIcon.classList.contains('logo')).to.be.false;
+    expect(block.querySelector('.media')).to.be.null;
   });
 
   it('excludes con-button CTAs from standalone-link classes and preserves body-color-solid', async () => {
@@ -105,6 +135,9 @@ describe('Base Card', () => {
     const standalone = [...foreground.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Learn more');
 
     expect(buttons.length).to.equal(2);
+    expect(buttons[0].classList.contains('fill')).to.be.true;
+    expect(buttons[0].classList.contains('blue')).to.be.false;
+    expect(buttons[1].classList.contains('outline')).to.be.true;
     buttons.forEach((btn) => {
       expect(btn.classList.contains('standalone-link')).to.be.false;
       expect(btn.classList.contains('label')).to.be.false;
