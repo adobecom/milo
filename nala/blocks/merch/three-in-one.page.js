@@ -21,7 +21,7 @@ export default class ThreeInOne {
         href: '#',
       },
       dreamweaverTrue: {
-        el: page.locator('[data-wcs-osi="mbCsypkeiY9Pwh50MWnbF7Uh8VTiUN9UI-YHQHxBDaE"][is="checkout-link"]'),
+        el: page.locator('[data-wcs-osi="P2VJix5x5GkK_aLyB2f6OyD4Mw6N9OvAHnDKuFfqsug"][is="checkout-link"]'),
         href: '#',
       },
       upgradeTrue: {

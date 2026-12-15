@@ -6,16 +6,32 @@ const MILO_TEMPLATES = [
   '404',
   'featured-story',
 ];
+// Forge's blocks and templates, in libs/forge. Forge owns them; they load on C2 pages.
+const FORGE_BLOCKS = [
+  'blog-ai-summary',
+  'blog-header-c2',
+  'blog-related-content-c2',
+  'blog-related-content-card',
+  'blog-side-navigation-c2',
+  'blog-tag-cta',
+];
+const FORGE_TEMPLATES = [
+  'blog-article',
+];
 const C1_BLOCKS = [
   'accordion',
   'action-item',
   'action-scroller',
   'adobetv',
+  'ai-summary',
   'article-feed',
   'article-header',
   'aside',
   'author-header',
   'blog-author',
+  'blog-related-content',
+  'blog-side-navigation',
+  'blog-header',
   'brand-concierge',
   'brand-concierge-global',
   'brick',
@@ -77,10 +93,12 @@ const C1_BLOCKS = [
   'notification',
   'nps-csat-form',
   'pdf-viewer',
+  'project-tracking',
   'quote',
   'read-more',
   'recommended-articles',
   'region-nav',
+  'related-content-card',
   'review',
   'section-metadata',
   'slideshare',
@@ -99,6 +117,7 @@ const C1_BLOCKS = [
   'table',
   'table-metadata',
   'tags',
+  'tag-cta',
   'tag-selector',
   'tiktok',
   'twitter',
@@ -112,6 +131,7 @@ const C1_BLOCKS = [
 ];
 
 const C2_BLOCKS = [
+  'aside-c2',
   'base-card',
   'brand-concierge',
   'brand-concierge-global',
@@ -122,6 +142,7 @@ const C2_BLOCKS = [
   'email-collection-c2',
   'explore-card',
   'faq',
+  'figure-c2',
   'firefly-globe',
   'floating-cta',
   'global-footer',
@@ -150,10 +171,12 @@ const C2_BLOCKS = [
   'side-by-side',
   'social-proof',
   'split-aside-grid',
+  'split-hero',
   'tabs',
   'tour',
   'visually-hidden',
 ];
+const C2_PAGE_BLOCKS = [...C2_BLOCKS, ...FORGE_BLOCKS];
 
 const AUTO_BLOCKS = [
   { adobetv: 'tv.adobe.com' },
@@ -387,10 +410,48 @@ export function getMetadata(name, doc = document) {
   return meta && meta.content;
 }
 
+const AUP_SELECT_DISABLED_VALUES = ['off', 'false'];
+
+// Single source of truth for aup-select: URL param, then page metadata (which Target can change).
+export function getAupSelectValue() {
+  const value = new URLSearchParams(window.location.search).get('aup-select')
+    ?? getMetadata('aup-select');
+  const normalized = value?.trim().toLowerCase();
+  return normalized && !AUP_SELECT_DISABLED_VALUES.includes(normalized) ? normalized : null;
+}
+
+export function isAupSelectOn() {
+  return getAupSelectValue() === 'on';
+}
+
+const getTargetTimeout = () => parseInt(new URLSearchParams(window.location.search).get('target-timeout'), 10)
+  || parseInt(getMetadata('target-timeout'), 10)
+  || TARGET_TIMEOUT_MS;
+
+let targetReady;
+export function resetTargetReady() {
+  targetReady = {};
+  targetReady.promise = new Promise((resolve) => { targetReady.resolve = resolve; });
+}
+resetTargetReady();
+
+export function notifyTargetReady() {
+  targetReady.resolve();
+}
+
+// Never rejects and never waits forever, so awaiting it can't break the calling flow.
+export function whenTargetReady() {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(resolve, getTargetTimeout());
+  });
+  return Promise.race([targetReady.promise, timeout])
+    .catch(() => {})
+    .finally(() => clearTimeout(timer));
+}
+
 export function isAupEnabled(useUniversalNav = false) {
-  return (useUniversalNav && window.adobeIMS?.isSignedInUser())
-    || (new URLSearchParams(window.location.search).get('aup-select')
-      ?? getMetadata('aup-select')) === 'on';
+  return !!((useUniversalNav && window.adobeIMS?.isSignedInUser()) || getAupSelectValue());
 }
 
 (() => { if (getMetadata('mweb') === 'on') document.body.classList.add('mweb-enabled'); })();
@@ -459,6 +520,13 @@ export const [setConfig, updateConfig, getConfig] = (() => {
     () => config,
   ];
 })();
+
+// TODO: ?acom-assistant=off on stage is a temporary QE override; remove after rollout.
+export function isAcomAssistantEnabled() {
+  const isStage = getConfig().env?.name === 'stage';
+  if (isStage && PAGE_URL.searchParams.get('acom-assistant') === 'off') return false;
+  return getMetadata('acom-assistant') === 'on';
+}
 
 let federatedContentRoot;
 export const getFederatedContentRoot = () => {
@@ -1131,9 +1199,9 @@ export async function getLingoRegion({ useGeoLocation = false } = {}) {
 
   const localeKey = locale.prefix === '' ? 'en' : locale.prefix.replace('/', '');
 
-  let regionKey = Object.entries(regions).find(
-    ([key]) => key === country || key === `${country}_${localeKey}`,
-  )?.[0];
+  let regionKey = Object.keys(regions).find(
+    (key) => key === country || key === `${country}_${localeKey}`,
+  ) ?? Object.keys(regions).find((key) => regions[key].region === country);
 
   if (!regionKey && config.mepLingoCountryToRegion) {
     regionKey = Object.entries(config.mepLingoCountryToRegion).find(
@@ -1389,7 +1457,8 @@ export async function loadTemplate() {
   const name = template.toLowerCase().replace(/[^0-9a-z]/gi, '-');
   document.body.classList.add(name);
   const { miloLibs, codeRoot } = getConfig();
-  const base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
+  let base = miloLibs && MILO_TEMPLATES.includes(name) ? miloLibs : codeRoot;
+  if (getMetadata('foundation') === 'c2' && FORGE_TEMPLATES.includes(name)) base = `${miloLibs ?? codeRoot}/forge`;
   const styleLoaded = new Promise((resolve) => {
     loadStyle(`${base}/templates/${name}/${name}.css`, resolve);
   });
@@ -1416,6 +1485,7 @@ function getBlockData(block) {
   const isC2OverrideBlock = isC2GnavOverride || isC2FooterOverride || name === 'email-collection-c2';
   const isC1Block = C1_BLOCKS.includes(name);
   const isC2Block = C2_BLOCKS.includes(name);
+  const isForgeBlock = FORGE_BLOCKS.includes(name);
   const isAutoBlock = AUTO_BLOCKS.some((autoBlock) => autoBlock[name]);
 
   const PAGE_AGNOSTIC_BLOCKS = ['preflight', 'merch-offers'];
@@ -1446,6 +1516,7 @@ function getBlockData(block) {
 
   if (miloLibs && isC1Block && (!isC2Page || isAutoBlock || isPageAgnostic)) base = miloLibs;
   if ((isC2Page || isC2OverrideBlock) && isC2Block) base = `${miloLibs ?? base}/c2`;
+  if (isC2Page && isForgeBlock) base = `${miloLibs ?? base}/forge`;
 
   let path = `${base}/blocks/${name}`;
   if (mep?.blocks?.[name]) path = mep.blocks[name];
@@ -1537,7 +1608,8 @@ export const isValidHtmlUrl = (url) => {
 
 export function decorateImageLinks(el) {
   const images = el.querySelectorAll('img[alt*="|"]');
-  if (!images.length) return;
+  if (!images.length) return [];
+  const imageVideoLinkPromises = [];
   [...images].forEach((img) => {
     const [source, alt, icon] = img.alt.split('|');
     try {
@@ -1555,15 +1627,22 @@ export function decorateImageLinks(el) {
         const aTag = createTag('a', { href, class: 'image-link' });
         picParent.insertBefore(aTag, pic);
         if (icon) {
-          import('./image-video-link.js').then((mod) => mod.default(picParent, aTag, icon));
+          imageVideoLinkPromises.push(
+            import('./image-video-link.js')
+              .then((mod) => mod.default(picParent, aTag, icon))
+              .catch((e) => {
+                window.lana?.log(`Failed to decorate image video link '${source.trim()}': ${e.message}`, { tags: 'utils', severity: 'error' });
+              }),
+          );
         } else {
           aTag.append(pic);
         }
       }
     } catch (e) {
-      console.log('Error:', `${e.message} '${source.trim()}'`);
+      window.lana?.log(`Failed to decorate image link '${source.trim()}': ${e.message}`, { tags: 'utils', severity: 'error' });
     }
   });
+  return imageVideoLinkPromises;
 }
 
 export function isTrustedAutoBlock(autoBlock, url) {
@@ -1771,16 +1850,16 @@ function processLinkDecoration(a, config, hasDnt) {
 
 function setupLinksDecoration(el) {
   const config = getConfig();
-  decorateImageLinks(el);
+  const imageVideoLinkPromises = decorateImageLinks(el);
   const anchors = el.getElementsByTagName('a');
   const { hostname, href } = window.location;
-  return { config, anchors, hostname, href };
+  return { config, anchors, hostname, href, imageVideoLinkPromises };
 }
 
 const decoratedLinks = new WeakSet();
 
 export async function decorateLinksAsync(el) {
-  const { config, anchors, hostname, href } = setupLinksDecoration(el);
+  const { config, anchors, hostname, href, imageVideoLinkPromises } = setupLinksDecoration(el);
 
   const linksPromises = [...anchors].map(async (a) => {
     if (decoratedLinks.has(a)) {
@@ -1802,6 +1881,7 @@ export async function decorateLinksAsync(el) {
   });
 
   const links = (await Promise.all(linksPromises)).filter(Boolean);
+  if (imageVideoLinkPromises?.length) await Promise.all(imageVideoLinkPromises);
   convertStageLinks({ anchors, config, hostname, href });
   return links;
 }
@@ -1858,11 +1938,11 @@ function decorateDefaults(el) {
 }
 
 export async function getGnavSource() {
-  const { locale, dynamicNavKey } = getConfig();
+  const { locale } = getConfig();
   let url = getMetadata('gnav-source') || `${locale?.contentRoot ?? window.location.origin}/gnav`;
-  if (dynamicNavKey) {
+  if (getMetadata('dynamic-nav')) {
     const { default: dynamicNav } = await import('../features/dynamic-navigation/dynamic-navigation.js');
-    url = dynamicNav(url, dynamicNavKey);
+    url = dynamicNav(url);
   }
   return url;
 }
@@ -1873,6 +1953,30 @@ export function isLocalNav() {
   let newNavEnabled = new URLSearchParams(window.location.search).get('newNav');
   newNavEnabled = newNavEnabled ? newNavEnabled !== 'false' : getMetadata('mobile-gnav-v2') !== 'off';
   return gnavSource.split('/').pop().startsWith('localnav-') && newNavEnabled;
+}
+
+export function isC2GnavOnC1Host() {
+  return getMetadata('foundation') !== 'c2' && getMetadata('gnav-foundation') === 'c2';
+}
+
+const DEFAULT_COMPACT_OVERFLOW_MAX = 1315;
+
+export function reserveCompactOverflow(header) {
+  const meta = getMetadata('gnav-compact-overflow');
+  if (!meta || meta === 'off') return;
+  const parsed = Number.parseInt(meta, 10);
+  const maxWidth = Number.isFinite(parsed) ? parsed : DEFAULT_COMPACT_OVERFLOW_MAX;
+  const mq = window.matchMedia(`(min-width: 1024px) and (max-width: ${maxWidth}px)`);
+  header.classList.toggle('c2-reserve-compact', mq.matches);
+  if (header.dataset.compactOverflowBound) return;
+  header.dataset.compactOverflowBound = 'true';
+  mq.addEventListener('change', () => header.classList.toggle('c2-reserve-compact', mq.matches));
+}
+
+function syncC2GnavHost(header) {
+  const isHost = header.classList[0] === 'global-navigation' && isC2GnavOnC1Host();
+  header.classList.toggle('c2-gnav-c1-host', isHost);
+  if (isHost) reserveCompactOverflow(header);
 }
 
 async function decorateHeader() {
@@ -1887,15 +1991,20 @@ async function decorateHeader() {
     return;
   }
   header.className = headerMeta || 'global-navigation';
+  syncC2GnavHost(header);
   const metadataConfig = getMetadata('breadcrumbs')?.toLowerCase()
     || getConfig().breadcrumbs;
   if (metadataConfig === 'off') return;
   const baseBreadcrumbs = getMetadata('breadcrumbs-base')?.length;
 
   const autoBreadcrumbs = getMetadata('breadcrumbs-from-url') === 'on';
-  const dynamicNavActive = getMetadata('dynamic-nav') === 'on'
-    && window.sessionStorage.getItem('gnavSource') !== null;
-  if (!dynamicNavActive && (baseBreadcrumbs || breadcrumbs || autoBreadcrumbs)) header.classList.add('has-breadcrumbs');
+  const wantsBreadcrumbs = baseBreadcrumbs || breadcrumbs || autoBreadcrumbs;
+  let dynamicNavActive = false;
+  if (wantsBreadcrumbs && getMetadata('dynamic-nav') === 'on') {
+    const { getDynamicNavState } = await import('../features/dynamic-navigation/dynamic-navigation.js');
+    dynamicNavActive = getDynamicNavState().active;
+  }
+  if (!dynamicNavActive && wantsBreadcrumbs) header.classList.add('has-breadcrumbs');
   if (isLocalNav()) {
     // Preserving space to avoid CLS issue
     const localNavWrapper = createTag('div', { class: 'feds-localnav' });
@@ -2022,17 +2131,80 @@ export function filterDuplicatedLinkBlocks(blocks) {
   return uniqueBlocks;
 }
 
+export const VIEWPORT_KEYWORDS = ['mobile', 'tablet', 'desktop'];
+// TODO: make `-viewport` required post-rollout (drop the bare-keyword fallback)
+const VIEWPORT_DELIMITER = /^(mobile|tablet|desktop)(-viewport)?\s*(\(.*\))?$/s;
+
+function isEmptyCell(cell) {
+  return !cell || (!cell.children.length && !cell.textContent.trim());
+}
+
+function isEmptyRow(row) {
+  return !row.textContent.trim() && [...row.children].every(isEmptyCell);
+}
+
+function getDelimiterKeyword(row) {
+  return row.children.length === 1
+    && VIEWPORT_DELIMITER.exec(row.children[0].textContent.trim().toLowerCase())?.[1];
+}
+
+export function getViewportContent(allRows, viewport, index) {
+  const delimiterIdx = allRows.findIndex((row) => getDelimiterKeyword(row) === viewport);
+  if (delimiterIdx < 0) return { delimiterIdx, viewportRows: [] };
+
+  const nextIdx = allRows
+    .findIndex((row, i) => i > delimiterIdx && VIEWPORT_KEYWORDS
+      .indexOf(getDelimiterKeyword(row)) > index);
+  const viewportRows = allRows.slice(delimiterIdx + 1, nextIdx < 0 ? allRows.length : nextIdx);
+  return { delimiterIdx, viewportRows };
+}
+
+function inheritRowCells(row, prevRow) {
+  if (!prevRow) return;
+  // Copied MEP placeholders expand like the source, keeping later rows/cells aligned
+  if (prevRow.dataset.mepReplaceType === 'row') {
+    if (!isEmptyRow(row)) return;
+    row.dataset.mepReplaceType = 'row';
+    row.replaceChildren(...prevRow.cloneNode(true).childNodes);
+    return;
+  }
+
+  [...row.children].forEach((col, i) => {
+    const prevCol = prevRow.children[i];
+    if (!isEmptyCell(col) || isEmptyCell(prevCol)) return;
+    if (prevCol.dataset.mepReplaceType === 'cell') col.dataset.mepReplaceType = 'cell';
+    col.replaceChildren(...prevCol.cloneNode(true).childNodes);
+  });
+}
+
+export function inheritViewportContent(section) {
+  if (getMetadata('foundation') !== 'c2') return;
+  section.querySelectorAll(':scope > div[class]').forEach((block) => {
+    const rows = [...block.children]
+      .filter((row) => row.children[0]?.textContent.trim().toLowerCase() !== 'mep-lingo');
+    if (!rows.length || getDelimiterKeyword(rows[0]) !== 'mobile') return;
+    let prevRows = [];
+    VIEWPORT_KEYWORDS.forEach((viewport, index) => {
+      const { viewportRows, delimiterIdx } = getViewportContent(rows, viewport, index);
+      if (delimiterIdx < 0) return;
+      viewportRows.forEach((row, i) => inheritRowCells(row, prevRows[i]));
+      prevRows = viewportRows;
+    });
+  });
+}
+
 async function decorateSection(section, idx) {
   section.dataset.status = 'pending';
   section.dataset.idx = idx;
+  inheritViewportContent(section);
   let links = await decorateLinksAsync(section);
   decorateDefaults(section);
   const blocks = section.querySelectorAll(':scope > div[class]:not(.content)');
 
   const { doNotInline } = getConfig();
+  const blocksList = getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS;
   const blockLinks = [...blocks].reduce((blkLinks, block) => {
     const blockName = block.classList[0];
-    const blocksList = getMetadata('foundation') === 'c2' ? C2_BLOCKS : C1_BLOCKS;
     links.filter((link) => block.contains(link))
       .forEach((link) => {
         if (link.classList.contains('fragment') && link.href.includes('#_replacecell')) {
@@ -2158,8 +2330,6 @@ export async function loadIms() {
           api_parameters: { check_token: { guest_allowed: true } },
           enableGuestAccounts: true,
           enableGuestTokenForceRefresh: true,
-          enableGuestBotDetection: true,
-          guestBotDetectionProvider: 'bfp',
         }),
       };
       const path = PAGE_URL.searchParams.get('useAlternateImsDomain')
@@ -2247,13 +2417,8 @@ export function loadMepAddons() {
   return promises;
 }
 
-// TEMP: ?mepnext=off -> preview.js, otherwise mep-next; gate + toLowerCase() hack die on removal.
-function isMepNextOverlay() {
-  return new URLSearchParams(window.location.search.toLowerCase()).get('mepnext') !== 'off';
-}
-
 function initMepOverlay() {
-  if (!getConfig().mep?.preview || !isMepNextOverlay()) return;
+  if (!getConfig().mep?.preview) return;
   import('../features/mep/mep-next/mep-overlay/mep-overlay.js')
     .then(({ default: init }) => init());
 }
@@ -2294,10 +2459,21 @@ const STATIC_BLOCK_DEPS = {
     getMasDepUrl('merch-card.js'),
     getMasDepUrl('merch-quantity-select.js'),
   ],
+  'merch-card-collection-autoblock': [
+    getMasDepUrl('merch-card.js'),
+    getMasDepUrl('merch-quantity-select.js'),
+    getMasDepUrl('merch-card-collection.js'),
+  ],
   merch: [
     getMasDepUrl('commerce.js'),
     (blockPath) => `${blockPath.slice(0, blockPath.lastIndexOf('/'))}/autoblock.js`,
   ],
+  'router-marquee': [
+    () => `${getConfig().base}/martech/helpers.js`,
+    () => `${getConfig().base}/utils/decorate.js`,
+    () => `${getConfig().base}/c2/blocks/section-metadata/section-metadata.js`,
+  ],
+  tabs: [() => `${getConfig().base}/martech/attributes.js`],
 };
 
 const blockDeps = new Map(Object.entries(STATIC_BLOCK_DEPS));
@@ -2306,19 +2482,26 @@ export function registerBlockDeps(blockName, ...deps) {
   blockDeps.set(blockName, deps);
 }
 
+function preloadModule(href) {
+  // WebKit can refetch a module when modulepreload is added after its import.
+  const url = new URL(href, document.baseURI).href;
+  if (performance.getEntriesByName(url).some(({ initiatorType }) => initiatorType === 'script')) return;
+  loadLink(href, { rel: 'modulepreload', crossorigin: 'anonymous' });
+}
+
 const preloadBlockResources = (blocks = [], { warmStyles = false } = {}) => blocks.map((block) => {
   if (block.classList.contains('hide-block')) return null;
   const { blockPath, hasStyles, name } = getBlockData(block);
   if (['marquee', 'hero-marquee'].includes(name)) {
     const { base } = getConfig();
-    loadLink(`${base}/utils/decorate.js`, { rel: 'preload', as: 'script', crossorigin: 'anonymous' });
+    preloadModule(`${base}/utils/decorate.js`);
     loadLink(`${base}/styles/iconography.css`, { rel: 'preload', as: 'style' });
     loadLink(`${base}/styles/breakpoint-theme.css`, { rel: 'preload', as: 'style' });
   }
-  loadLink(`${blockPath}.js`, { rel: 'preload', as: 'script', crossorigin: 'anonymous' });
+  preloadModule(`${blockPath}.js`);
   (blockDeps.get(name) ?? []).forEach((dep) => {
     const url = typeof dep === 'function' ? dep(blockPath) : dep;
-    if (typeof url === 'string') loadLink(url, { rel: 'preload', as: 'script', crossorigin: 'anonymous' });
+    if (typeof url === 'string') preloadModule(url);
   });
   if (!hasStyles) return null;
   if (warmStyles) { loadLink(`${blockPath}.css`, { rel: 'preload', as: 'style' }); return null; }
@@ -2339,61 +2522,92 @@ const warmGeoIpSheet = (config, section, isDoc = true) => {
     .catch(() => null);
 };
 
+const MAX_PARALLEL_SECTIONS = 5;
+
+const getParallelSectionCount = () => {
+  const value = (PAGE_URL.searchParams.get('parallel-sections')
+    ?? getMetadata('parallel-sections'))?.trim() ?? '';
+  if (!/^\d+$/.test(value)) return 0;
+  return Math.min(Number(value), MAX_PARALLEL_SECTIONS);
+};
+
 export function preloadLcpCodeFiles(area = document) {
   if (getMetadata('disable-mep-perf-optimization') === 'on') return;
-  const [firstSection] = area.querySelectorAll('body > main > div');
-  if (!firstSection) return;
+  const sections = [...area.querySelectorAll('body > main > div')]
+    .slice(0, Math.max(1, getParallelSectionCount()));
+  if (!sections.length) return;
+  const queryAll = (selector) => sections
+    .flatMap((section) => [...section.querySelectorAll(selector)]);
   const config = getConfig();
   const { base, iconsExcludeBlocks, autoBlocks = AUTO_BLOCKS, externalLibs } = config;
   const isMediaVideo = (str) => /media_.*\.mp4/.test(str);
-  const autoNames = new Set();
-  firstSection.querySelectorAll('a[href]').forEach((a) => {
-    let url;
-    try { url = new URL(a.href); } catch { return; }
-    const match = autoBlocks.find((c) => isTrustedAutoBlock(c[Object.keys(c)[0]], url));
-    if (!match) return;
-    const name = Object.keys(match)[0];
-    if (name === 'video' && !isMediaVideo(a.textContent)) return;
-    autoNames.add(name);
-  });
-  if ([...firstSection.querySelectorAll('img[alt]')].some((img) => isMediaVideo(img.alt))) {
-    autoNames.add('video');
-  }
+  const getAutoNames = (section) => {
+    const names = new Set();
+    section.querySelectorAll('a[href]').forEach((a) => {
+      let url;
+      try { url = new URL(a.href); } catch { return; }
+      const match = autoBlocks.find((c) => isTrustedAutoBlock(c[Object.keys(c)[0]], url));
+      if (!match) return;
+      const name = Object.keys(match)[0];
+      if (name === 'video' && !isMediaVideo(a.textContent)) return;
+      names.add(name);
+    });
+    if ([...section.querySelectorAll('img[alt]')].some((img) => isMediaVideo(img.alt))) {
+      names.add('video');
+    }
+    return names;
+  };
+  const sectionData = sections.map((section) => ({
+    blockEls: [...section.querySelectorAll(':scope > div[class]:not(.content)')],
+    autoNames: getAutoNames(section),
+    hasOst: !!section.querySelector(':scope > .ost'),
+  }));
+  const autoNames = new Set(sectionData.flatMap((data) => [...data.autoNames]));
   const isCommerceBlock = (name) => /^merch|^mas-/.test(name);
-  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_BLOCKS : C1_BLOCKS);
+  const knownBlocks = new Set(getMetadata('foundation') === 'c2' ? C2_PAGE_BLOCKS : C1_BLOCKS);
   [].concat(externalLibs ?? []).forEach((lib) => {
     if (Array.isArray(lib?.blocks)) lib.blocks.forEach((name) => knownBlocks.add(name));
   });
-  const sectionBlockEls = [...firstSection.querySelectorAll(':scope > div[class]:not(.content)')];
+  const sectionBlockEls = sectionData.flatMap((data) => data.blockEls);
   const blocks = sectionBlockEls
     .filter((el) => knownBlocks.has(el.classList[0]) && !isCommerceBlock(el.classList[0]));
   const autoBlockEls = [...autoNames].filter((name) => !isCommerceBlock(name)).map((name) => createTag('div', { class: name }));
   const allBlocks = [...blocks, ...autoBlockEls];
   if (allBlocks.length) preloadBlockResources(allBlocks, { warmStyles: true });
 
-  const hasCommerceContent = !firstSection.querySelector(':scope > .ost')
-    && (sectionBlockEls.some((el) => isCommerceBlock(el.classList[0]))
-      || [...autoNames].some(isCommerceBlock));
-  if (hasCommerceContent) {
+  const hasCommerce = (data) => !data.hasOst
+    && (data.blockEls.some((el) => isCommerceBlock(el.classList[0]))
+      || [...data.autoNames].some(isCommerceBlock));
+  if (hasCommerce(sectionData[0])) {
+    loadLink(getMasDepUrl('commerce.js'), { rel: 'modulepreload', crossorigin: 'anonymous' });
+    ['utils/decorate.js', 'features/placeholders.js', 'blocks/merch/autoblock.js']
+      .forEach((path) => loadLink(`${base}/${path}`, { rel: 'modulepreload', crossorigin: 'anonymous' }));
+  }
+  if (sectionData.some(hasCommerce)) {
+    // Target previews must apply their AUP config before the service initializes.
+    const skipInit = new URLSearchParams(window.location.search).has('at_preview_token');
     import(`${base}/blocks/merch/merch.js`)
-      .then((mod) => mod.initService().catch((e) => {
-        mod.initService.promise = undefined;
-        window.lana?.log(
-          `MAS: eager initService failed, falling back to lazy init - ${e}`,
-          { severity: 'info', tags: 'mas-lcp' },
-        );
-      }))
+      .then((mod) => {
+        if (skipInit) return undefined;
+        return mod.initService().catch((e) => {
+          mod.initService.promise = undefined;
+          window.lana?.log(
+            `MAS: eager initService failed, falling back to lazy init - ${e}`,
+            { severity: 'info', tags: 'mas-lcp' },
+          );
+        });
+      })
       .catch(() => {});
   }
 
-  if (/{{|%7B%7B/.test(firstSection.innerHTML) && config.locale?.contentRoot) {
+  if (sections.some((section) => /{{|%7B%7B/.test(section.innerHTML)) && config.locale?.contentRoot) {
     loadLink(`${base}/features/placeholders.js`, { rel: 'modulepreload', crossorigin: 'anonymous' });
     getPlaceholderPaths(config).forEach((path) => loadLink(path, { rel: 'preload', as: 'fetch', crossorigin: 'anonymous' }));
   }
 
-  warmGeoIpSheet(config, firstSection);
+  sections.forEach((section) => warmGeoIpSheet(config, section));
 
-  const icons = [...firstSection.querySelectorAll('span.icon')];
+  const icons = queryAll('span.icon');
   const willDecorateIcons = icons.length && (!iconsExcludeBlocks
     || icons.some((icon) => !iconsExcludeBlocks.some((b) => icon.closest(`div.${b}`))));
   if (willDecorateIcons) {
@@ -2435,10 +2649,7 @@ async function checkForPageMods() {
   const akamaiCode = getMepEnablement('akamaiLocale') || await getCountry(true);
   const enablePersV2 = enablePersonalizationV2();
   if ((target || xlg) && enablePersV2) {
-    const params = new URL(window.location.href).searchParams;
-    calculatedTimeout = parseInt(params.get('target-timeout'), 10)
-      || parseInt(getMetadata('target-timeout'), 10)
-      || TARGET_TIMEOUT_MS;
+    calculatedTimeout = getTargetTimeout();
 
     const { locale } = getConfig();
     targetInteractionPromise = (async () => {
@@ -2543,6 +2754,7 @@ async function loadPostLCP(config) {
     /* c8 ignore next 2 */
     const { init } = await import('../features/personalization/personalization.js');
     await init({ postLCP: true });
+    notifyTargetReady();
     if (enablePersonalizationV2() && !isMartechLoaded) loadMartech();
   } else if (!isMartechLoaded) loadMartech();
 
@@ -2569,6 +2781,7 @@ async function loadPostLCP(config) {
   }
   const header = document.querySelector('header');
   if (header) {
+    syncC2GnavHost(header);
     header.classList.add('gnav-hide');
     performance.mark('Gnav-Start');
 
@@ -2659,7 +2872,7 @@ async function loadPostLCP(config) {
   });
 }
 
-export async function scrollToHashedElement(hash) {
+export async function scrollToHashedElement(hash, area = document, behavior = 'smooth', extraOffset = 0) {
   if (!hash || /=/.test(hash)) return; // skip if hash is used for deeplinking.
   const elementId = decodeURIComponent(hash).slice(1);
   let targetElement;
@@ -2671,7 +2884,7 @@ export async function scrollToHashedElement(hash) {
       severity: 'error',
     });
   }
-  if (!targetElement) return;
+  if (!targetElement || !area.contains(targetElement)) return;
 
   let bufferHeight = document.querySelector('.global-navigation')?.offsetHeight || 0;
   const isC2Gnav = getMetadata('foundation') === 'c2' || getMetadata('gnav-foundation') === 'c2';
@@ -2682,8 +2895,8 @@ export async function scrollToHashedElement(hash) {
 
   const topOffset = targetElement.getBoundingClientRect().top + window.scrollY;
   window.scrollTo({
-    top: topOffset - bufferHeight,
-    behavior: 'smooth',
+    top: topOffset - bufferHeight - extraOffset,
+    behavior,
   });
 }
 
@@ -2716,16 +2929,11 @@ export async function loadDeferred(area, blocks, config) {
       }));
   }
   if (config.mep?.preview) {
-    if (isMepNextOverlay()) {
-      // The overlay itself is initialized once via initMepOverlay() in loadArea.
-      import('../features/mep/mep-next/mep-overlay/mep-overlay-highlight.js')
-        .then(({ default: init }) => init());
-    } else {
-      import('../features/personalization/preview.js')
-        .then(({ default: decoratePreviewMode }) => decoratePreviewMode());
-    }
+    // The overlay itself is initialized once via initMepOverlay() in loadArea.
+    import('../features/mep/mep-next/mep-overlay/mep-overlay-highlight.js')
+      .then(({ default: init }) => init());
   }
-  if (config?.dynamicNavKey && config?.env?.name !== 'prod') {
+  if (config?.env?.name !== 'prod' && (getMetadata('dynamic-nav') || config?.dynamicNavKey)) {
     const { miloLibs } = config;
     loadStyle(`${miloLibs}/features/dynamic-navigation/status.css`);
     const { default: loadDNStatus } = await import('../features/dynamic-navigation/status.js');
@@ -2767,6 +2975,74 @@ export function getMarketsUrl() {
   const marketsSourceKey = getMarketsSourceKey();
   if (marketsSourceKey) return `${contentRoot ?? ''}/assets/supported-markets/supported-markets-${marketsSourceKey}.json`;
   return `${getFederatedContentRoot()}/federal/assets/supported-markets/supported-markets.json`;
+}
+
+const DEFAULT_MARKET = 'us';
+
+export const norm = normCountryCode;
+
+export async function getMarketConfig() {
+  try {
+    const config = getConfig();
+    let { marketsConfig } = config;
+    if (!marketsConfig) {
+      config.marketsConfigPromise ||= fetch(getMarketsUrl())
+        .then((resp) => {
+          if (!resp.ok) throw new Error('Failed to load market config');
+          return resp.json();
+        });
+      const request = config.marketsConfigPromise;
+      try {
+        marketsConfig = await request;
+        if (config.marketsConfigPromise === request && !config.marketsConfig) {
+          config.marketsConfig = marketsConfig;
+        }
+      } finally {
+        if (config.marketsConfigPromise === request) delete config.marketsConfigPromise;
+      }
+    }
+    const languages = marketsConfig.languages?.data ?? marketsConfig.data ?? [];
+    return { languages };
+  } catch (e) {
+    window.lana?.log(`Market Utils Error: ${e.message}`);
+    return null;
+  }
+}
+
+export function marketsLangForLocale(marketsConfig, locale) {
+  if (!marketsConfig?.languages?.length) return undefined;
+  const { languages } = marketsConfig;
+  const pagePrefix = locale?.prefix?.replace(/^\//, '') || '';
+  let languageEntry = languages.find((lang) => (lang.prefix || '') === pagePrefix);
+  if (!languageEntry && locale?.base) {
+    languageEntry = languages.find((lang) => (lang.prefix || '') === locale.base);
+  }
+  return languageEntry || languages[0];
+}
+
+export async function isSupportedMarket(country) {
+  if (!country) return false;
+  const config = await getMarketConfig();
+  if (!config) return false;
+  const { locale } = getConfig();
+  const currLang = marketsLangForLocale(config, locale);
+  if (!currLang) return false;
+  const supported = currLang.supportedRegions?.split(',').map((m) => m.trim().toLowerCase()) || [];
+  return supported.includes(country.toLowerCase());
+}
+
+export async function getValidatedMarket() {
+  if (isBot()) return null;
+  const config = await getMarketConfig();
+  const detectedMarket = await resolveDetectedMarketCountry();
+  if (!config) return detectedMarket || DEFAULT_MARKET;
+  const { locale } = getConfig();
+  const currLang = marketsLangForLocale(config, locale);
+  if (!currLang) return detectedMarket || DEFAULT_MARKET;
+  const market = detectedMarket || currLang.defaultMarket || DEFAULT_MARKET;
+  const supported = currLang.supportedRegions?.split(',').map((m) => m.trim().toLowerCase()) || [];
+  const validated = supported.includes(market.toLowerCase()) ? market : currLang.defaultMarket;
+  return validated || DEFAULT_MARKET;
 }
 
 const isUsEntry = ({ prefix = '' } = {}) => prefix === '' || prefix === 'us';
@@ -2830,14 +3106,11 @@ export async function decorateLanguageBanner() {
 
   const [geoIpCode, marketsConfig] = await Promise.all([
     getCountry(),
-    fetch(getMarketsUrl())
-      .then((res) => (res.ok ? res.json() : null))
-      .catch(() => null),
+    getMarketConfig(),
   ]);
 
   if (!geoIpCode || !marketsConfig) return;
-  getConfig().marketsConfig = marketsConfig;
-  const rawEntries = marketsConfig.languages?.data ?? marketsConfig.data;
+  const rawEntries = marketsConfig.languages;
   if (!rawEntries?.length) return;
   const geoIp = geoIpCode.toLowerCase();
   const languageEntries = rawEntries.map((entry) => ({
@@ -2848,7 +3121,7 @@ export async function decorateLanguageBanner() {
   const pagePrefix = locale.prefix?.replace('/', '') || '';
   const pageMarket = languageEntries.find((m) => m.prefix === pagePrefix)
     ?? languageEntries.find((m) => m.prefix === locale.base);
-  const isSupportedMarket = pageMarket?.supportedRegions.includes(geoIp);
+  const isGeoSupported = pageMarket?.supportedRegions.includes(geoIp);
 
   const candidateMarkets = [];
   const addAndShow = (...ms) => {
@@ -2858,7 +3131,7 @@ export async function decorateLanguageBanner() {
 
   const useBannerFlow = usesBannerFlow();
   // Supported Market Path
-  if (isSupportedMarket) {
+  if (isGeoSupported) {
     if (!prefLang || pageLang === prefLang) return;
     const geoMarkets = languageEntries.filter((market) => market.supportedRegions.includes(geoIp));
     const prefMarket = pickPreferredMarket(geoMarkets, prefLang, geoIp);
@@ -2902,7 +3175,7 @@ export async function decorateLanguageBanner() {
 
   if (!showBanner) return;
 
-  if (!useBannerFlow && !isSupportedMarket) {
+  if (!useBannerFlow && !isGeoSupported) {
     setLangRoutingConfig({
       showBanner: false,
       showModal: true,
@@ -3079,9 +3352,12 @@ async function resolveHighPriorityFragments(section) {
   }
 }
 
-async function processSection(section, config, isDoc, lcpSectionId) {
+async function processSection(section, config, {
+  isLcpSection = false,
+  loadsPostLCP = false,
+  revealAfter,
+} = {}) {
   await resolveHighPriorityFragments(section);
-  const isLcpSection = lcpSectionId === section.idx;
   const stylePromises = isLcpSection ? preloadBlockResources(section.blocks) : [];
   preloadBlockResources(section.preloadLinks);
   await Promise.all([
@@ -3102,8 +3378,9 @@ async function processSection(section, config, isDoc, lcpSectionId) {
   // Only move on to the next section when all blocks are loaded.
   await Promise.all(loadBlocks);
 
+  await revealAfter;
   delete section.el.dataset.status;
-  if (isDoc && isLcpSection) await loadPostLCP(config);
+  if (loadsPostLCP) await loadPostLCP(config);
   delete section.el.dataset.idx;
   return section.blocks;
 }
@@ -3151,7 +3428,12 @@ export async function loadArea(area = document) {
     }
     setCountry();
     preloadMarketsConfig();
-    await checkForPageMods();
+    try {
+      await checkForPageMods();
+    } finally {
+      // Post-LCP target changes are applied by loadPostLCP, which notifies once they land.
+      if (getConfig().mep?.targetEnabled !== 'postlcp') notifyTargetReady();
+    }
     initMepOverlay();
     appendHtmlToCanonicalUrl();
     appendSuffixToTitles();
@@ -3187,17 +3469,40 @@ export async function loadArea(area = document) {
   }
 
   const areaBlocks = [];
-  let lcpSectionId = null;
+  const parallelCount = isDoc ? getParallelSectionCount() : 0;
+  let lcpSectionId = parallelCount > 0 ? Math.min(parallelCount, htmlSections.length) - 1 : null;
+  const parallelSections = [];
+  htmlSections.slice(0, parallelCount).forEach((el, idx) => {
+    const revealAfter = parallelSections[idx - 1];
+    parallelSections[idx] = decorateSection(el, idx)
+      .then((section) => processSection(section, config, { isLcpSection: true, revealAfter }))
+      .catch(async (e) => {
+        window.lana?.log(`Failed to load parallel section ${idx}: ${e}`, { tags: 'parallel-sections', severity: 'error' });
+        await revealAfter;
+        return [];
+      })
+      .then(async (sectionBlocks) => {
+        if (idx === lcpSectionId) await loadPostLCP(config);
+        return sectionBlocks;
+      });
+  });
 
-  for (const htmlSection of htmlSections) {
-    const section = await decorateSection(htmlSection, htmlSections.indexOf(htmlSection));
-    const isLastSection = section.idx === htmlSections.length - 1;
-    if (lcpSectionId === null && (section.blocks.length !== 0 || isLastSection)) {
-      lcpSectionId = section.idx;
+  for (const [idx, htmlSection] of htmlSections.entries()) {
+    let sectionBlocks = await parallelSections[idx];
+    if (!sectionBlocks) {
+      const section = await decorateSection(htmlSection, idx);
+      const isLastSection = section.idx === htmlSections.length - 1;
+      if (lcpSectionId === null && (section.blocks.length !== 0 || isLastSection)) {
+        lcpSectionId = section.idx;
+      }
+      const isLcpSection = section.idx === lcpSectionId;
+      sectionBlocks = await processSection(section, config, {
+        isLcpSection,
+        loadsPostLCP: isDoc && isLcpSection,
+      });
     }
-    const sectionBlocks = await processSection(section, config, isDoc, lcpSectionId);
     areaBlocks.push(...sectionBlocks);
-    if (isDoc && section.idx === lcpSectionId) scheduleJsonLdInit();
+    if (isDoc && idx === lcpSectionId) scheduleJsonLdInit();
 
     areaBlocks.forEach((block) => {
       if (!block.className.includes('metadata')) block.dataset.block = '';
@@ -3207,7 +3512,7 @@ export async function loadArea(area = document) {
   if (isDoc) scheduleJsonLdInit();
   const currentHash = window.location.hash;
   if (currentHash) {
-    scrollToHashedElement(currentHash);
+    scrollToHashedElement(currentHash, area);
   }
 
   if (isDoc) await documentPostSectionLoading(config);

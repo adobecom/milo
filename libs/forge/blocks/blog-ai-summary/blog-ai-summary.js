@@ -1,0 +1,29 @@
+import { createTag } from '../../../utils/utils.js';
+import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
+
+// Authored as C2's [text | picture] row or as one-column rows (picture, then text).
+const isContentRow = (row) => row?.children.length > 1;
+const hasPicture = (el) => !!el.querySelector('picture, img');
+
+function splitContentRow(row) {
+  const media = row.children[1];
+  media.remove();
+  if (!hasPicture(media)) return null;
+  const imageRow = createTag('div', null, media);
+  row.before(imageRow);
+  return imageRow;
+}
+
+function decorate(container) {
+  const [first] = container.children;
+  const imageRow = isContentRow(first) ? splitContentRow(first) : first;
+  [...container.children].forEach((row) => {
+    const isImage = row === imageRow && hasPicture(row);
+    row.classList.add(isImage ? 'ai-summary-image' : 'ai-summary-content');
+    if (!isImage) decorateBlockText(row, { heading: '5', body: 'lg' });
+  });
+}
+
+export default function init(el) {
+  decorateViewportContent(el, decorate);
+}

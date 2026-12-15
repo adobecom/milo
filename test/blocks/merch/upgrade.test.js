@@ -321,7 +321,27 @@ describe('Switch Modal (Upgrade Flow)', () => {
       window.open = sinon.stub(window, 'open');
     });
     afterEach(() => {
+      document.querySelector('.dialog-modal.upgrade-flow-modal')?.dispatchEvent(new Event('closeModal'));
       window.open = originalOpen;
+    });
+
+    it('should remove loading class and remove sp-theme if type AppInitiated', async () => {
+      const action = await handleUpgradeOffer(
+        CTA_PRODUCT_FAMILY,
+        UPGRADE_OFFER,
+        ENTITLEMENTS,
+        CC_SINGLE_APPS_ALL,
+        CC_ALL_APPS,
+      );
+      const { handler } = action;
+      await handler(new Event('click'));
+      const iframe = document.querySelector('.upgrade-flow-modal iframe');
+      expect(iframe.classList.contains('loading')).to.be.true;
+      expect(document.querySelector('.upgrade-flow-content sp-theme')).to.exist;
+
+      handleIFrameEvents({ origin: 'https://commerce.adobe.com', data: '{"app":"ManagePlan","subType":"AppInitiated","data":{"externalUrl":"https://www.google.com/maps","target":"_blank"}}' });
+      expect(iframe.classList.contains('loading')).to.be.false;
+      expect(document.querySelector('.upgrade-flow-content sp-theme')).not.to.exist;
     });
 
     it('should remove loading class and remove sp-theme if type AppLoaded', async () => {
@@ -402,7 +422,7 @@ describe('Switch Modal (Upgrade Flow)', () => {
       window.adobeIMS = { getProfile };
       window.lana = { log };
 
-      await lanaLog('Showing modal', 'AppLoaded');
+      await lanaLog('Showing modal', 'AppInitiated');
       expect(log.calledOnce).to.be.true;
       window.lana = originalLana;
       window.adobeIMS = originalAdobeIMS;

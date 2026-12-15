@@ -1,6 +1,7 @@
 import {
   createTag, getConfig, loadArea, loadScript, loadStyle, localizeLinkAsync, getMetadata,
   shouldAllowKrTrial, getCountry, getValidatedMasLibsUrl, isAupEnabled,
+  getAupSelectValue, whenTargetReady, getValidatedMarket, isSupportedMarket,
 } from '../../utils/utils.js';
 import { replaceKey, getGeoIpPlaceholders } from '../../features/placeholders.js';
 import { decorateButtons, getBlockSize, getCdtScope, loadCDT } from '../../utils/decorate.js';
@@ -116,6 +117,7 @@ export const GeoMap = {
   ee: 'EE_et',
   eg_ar: 'EG_ar',
   eg_en: 'EG_en',
+  el: 'GR_el',
   es: 'ES_es',
   fr: 'FR_fr',
   gr_el: 'GR_el',
@@ -162,6 +164,7 @@ export const GeoMap = {
   sg: 'SG_en',
   cn: 'CN_zh',
   tw: 'TW_zh',
+  'zh-hant': 'TW_zh',
   hk_zh: 'HK_zh',
   jp: 'JP_ja',
   kr: 'KR_ko',
@@ -273,7 +276,6 @@ export async function resolveCheckoutCountry(service) {
   try {
     const imsCountry = await service.imsCountryPromise;
     if (imsCountry) {
-      const { isSupportedMarket } = await import('../../utils/market.js');
       if (await isSupportedMarket(imsCountry)) return imsCountry;
     }
   } catch { /* ignore, fall back to validated market country */ }
@@ -302,7 +304,6 @@ function guardCheckoutLinkImsCountry(service) {
       // Setting dataset.imsCountry back to `fallback` below re-triggers this same observer;
       // bailing out here (value already matches fallback) is what stops the loop.
       if (!country || !fallback || country.toLowerCase() === fallback.toLowerCase()) return;
-      const { isSupportedMarket } = await import('../../utils/market.js');
       if (await isSupportedMarket(country)) return;
       cta.dataset.imsCountry = fallback;
     });
@@ -382,6 +383,11 @@ export const CHECKOUT_ALLOWED_KEYS = [
   'productArrangementCode',
   'offerType',
   'marketSegment',
+  'closeWindow',
+  'openBrowser',
+  'static',
+  'takeAction',
+  'exitApp',
 ];
 
 export const CC_SINGLE_APPS_ALL = CC_SINGLE_APPS.flatMap((item) => item);
@@ -462,12 +468,33 @@ export function getMasComponentUrl(componentName, masLibsBase, hostname) {
     : `https://main--mas--adobecom.aem.live/web-components/dist/${componentName}.js`;
 }
 
+export async function polyfills() {
+  if (polyfills.promise) return polyfills.promise;
+  let isSupported = false;
+  document.createElement('div', {
+    // eslint-disable-next-line getter-return
+    get is() {
+      isSupported = true;
+    },
+  });
+
+  if (isSupported) {
+    polyfills.promise = Promise.resolve();
+  } else {
+    const { base } = getConfig();
+    polyfills.promise = loadScript(`${base}/deps/custom-elements.js`);
+  }
+  return polyfills.promise;
+}
+
 /**
  * Loads a MAS component either from external URL (if masLibs present) or from production CDN
  * @param {string} componentName - Name of the component to load (e.g., 'commerce', 'merch-card')
  * @returns {Promise} Promise that resolves when component is loaded
  */
 export async function loadMasComponent(componentName) {
+  await polyfills();
+
   // Return existing loading promise if already in progress
   if (loadingPromises.has(componentName)) {
     return loadingPromises.get(componentName);
@@ -488,7 +515,7 @@ export async function loadMasComponent(componentName) {
     }
 
     try {
-      return await import(targetUrl);
+      return await import(/* webpackIgnore: true */ targetUrl);
     } catch (error) {
       failedExternalLoads.add(targetUrl);
       throw error;
@@ -539,25 +566,6 @@ export function getCommercePreloadUrl() {
   return 'https://commerce.adobe.com/store/iframe/preload.js';
 }
 
-export async function polyfills() {
-  if (polyfills.promise) return polyfills.promise;
-  let isSupported = false;
-  document.createElement('div', {
-    // eslint-disable-next-line getter-return
-    get is() {
-      isSupported = true;
-    },
-  });
-
-  if (isSupported) {
-    polyfills.promise = Promise.resolve();
-  } else {
-    const { base } = getConfig();
-    polyfills.promise = await loadScript(`${base}/deps/custom-elements.js`);
-  }
-  return polyfills.promise;
-}
-
 export async function fetchEntitlements() {
   fetchEntitlements.promise = fetchEntitlements.promise
     ?? import('../global-navigation/utilities/getUserEntitlements.js').then(
@@ -570,10 +578,15 @@ export async function fetchEntitlements() {
 }
 
 export async function fetchCheckoutLinkConfigs(base = '', env = '') {
+  let configBase = base;
+  if (/\.page$/.test(document.location.origin)) {
+    /* c8 ignore next 2 */
+    configBase = configBase.replace('.live', '.page');
+  }
   const params = new URLSearchParams(window.location.search);
   const path = params.get('checkout-link-sandbox') === 'on' && env !== 'prod'
-    ? `${base}${CHECKOUT_LINK_SANDBOX_CONFIG_PATH}`
-    : `${base}${CHECKOUT_LINK_CONFIG_PATH}`;
+    ? `${configBase}${CHECKOUT_LINK_SANDBOX_CONFIG_PATH}`
+    : `${configBase}${CHECKOUT_LINK_CONFIG_PATH}`;
   fetchCheckoutLinkConfigs.promise = fetchCheckoutLinkConfigs.promise
     ?? fetch(path)
       .catch((e) => {
@@ -620,12 +633,7 @@ export async function getCheckoutLinkConfig(
     delete extraOptionsObj.svar;
     options.extraOptions = JSON.stringify(extraOptionsObj);
   }
-  let { base } = getConfig();
-  const { env } = getConfig();
-  if (/\.page$/.test(document.location.origin)) {
-    /* c8 ignore next 2 */
-    base = base.replace('.live', '.page');
-  }
+  const { base, env } = getConfig();
   const checkoutLinkConfigs = await fetchCheckoutLinkConfigs(base, env);
   if (!checkoutLinkConfigs.data.length) return undefined;
   const { locale: { region } } = getConfig();
@@ -910,6 +918,8 @@ const closeModalWithoutEvent = (modalId) => {
 
   if (!document.querySelectorAll('.modal-curtain').length) {
     document.body.classList.remove('disable-scroll');
+    document.documentElement.classList.remove('disable-scroll');
+    window.lenis?.start();
   }
 
   [...document.querySelectorAll('header, main, footer')]
@@ -919,6 +929,7 @@ const closeModalWithoutEvent = (modalId) => {
 // Modal state handling: see merch-modal.md
 export const modalState = { isOpen: false };
 let activeAupModalHash;
+let preservedAupModalHash;
 const aupModalHashCleanups = new WeakMap();
 let modalRestoreController = new AbortController();
 let modalRestoreHash = window.location.hash;
@@ -989,12 +1000,25 @@ function restoreAupModalHash(modalHashState) {
   }
 }
 
-function clearAupModalHash(modalHashState) {
+function clearAupModalHash(modalHashState, { preserveHistory = false } = {}) {
   if (!modalHashState || activeAupModalHash !== modalHashState) return;
   cancelModalRestores();
   activeAupModalHash = undefined;
   modalState.isOpen = false;
-  restoreAupModalHash(modalHashState);
+  if (preserveHistory) {
+    preservedAupModalHash = { hash: modalHashState.hash, restoreUrl: modalHashState.restoreUrl };
+  } else {
+    preservedAupModalHash = undefined;
+    restoreAupModalHash(modalHashState);
+  }
+}
+
+export function clearPreservedAupModalHash({ restore = false, hash } = {}) {
+  const preserved = preservedAupModalHash;
+  preservedAupModalHash = undefined;
+  if (restore && preserved && (!hash || preserved.hash === hash)) {
+    restoreAupModalHash(preserved);
+  }
 }
 
 export function getAupModalHashCleanup() {
@@ -1002,10 +1026,10 @@ export function getAupModalHashCleanup() {
   if (!modalHashState) return undefined;
   if (aupModalHashCleanups.has(modalHashState)) return aupModalHashCleanups.get(modalHashState);
   let cleaned = false;
-  const cleanup = () => {
+  const cleanup = (options) => {
     if (cleaned) return;
     cleaned = true;
-    clearAupModalHash(modalHashState);
+    clearAupModalHash(modalHashState, options);
   };
   aupModalHashCleanups.set(modalHashState, cleanup);
   return cleanup;
@@ -1013,6 +1037,10 @@ export function getAupModalHashCleanup() {
 
 export function getAupModalTitle() {
   return activeAupModalHash?.title;
+}
+
+export function getAupModalTrigger() {
+  return activeAupModalHash?.element;
 }
 
 function handleAupModalHash(fallbackModalId, event, modalHashState) {
@@ -1024,14 +1052,21 @@ function handleAupModalHash(fallbackModalId, event, modalHashState) {
   if (type === 'open') {
     cancelModalRestores();
     clearAupModalHash(activeAupModalHash);
-    const restoreUrl = window.location.hash === hash
-      ? `${window.location.pathname}${window.location.search}`
-      : `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const preserved = preservedAupModalHash;
+    preservedAupModalHash = undefined;
+    let restoreUrl;
+    if (preserved?.hash === hash) {
+      ({ restoreUrl } = preserved);
+    } else if (window.location.hash === hash) {
+      restoreUrl = `${window.location.pathname}${window.location.search}`;
+    } else {
+      restoreUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    }
     if (window.location.hash !== hash) {
       window.history.pushState(window.history.state, '', hash);
     }
     const title = element?.getAttribute('aria-label') || element?.textContent?.trim();
-    activeAupModalHash = { hash, restoreUrl, title };
+    activeAupModalHash = { hash, restoreUrl, title, element };
     modalState.isOpen = true;
     return activeAupModalHash;
   }
@@ -1039,7 +1074,7 @@ function handleAupModalHash(fallbackModalId, event, modalHashState) {
   return undefined;
 }
 
-const isLocaleModal = (dialog) => dialog?.id?.includes('locale-modal')
+export const isLocaleModal = (dialog) => dialog?.id?.includes('locale-modal')
   || dialog?.id?.includes('region-modal');
 
 export async function updateModalState({ cta, closedByUser } = {}) {
@@ -1256,7 +1291,6 @@ export async function getCheckoutAction(
   el,
 ) {
   try {
-    await imsSignedInPromise;
     const [downloadAction, upgradeAction, modalAction] = await Promise.all([
       getDownloadAction(options, imsSignedInPromise, offers),
       getUpgradeAction(options, imsSignedInPromise, offers, el),
@@ -1283,6 +1317,44 @@ function isAnnualPriceEnabled(params) {
   return undefined;
 }
 
+let aupSelectService;
+
+/*
+ * Gnav only loads the AUP SDK when aup-select is on at IMS-ready. MAS needs window.aupsdk to
+ * open the AUP flow, so load it (or refresh its features) when aup-select is enabled later.
+ */
+function syncAupSdk() {
+  if (!getAupSelectValue()) return;
+  import('../global-navigation/utilities/aup-sdk.js')
+    .then(({ preloadAupSdk }) => preloadAupSdk())
+    .catch((e) => {
+      window.lana?.log(`AUP SDK load after late aup-select failed: ${e?.message}`, { tags: 'merch', errorType: 'i' });
+    });
+}
+
+function applyAupSelect(service) {
+  aupSelectService = service;
+  let applied = false;
+  const setValue = () => {
+    const value = getAupSelectValue();
+    if (value) {
+      service.setAttribute('aup-select', value);
+      applied = true;
+    } else if (applied) {
+      // Only undo what we set; keep aup-select passed via attributes or commerce config.
+      service.removeAttribute('aup-select');
+      applied = false;
+    }
+  };
+  setValue();
+  // Personalization may still change aup-select until target is ready.
+  whenTargetReady().then(() => {
+    if (aupSelectService !== service) return;
+    setValue();
+    syncAupSdk();
+  });
+}
+
 /**
  * Activates commerce service and returns a promise resolving to its ready-to-use instance.
  */
@@ -1293,7 +1365,8 @@ export async function initService(force = false, attributes = {}) {
     fetchEntitlements.promise = undefined;
     fetchCheckoutLinkConfigs.promise = undefined;
   }
-  const { commerce, env: miloEnv, locale: miloLocale } = getConfig();
+  const { base, commerce, env: miloEnv, locale: miloLocale } = getConfig();
+  fetchCheckoutLinkConfigs(base, miloEnv);
 
   const extraAttrs = [
     'checkout-workflow-step',
@@ -1327,7 +1400,7 @@ export async function initService(force = false, attributes = {}) {
           : Promise.resolve(),
         localeSettingsPromise,
         useGeoMarket
-          ? import('../../utils/market.js').then(({ getValidatedMarket }) => getValidatedMarket())
+          ? getValidatedMarket()
           : Promise.resolve(null),
       ]);
 
@@ -1389,6 +1462,7 @@ export async function initService(force = false, attributes = {}) {
         }
         if (localeFromMarket !== locale) service.setAttribute('locale', localeFromMarket);
       }
+      applyAupSelect(service);
       if (isAnnualPriceEnabled()) {
         loadStyle(`${getConfig().base}/blocks/merch/au-merch.css`);
       }
@@ -1790,9 +1864,11 @@ export const MEP_SELECTOR = 'mas';
 export function overrideOptions(fragment, options) {
   const { mep } = getConfig();
   const fragments = mep?.inBlock?.[MEP_SELECTOR]?.fragments;
-  const command = fragments?.[fragment]?.[options.field || ''];
+  const rows = fragments?.[fragment];
+  let command = rows?.[options.field || ''];
+  if (!command && options.field && rows?.['']?.pzn) command = rows[''];
   if (command && command.action === 'replace') {
-    return { ...options, fragment: command.content };
+    return { ...options, fragment: command.content, ...(command.pzn && { pzn: command.pzn }) };
   }
   return options;
 }
@@ -2079,6 +2155,12 @@ export function holdCtaUntilPrice(container) {
   withForegroundTimeout(price.checkReady().catch(() => false)).then(reveal);
 }
 
+function addAriaLabelToMasFieldCta(cta) {
+  if (!cta.ariaLabel && cta.onceSettled) {
+    cta.onceSettled().then(() => addAriaLabelToCta(cta));
+  }
+}
+
 /**
  * Hoists a resolved inline CTA into the authored em/strong and runs decorateButtons.
  * Deferred until every CTA mas-field in the container is hoisted, so a still-wrapped
@@ -2169,6 +2251,8 @@ function decorateInlineCtas(masField, content) {
     hoisted = masField.querySelector('a, button');
   }
 
+  addAriaLabelToMasFieldCta(hoisted);
+
   // decorateButtons would strip the <strong> and misclassify router-marquee's CTAs as outline.
   const pendingCTAs = container?.querySelectorAll('em > mas-field, strong > mas-field');
   if (container && !pendingCTAs?.length && !selfDecoratesCtas) {
@@ -2192,6 +2276,7 @@ function watchMasFieldCtas() {
     if (mf?.tagName !== 'MAS-FIELD') return;
     const content = mf.querySelector(':scope > [data-role="mas-field-content"]');
     if (!content?.querySelector('a')) return;
+    await localizePreviewLinks(content);
     if (isCtaFieldContent(content) && mf.closest('em, strong')) {
       // Upgrade to checkout-link before hoisting, else the late CTA never hydrates.
       upgradeCommerceLinks(content);
@@ -2332,6 +2417,8 @@ async function createInlineField(el, options) {
   if (isCtaFieldContent(content)) {
     return decorateInlineCtas(masField, content) ?? masField;
   }
+
+  masField.querySelectorAll('a, button').forEach((cta) => addAriaLabelToMasFieldCta(cta));
 
   // Non-CTA (block) fields never move after this point, so upgrading now is safe.
   upgradeCommerceLinks(content);

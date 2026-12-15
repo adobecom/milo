@@ -2,14 +2,16 @@ import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { sendKeys, setViewport } from '@web/test-runner-commands';
 import { createFullGlobalNavigation, loadStyles, viewports } from './test-utilities.js';
-import { delay, waitFor, waitForRemoval } from '../../helpers/waitfor.js';
+import { delay, waitFor, waitForElement, waitForRemoval } from '../../helpers/waitfor.js';
+import { stubVisibility } from '../../helpers/visibility.js';
 import { getConfig, setConfig, loadScript } from '../../../libs/utils/utils.js';
 import {
-  AUP_SDK_READY_EVENT, fetchCheckoutLinkConfigs, getAupModalHashCleanup,
-  getModalAction, modalState,
+  AUP_SDK_READY_EVENT, clearPreservedAupModalHash, fetchCheckoutLinkConfigs,
+  getAupModalHashCleanup, getModalAction, modalState,
 } from '../../../libs/blocks/merch/merch.js';
 import { getModal as getMiloModal, closeModal } from '../../../libs/blocks/modal/modal.js';
 import { getModal as getC2Modal, closeModal as closeC2Modal } from '../../../libs/c2/blocks/modal/modal.js';
+import { aupPage, preloadAupSdk, sendAupDialogCloseAnalytics } from '../../../libs/blocks/global-navigation/utilities/aup-sdk.js';
 
 describe('AUP', () => {
   let gnav;
@@ -20,7 +22,6 @@ describe('AUP', () => {
   let previousLenis;
   let previousConfigs;
   let instance;
-  let preload;
   let meta;
   let foundation;
   let workflows;
@@ -46,8 +47,7 @@ describe('AUP', () => {
     return element;
   };
   const initializeHost = async () => {
-    preload.restore();
-    await gnav.constructor.preloadAupSdk();
+    await preloadAupSdk();
     return window.AUPSDK.preloadSDK.firstCall.args[1];
   };
   const createAction = async (hash = 'buy-test') => {
@@ -75,8 +75,8 @@ describe('AUP', () => {
     for (const url of [
       'https://auth.services.adobe.com/imslib/imslib.min.js',
       'https://stage.adobeccstatic.com/unav/1.6/UniversalNav.js',
-      'https://shared-components.stage.adobe.com/aup-sdk/1.0.756/main.js',
-      'https://shared-components.adobe.com/aup-sdk/1.0.756/main.js',
+      'https://shared-components.stage.adobe.com/aup-sdk/stable/main.js',
+      'https://shared-components.adobe.com/aup-sdk/stable/main.js',
     ]) {
       const script = document.createElement('script');
       script.type = 'javascript/blocked';
@@ -104,7 +104,6 @@ describe('AUP', () => {
     instance = { updateConfig: sinon.stub().resolves() };
     window.aupsdk = undefined;
     window.AUPSDK = { preloadSDK: sinon.stub().resolves(instance) };
-    preload = sinon.stub(gnav.constructor, 'preloadAupSdk').resolves(instance);
     sinon.stub(gnav, 'decorateUniversalNav').resolves();
     sinon.stub(gnav, 'decorateProfile').resolves();
     sinon.stub(gnav, 'setUpProductCTA').resolves();
@@ -116,6 +115,7 @@ describe('AUP', () => {
     if (dialog()) await waitForRemoval('#aup-workflow-dialog');
     for (const modal of document.querySelectorAll('.dialog-modal')) await closeModal(modal);
     getAupModalHashCleanup()?.();
+    clearPreservedAupModalHash();
     modalState.isOpen = false;
     meta?.remove();
     foundation?.remove();
@@ -164,7 +164,10 @@ describe('AUP', () => {
       { name: 'signed-out legacy nav', signedIn: false, unav: false, expected: false },
       { name: 'signed-out Universal Nav', signedIn: false, unav: true, expected: false },
       { name: 'metadata on', unav: false, content: 'on', expected: true },
+      { name: 'metadata enabled', unav: false, content: 'enabled', expected: true },
+      { name: 'metadata false', unav: true, content: 'false', expected: false },
       { name: 'query on overrides metadata off', unav: true, content: 'off', query: 'on', expected: true },
+      { name: 'query enabled overrides metadata off', unav: true, content: 'off', query: 'enabled', expected: true },
       { name: 'query off overrides metadata on', unav: false, content: 'on', query: 'off', expected: false },
       { name: 'empty query overrides metadata on', unav: true, content: 'on', query: '', expected: false },
       { name: 'metadata off', unav: true, content: 'off', expected: false },
@@ -183,26 +186,48 @@ describe('AUP', () => {
         await gnav.imsReady();
         await gnav.aupsdkInstancePromise;
 
-        expect(preload.callCount).to.equal(expected ? 1 : 0);
+        expect(window.AUPSDK.preloadSDK.callCount).to.equal(expected ? 1 : 0);
       });
     });
 
-    it('publishes readiness only after SDK configuration completes', async () => {
-      setSelect('on');
-      let resolveConfig;
-      instance.updateConfig.returns(new Promise((resolve) => { resolveConfig = resolve; }));
-      const ready = sinon.spy();
-      listen(AUP_SDK_READY_EVENT, ready);
-      const initialized = initializeHost();
-      await new Promise((resolve) => { setTimeout(resolve, 0); });
-      expect(ready.called).to.be.false;
+    [
+      { select: 'on', features: ['useToasts', 'tmp_aupsdk_ucv3_in_iframe'] },
+      { select: 'enabled', features: ['useToasts'] },
+    ].forEach(({ select, features }) => {
+      it(`configures miniAppContext features for aup-select=${select} and publishes readiness`, async () => {
+        setSelect(select);
+        let resolveConfig;
+        instance.updateConfig.returns(new Promise((resolve) => { resolveConfig = resolve; }));
+        const ready = sinon.spy();
+        listen(AUP_SDK_READY_EVENT, ready);
+        const initialized = initializeHost();
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        expect(ready.called).to.be.false;
 
-      resolveConfig();
-      await initialized;
+        resolveConfig();
+        await initialized;
 
-      expect(ready.calledOnce).to.be.true;
+        expect(ready.calledOnce).to.be.true;
+        expect(window.aupsdk === instance).to.be.true;
+        expect(instance.updateConfig.firstCall.args[0])
+          .to.deep.equal({ miniAppContext: { features } });
+      });
+    });
+
+    it('creates the SDK once for concurrent preloads', async () => {
+      await Promise.all([preloadAupSdk(), preloadAupSdk()]);
+      expect(window.AUPSDK.preloadSDK.calledOnce).to.be.true;
       expect(window.aupsdk === instance).to.be.true;
-      expect(instance.updateConfig.firstCall.args[0]).to.deep.equal({ miniAppContext: { features: ['useToasts', 'tmp_aupsdk_ucv3_in_iframe'] } });
+    });
+
+    it('refreshes features when target turns aup-select on late', async () => {
+      setSelect('enabled');
+      await preloadAupSdk();
+      meta.content = 'on';
+      await preloadAupSdk();
+      expect(window.AUPSDK.preloadSDK.calledOnce).to.be.true;
+      expect(instance.updateConfig.lastCall.args[0])
+        .to.deep.equal({ miniAppContext: { features: ['useToasts', 'tmp_aupsdk_ucv3_in_iframe'] } });
     });
 
     it('requests an IMS profile only while signed in and preserves profile errors', async () => {
@@ -423,12 +448,253 @@ describe('AUP', () => {
       await host.showDialog(element, { title: 'Workflow' }, sinon.spy());
       element.dispatchEvent(new Event('close'));
       await waitForRemoval('#aup-workflow-dialog');
-      for (const event of ['popstate', 'hashchange']) {
+      for (const event of ['popstate', 'hashchange', 'pageshow']) {
         const handler = add.withArgs(event).firstCall.args[1];
         expect(remove.calledWith(event, handler)).to.be.true;
       }
       const handler = addElement.withArgs('app_loaded').firstCall.args[1];
       expect(removeElement.calledWith('app_loaded', handler)).to.be.true;
+    });
+
+    describe('bfcache navigation', () => {
+      const setupCheckoutFlow = async ({
+        hash = 'buy-test',
+        initialHash = '#category=photo',
+        foundationName = 'milo',
+        tag = 'iframe',
+        onRelaunch,
+      } = {}) => {
+        foundation = document.createElement('meta');
+        foundation.name = 'foundation';
+        foundation.content = foundationName;
+        document.head.append(foundation);
+        const currentHost = await initializeHost();
+        const url = new URL(originalUrl);
+        url.hash = initialHash;
+        window.history.replaceState(null, '', url);
+        const { element: cta, action } = await createAction(hash);
+        document.body.append(cta);
+        const launched = [];
+        let pending = false;
+        const bind = (target) => {
+          target.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (pending) return;
+            if (launched.length && onRelaunch) {
+              onRelaunch(target, { currentHost, action });
+              return;
+            }
+            pending = true;
+            action.aupHandler({ type: 'open', element: target });
+            const iframe = createElement(tag);
+            const callback = sinon.spy();
+            let resolveLaunch;
+            const launchPromise = new Promise((resolve) => { resolveLaunch = resolve; });
+            const shown = currentHost.showDialog(iframe, { title: 'Checkout' }, (result) => {
+              callback(result);
+              resolveLaunch();
+            });
+            target.aupCheckoutPromise = launchPromise
+              .then(() => action.aupHandler({ type: 'close', element: target }))
+              .finally(() => { pending = false; });
+            launched.push({ iframe, callback, shown, target });
+          });
+        };
+        bind(cta);
+        return { cta, action, url, launched, bind };
+      };
+
+      it('reloads when no trigger CTA exists or a stale promise times out, and stops after close', async () => {
+        const reload = sinon.stub(aupPage, 'reload');
+        const element = createElement('iframe');
+        await host.showDialog(element, { title: 'Workflow' }, sinon.spy());
+
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+        expect(reload.called).to.be.false;
+
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        expect(reload.calledOnce).to.be.true;
+
+        element.dispatchEvent(new Event('close'));
+        await waitForRemoval('#aup-workflow-dialog');
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        expect(reload.calledOnce).to.be.true;
+
+        const { cta, launched } = await setupCheckoutFlow();
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+        try {
+          cta.click();
+          await launched[0].shown;
+          cta.aupCheckoutPromise = new Promise(() => {});
+
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+          await clock.tickAsync(1999);
+          expect(reload.calledOnce).to.be.true;
+
+          await clock.tickAsync(1);
+          expect(reload.calledTwice).to.be.true;
+          expect(window.location.hash).to.equal('#buy-test');
+          await closeModal(dialog());
+        } finally {
+          clock.restore();
+          cta.remove();
+        }
+      });
+
+      [
+        { name: 'C1 iframe', foundationName: 'milo', close: closeModal, tag: 'iframe' },
+        { name: 'C2 iframe', foundationName: 'c2', close: closeC2Modal, tag: 'iframe' },
+        { name: 'C1 non-iframe', foundationName: 'milo', close: closeModal, tag: 'div' },
+      ].forEach(({ name, foundationName, close, tag }) => {
+        it(`relaunches ${name} checkout AUP modal in place without reloading or changing history`, async () => {
+          const reload = sinon.stub(aupPage, 'reload');
+          const { cta, url, launched } = await setupCheckoutFlow({ foundationName, tag });
+          try {
+            cta.click();
+            await launched[0].shown;
+            if (tag === 'iframe') launched[0].iframe.dispatchEvent(new Event('app_loaded'));
+            expect(dialog().querySelector('sp-progress-circle')).to.be.null;
+            expect(dialog().classList.contains('hide-close-button')).to.be.true;
+            const historyLength = window.history.length;
+
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+
+            expect(reload.called).to.be.false;
+            expect(dialog().querySelector('sp-progress-circle')).to.not.be.null;
+            expect(dialog().querySelector('.aup-workflow-content').classList.contains('loading')).to.be.true;
+            expect(dialog().classList.contains('hide-close-button')).to.be.false;
+            expect(launched[0].callback.calledOnceWithExactly({ type: 'close' })).to.be.true;
+
+            await waitFor(() => launched.length === 2, 1000, 10);
+            await launched[1].shown;
+
+            expect(reload.called).to.be.false;
+            expect(window.location.hash).to.equal('#buy-test');
+            expect(window.history.length).to.equal(historyLength);
+            expect(document.querySelectorAll('.dialog-modal.aup-modal').length).to.equal(1);
+            expect(dialog().contains(launched[1].iframe)).to.be.true;
+
+            if (tag === 'iframe') {
+              expect(dialog().querySelector('sp-progress-circle')).to.not.be.null;
+              launched[1].iframe.dispatchEvent(new Event('app_loaded'));
+            }
+            expect(dialog().querySelector('sp-progress-circle')).to.be.null;
+            expect(dialog().classList.contains('hide-close-button')).to.be.true;
+
+            await close(dialog());
+            expect(window.location.href).to.equal(url.href);
+            expect(launched[1].callback.calledOnceWithExactly({ type: 'close' })).to.be.true;
+          } finally {
+            cta.remove();
+          }
+        });
+      });
+
+      ['buy:test', 'buy test'].forEach((modalId) => {
+        it(`awaits a detached trigger promise before clicking fallback CTA (${modalId})`, async () => {
+          const reload = sinon.stub(aupPage, 'reload');
+          const { cta, launched, bind } = await setupCheckoutFlow({ hash: modalId });
+          const fallbackCta = document.createElement('a');
+          fallbackCta.setAttribute('is', 'checkout-link');
+          fallbackCta.dataset.modalId = modalId;
+          bind(fallbackCta);
+          document.body.append(fallbackCta);
+
+          try {
+            cta.click();
+            await launched[0].shown;
+            cta.remove();
+
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            await waitFor(() => launched.length === 2, 1000, 10);
+            await launched[1].shown;
+
+            expect(reload.called).to.be.false;
+            expect(launched[1].target).to.equal(fallbackCta);
+            expect(dialog().contains(launched[1].iframe)).to.be.true;
+          } finally {
+            cta.remove();
+            fallbackCta.remove();
+          }
+        });
+      });
+
+      [
+        {
+          name: 'user closes stale dialog during relaunch wait',
+          duringWait: () => closeModal(dialog()),
+          expectedHash: '#category=photo',
+        },
+        {
+          name: 'hash changes during relaunch wait',
+          duringWait: () => window.history.replaceState(null, '', '#other-hash'),
+          expectedHash: '#other-hash',
+        },
+        {
+          name: 'relaunch rejects without opening a replacement',
+          onRelaunch: (target) => {
+            target.aupCheckoutPromise = Promise.reject(new Error('launch failed'));
+          },
+          expectedHash: '#category=photo',
+        },
+        {
+          name: 'relaunch click starts no promise or modal',
+          onRelaunch: () => {},
+          expectedHash: '#category=photo',
+        },
+        {
+          name: 'replacement showDialog bails early on hash change',
+          onRelaunch: (target, { currentHost, action }) => {
+            action.aupHandler({ type: 'open', element: target });
+            target.aupCheckoutPromise = currentHost.showDialog(
+              createElement('iframe'),
+              { title: 'Checkout' },
+              sinon.spy(),
+            );
+            window.history.replaceState(null, '', '#other-hash');
+          },
+          expectedHash: '#other-hash',
+        },
+        {
+          name: 'relaunch falls back to another modal and keeps the checkout hash',
+          onRelaunch: (target) => {
+            const fallbackModal = document.createElement('div');
+            fallbackModal.id = 'buy-test';
+            fallbackModal.className = 'dialog-modal three-in-one';
+            document.body.append(fallbackModal);
+            target.aupCheckoutPromise = Promise.resolve();
+          },
+          expectedHash: '#buy-test',
+          cleanupExtra: () => document.querySelector('.dialog-modal.three-in-one')?.remove(),
+        },
+      ].forEach(({ name, duringWait, onRelaunch, expectedHash, cleanupExtra }) => {
+        it(`handles edge case: ${name}`, async () => {
+          const { cta, launched } = await setupCheckoutFlow({ onRelaunch });
+          try {
+            cta.click();
+            await launched[0].shown;
+            if (duringWait) {
+              let release;
+              const originalPromise = cta.aupCheckoutPromise;
+              cta.aupCheckoutPromise = new Promise((resolve) => { release = resolve; });
+              window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+              await duringWait();
+              await originalPromise;
+              release();
+              await delay(0);
+            } else {
+              window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            }
+            await waitForRemoval('#aup-workflow-dialog');
+            expect(dialog() === null).to.be.true;
+            expect(launched).to.have.lengthOf(1);
+            expect(window.location.hash).to.equal(expectedHash);
+          } finally {
+            cleanupExtra?.();
+            cta.remove();
+          }
+        });
+      });
     });
 
     it('cancels a pending iframe without publishing a false lifecycle event', async () => {
@@ -452,7 +718,7 @@ describe('AUP', () => {
     it('retains the original error when iframe dependencies cannot load', async () => {
       setConfig({ codeRoot: '/missing-aup-dialog-dependencies', imsClientId: 'milo', locales: { '': { ietf: 'en-US' } } });
       window.aupsdk = undefined;
-      await gnav.constructor.preloadAupSdk();
+      await preloadAupSdk();
       const failingHost = window.AUPSDK.preloadSDK.lastCall.args[1];
       const callback = sinon.spy();
       const error = await failingHost.showDialog(createElement('iframe'), {}, callback).catch((caught) => caught);
@@ -566,7 +832,6 @@ describe('AUP', () => {
     });
 
     it('defers the close event until Launch is ready', async () => {
-      const { sendAupDialogCloseAnalytics } = await import('../../../libs/blocks/global-navigation/global-navigation.js');
       window._satellite = undefined;
       await sendAupDialogCloseAnalytics('#buy-now', 'buttonClose');
       window._satellite = { track: sinon.spy() };
@@ -883,6 +1148,87 @@ describe('AUP', () => {
     expect(active.querySelector('sp-progress-circle') === null).to.be.true;
     expect(getComputedStyle(iframe).visibility).to.equal('visible');
     expect(getComputedStyle(close).display).to.equal('none');
+  });
+
+  it('shows retry error after 15s foreground iframe load timeout, retries, and auto-closes on second timeout', async () => {
+    const { showDialog } = await initializeHost();
+    const visibility = stubVisibility();
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const callback = sinon.spy();
+    try {
+      const iframe = createElement('iframe');
+      await showDialog(iframe, { title: 'Workflow' }, callback);
+
+      // Frozen/hidden tab must not consume the 15s foreground budget.
+      visibility.hide();
+      await clock.tickAsync(60000);
+      expect(dialog().querySelector('.error-wrapper')).to.be.null;
+
+      visibility.show();
+      await clock.tickAsync(14999);
+      expect(dialog().querySelector('.error-wrapper')).to.be.null;
+
+      await clock.tickAsync(1);
+      await waitForElement('.error-wrapper', { rootEl: dialog() });
+      const retryBtn = dialog().querySelector('.try-again-btn');
+      expect(retryBtn).to.not.be.null;
+      expect(iframe.style.display).to.equal('none');
+
+      retryBtn.click();
+      expect(dialog().querySelector('.error-wrapper')).to.be.null;
+      expect(iframe.getAttribute('data-wasreloaded')).to.equal('true');
+      expect(dialog().querySelector('.aup-workflow-content').classList.contains('loading')).to.be.true;
+
+      await clock.tickAsync(15000);
+      await waitForElement('.error-wrapper', { rootEl: dialog() });
+      expect(dialog().querySelector('.try-again-btn')).to.be.null;
+      expect(callback.called).to.be.false;
+
+      await clock.tickAsync(5000);
+      await waitForRemoval('#aup-workflow-dialog');
+      expect(dialog() === null).to.be.true;
+      expect(callback.calledOnceWithExactly({ type: 'close' })).to.be.true;
+
+      // Completing via app_loaded cancels the 15s load timeout.
+      const loadedIframe = createElement('iframe');
+      await showDialog(loadedIframe, { title: 'Workflow' }, sinon.spy());
+      loadedIframe.dispatchEvent(new Event('app_loaded'));
+      await clock.tickAsync(20000);
+      expect(dialog().querySelector('.error-wrapper')).to.be.null;
+    } finally {
+      clock.restore();
+      visibility.restore();
+    }
+  });
+
+  [
+    { name: 'C1', content: 'milo', css: '/libs/blocks/modal/modal.css' },
+    { name: 'C2', content: 'c2', css: '/libs/c2/blocks/modal/modal.css' },
+  ].forEach(({ name, content, css }) => {
+    [
+      { viewport: { width: 390, height: 844 }, size: { width: 390, height: 844 } },
+      { viewport: { width: 1440, height: 1024 }, size: { width: 1280, height: 820 } },
+    ].forEach(({ viewport, size }) => {
+      it(`sizes the ${name} AUP dialog like the 3-in-1 modal at ${viewport.width}px`, async () => {
+        await setViewport(viewport);
+        foundation = document.createElement('meta');
+        foundation.name = 'foundation';
+        foundation.content = content;
+        document.head.append(foundation);
+        await loadStyles(css);
+        const { showDialog } = await initializeHost();
+        await showDialog(createElement('iframe'), { title: 'Workflow' }, sinon.spy());
+        const box = dialog().getBoundingClientRect();
+        const workflow = dialog().querySelector('.aup-workflow-content');
+        const contentBox = workflow.getBoundingClientRect();
+
+        expect(dialog().classList.contains('three-in-one')).to.be.false;
+        const rounded = { width: Math.round(box.width), height: Math.round(box.height) };
+        expect(rounded).to.deep.equal(size);
+        expect(Math.round(contentBox.height)).to.equal(size.height);
+        expect(Math.round(contentBox.width)).to.equal(size.width);
+      });
+    });
   });
 
   [

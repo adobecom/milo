@@ -1,6 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import {
   createTag, getConfig, loadArea, localizeLinkAsync, customFetch, getGeoLocalePrefix, isTrustedUrl,
+  inheritViewportContent,
 } from '../../utils/utils.js';
 
 const fragMap = {};
@@ -32,7 +33,7 @@ const updateFragMap = async (fragment, a, href) => {
   if (!fragLinksWithLocalizations.length) return;
 
   const parentHref = a.closest('[data-path]')?.getAttribute('data-path');
-  if (document.body.contains(a) && !a.parentElement?.closest('.fragment') && !parentHref) {
+  if (document.body.contains(a) && !a.closest('.dialog-modal') && !a.parentElement?.closest('.fragment') && !parentHref) {
     // eslint-disable-next-line no-use-before-define
     fragMap[href] = new Tree(href);
     fragLinksWithLocalizations.forEach((localizedHref) => {
@@ -56,6 +57,12 @@ const updateFragMap = async (fragment, a, href) => {
 
 const insertInlineFrag = async (sections, a, relHref) => {
   // Inline fragments only support one section, other sections are ignored
+  const contentCount = [...sections]
+    .filter((s) => [...s.children].some((child) => !child.matches('.metadata')))
+    .length;
+  if (contentCount > 1) {
+    window.lana?.log(`Inline fragment ${relHref} has ${contentCount} content sections; only the first is rendered`, { tags: 'fragment', severity: 'warning' });
+  }
   const rowOrCellInsertContainer = a.closest('[data-mep-replace-type]');
   const rowOrCellInsertValue = rowOrCellInsertContainer?.getAttribute('data-mep-replace-type');
   const section = sections[0];
@@ -69,6 +76,8 @@ const insertInlineFrag = async (sections, a, relHref) => {
   } else if (rowOrCellInsertValue === 'cell' && fragmentBlock) {
     fragChildren = fragmentBlock?.querySelector(':scope > div')?.querySelectorAll(':scope > div') || [];
   } else {
+    // Inherit while still raw: nested fragments below decorate the content before the 2nd pass
+    inheritViewportContent(section);
     fragChildren = [...section.children];
   }
   if (!fragChildren.length) return;
@@ -99,14 +108,36 @@ const insertInlineFrag = async (sections, a, relHref) => {
   await Promise.all(promises);
 };
 
-function replaceDotMedia(path, doc) {
-  const resetAttributeBase = (tag, attr) => {
-    doc.querySelectorAll(`${tag}[${attr}^="./media_"]`).forEach((el) => {
-      el[attr] = new URL(el.getAttribute(attr), new URL(path, window.location)).href;
-    });
-  };
-  resetAttributeBase('img', 'src');
-  resetAttributeBase('source', 'srcset');
+const getMediaKey = (ref, base) => {
+  if (typeof ref !== 'string' || /[\s,]/.test(ref.trim())) return null;
+  try {
+    const { origin, pathname, search } = new URL(ref, base);
+    const idx = pathname.lastIndexOf('/media_');
+    return idx === -1 ? null : `${origin}${pathname.slice(idx)}${search}`;
+  } catch {
+    return null;
+  }
+};
+
+const getRemovedMedia = (removedMedia) => {
+  const media = new Map();
+  removedMedia?.forEach((ref) => {
+    const key = getMediaKey(ref, window.location.href);
+    if (key && !media.has(key)) media.set(key, new URL(ref, window.location.href).href);
+  });
+  return media;
+};
+
+export function replaceDotMedia(path, doc, removedMedia) {
+  const els = doc.querySelectorAll('img[src^="./media_"], source[srcset^="./media_"]');
+  if (!els.length) return;
+  const docBase = new URL(path, window.location);
+  const removed = getRemovedMedia(removedMedia);
+  els.forEach((el) => {
+    const attr = el.tagName === 'IMG' ? 'src' : 'srcset';
+    const authored = el.getAttribute(attr);
+    el[attr] = removed.get(getMediaKey(authored, docBase)) || new URL(authored, docBase).href;
+  });
 }
 
 export const removeMepLingoRow = (container) => {
@@ -370,7 +401,7 @@ export default async function init(a) {
 
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  replaceDotMedia(a.href, doc);
+  replaceDotMedia(a.href, doc, mep?.removedMedia);
   if (decorateArea) decorateArea(doc, { fragmentLink: a });
 
   const sections = doc.querySelectorAll('body > div');
