@@ -18,6 +18,8 @@ export const MAS_MERCH_SECURE_TRANSACTION = 'merch-secure-transaction';
 export const MAS_MERCH_SIDENAV = 'merch-sidenav';
 export const MAS_MERCH_WHATS_INCLUDED = 'merch-whats-included';
 export const MAS_FIELD = 'mas-field';
+export const MAS_MNEMONIC = 'mas-mnemonic';
+export const MAS_MERCH_ICON = 'merch-icon';
 
 export const CHECKOUT_LINK_CONFIG_PATH = '/commerce/checkout-link.json'; // relative to libs.
 export const CHECKOUT_LINK_SANDBOX_CONFIG_PATH = '/commerce/checkout-link-sandbox.json'; // relative to libs.
@@ -2392,6 +2394,30 @@ function watchMasCountdownTimers() {
   });
 }
 
+/**
+ * Lazily loads `mas-mnemonic` and its inner `merch-icon` component only when a resolved
+ * `mas-field` renders a `<mas-mnemonic>` (avoids loading Lit on pages without icons).
+ */
+function loadMasFieldMnemonics(container) {
+  if (!container?.querySelector(MAS_MNEMONIC)) return Promise.resolve();
+  return Promise.all([
+    loadMasComponent(MAS_MNEMONIC),
+    loadMasComponent(MAS_MERCH_ICON),
+  ]).catch((e) => {
+    fieldLog?.error('Failed to load mas-mnemonic components', e);
+  });
+}
+
+let masMnemonicsWatched = false;
+function watchMasFieldMnemonics() {
+  if (masMnemonicsWatched) return;
+  masMnemonicsWatched = true;
+  document.addEventListener('mas:ready', ({ target: mf }) => {
+    if (mf?.tagName !== 'MAS-FIELD') return;
+    loadMasFieldMnemonics(mf);
+  });
+}
+
 /** Replaces an inline fragment link with a mas-field wrapping an aem-fragment. */
 async function createInlineField(el, options) {
   const aemFragment = createAemFragment(options, seenFragments);
@@ -2411,6 +2437,7 @@ async function createInlineField(el, options) {
   const content = masField.querySelector(':scope > [data-role="mas-field-content"]');
   if (!content) return masField;
 
+  loadMasFieldMnemonics(content);
   await decorateContentLinks(content);
 
   // Inline CTAs: hoist the anchor into the authored em/strong and let decorateButtons style it.
@@ -2430,6 +2457,7 @@ export async function initMasField(el) {
   watchPromoPlaceholders();
   watchPromoModals();
   watchMasCountdownTimers();
+  watchMasFieldMnemonics();
   let options = getOptions(el);
   const { fragment } = options;
   if (!fragment) return el;

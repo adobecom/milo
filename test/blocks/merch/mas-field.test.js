@@ -1435,4 +1435,38 @@ describe('mas-field', () => {
       expect(mepMasStudioUrls.get(masField)).to.equal(undefined);
     });
   });
+
+  describe('mas-mnemonic lazy loading', () => {
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    it('does not load mas-mnemonic or merch-icon when mas-field has no mas-mnemonic', async () => {
+      const mf = document.createElement('mas-field');
+      mf.setAttribute('field', 'description');
+      mf.innerHTML = '<span data-role="mas-field-content"><strong>Plain promo text</strong></span>';
+      document.body.append(mf);
+
+      mf.dispatchEvent(new CustomEvent('mas:ready', { bubbles: true, composed: true }));
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+
+      expect(customElements.get('mas-mnemonic')).to.be.undefined;
+      expect(customElements.get('merch-icon')).to.be.undefined;
+    });
+
+    it('lazily loads mas-mnemonic and merch-icon when mas-field resolves with a mas-mnemonic', async () => {
+      const mf = document.createElement('mas-field');
+      mf.setAttribute('field', 'description');
+      mf.innerHTML = '<span data-role="mas-field-content">'
+        + '<mas-mnemonic src="/libs/img/favicons/favicon.ico" size="xs"></mas-mnemonic>'
+        + '<strong>Promo with icon</strong></span>';
+      document.body.append(mf);
+
+      mf.dispatchEvent(new CustomEvent('mas:ready', { bubbles: true, composed: true }));
+
+      await waitForCondition(
+        () => Boolean(customElements.get('mas-mnemonic') && customElements.get('merch-icon')),
+      );
+      expect(customElements.get('mas-mnemonic')).to.exist;
+      expect(customElements.get('merch-icon')).to.exist;
+    });
+  });
 });
