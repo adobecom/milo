@@ -42,6 +42,11 @@ module.exports = {
   },
   overrides: [
     {
+      files: ['.github/performance/**/*.js'],
+      env: { node: true, es2022: true },
+      rules: { 'no-console': 0 },
+    },
+    {
       files: ['test/**/*.js'],
       rules: { 'no-console': 0 },
     },
@@ -58,6 +63,9 @@ module.exports = {
     },
   ],
   ignorePatterns: [
+    '!/.github/',
+    '/.github/*',
+    '!/.github/performance/',
     '/libs/deps/*',
     '/tools/loc/*',
     '/tools/send-to-caas/caas-payload-builder.js',

@@ -569,9 +569,9 @@ function methodLine(plan, config) {
 const fileList = (paths, max = 5) => `${paths.slice(0, max).map((path) => `\`${path}\``).join(', ')}${paths.length > max ? ` and ${paths.length - max} more` : ''}`;
 
 function codeSpan(value) {
-  const text = value.replace(/[\r\n]/g, ' ').replace(/\|/g, '\\|');
-  const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length)) + 1);
-  return `${fence} ${text} ${fence}`;
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '|': '&#124;', '\\': '&#92;' };
+  const text = value.replace(/[\r\n]/g, ' ').replace(/[&<>|\\]/g, (char) => entities[char]);
+  return `<code>${text}</code>`;
 }
 
 export function renderSourceSizes(sizes = []) {
