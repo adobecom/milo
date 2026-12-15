@@ -3,6 +3,32 @@ import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const HERO_OVERLAY_PROP = '--rc-hero-overlay';
 const NAV_HEIGHT_PROP = '--rc-nav-height';
+const PROMO_BAR_HEIGHT_PROP = '--feds-promo-bar-height';
+
+// Keeps --feds-promo-bar-height synced to the resolved Section 0 promo bar so
+// sticky GNav sits flush below it at every breakpoint and copy length.
+function syncPromoBarHeight(el) {
+  if (!el.matches('main > .section:first-child > .rich-content.promo-placeholder')) return;
+  const root = document.documentElement;
+  const update = () => {
+    if (!el.classList.contains('promo-resolved')) {
+      root.style.removeProperty(PROMO_BAR_HEIGHT_PROP);
+      return;
+    }
+    const height = Math.round(el.getBoundingClientRect().height);
+    if (height > 0) root.style.setProperty(PROMO_BAR_HEIGHT_PROP, `${height}px`);
+  };
+  update();
+  const observer = new ResizeObserver(() => {
+    if (!el.isConnected) {
+      root.style.removeProperty(PROMO_BAR_HEIGHT_PROP);
+      observer.disconnect();
+      return;
+    }
+    update();
+  });
+  observer.observe(el);
+}
 
 // Lets focused links clear the sticky header when tabbing back into the section.
 async function initNavHeight(el) {
@@ -259,6 +285,7 @@ export default function init(el) {
   }
 
   applyHeroOverlay(el);
+  if (el.classList.contains('promo-placeholder')) syncPromoBarHeight(el);
   if (el.classList.contains('merch-moment')) initNavHeight(el);
   if (viewports.hasViewportVariations) {
     const observer = new MutationObserver(() => applyHeroOverlay(el));
