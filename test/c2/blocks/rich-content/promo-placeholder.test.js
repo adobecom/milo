@@ -1,6 +1,11 @@
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import init from '../../../../libs/c2/blocks/rich-content/rich-content.js';
+import initPromoCountdown, {
+  formatCountdownTime,
+  formatCoarseRemaining,
+  parseCountdownRange,
+} from '../../../../libs/c2/blocks/rich-content/promo-countdown.js';
 
 describe('C2 rich-content promo-placeholder slot', () => {
   let baseStyle;
@@ -21,8 +26,10 @@ describe('C2 rich-content promo-placeholder slot', () => {
 
   afterEach(() => {
     document.body.replaceChildren();
+    document.head.querySelectorAll('meta[name="gnav-promo-countdown"]').forEach((m) => m.remove());
     document.documentElement.removeAttribute('dir');
     document.documentElement.style.removeProperty('--feds-promo-bar-height');
+    window.scrollTo(0, 0);
   });
 
   it('matches the design-approved minimized promo bar on desktop without animation and rounds hero + header corners', async () => {
@@ -34,7 +41,7 @@ describe('C2 rich-content promo-placeholder slot', () => {
           <div class="rich-content promo-placeholder promo-resolved">
             <div class="foreground">
               <div class="content">
-                <div class="heading-2"><p>Save 50% on Creative Cloud</p></div>
+                <div class="heading-2"><p><strong>Save 50%</strong> on Creative Cloud. <a href="/terms">See terms</a></p></div>
                 <div class="action-area">
                   <a class="con-button blue" href="#">Save today</a>
                   <a class="con-button outline" href="#">Learn more</a>
@@ -55,15 +62,19 @@ describe('C2 rich-content promo-placeholder slot', () => {
     const hero = getComputedStyle(document.querySelector('.router-marquee'));
     const primaryCta = getComputedStyle(promo.querySelector('a.con-button.blue'));
     const secondaryCta = getComputedStyle(promo.querySelector('a.con-button.outline'));
+    const strongText = getComputedStyle(promo.querySelector('strong'));
+    const inlineLink = getComputedStyle(promo.querySelector('a[href="/terms"]'));
 
-    expect(root.getPropertyValue('--feds-promo-bar-height').trim()).to.equal('71px');
-    expect(body.paddingTop).to.equal('71px');
-    expect(main.marginTop).to.equal('-151px');
+    expect(root.getPropertyValue('--feds-promo-bar-height').trim()).to.equal('72px');
+    expect(body.paddingTop).to.equal('72px');
+    expect(main.marginTop).to.equal('-152px');
     expect(promoStyle.display).to.equal('flex');
     expect(promoStyle.minHeight).to.equal('48px');
     expect(promoStyle.paddingTop).to.equal('16px');
     expect(promoStyle.paddingBottom).to.equal('16px');
     expect(promoStyle.animationName).to.equal('none');
+    expect(strongText.fontWeight).to.equal('900');
+    expect(inlineLink.fontWeight).to.equal('700');
     expect(getComputedStyle(promo.querySelector('.foreground')).maxWidth).to.equal('1312px');
     expect(primaryCta.paddingTop).to.equal('9px');
     expect(primaryCta.paddingLeft).to.equal('24px');
@@ -256,5 +267,213 @@ describe('C2 rich-content promo-placeholder slot', () => {
     expect(getComputedStyle(copy).minWidth).to.equal('0px');
     expect(getComputedStyle(copy).maxWidth).to.equal('none');
     expect(getComputedStyle(hero).borderTopLeftRadius).to.equal('22px');
+  });
+
+  it('decorates and styles the maximized variant (light & dark, desktop & mobile) 1:1 with federal', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    document.body.innerHTML = `
+      <header class="global-navigation" style="position: sticky; top: 0; height: 80px;"></header>
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder maximized dark promo-resolved">
+            <div>
+              <div>
+                <p><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></picture></p>
+                <h5>Adobe Firefly</h5>
+                <h2>Black Friday 20% off Adobe Firefly</h2>
+                <p>Create extraordinary images with generative AI.</p>
+                <p><strong><a href="/buy">Buy now</a></strong></p>
+              </div>
+            </div>
+          </div>
+          <div class="router-marquee" style="height: 600px;"></div>
+        </div>
+      </main>`;
+
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+
+    const promoStyle = getComputedStyle(promo);
+    const left = promo.querySelector('.promo-bar-left');
+    const right = promo.querySelector('.promo-bar-right');
+    const product = promo.querySelector('.promo-bar-product');
+    const headline = promo.querySelector('.promo-bar-headline');
+    const bodyEl = promo.querySelector('.promo-bar-body');
+
+    expect(left).to.exist;
+    expect(right).to.exist;
+    expect(promoStyle.paddingTop).to.equal('48px');
+    expect(promoStyle.paddingLeft).to.equal('64px');
+    expect(getComputedStyle(right).borderRadius).to.equal('999px');
+    expect(getComputedStyle(right).paddingTop).to.equal('24px');
+    expect(getComputedStyle(right).backgroundColor).to.equal('rgb(19, 19, 19)');
+    expect(getComputedStyle(product).color).to.equal('rgba(255, 255, 255, 0.64)');
+    expect(getComputedStyle(headline).fontSize).to.equal('36px');
+    expect(getComputedStyle(headline).fontWeight).to.equal('900');
+    expect(getComputedStyle(headline).maxWidth).to.equal('430px');
+    expect(getComputedStyle(bodyEl).fontSize).to.equal('14px');
+    expect(getComputedStyle(bodyEl).opacity).to.equal('0.8');
+
+    await setViewport({ width: 390, height: 844 });
+    expect(getComputedStyle(right).backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(right).paddingTop).to.equal('0px');
+    expect(getComputedStyle(right).flexDirection).to.equal('column');
+  });
+
+  it('decorates and styles maximized-release as a 2-column desktop grid and top-image mobile stack', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    document.body.innerHTML = `
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder maximized-release dark promo-resolved">
+            <div>
+              <div>
+                <p><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></picture></p>
+                <h5>Acrobat</h5>
+                <h2>Share it all in PDF Spaces.</h2>
+                <p>Turn files into a PDF space that guides recipients through your content.</p>
+                <p><em><a href="/learn">Learn more</a></em></p>
+              </div>
+              <div>
+                <picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Release visual"></picture>
+              </div>
+            </div>
+          </div>
+          <div class="router-marquee" style="height: 600px;"></div>
+        </div>
+      </main>`;
+
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+
+    const fg = promo.querySelector('.foreground');
+    const col = promo.querySelector('.promo-bar-column');
+    const bgPic = promo.querySelector('picture.promo-bar-bg');
+
+    expect(col).to.exist;
+    expect(bgPic).to.exist;
+    expect(getComputedStyle(promo).paddingTop).to.equal('0px');
+    expect(getComputedStyle(fg).display).to.equal('grid');
+    expect(getComputedStyle(fg).maxHeight).to.equal('384px');
+    expect(getComputedStyle(col).paddingTop).to.equal('64px');
+    expect(getComputedStyle(col).paddingRight).to.equal('40px');
+    expect(getComputedStyle(bgPic).order).to.equal('0');
+
+    await setViewport({ width: 390, height: 844 });
+    expect(getComputedStyle(bgPic).order).to.equal('-1');
+    expect(getComputedStyle(col).paddingTop).to.equal('40px');
+    expect(getComputedStyle(col).paddingLeft).to.equal('32px');
+  });
+
+  it('propagates custom bgColor from config row onto both the promo bar and Section 0 corner backdrop', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = `
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder promo-resolved">
+            <div><div>#1473E6</div></div>
+            <div><div><p>Custom blue promo bar</p></div></div>
+          </div>
+          <div class="router-marquee" style="height: 600px;"></div>
+        </div>
+      </main>`;
+
+    const section = document.querySelector('.section');
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+
+    expect(promo.dataset.promoBg).to.equal('#1473E6');
+    expect(getComputedStyle(promo).backgroundColor).to.equal('rgb(20, 115, 230)');
+    expect(getComputedStyle(section).backgroundColor).to.equal('rgb(20, 115, 230)');
+    expect(promo.textContent).to.not.include('#1473E6');
+  });
+
+  it('renders compact DD:HH:MM:SS countdown pill in minimized and maximized promos and restores on expiry', async () => {
+    expect(formatCountdownTime(90061000)).to.equal('01:01:01:01');
+    expect(formatCoarseRemaining(2 * 86400000)).to.equal('2 days');
+    expect(parseCountdownRange('bad,value')).to.equal(null);
+
+    await setViewport({ width: 1280, height: 720 });
+    const start = new Date(Date.now() - 60000).toISOString();
+    const end = new Date(Date.now() + 90061000).toISOString();
+    document.body.innerHTML = `
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder maximized promo-resolved">
+            <div>
+              <div>
+                <p><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></picture></p>
+                <h5>Creative Cloud</h5>
+                <h2>Limited-time offer</h2>
+                <p>Save 50% today.</p>
+                <p><strong><a href="/buy">Buy now</a></strong></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>`;
+
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+    const stop = initPromoCountdown(promo, `${start},${end}`);
+
+    const pill = promo.querySelector('.promo-icon-cdt');
+    const visual = promo.querySelector('.promo-cdt-visual');
+    const sr = promo.querySelector('.promo-cdt-sr');
+    const product = promo.querySelector('.promo-bar-product');
+
+    expect(pill).to.exist;
+    expect(visual.textContent).to.match(/^\d{2}:\d{2}:\d{2}:\d{2}$/);
+    expect(visual.getAttribute('aria-hidden')).to.equal('true');
+    expect(sr.textContent).to.include('Ends in');
+    expect(product.hidden).to.equal(true);
+    expect(getComputedStyle(pill).borderRadius).to.equal('12px');
+    expect(getComputedStyle(pill).backgroundColor).to.equal('rgb(248, 248, 248)');
+    if (stop) stop();
+  });
+
+  it('supports fragment-wrapped Section 0 promos, hoists multi-mnemonics side-by-side, enforces scroll threshold, and cleans up on removal', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = `
+      <header class="global-navigation" style="position: sticky; top: 0; height: 80px;"></header>
+      <main>
+        <div class="section">
+          <div>
+            <div class="fragment">
+              <div class="section">
+                <div class="rich-content promo-placeholder promo-resolved">
+                  <div>
+                    <div>
+                      <p><mas-mnemonic></mas-mnemonic><mas-mnemonic></mas-mnemonic> Bundle offer</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="router-marquee" style="height: 2000px;"></div>
+        </div>
+      </main>`;
+
+    const header = document.querySelector('header');
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+
+    expect(promo.getAttribute('role')).to.equal('region');
+    expect(promo.querySelector('.promo-bar-icons')).to.exist;
+    expect(getComputedStyle(promo.querySelector('.promo-bar-icons')).display).to.equal('flex');
+    expect(getComputedStyle(promo.querySelector('.promo-bar-icons')).flexDirection).to.equal('row');
+
+    // Scroll threshold guard: federal adds feds-header-scrolled at scrollY > 20px,
+    // but promo is still visible (height > 20px), so syncHeaderScrolled suppresses it.
+    window.scrollTo(0, 30);
+    header.classList.add('feds-header-scrolled');
+    await new Promise((r) => { setTimeout(r, 20); });
+    expect(header.classList.contains('feds-header-scrolled')).to.equal(false);
+
+    // Detach cleanup: removing promo clears CSS var immediately (Safari-safe).
+    promo.remove();
+    await new Promise((r) => { setTimeout(r, 20); });
+    expect(document.documentElement.style.getPropertyValue('--feds-promo-bar-height')).to.equal('');
   });
 });

@@ -2383,6 +2383,15 @@ function watchMasCountdownTimers() {
     if (!cdtStart || !cdtEnd) return;
 
     anchor.remove(); // consume: the link only carries the sentinel, never render it
+    const promoBar = mf.closest(
+      'main > .section:first-child > .rich-content.promo-placeholder, main > .section:first-child > div > .fragment > .section > .rich-content.promo-placeholder',
+    );
+    if (promoBar) {
+      const range = `${cdtStart},${cdtEnd}`;
+      promoBar.dataset.promoCountdown = range;
+      promoBar.dispatchEvent(new CustomEvent('milo:promo-countdown', { detail: { range } }));
+      return;
+    }
     const target = mf.parentElement ?? mf;
     // loadCDT claims the block scope synchronously, so a block that also renders its own
     // countdown (e.g. a `countdown-timer` marquee) never ends up with two timers.

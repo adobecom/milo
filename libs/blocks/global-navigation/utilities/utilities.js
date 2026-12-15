@@ -989,7 +989,9 @@ export function getGnavHeight() {
     topHeight = localNav.offsetHeight || DEFAULT_LOCALNAV_HEIGHT;
   }
 
-  const fedsPromo = document.querySelector('.feds-promo-aside-wrapper');
+  const fedsPromo = document.querySelector(
+    '.feds-promo-aside-wrapper, main > .section:first-child > .rich-content.promo-placeholder.promo-resolved, main > .section:first-child > div > .fragment > .section > .rich-content.promo-placeholder.promo-resolved',
+  );
   if (fedsPromo instanceof HTMLElement) {
     topHeight += fedsPromo.offsetHeight;
   }
