@@ -313,16 +313,20 @@ function syncPromoBarHeight(el) {
     });
   };
   const onMasReady = () => {
-    const variant = getPromoVariant(el);
-    if (variant === 'minimized') {
-      hoistPromoMnemonics(el.querySelector('.foreground .content'));
-    } else {
-      hoistPromoMnemonics(
-        el.querySelector('.promo-bar-left, .promo-bar-column'),
-        el.querySelector('.promo-product-row'),
-      );
-    }
-    update();
+    // Defer hoisting until after document-level mas:ready listeners (such as
+    // watchMasFieldMnemonics in merch.js) have inspected the resolved mas-field.
+    queueMicrotask(() => {
+      const variant = getPromoVariant(el);
+      if (variant === 'minimized') {
+        hoistPromoMnemonics(el.querySelector('.foreground .content'));
+      } else {
+        hoistPromoMnemonics(
+          el.querySelector('.promo-bar-left, .promo-bar-column'),
+          el.querySelector('.promo-product-row'),
+        );
+      }
+      update();
+    });
   };
   const onCountdownEvent = ({ detail }) => {
     mountPromoCountdown(el, detail?.range);

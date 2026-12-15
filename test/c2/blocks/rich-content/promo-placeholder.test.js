@@ -476,4 +476,33 @@ describe('C2 rich-content promo-placeholder slot', () => {
     await new Promise((r) => { setTimeout(r, 20); });
     expect(document.documentElement.style.getPropertyValue('--feds-promo-bar-height')).to.equal('');
   });
+
+  it('defers mas-mnemonic hoisting until after document-level mas:ready listeners run', async () => {
+    await setViewport({ width: 1280, height: 720 });
+    document.body.innerHTML = `
+      <main>
+        <div class="section">
+          <div class="rich-content promo-placeholder promo-resolved">
+            <div><div><mas-field field="description"><span data-role="mas-field-content"></span></mas-field></div></div>
+          </div>
+        </div>
+      </main>`;
+
+    const promo = document.querySelector('.rich-content');
+    init(promo);
+    const mf = promo.querySelector('mas-field');
+    mf.querySelector('[data-role="mas-field-content"]').innerHTML = '<mas-mnemonic></mas-mnemonic> Promo copy';
+
+    let seenInsideMasField = false;
+    const onDocReady = ({ target }) => {
+      if (target === mf) seenInsideMasField = !!mf.querySelector('mas-mnemonic');
+    };
+    document.addEventListener('mas:ready', onDocReady);
+    mf.dispatchEvent(new CustomEvent('mas:ready', { bubbles: true, composed: true }));
+    document.removeEventListener('mas:ready', onDocReady);
+
+    expect(seenInsideMasField).to.equal(true);
+    await Promise.resolve();
+    expect(promo.querySelector('.content > mas-mnemonic.promo-bar-icon')).to.exist;
+  });
 });

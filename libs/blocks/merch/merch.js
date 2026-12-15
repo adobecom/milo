@@ -2423,7 +2423,7 @@ function watchMasFieldMnemonics() {
   masMnemonicsWatched = true;
   document.addEventListener('mas:ready', ({ target: mf }) => {
     if (mf?.tagName !== 'MAS-FIELD') return;
-    loadMasFieldMnemonics(mf);
+    loadMasFieldMnemonics(mf.closest('.promo-placeholder') ?? mf);
   });
 }
 
