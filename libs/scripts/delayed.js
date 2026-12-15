@@ -75,7 +75,12 @@ export const loadPrivacy = async (getConfig, loadScript) => {
       privacyEnv = param;
     }
   }
-  loadScript(`https://www.${privacyEnv && `${privacyEnv}.`}adobe.com/etc.clientlibs/globalnav/clientlibs/base/privacy-standalone.js`);
+  loadScript(`https://www.${privacyEnv && `${privacyEnv}.`}adobe.com/etc.clientlibs/globalnav/clientlibs/base/privacy-standalone.js`)
+    .catch((error) => {
+      if (window.adobePrivacy || window.miloPrivacyFailed) return;
+      window.miloPrivacyFailed = true;
+      window.dispatchEvent(new CustomEvent('milo:privacy:failed', { detail: { error } }));
+    });
 
   // Privacy triggers can exist anywhere on the page and can be added at any time
   document.addEventListener('click', (event) => {

@@ -2744,6 +2744,12 @@ function importFonts(locale = getConfig().locale) {
   return fontsPromise;
 }
 
+export function signalPrivacyFailed(error) {
+  if (window.adobePrivacy || window.miloPrivacyFailed) return;
+  window.miloPrivacyFailed = true;
+  window.dispatchEvent(new CustomEvent('milo:privacy:failed', { detail: { error } }));
+}
+
 async function loadPostLCP(config) {
   import('./favicon.js').then(({ default: loadFavIcon }) => loadFavIcon(createTag, getConfig(), getMetadata));
 
@@ -2867,9 +2873,9 @@ async function loadPostLCP(config) {
   // load privacy here if quick-link is present in first section
   const quickLink = document.querySelector('div.section')?.querySelector('.quick-link');
   if (!quickLink || window.adobePrivacy) return;
-  import('../scripts/delayed.js').then(({ loadPrivacy }) => {
-    loadPrivacy(getConfig, loadScript);
-  });
+  import('../scripts/delayed.js')
+    .then(({ loadPrivacy }) => loadPrivacy(getConfig, loadScript))
+    .catch(signalPrivacyFailed);
 }
 
 export async function scrollToHashedElement(hash, area = document, behavior = 'smooth', extraOffset = 0) {
@@ -3255,7 +3261,13 @@ async function documentPostSectionLoading(config) {
   }
   initSidekick();
 
-  const { default: delayed } = await import('../scripts/delayed.js');
+  let delayed;
+  try {
+    ({ default: delayed } = await import('../scripts/delayed.js'));
+  } catch (error) {
+    signalPrivacyFailed(error);
+    throw error;
+  }
   delayed([getConfig, getMetadata, loadScript, loadStyle, loadIms]);
 
   import('../martech/attributes.js').then((analytics) => {
