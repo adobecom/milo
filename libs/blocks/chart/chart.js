@@ -7,6 +7,13 @@ import {
   formatExcelDate,
 } from './utils.js';
 import getTheme from './chartLightTheme.js';
+import {
+  BAR_LINE_LABEL_HEADERS,
+  getBarLineConfig,
+  getBarLineLabels,
+  getBarLineOptions,
+  decorateBarLineChart,
+} from './bar-line.js';
 
 export const SMALL = 'small';
 export const MEDIUM = 'medium';
@@ -29,6 +36,7 @@ export const colorPalette = {
 };
 const SECTION_CLASSNAME = 'chart-section';
 const chartTypes = [
+  'bar-line',
   'bar',
   'column',
   'line',
@@ -91,9 +99,12 @@ export function processUnits(headers) {
   return units;
 }
 
-export function processDataset(data) {
+export function processDataset(data, preserveCategories = false, additionalHeaders = []) {
   const dataset = {};
-  const optionalHeaders = [LEGACY_UNIT_HEADER, 'group', 'color', 'subheading', X_AXIS_UNIT_HEADER, Y_AXIS_UNIT_HEADER, SECONDARY_Y_AXIS_UNIT_HEADER];
+  const optionalHeaders = [
+    LEGACY_UNIT_HEADER, 'group', 'color', 'subheading', X_AXIS_UNIT_HEADER,
+    Y_AXIS_UNIT_HEADER, SECONDARY_Y_AXIS_UNIT_HEADER, ...additionalHeaders,
+  ];
   const headers = data?.[0];
   const units = processUnits(headers);
   const cleanHeaders = Object.keys(headers).filter((header) => (
@@ -110,13 +121,35 @@ export function processDataset(data) {
         index ? parseValue(element[column]) : formatExcelDate(element[column])
       ));
     } else {
-      values = cleanHeaders.map((column) => parseValue(element[column]));
+      values = cleanHeaders.map((column, index) => (
+        preserveCategories && index === 0 ? element[column] : parseValue(element[column])
+      ));
     }
 
     dataset.source.push(values);
   });
 
   return { dataset, headers, units };
+}
+
+export function processBarLineData(data, { dataPoints } = {}) {
+  if (!Array.isArray(data) || !data.length
+    || data.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) return null;
+
+  const processed = processDataset(data, true, BAR_LINE_LABEL_HEADERS);
+  const [dimensions, ...rows] = processed.dataset.source;
+  if (dimensions.length !== 3 || data.some((row) => dimensions.some((name, index) => {
+    const value = row[name];
+    if (!['string', 'number'].includes(typeof value) || String(value).trim() === '') return true;
+    return index > 0 && !Number.isFinite(Number(value));
+  }))) return null;
+
+  processed.dataset.source = [
+    dimensions,
+    ...rows.slice(0, dataPoints).map(([category, ...values]) => [category, ...values.map(Number)]),
+  ];
+  processed.units.yAxes[1] ??= { ...processed.units.yAxes[0] };
+  return processed;
 }
 
 export function processMarkData(series, units) {
@@ -259,7 +292,7 @@ export const barSeriesOptions = (chartType, hasOverride, dimensions, colors, siz
     colorBy: hasOverride ? 'data' : 'series',
     showBackground: isBar,
     backgroundStyle: {
-      color: colors[index],
+      color: colors[index % colors.length],
       borderRadius: 3,
       opacity: 0.35,
     },
@@ -403,8 +436,10 @@ export const getChartOptions = ({
   size,
   colors,
   labelDeg = 0,
+  colorByData,
+  barLineConfig,
 }) => {
-  const hasOverride = headers ? hasPropertyCI(headers, 'color') : false;
+  const hasOverride = colorByData ?? (headers ? hasPropertyCI(headers, 'color') : false);
   const source = dataset?.source;
   const dimensions = source?.[0]?.slice() || [];
   const isBar = chartType === 'bar';
@@ -503,6 +538,8 @@ export const getChartOptions = ({
       if (isPie) return pieSeriesOptions(size);
       return [];
     })(),
+    ...(chartType === 'bar-line'
+      ? getBarLineOptions(dataset, units, { ...barLineConfig, labelDeg }) : {}),
   };
 };
 
@@ -520,7 +557,7 @@ const setDonutListeners = (chart, source, seriesData, units = []) => {
 };
 
 const initChart = ({
-  chartWrapper, chartType, data, series, size, ...rest
+  chartWrapper, chartType, data, series, size, onResize, barLineLabels, ...rest
 }) => {
   const themeName = getTheme(size);
   const options = { chartType, processedData: data, series, size, ...rest };
@@ -535,6 +572,9 @@ const initChart = ({
     setDonutListeners(chart, data.dataset?.source, series, data.units);
   }
 
+  const cleanup = chartType === 'bar-line'
+    ? decorateBarLineChart(chart, chartWrapper, data, onResize, barLineLabels) : () => {};
+
   const handleEscapeKey = (event) => {
     if (event.key === 'Escape') {
       chart.dispatchAction({ type: 'hideTip' });
@@ -546,6 +586,7 @@ const initChart = ({
   const originalDispose = chart.dispose.bind(chart);
   chart.dispose = () => {
     document.removeEventListener('keyup', handleEscapeKey);
+    cleanup();
     originalDispose();
   };
 
@@ -563,8 +604,26 @@ const handleIntersect = (options) => (entries, observer) => {
   });
 };
 
-export const getColors = (authoredColor) => {
+export const showPaletteWarning = (el, hostname = window.location.hostname) => {
+  if (hostname.endsWith('.aem.page') || hostname.endsWith('.hlx.page')
+    || ['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+    el.classList.add('palette-warning');
+  }
+};
+
+export const parseColorPalette = (value = '', firstValidOnly = false) => {
+  const colors = value.split(COMMA_SEPARATOR).map((color) => color.trim());
+  const validColors = colors.filter((color) => /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color));
+  if (firstValidOnly && validColors.length) return validColors.slice(0, 1);
+  if (validColors.length === colors.length) return colors;
+
+  return undefined;
+};
+
+export const getColors = (authoredColor, customPalette) => {
   const colorList = Object.values(colorPalette);
+
+  if (customPalette?.length) return customPalette.slice();
 
   if (!authoredColor || !Object.hasOwnProperty.call(colorPalette, authoredColor)) return colorList;
 
@@ -605,7 +664,7 @@ export const getLabelDegree = (chartStyles, isDesktop) => {
 };
 
 /* c8 ignore next 31 */
-const handleResize = (el, authoredSize, chartType, data, series, colors) => {
+const handleResize = (el, authoredSize, chartType, data, series, colors, colorByData) => {
   const currentSize = getResponsiveSize(authoredSize);
   const previousSize = el.getAttribute('data-responsive-size');
   const chartWrapper = el.querySelector('.chart-wrapper');
@@ -631,7 +690,7 @@ const handleResize = (el, authoredSize, chartType, data, series, colors) => {
     el.setAttribute('data-device', currentDevice);
     chartInstance?.dispose();
     initChart({
-      chartWrapper, chartType, data, series, colors, size: currentSize, labelDeg,
+      chartWrapper, chartType, data, series, colors, size: currentSize, labelDeg, colorByData,
     });
   } else {
     chartInstance?.resize();
@@ -660,6 +719,21 @@ export const getOversizedNumberSize = (charLength) => {
 };
 
 const init = (el) => {
+  const chartType = chartTypes?.find((type) => el.className?.indexOf(type) !== -1);
+  const isBarLine = chartType === 'bar-line';
+  const barLineConfig = isBarLine ? getBarLineConfig(el) : undefined;
+  let authoredPalette;
+  let invalidPalette = false;
+  Array.from(el.children).forEach((row) => {
+    if (row.children.length !== 2
+      || row.children[0].textContent.trim().toLowerCase() !== 'color-palette') return;
+
+    authoredPalette = parseColorPalette(row.children[1].textContent, chartType === 'list');
+    invalidPalette = !authoredPalette;
+    row.remove();
+  });
+  if (invalidPalette) showPaletteWarning(el);
+
   const children = el.querySelectorAll(':scope > div');
   const chartContainer = children[2];
   const chartWrapper = chartContainer?.querySelector(':scope > div');
@@ -684,13 +758,14 @@ const init = (el) => {
   el.classList.add(authoredSize);
   el.setAttribute('data-responsive-size', size);
 
-  const chartType = chartTypes?.find((type) => el.className?.indexOf(type) !== -1);
   const dataLink = chartWrapper?.querySelector('a[href$="json"]');
 
   dataLink?.remove();
 
   if (!chartType || !chartWrapper || !dataLink) return;
 
+  const customPalette = ['column', 'line', 'bar', 'list', 'bar-line', 'pie'].includes(chartType)
+    ? authoredPalette : undefined;
   const authoredColor = Array.from(chartStyles)?.find((style) => style in colorPalette);
   const isDesktop = window.innerWidth >= DESKTOP_BREAKPOINT;
   const labelDeg = getLabelDegree(chartStyles, isDesktop);
@@ -699,7 +774,7 @@ const init = (el) => {
     // Must use chained promise. Await will cause loading issues
     Promise.all([fetchData(dataLink), import('./list.js')])
       .then(([json, { default: initList }]) => {
-        initList(chartWrapper, json, colorPalette[authoredColor]);
+        initList(chartWrapper, json, customPalette?.[0] || colorPalette[authoredColor]);
       })
       // eslint-disable-next-line no-console
       .catch((error) => console.log('Error loading script:', error));
@@ -741,13 +816,35 @@ const init = (el) => {
       if (!rawData) return;
 
       const { data, series } = rawData;
-      const processedData = processDataset(data);
+      const barLineLabels = isBarLine ? getBarLineLabels(data?.[0]) : undefined;
+      const processedData = isBarLine
+        ? processBarLineData(data, barLineConfig) : processDataset(data);
+      if (!processedData) {
+        const message = createTag('p', { role: 'status' });
+        message.textContent = barLineLabels['invalid data message'];
+        chartWrapper.replaceChildren(message);
+        return;
+      }
       const hasOverride = hasPropertyCI(processedData.headers, 'color');
-      const colors = hasOverride
-        ? getOverrideColors(authoredColor, data)
-        : getColors(authoredColor);
+      const colorByData = customPalette
+        ? ['bar', 'column'].includes(chartType) && processedData.dataset.source[0].length === 2
+        : undefined;
+      let colors = colorByData ? customPalette : getColors(authoredColor, customPalette);
+      if (hasOverride && !customPalette && !isBarLine) {
+        colors = getOverrideColors(authoredColor, data);
+      }
       const options = {
-        chartWrapper, chartType, data: processedData, series, colors, size, labelDeg,
+        chartWrapper,
+        chartType,
+        data: processedData,
+        series,
+        colors,
+        size,
+        labelDeg,
+        colorByData,
+        barLineConfig,
+        barLineLabels,
+        onResize: () => el.setAttribute('data-responsive-size', getResponsiveSize(authoredSize)),
       };
       const text = propertyValueCI(processedData.headers, 'subheading');
 
@@ -774,10 +871,14 @@ const init = (el) => {
       }
 
       /* c8 ignore next 4 */
-      window.addEventListener('resize', throttle(
-        1000,
-        () => handleResize(el, authoredSize, chartType, processedData, series, colors),
-      ));
+      if (!isBarLine) {
+        window.addEventListener('resize', throttle(
+          1000,
+          () => {
+            handleResize(el, authoredSize, chartType, processedData, series, colors, colorByData);
+          },
+        ));
+      }
     })
     // eslint-disable-next-line no-console
     .catch((error) => console.log('Error loading script:', error));

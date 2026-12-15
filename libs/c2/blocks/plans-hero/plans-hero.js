@@ -1,4 +1,4 @@
-import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
+import { decorateBlockText, decorateViewportContent, handleFocalpoint } from '../../../utils/decorate.js';
 import { createTag } from '../../../utils/utils.js';
 
 function decorate(block) {
@@ -10,7 +10,7 @@ function decorate(block) {
   const media = createTag('div', { class: 'plans-hero-media' });
   const picture = mediaCell?.querySelector('picture');
   if (picture) {
-    picture.querySelector('img')?.setAttribute('loading', 'eager');
+    handleFocalpoint(picture, mediaCell, true);
     media.append(picture);
   }
 
@@ -25,4 +25,5 @@ function decorate(block) {
 export default function init(el) {
   el.classList.add('container');
   decorateViewportContent(el, decorate);
+  el.querySelector('.plans-hero-media img')?.setAttribute('loading', 'eager');
 }

@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { setConfig, createTag } from '../../../libs/utils/utils.js';
 import { mockFetch, unmockFetch } from './mocks/fetch.js';
 import { mockIms, unmockIms } from './mocks/ims.js';
+import { stubVisibility } from '../../helpers/visibility.js';
 
 document.body.innerHTML = await readFile({ path: './mocks/threeInOne.html' });
 
@@ -14,6 +15,7 @@ const {
   handle3in1IFrameEvents,
   handleTimeoutError,
   createContent,
+  getIframeUrl,
   default: openThreeInOneModal,
 } = await import('../../../libs/blocks/merch/three-in-one.js');
 
@@ -57,6 +59,30 @@ describe('Three-in-One Modal', () => {
       expect(handleTimeoutErrorSpy.calledOnce).to.be.true;
     });
 
+    it('does not fire the reload timeout while the page is hidden (MWPW-207104)', () => {
+      const iframe = document.querySelector('iframe');
+      const theme = document.querySelector('sp-theme');
+      const msgWrapper = document.querySelector('.error-wrapper');
+      const handleTimeoutErrorSpy = sinon.spy();
+      const visibility = stubVisibility();
+      try {
+        reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError: handleTimeoutErrorSpy });
+
+        // Frozen webview: the checkout error UI must not appear on resume.
+        visibility.hide();
+        clock.tick(60000);
+        expect(handleTimeoutErrorSpy.called).to.be.false;
+
+        visibility.show();
+        clock.tick(14999);
+        expect(handleTimeoutErrorSpy.called).to.be.false;
+        clock.tick(1);
+        expect(handleTimeoutErrorSpy.calledOnce).to.be.true;
+      } finally {
+        visibility.restore();
+      }
+    });
+
     it('should create error message with retry button', async () => {
       const iframe = document.querySelector('iframe');
       const theme = document.querySelector('sp-theme');
@@ -98,6 +124,22 @@ describe('Three-in-One Modal', () => {
   describe('handle3in1IFrameEvents', () => {
     afterEach(() => {
       sinon.restore();
+    });
+
+    it('should handle AppInitiated message', () => {
+      const message = {
+        app: 'ucv3',
+        subType: MSG_SUBTYPE.AppInitiated,
+      };
+      handle3in1IFrameEvents({ data: JSON.stringify(message), origin: 'https://commerce.adobe.com' });
+      const iframe = document.querySelector('iframe');
+      const theme = document.querySelector('sp-theme');
+      const closeBtn = document.querySelector('.dialog-close');
+      expect(theme).to.not.exist;
+      expect(iframe.getAttribute('data-pageloaded')).to.equal('true');
+      expect(iframe.classList.contains('loading')).to.be.false;
+      expect(closeBtn.getAttribute('aria-hidden')).to.equal('true');
+      expect(closeBtn.style.opacity).to.equal('0');
     });
 
     it('should handle AppLoaded message', () => {
@@ -222,10 +264,10 @@ describe('Three-in-One Modal', () => {
       window.lana = mockLana;
       const message = {
         app: 'ucv3',
-        subType: MSG_SUBTYPE.AppLoaded,
+        subType: MSG_SUBTYPE.AppInitiated,
       };
       handle3in1IFrameEvents({ data: JSON.stringify(message), origin: 'https://commerce.adobe.com' });
-      expect(mockLana.log.calledWith('3-in-1 modal: AppLoaded')).to.be.true;
+      expect(mockLana.log.calledWith('3-in-1 modal: AppInitiated')).to.be.true;
       delete window.lana;
     });
 
@@ -326,9 +368,126 @@ describe('Three-in-One Modal', () => {
       expect(modal.querySelector('iframe').src).to.equal('https://commerce-stg.adobe.com/store/segmentation?ms=COM&ot=TRIAL&pa=ilst_direct_individual&cli=mini_plans&ctx=if&co=US&lang=en&rtc=t&lo=sl&af=uc_new_user_iframe%2Cuc_new_system_close');
     });
 
+    it('clears the retry timeout when the modal closes', async () => {
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const modal = await openThreeInOneModal(document.querySelector('a'));
+        const iframe = modal.querySelector('iframe');
+        const theme = modal.querySelector('sp-theme');
+        const msgWrapper = createTag('div', { class: 'error-wrapper' });
+        const handleTimeoutErrorSpy = sinon.spy();
+
+        reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError: handleTimeoutErrorSpy });
+        await modal.closeCallback(modal);
+        clock.tick(15000);
+        expect(handleTimeoutErrorSpy.called).to.be.false;
+        modal.remove();
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('clears the load timeout once the checkout app has initiated', async () => {
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const modal = await openThreeInOneModal(document.querySelector('a'));
+        const iframe = modal.querySelector('iframe');
+        const theme = modal.querySelector('sp-theme');
+        const msgWrapper = createTag('div', { class: 'error-wrapper' });
+        const handleTimeoutErrorSpy = sinon.spy();
+
+        reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError: handleTimeoutErrorSpy });
+        // Earlier tests leave other .three-in-one modals behind; the handler targets the first one.
+        document.body.prepend(modal);
+        handle3in1IFrameEvents({
+          origin: 'https://commerce.adobe.com',
+          data: JSON.stringify({ app: 'ucv3', subType: MSG_SUBTYPE.AppInitiated }),
+        });
+        clock.tick(15000);
+        expect(handleTimeoutErrorSpy.called).to.be.false;
+        modal.remove();
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('clears the load timeout once the checkout app has loaded', async () => {
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const modal = await openThreeInOneModal(document.querySelector('a'));
+        const iframe = modal.querySelector('iframe');
+        const theme = modal.querySelector('sp-theme');
+        const msgWrapper = createTag('div', { class: 'error-wrapper' });
+        const handleTimeoutErrorSpy = sinon.spy();
+
+        reloadIframe({ iframe, theme, msgWrapper, handleTimeoutError: handleTimeoutErrorSpy });
+        // Earlier tests leave other .three-in-one modals behind; the handler targets the first one.
+        document.body.prepend(modal);
+        handle3in1IFrameEvents({
+          origin: 'https://commerce.adobe.com',
+          data: JSON.stringify({ app: 'ucv3', subType: MSG_SUBTYPE.AppLoaded }),
+        });
+        clock.tick(15000);
+        expect(handleTimeoutErrorSpy.called).to.be.false;
+        modal.remove();
+      } finally {
+        clock.restore();
+      }
+    });
+
     it('should return undefined for invalid input', async () => {
       const result = await openThreeInOneModal();
       expect(result).to.be.undefined;
+    });
+
+    it('cleans up its foreground timeout when modal creation throws', async () => {
+      const link = createTag('a', {
+        href: 'https://commerce-stg.adobe.com/store/segmentation?ctx=if',
+        'data-modal': 'twp',
+        'data-modal-id': 'failed-three-in-one',
+      });
+      const error = new Error('Modal title unavailable');
+      const getAttribute = link.getAttribute.bind(link);
+      sinon.stub(link, 'getAttribute').callsFake((name) => {
+        if (name === 'aria-label') throw error;
+        return getAttribute(name);
+      });
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const initialTimers = clock.countTimers();
+        const rejection = await openThreeInOneModal(link).catch((caught) => caught);
+
+        expect(rejection).to.equal(error);
+        expect(clock.countTimers()).to.equal(initialTimers);
+      } finally {
+        sinon.restore();
+        clock.restore();
+      }
+    });
+  });
+
+  describe('getIframeUrl', () => {
+    const checkoutUrl = 'https://commerce-stg.adobe.com/store/segmentation?cli=mini_plans&ctx=if';
+
+    it('uses the link href', () => {
+      const link = createTag('a', { href: checkoutUrl });
+      link.checkoutUrl = 'https://commerce-stg.adobe.com/store/other';
+      expect(getIframeUrl(link)).to.equal(checkoutUrl);
+    });
+
+    it('uses the checkout URL when the href is a hash', () => {
+      const link = createTag('a', { href: '#' });
+      link.checkoutUrl = checkoutUrl;
+      expect(getIframeUrl(link)).to.equal(checkoutUrl);
+    });
+
+    it('never returns a hash URL', () => {
+      const link = createTag('a', { href: '#' });
+      expect(getIframeUrl(link)).to.be.undefined;
+      link.checkoutUrl = '#';
+      expect(getIframeUrl(link)).to.be.undefined;
+      expect(getIframeUrl(createTag('a'))).to.be.undefined;
+      expect(getIframeUrl()).to.be.undefined;
     });
   });
 

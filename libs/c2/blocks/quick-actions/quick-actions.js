@@ -34,18 +34,11 @@ function buildTile(tileRow) {
     const footer = createTag('div', { class: 'quick-actions-tile-footer' });
     const chevron = createTag('span', { class: 'quick-actions-chevron', 'aria-hidden': 'true' }, CHEVRON_SVG);
     footer.append(createTag('span', { class: 'quick-actions-tile-label heading-6' }, labelLink.textContent.trim()), chevron);
-    tile.append(footer);
+    tile.append(...[mediaImg && createTag('div', { class: 'content-aux' }), footer].filter(Boolean));
   }
 
   return tile;
 }
-
-const mediaQueries = {
-  mobile: window.matchMedia('(width < 768px)'),
-  tablet: window.matchMedia('(768px <= width < 1280px)'),
-};
-
-const N_UP = { mobile: 'two-up', tablet: 'three-up', desktop: 'six-up' };
 
 function decorate(block) {
   const header = decorateSectionHeader(block);
@@ -53,16 +46,6 @@ function decorate(block) {
   const grid = createTag('div', { class: 'quick-actions-grid parallax-stagger-ltr' });
 
   tileRows.forEach((row) => grid.append(buildTile(row)));
-
-  const applyNUp = () => {
-    let key = 'desktop';
-    if (mediaQueries.mobile.matches) key = 'mobile';
-    else if (mediaQueries.tablet.matches) key = 'tablet';
-    grid.classList.remove(...Object.values(N_UP));
-    grid.classList.add(N_UP[key]);
-  };
-  applyNUp();
-  Object.keys(mediaQueries).forEach((k) => mediaQueries[k].addEventListener('change', applyNUp));
 
   block.replaceChildren(...[header, grid].filter(Boolean));
 }

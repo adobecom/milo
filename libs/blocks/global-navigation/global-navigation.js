@@ -16,6 +16,8 @@ import {
   shouldBlockFreeTrialLinks,
   getLingoRegion,
   lingoActive,
+  isAcomAssistantEnabled,
+  getValidatedMarket,
 } from '../../utils/utils.js';
 
 const cssPromise = (async () => {
@@ -67,11 +69,7 @@ const [utilities, placeholders, merch, { processTrackingLabels }] = await Promis
 ]);
 
 const { replaceKey, replaceKeyArray } = placeholders;
-const {
-  getAupModalHashCleanup,
-  getMiloLocaleSettings,
-  isMasGeoDetectionEnabled,
-} = merch;
+const { getMiloLocaleSettings, isMasGeoDetectionEnabled } = merch;
 
 const {
   clearSignOutCookies,
@@ -584,6 +582,7 @@ class Gnav {
     this.setupUniversalNav();
     this.elements = {};
     this.newMobileNav = newMobileNav;
+    this.useAcomAssistant = isAcomAssistantEnabled();
     // Opt-in dynamic reflow: collapse to the mobile drawer when the nav overflows.
     this.dynamicReflowEnabled = getMetadata('gnav-dynamic-reflow')?.toLowerCase() === 'on';
   }
@@ -625,10 +624,10 @@ class Gnav {
       this.decorateMainNav,
       this.decorateTopNav,
       this.decorateTopnavWrapper,
-      this.revealGnav,
-      this.ims,
       this.addChangeEventListeners,
-      this.initCompactOverflow,
+      this.revealGnav,
+      this.decorateAcomAssistantGnav,
+      this.ims,
     ];
     const fetchKeyboardNav = () => {
       setupKeyboardNav(this.isLocalNav());
@@ -651,10 +650,49 @@ class Gnav {
 
   revealGnav = async () => {
     await cssPromise;
+    // Attach compact listeners and make the first measurement before revealing.
+    this.initCompactOverflow();
+    this.initToolbarCtaOverflow();
+    if (this.dynamicReflowEnabled && typeof this.measureCompact === 'function') {
+      const deadline = performance.now() + 1200;
+      // Reserve the self-hosted profile slot so it's measured before it loads.
+      this.reserveProfileWidth();
+      // Brand/logo images have no reserved box and load after render, so wait
+      // for them — otherwise the row is measured too narrow and snaps on load.
+      const imgs = [...(this.elements.topnav?.querySelectorAll('img') ?? [])]
+        .filter((img) => !img.complete);
+      if (imgs.length) {
+        const imgCap = Math.max(0, deadline - performance.now());
+        await Promise.race([
+          Promise.all(imgs.map((img) => img.decode().catch(() => {}))),
+          new Promise((resolve) => { setTimeout(resolve, imgCap); }),
+        ]);
+      }
+      // Webfonts apply in multiple passes, so one fonts.ready can leave the nav
+      // measured with a narrower fallback weight. Re-measure (header still hidden)
+      // until the width is stable, so the first painted frame is final.
+      let prev = this.measureCompact();
+      while (performance.now() < deadline) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => { requestAnimationFrame(resolve); });
+        const width = this.measureCompact();
+        if (width === prev) break;
+        prev = width;
+      }
+    }
     this.block.classList.remove('gnav-hide');
     this.block.classList.add('ready');
     performance.mark('Gnav-Visible');
     logPerformance('Gnav-Time-To-Visible', 'Gnav-Start', 'Gnav-Visible');
+  };
+
+  // Reserve the self-hosted profile slot width before it's decorated so the
+  // compact measurement counts it up front. No-op for UNAV pages.
+  reserveProfileWidth = () => {
+    const slot = this.blocks.profile?.decoratedElem;
+    if (!(slot instanceof HTMLElement)) return;
+    const signedIn = window.adobeIMS?.isSignedInUser?.() === true;
+    slot.style.minWidth = signedIn ? '44px' : '92px';
   };
 
   ims = async () => (window.adobeIMS?.initialized ? this.imsReady() : loadIms()
@@ -677,6 +715,14 @@ class Gnav {
     return cta;
   };
 
+  // Clone the trailing CTA-typed nav item into a toolbar slot so it stays
+  // visible beside the hamburger at mobile/compact widths, not only in the drawer.
+  decoratePinnedCta = () => {
+    const ctaWrapper = [...this.elements.mainNav.querySelectorAll(':scope > * > .feds-cta-wrapper')].pop();
+    if (!ctaWrapper) return '';
+    return toFragment`<div class="feds-pinned-cta">${ctaWrapper.cloneNode(true)}</div>`;
+  };
+
   decorateTopNav = () => {
     const {
       searchEnabled,
@@ -696,6 +742,7 @@ class Gnav {
         ${searchEnabled === 'on' && isMiniGnav ? toFragment`<div class="feds-client-search"></div>` : ''}
         ${this.elements.navWrapper}
         ${getMetadata('gnav-brand-concierge')?.toLowerCase() === 'on' ? toFragment`<div class="feds-bc-wrapper"></div>` : ''}
+        ${this.decoratePinnedCta()}
         ${getMetadata('product-entry-cta')?.toLowerCase() === 'on' ? toFragment`<div class="feds-product-entry-cta-placeholder"></div>` : ''}
         ${searchEnabled === 'on' && !isMiniGnav ? toFragment`<div class="feds-client-search"></div>` : ''}
         ${showPlansCta ? toFragment`<div class="feds-client-plans-cta"></div>` : ''}
@@ -903,7 +950,7 @@ class Gnav {
       // firing feds:compactchange here would race it and blank the popup.
       if (!isDesktop.matches) {
         if (wasCompact) header.classList.remove('is-compact');
-        return;
+        return -1;
       }
       const { navWrapper } = this.elements;
       if (this.newMobileNav && navWrapper instanceof HTMLElement) navWrapper.style.transition = 'none';
@@ -944,6 +991,7 @@ class Gnav {
         requestAnimationFrame(() => navWrapper.style.removeProperty('transition'));
       }
       if (shouldCompact !== wasCompact) window.dispatchEvent(new CustomEvent('feds:compactchange'));
+      return contentWidth;
     };
 
     const schedule = () => { if (rafId === null) rafId = requestAnimationFrame(measure); };
@@ -954,7 +1002,48 @@ class Gnav {
     new MutationObserver(schedule).observe(topnav, { childList: true, subtree: true });
     isDesktop.addEventListener('change', schedule);
     document.fonts?.ready?.then(schedule);
-    schedule();
+    // Exposed so revealGnav can re-measure to a stable width before revealing.
+    this.measureCompact = measure;
+    measure();
+  };
+
+  // Hide the toolbar CTAs (pinned clone + product entry) if they'd collide with
+  // the brand/hamburger and trailing widgets at mobile/compact widths; they stay
+  // reachable in the drawer.
+  initToolbarCtaOverflow = () => {
+    const header = this.block;
+    const { topnav, navWrapper } = this.elements;
+    const ctaSelector = '.feds-pinned-cta, .feds-product-entry-cta, .feds-product-entry-cta-placeholder';
+    if (!(topnav instanceof HTMLElement) || !topnav.querySelector(ctaSelector)) return;
+    const CTA_OVERFLOW_GAP = 16;
+    let rafId = null;
+
+    const measure = () => {
+      rafId = null;
+      // Drawer open already hides the pinned copy via CSS; skip re-measuring.
+      if (navWrapper?.classList.contains('feds-nav-wrapper--expanded')) return;
+      if (!this.isEffectivelyMobile()) {
+        header.classList.remove('feds-cta-overflow');
+        return;
+      }
+      // Clear our own class first so the CTAs' true width is counted; leaving
+      // them collapsed to 0 would flip the fit result and cause a toggle loop.
+      header.classList.remove('feds-cta-overflow');
+      const needed = [...topnav.children].reduce(
+        (sum, el) => (el === navWrapper ? sum : sum + el.offsetWidth),
+        0,
+      ) + CTA_OVERFLOW_GAP;
+      header.classList.toggle('feds-cta-overflow', needed > topnav.clientWidth);
+    };
+
+    const schedule = () => { if (rafId === null) rafId = requestAnimationFrame(measure); };
+
+    new ResizeObserver(schedule).observe(topnav);
+    new MutationObserver(schedule).observe(topnav, { childList: true, subtree: true });
+    isDesktop.addEventListener('change', schedule);
+    if (this.dynamicReflowEnabled) window.addEventListener('feds:compactchange', schedule);
+    document.fonts?.ready?.then(schedule);
+    measure();
   };
 
   loadDelayed = async () => {
@@ -993,7 +1082,8 @@ class Gnav {
   imsReady = async () => {
     if (!window.adobeIMS.isSignedInUser() || !this.useUniversalNav) setUserProfile({});
     if (isAupEnabled(this.useUniversalNav)) {
-      this.aupsdkInstancePromise = Gnav.preloadAupSdk();
+      this.aupsdkInstancePromise = import('./utilities/aup-sdk.js')
+        .then(({ preloadAupSdk }) => preloadAupSdk());
       this.aupsdkInstancePromise.catch((e) => {
         this.aupsdkInstancePromise = null;
         lanaLog({
@@ -1048,6 +1138,7 @@ class Gnav {
     // If user is not signed in, decorate the 'Sign In' element
     if (!isSignedInUser) {
       await decorateSignIn({ rawElem, decoratedElem });
+      decoratedElem.style.removeProperty('min-width');
       return;
     }
 
@@ -1098,6 +1189,7 @@ class Gnav {
 
     this.blocks.profile.buttonElem = await decorateProfileTrigger({ avatar });
     decoratedElem.append(this.blocks.profile.buttonElem);
+    decoratedElem.style.removeProperty('min-width');
 
     // Decorate the profile dropdown
     // after user interacts with button or after 3s have passed
@@ -1126,136 +1218,6 @@ class Gnav {
     delete this.blocks.profile.buttonElem;
     delete this.blocks.profile.dropdownInstance;
     await this.decorateProfile();
-  };
-
-  static preloadAupSdk = async () => {
-    const config = getConfig();
-    const { imsClientId } = config;
-    const cdnEnvironment = config.env.name === 'prod' ? 'prod' : 'stage';
-    const commerceEnvironment = new URLSearchParams(window.location.search).get('commerce.env');
-    const allowOverride = config.env.name !== 'prod';
-    const environment = allowOverride && commerceEnvironment?.toLowerCase() === 'stage' ? 'stage' : 'prod';
-    const lingoRegion = lingoActive() ? await getLingoRegion() : null;
-    const locale = lingoRegion?.ietf || config.locale?.ietf || 'en-US';
-
-    await loadScript(
-      `https://shared-components.${cdnEnvironment === 'prod' ? '' : `${cdnEnvironment}.`}adobe.com/aup-sdk/1.0.756/main.js`,
-      null,
-      { mode: 'async' },
-    );
-
-    let teardownActiveDialog;
-    window.aupsdk = window.aupsdk || await window.AUPSDK.preloadSDK('adobe-com-stable', {
-      appId: 'adobe_com',
-      apiKey: imsClientId,
-      getAccessToken: () => Promise.resolve(window.adobeIMS?.getAccessToken()?.token),
-      getProfile: async () => (
-        window.adobeIMS?.isSignedInUser() ? window.adobeIMS.getProfile() : undefined
-      ),
-      environment,
-      cdnEnvironment,
-      locale,
-      appName: 'adobecom',
-      appVersion: '1.0',
-      colorScheme: isDarkMode() ? 'dark' : 'light',
-      showDialog: async (element, _, closeCallback) => {
-        const cleanupAupModalHash = getAupModalHashCleanup();
-        const modalHash = cleanupAupModalHash && window.location.hash;
-        const isIframe = element.tagName === 'IFRAME';
-        try {
-          if (isIframe) {
-            await Promise.all([
-              import(`${config.base}/features/spectrum-web-components/dist/theme.js`),
-              import(`${config.base}/features/spectrum-web-components/dist/progress-circle.js`),
-            ]);
-          }
-        } catch (e) {
-          cleanupAupModalHash?.();
-          throw e;
-        }
-        teardownActiveDialog?.();
-        let dialog;
-        let finishLoading;
-        let closeDialog;
-        let onDialogCancel;
-        let onDialogClick;
-        let onNavigation;
-        let isTornDown = false;
-        const teardown = () => {
-          if (isTornDown) return;
-          isTornDown = true;
-          finishLoading?.();
-          element.removeEventListener('close', closeDialog);
-          dialog?.removeEventListener('cancel', onDialogCancel);
-          dialog?.removeEventListener('click', onDialogClick);
-          window.removeEventListener('popstate', onNavigation);
-          window.removeEventListener('hashchange', onNavigation);
-          if (dialog?.open) dialog.close();
-          dialog?.remove();
-          document.documentElement.classList.remove('disable-scroll');
-          if (teardownActiveDialog === teardown) teardownActiveDialog = undefined;
-          cleanupAupModalHash?.();
-        };
-        closeDialog = () => {
-          teardown();
-          closeCallback({ type: 'close' });
-        };
-        const cancel = () => {
-          // The orchestrator settles on cancel; close releases its event listeners.
-          element.dispatchEvent(new Event('cancel'));
-          element.dispatchEvent(new Event('close'));
-        };
-        onNavigation = () => {
-          if (modalHash && window.location.hash !== modalHash) cancel();
-        };
-        onDialogCancel = (e) => {
-          if (e.target !== dialog) return;
-          e.preventDefault();
-          cancel();
-        };
-        onDialogClick = (e) => {
-          if (e.target === dialog) cancel();
-        };
-        try {
-          dialog = document.createElement('dialog');
-          dialog.id = 'aup-workflow-dialog';
-          if (isIframe) {
-            const spinner = toFragment`
-              <sp-theme system="spectrum" color="light" scale="medium" class="aup-loading-indicator">
-                <sp-progress-circle label="Loading content" indeterminate size="l"></sp-progress-circle>
-              </sp-theme>`;
-            dialog.classList.add('loading');
-            dialog.appendChild(spinner);
-            finishLoading = () => {
-              element.removeEventListener('load', finishLoading);
-              dialog.classList.remove('loading');
-              spinner.remove();
-              finishLoading = undefined;
-            };
-            element.addEventListener('load', finishLoading, { once: true });
-          }
-          dialog.appendChild(element);
-          document.body.appendChild(dialog);
-          element.addEventListener('close', closeDialog, { once: true });
-          dialog.addEventListener('cancel', onDialogCancel);
-          dialog.addEventListener('click', onDialogClick);
-          window.addEventListener('popstate', onNavigation);
-          window.addEventListener('hashchange', onNavigation);
-          teardownActiveDialog = teardown;
-          document.documentElement.classList.add('disable-scroll');
-          dialog.showModal();
-          onNavigation();
-        } catch (e) {
-          teardown();
-          throw e;
-        }
-      },
-    });
-
-    const features = ['useToasts'];
-    if (isAupEnabled()) features.push('tmp_aupsdk_ucv3_in_iframe');
-    await window.aupsdk.updateConfig({ miniAppContext: { features } });
-    return window.aupsdk;
   };
 
   decorateUniversalNav = async () => {
@@ -1310,8 +1272,6 @@ class Gnav {
 
     let countryCode = getMiloLocaleSettings(getConfig().locale)?.country || 'US';
     if (isMasGeoDetectionEnabled?.()) {
-      const base = getConfig().miloLibs || getConfig().codeRoot;
-      const { getValidatedMarket } = await import(`${base}/utils/market.js`);
       countryCode = (await getValidatedMarket() || countryCode).toUpperCase();
     }
 
@@ -1322,7 +1282,8 @@ class Gnav {
       return {
         fetchAUPSDKInstance: async () => {
           if (this.aupsdkInstancePromise) return this.aupsdkInstancePromise;
-          this.aupsdkInstancePromise = Gnav.preloadAupSdk();
+          this.aupsdkInstancePromise = import('./utilities/aup-sdk.js')
+            .then(({ preloadAupSdk }) => preloadAupSdk());
           return this.aupsdkInstancePromise;
         },
       };
@@ -1663,9 +1624,18 @@ class Gnav {
   });
 
   decorateBrandConciergeGlobal = async () => {
+    if (this.useAcomAssistant) return;
     const rawBlock = this.content.querySelector('.brand-concierge-global');
     if (!rawBlock) return;
     await loadBlock(rawBlock);
+  };
+
+  decorateAcomAssistantGnav = async () => {
+    if (!this.useAcomAssistant || !this.elements.topnav.querySelector('.feds-bc-wrapper')) return;
+    const { decorateNavWithAssistant } = await import('../../features/acom-assistant-gnav.js');
+    const block = this.content.querySelector('.brand-concierge-global');
+    const cards = block?.querySelector(':scope > div');
+    decorateNavWithAssistant(cards, this.elements.topnav, block);
   };
 
   decorateMainNav = async () => {

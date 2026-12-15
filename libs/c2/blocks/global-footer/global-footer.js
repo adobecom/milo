@@ -10,6 +10,9 @@ import {
   loadScript,
   getFederatedUrl,
   getFedsPlaceholderConfig,
+  customFetch,
+  createTag,
+  decoratePlaceholders,
 } from '../../../utils/utils.js';
 
 import {
@@ -103,6 +106,7 @@ const CONFIG = {
 };
 const FOOTER_IN_VIEW_CLASS = 'feds-footer-in-view';
 const FOOTER_MENU_STACKED_CLASS = 'feds-menu-content--stacked';
+const MARKET_SELECTOR_OPTIONS_MEDIA = '(width < 1440px)';
 
 let cachedDecorateMenu;
 export async function loadDecorateMenu() {
@@ -125,10 +129,29 @@ export async function loadDecorateMenu() {
 const [setEventVersion, getEventVersion] = (() => {
   let eventVersion = false;
   return [
-    (url) => { eventVersion = url.includes('#event'); },
+    (url) => {
+      const { isEvent } = getConfig();
+      eventVersion = typeof isEvent === 'boolean' ? isEvent : url.includes('#event');
+    },
     () => eventVersion,
   ];
 })();
+// Smooth scroll (Lenis) listens to wheel on window and blocks scrolling inside the drop-up
+const routeDropdownWheelToList = (dropdown) => {
+  const list = dropdown?.querySelector('.language-list');
+  if (!list) return;
+  dropdown.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || getComputedStyle(dropdown).display === 'none') return;
+    e.stopPropagation();
+    if (list.contains(e.target)) return;
+    e.preventDefault();
+    let delta = e.deltaY;
+    if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
+    else if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= list.clientHeight;
+    list.scrollTop += delta;
+  }, { passive: false });
+};
+
 class Footer {
   constructor({ block } = {}) {
     this.block = block;
@@ -234,6 +257,8 @@ class Footer {
   };
 
   destroy = () => {
+    this.marketSelectorCleanup?.();
+    this.marketSelectorCleanup = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (this.footerOrderMediaQuery && this.footerOrderMediaQueryHandler) {
@@ -348,8 +373,9 @@ class Footer {
       onFooterError?.(error);
       return;
     }
-    const [region, social, brand, mailingList, contactSupport] = [
-      '.region-selector',
+    const region = this.body.querySelector('.market-selector')
+      || this.body.querySelector('.region-selector');
+    const [social, brand, mailingList, contactSupport] = [
       '.social', '.brand',
       '.mailing-list',
       '.contact-support',
@@ -495,8 +521,73 @@ class Footer {
     return this.elements.featuredProducts;
   };
 
+  initLanguageSelector = async (link) => {
+    let replaced = false;
+    try {
+      const config = getConfig();
+      const { decorateArea } = config;
+      const resp = await customFetch({ resource: `${link.href.split('#')[0]}.plain.html`, withCacheRules: true });
+      if (!resp?.ok) return false;
+      const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+      if (!doc.querySelector('body > div > .language-selector')) return false;
+      if (decorateArea) decorateArea(doc, { fragmentLink: link });
+      const fragment = createTag('div', { class: 'fragment' });
+      fragment.append(...doc.querySelectorAll('body > div'));
+      await decoratePlaceholders(fragment, config);
+      const block = fragment.querySelector('.language-selector');
+      const styleUrl = `${base}/blocks/language-selector/language-selector.css`;
+      const [{ default: initLanguageSelector }] = await Promise.all([
+        import('../../../blocks/language-selector/language-selector.js'),
+        new Promise((resolve, reject) => {
+          loadStyle(styleUrl, (event) => {
+            if (event === 'error') reject(new Error(`Could not load ${styleUrl}`));
+            else resolve();
+          });
+        }),
+      ]);
+      link.replaceWith(fragment);
+      replaced = true;
+      await initLanguageSelector(block, { focusOnPointerOpen: false });
+      routeDropdownWheelToList(this.elements.regionPicker.querySelector('.language-dropdown'));
+      this.elements.regionPicker.classList.add('language-selector-c2');
+      return true;
+    } catch (error) {
+      lanaLog({ message: 'Could not initialize language selector', error, tags: 'global-footer', errorType: 'e' });
+      return replaced;
+    }
+  };
+
   decorateRegionPicker = async () => {
     this.elements.regionPicker = '';
+    const selector = this.body.querySelector('.market-selector');
+    if (selector) {
+      try {
+        const styleUrl = `${base}/blocks/market-selector/market-selector.css`;
+        const [{ default: initMarketSelector }] = await Promise.all([
+          import('../../../blocks/market-selector/market-selector.js'),
+          new Promise((resolve, reject) => {
+            loadStyle(styleUrl, (event) => {
+              if (event === 'error') reject(new Error(`Could not load ${styleUrl}`));
+              else resolve();
+            });
+          }),
+        ]);
+        this.marketSelectorCleanup?.();
+        const onCleanup = (cleanup) => { this.marketSelectorCleanup = cleanup; };
+        await initMarketSelector(selector, {
+          onCleanup,
+          focusOnPointerOpen: false,
+          routeWheelToList: true,
+          fitAboveGnav: true,
+        });
+        selector.classList.add('market-selector-c2');
+        this.elements.regionPicker = selector;
+        return this.elements.regionPicker;
+      } catch (error) {
+        lanaLog({ message: 'Could not initialize market selector', error, tags: 'global-footer', errorType: 'e' });
+        selector.remove();
+      }
+    }
     const regionSelector = this.body.querySelector('.region-selector a');
     if (!regionSelector) return this.elements.regionPicker;
 
@@ -577,10 +668,13 @@ class Footer {
       decorateAutoBlock(regionSelector); // add fragment-specific class(es)
       this.elements.regionPicker.append(regionSelector); // add fragment after regionPickerElem
       const { default: initFragment } = await import('../../../blocks/fragment/fragment.js');
-      await initFragment(regionSelector); // load fragment and replace original link
+      const hasLanguageSelector = await this.initLanguageSelector(regionSelector);
+      if (!hasLanguageSelector) await initFragment(regionSelector);
       // Update aria-expanded on click
       regionPickerElem.addEventListener('click', (e) => {
         e.preventDefault();
+        // The language selector manages aria-expanded itself
+        if (hasLanguageSelector) return;
         const isDialogActive = regionPickerElem.getAttribute('aria-expanded') === 'true';
         regionPickerElem.setAttribute('aria-expanded', !isDialogActive);
       });
@@ -701,11 +795,12 @@ class Footer {
     if (!link) return;
 
     let url;
+    const rawHref = link.getAttribute('href') || '';
 
     try {
-      url = new URL(link.href);
+      url = new URL(rawHref, locale.contentRoot || window.location.href);
     } catch (e) {
-      lanaLog({ message: `Could not create URL for Footer modal link; href : ${link.href}`, tags: 'global-footer', errorType: 'e' });
+      lanaLog({ message: `Could not create URL for Footer modal link; href : ${rawHref}`, tags: 'global-footer', errorType: 'e' });
       return;
     }
     if (!url.hash || url.hash.includes('#_inline')) return;
@@ -716,6 +811,7 @@ class Footer {
     link.href = url.hash;
     decorateAutoBlock(link);
 
+    loadStyle(`${base}/c2/blocks/modal/modal.css`);
     const { default: initModal } = await import('../modal/modal.js');
     await initModal(link);
   };
@@ -728,10 +824,12 @@ class Footer {
     const text = mailingListBlock.textContent.replace(/\s+/g, ' ').trim();
     const link = mailingListBlock.querySelector('a');
     if (link) {
-      const linkText = link.textContent.trim();
-      const description = text.replace(linkText, '').trim();
+      const [linkText, ariaLabel] = link.textContent.trim().split('|').map((part) => part.trim());
+      const description = text.replace(link.textContent.trim(), '').trim();
       mailingListElem.append(toFragment`<p class="feds-footer-mailingList-text body-md">${description}</p>`);
       link.classList.add('feds-footer-mailingList-cta', 'body-md');
+      link.textContent = linkText;
+      if (ariaLabel) link.setAttribute('aria-label', ariaLabel);
       link.setAttribute('daa-ll', getAnalyticsValue(linkText, 1));
       const linkWrapper = link.closest('em, strong') || link;
       linkWrapper.replaceWith(link);
@@ -828,7 +926,7 @@ class Footer {
     }
     const authoredLogo = this.decorateAuthoredLogo();
     const logoSrc = authoredLogo?.src || FOOTER_LOGO_FULL_SRC;
-    const logoAlt = authoredLogo?.alt || 'Footer logo';
+    const logoAlt = authoredLogo?.alt || 'Adobe';
     const footerLogo = toFragment`<div class="feds-footer-logo">
         <img src="${logoSrc}" alt="${logoAlt}" />
       </div>`;
@@ -854,7 +952,10 @@ class Footer {
 
     if (!region || !legal || !social) return;
 
-    if (this.isFooterMobileLayout()) {
+    if (this.isFooterMobileLayout()
+      || ((region.classList.contains('market-selector-c2')
+        || region.classList.contains('language-selector-c2'))
+        && window.matchMedia(MARKET_SELECTOR_OPTIONS_MEDIA).matches)) {
       options.append(region, social, legal);
     } else {
       options.append(region, legal, social);
@@ -864,7 +965,10 @@ class Footer {
 
   initFooterOptionsOrderSync = () => {
     if (!this.footerOrderMediaQuery) {
-      this.footerOrderMediaQuery = window.matchMedia('(max-width: 899px)');
+      const isC2Selector = this.elements.regionPicker?.classList?.contains('market-selector-c2')
+        || this.elements.regionPicker?.classList?.contains('language-selector-c2');
+      const breakpoint = isC2Selector ? MARKET_SELECTOR_OPTIONS_MEDIA : '(max-width: 899px)';
+      this.footerOrderMediaQuery = window.matchMedia(breakpoint);
     }
     if (!this.footerOrderMediaQueryHandler) {
       this.footerOrderMediaQueryHandler = () => this.syncFooterOptionsOrder();
@@ -892,9 +996,9 @@ class Footer {
         jarvisLink.setAttribute('data-jarvis-config', JSON.stringify(jarvisMeta));
       });
 
-      const { initJarvisChat } = await import('../../../features/jarvis-chat.js');
+      const { default: initChatLinks } = await import('../../../features/acom-assistant-gnav-link.js');
       const config = { ...getConfig(), jarvis: { ...getConfig().jarvis, onDemand: true } };
-      initJarvisChat(config, loadScript, loadStyle, getMetadata);
+      initChatLinks(config, loadScript, loadStyle, getMetadata);
     }
   };
 }

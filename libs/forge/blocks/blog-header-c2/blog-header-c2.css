@@ -1,0 +1,596 @@
+/* The guides' dot: 2px every 5px (no token for 5), resolved on main so the template's guide colour
+   and its dark value apply. The template sets the divider gap from 1024px; this is the fallback. */
+:where(main) {
+  --blog-c2-guide-dot: radial-gradient(circle at 1px 1px, var(--blog-c2-guide-color, var(--s2a-color-border-subtle)) 1px, transparent 1px);
+  --blog-c2-header-divider-gap: var(--s2a-spacing-md);
+}
+
+/* The template's phone margin below 1024px, set here first: milo loads the template's stylesheet
+   after the first section shows. */
+:where(main:has(.blog-header-c2)) {
+  --grid-margin-width: var(--blog-c2-page-margin-sm, var(--s2a-spacing-lg));
+  --grid-margin-width-target: var(--blog-c2-page-margin-sm, var(--s2a-spacing-lg));
+}
+
+.blog-header-group {
+  display: contents;
+}
+
+.blog-header-c2 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-md);
+  box-sizing: border-box;
+  padding-inline: var(--grid-margin-width);
+
+  /* C2 pulls main up by the sticky global nav's height; the bottom padding also holds the sheet's overlap. */
+  padding-block-start: calc(var(--global-height-nav) + var(--blog-c2-frame-space, var(--s2a-spacing-lg)));
+  padding-block-end: calc(var(--blog-c2-frame-space, var(--s2a-spacing-lg)) + var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
+  color: var(--s2a-color-content-default);
+
+  /* Nested so the colour beats C2's eyebrow class on the spans. */
+  .blog-header-eyebrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--s2a-spacing-xs);
+    margin: 0;
+    color: var(--s2a-color-content-subtle);
+
+    .blog-header-eyebrow-start,
+    .blog-header-eyebrow-end {
+      color: var(--s2a-color-content-subtle);
+    }
+
+    .blog-header-eyebrow-end {
+      white-space: nowrap;
+    }
+
+    .blog-header-eyebrow-start + .blog-header-eyebrow-end::before {
+      content: "|";
+      margin-inline-end: var(--s2a-spacing-xs);
+    }
+  }
+
+  .blog-header-title {
+    max-inline-size: 1200px; /* Figma; no token */
+  }
+
+  .blog-header-title [class*="heading-"] {
+    margin: 0;
+    font-family: var(--heading-font-family);
+    font-weight: var(--s2a-font-weight-heading);
+    color: var(--s2a-color-content-default);
+  }
+
+  .blog-header-summary {
+    color: var(--s2a-color-content-subtle);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+
+    & p {
+      margin-block: 0 var(--s2a-spacing-lg);
+      margin-inline: 0;
+      font-size: inherit;
+      line-height: inherit;
+    }
+
+    & p:last-child {
+      margin-block-end: 0;
+    }
+  }
+
+  .blog-header-content {
+    display: contents;
+  }
+
+  .blog-header-media {
+    order: 1;
+
+    :is(picture, img, video) {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
+    }
+  }
+
+  .blog-header-byline {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s2a-spacing-lg);
+    min-width: 0;
+
+    /* Here so it holds with or without a summary: 16 + the block gap = 32. */
+    margin-block-start: var(--s2a-spacing-md);
+  }
+
+  .blog-header-authors {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2a-spacing-xs);
+    min-width: 0;
+  }
+
+  /* As tall as the largest avatar. */
+  .blog-header-author {
+    display: flex;
+    align-items: center;
+    gap: var(--s2a-spacing-md);
+    min-width: 0;
+    min-block-size: var(--s2a-spacing-4xl);
+  }
+
+  .blog-header-author-avatar {
+    flex: 0 0 auto;
+    width: 40px; /* Figma; no token */
+    height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--s2a-color-gray-100);
+
+    & img,
+    & picture {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .blog-header-author-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* Nested so the sizes beat C2's .label and .body-md classes on the same elements. */
+  .blog-header-author-name {
+    color: var(--s2a-color-content-default);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+
+    /* A 24px tall target (WCAG 2.5.8) on the 20px line, without moving the details below it. */
+    &:is(a) {
+      padding-block: var(--s2a-spacing-2);
+      margin-block: calc(-1 * var(--s2a-spacing-2));
+    }
+
+    &:is(a):hover {
+      text-decoration: underline;
+    }
+  }
+
+  .blog-header-author-meta {
+    color: var(--s2a-color-content-subtle);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+    overflow-wrap: anywhere;
+  }
+
+  /* 48px tall; Figma's 2px stroke comes off the padding. */
+  .blog-header-share {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--s2a-spacing-xs);
+    padding: var(--s2a-spacing-sm) calc(var(--s2a-spacing-lg) - var(--s2a-border-width-md));
+    border: var(--s2a-border-width-md) solid var(--s2a-color-border-default);
+    border-radius: var(--s2a-border-radius-round);
+    background: transparent;
+    color: var(--s2a-color-content-default);
+    font-family: var(--body-font-family);
+    font-weight: var(--s2a-font-weight-label);
+    font-size: var(--s2a-font-size-md);
+    line-height: var(--s2a-font-line-height-20);
+    cursor: pointer;
+
+    /* Sized before the icon loads; the button's gap spaces it, not loadIcons' margin classes. */
+    .icon {
+      display: flex;
+      flex: none;
+      width: 20px; /* Figma; no token */
+      height: 20px;
+      margin: 0;
+    }
+
+    & svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    &:hover {
+      background: var(--s2a-color-gray-100);
+    }
+
+    &:active {
+      background: var(--s2a-color-gray-200);
+    }
+
+    &:focus-visible {
+      outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+      outline-offset: var(--s2a-border-width-md);
+    }
+  }
+}
+
+/* iOS Safari 26 tints its toolbar with the background-color of a fixed element on the screen's
+   edge, so the bar itself stays transparent and the pseudo-element paints the fill. */
+.blog-progress-bar {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  block-size: var(--s2a-spacing-xs);
+  pointer-events: none;
+
+  /* Just under milo's dialogs; the curtain variable exists only once the modal styles load. */
+  z-index: calc(var(--modal-z-index-curtain, 101) - 1);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--s2a-color-blue-900);
+    transform: scaleX(var(--blog-c2-progress, 0));
+    transform-origin: left;
+  }
+}
+
+[dir="rtl"] .blog-progress-bar::before {
+  transform-origin: right;
+}
+
+/* The article's white sheet rides up over the grey band's last 32px with rounded top corners. */
+main > .section:has(.blog-header-c2) {
+  background: var(--s2a-color-background-subtle);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl));
+    border-start-start-radius: var(--s2a-border-radius-xl);
+    border-start-end-radius: var(--s2a-border-radius-xl);
+    background: var(--s2a-color-background-default);
+    pointer-events: none;
+  }
+}
+
+.blog-share-action span.icon {
+  display: flex;
+}
+
+.blog-share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-md);
+  width: 262px; /* Figma; no token */
+  max-width: 100%;
+
+  .blog-share-heading {
+    margin: 0;
+    padding-inline-end: var(--s2a-spacing-lg);
+    font-family: var(--heading-font-family);
+    font-size: var(--s2a-font-size-lg);
+    font-weight: var(--s2a-font-weight-heading);
+    line-height: var(--s2a-font-line-height-20);
+    letter-spacing: var(--s2a-font-letter-spacing-5xl);
+    color: var(--s2a-color-gray-1000);
+  }
+
+  .blog-share-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--s2a-border-radius-sm);
+    overflow: hidden;
+    background: var(--s2a-color-gray-25);
+    box-shadow: 4px 4px 4px var(--s2a-color-transparent-black-04); /* Figma; no token */
+  }
+
+  .blog-share-card-image {
+    display: block;
+    width: 100%;
+    height: 131px; /* Figma; no token */
+    object-fit: cover;
+  }
+
+  /* The dialog stays light in dark mode, so these colours are fixed. */
+  .blog-share-card-text {
+    padding: var(--s2a-spacing-md);
+    font-weight: var(--s2a-font-weight-body);
+    font-size: var(--s2a-font-size-sm);
+    line-height: var(--s2a-font-line-height-18);
+    color: var(--s2a-color-transparent-black-64);
+  }
+
+  .blog-share-card-title {
+    margin: 0;
+
+    & strong {
+      font-weight: var(--s2a-font-weight-label);
+    }
+  }
+
+  .blog-share-card-desc {
+    text-wrap: nowrap;
+    overflow: hidden;
+    margin: 0;
+    text-overflow: ellipsis;
+  }
+
+  .blog-share-actions {
+    display: flex;
+    gap: var(--s2a-spacing-md);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    & li {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+
+  .blog-share-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    border: none;
+    border-radius: var(--s2a-border-radius-sm);
+    background: var(--s2a-color-gray-25);
+    box-shadow: 4px 4px 4px var(--s2a-color-transparent-black-04); /* Figma; no token */
+    color: var(--s2a-color-gray-1000);
+    cursor: pointer;
+
+    & svg {
+      width: 32px; /* Figma; no token */
+      height: 32px;
+    }
+
+    &:hover {
+      background: var(--s2a-color-gray-50);
+    }
+
+    &:active,
+    &.blog-share-copied {
+      background: var(--s2a-color-gray-800);
+      color: var(--s2a-color-gray-25);
+    }
+
+    &:focus-visible {
+      outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+      outline-offset: var(--s2a-border-width-md);
+    }
+  }
+
+  .blog-share-feedback {
+    position: absolute;
+    inset-block-end: calc(100% + var(--s2a-spacing-xs));
+    inset-inline-end: 0;
+    padding: var(--s2a-spacing-2xs) var(--s2a-spacing-xs);
+    border-radius: var(--s2a-border-radius-6);
+    background: #5c5ce0; /* Figma; no token */
+    color: var(--s2a-color-gray-25);
+    font-size: var(--s2a-font-size-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+
+    &:empty {
+      display: none;
+    }
+  }
+}
+
+/* A lighter curtain for the share dialog only; modal.js inserts the curtain right after its dialog. */
+.dialog-modal.blog-share-modal + .modal-curtain.is-open {
+  background: var(--s2a-color-transparent-black-48);
+}
+
+/* modal.css draws the close button from these properties. */
+.dialog-modal.blog-share-modal {
+  --dialog-modal-close-size: var(--s2a-spacing-32);
+  --dialog-modal-close-line-width: var(--s2a-spacing-md);
+  --dialog-modal-close-bg: var(--s2a-color-transparent-black-04);
+
+  width: fit-content;
+  max-width: calc(100% - 2em);
+  padding: var(--s2a-spacing-lg) var(--s2a-spacing-20);
+  border-radius: var(--s2a-border-radius-sm);
+  background: var(--s2a-color-gray-50);
+  box-shadow: 8px 8px 8px var(--s2a-color-transparent-black-08); /* Figma 10% black; no token */
+
+  /* Logical insets, so modal.css's physical right yields in both directions. */
+  & button.dialog-close {
+    box-sizing: border-box;
+    inset-block-start: var(--s2a-spacing-xs);
+    inset-inline: auto var(--s2a-spacing-xs);
+    border: var(--s2a-border-width-sm) solid var(--s2a-color-transparent-black-08);
+    border-radius: var(--s2a-border-radius-6);
+  }
+}
+
+@media (width >= 1024px) {
+  /* Back to C2's margin from the page. */
+  :where(main:has(.blog-header-c2)) {
+    --grid-margin-width: inherit;
+    --grid-margin-width-target: inherit;
+  }
+
+  /* A column pad in from the guides, in line with the rail and the article. */
+  .blog-header-c2 {
+    padding-inline: calc(var(--grid-margin-width) + var(--blog-c2-column-pad, var(--s2a-spacing-3xl)));
+    padding-block-start: calc(var(--global-height-nav) + var(--blog-c2-frame-space, var(--s2a-spacing-3xl)));
+    padding-block-end: calc(var(--blog-c2-frame-space, var(--s2a-spacing-3xl)) + var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
+  }
+
+  .blog-header-c2 .blog-header-summary {
+    font-size: var(--s2a-font-size-lg);
+    line-height: var(--s2a-font-line-height-24);
+  }
+
+  .blog-header-c2 .blog-header-byline {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  /* Grid, not flex: flex would shrink both authors in step and break a short name inside a word. */
+  .blog-header-c2 .blog-header-authors {
+    display: grid;
+    grid-auto-columns: minmax(min-content, max-content);
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: var(--s2a-spacing-md);
+  }
+
+  .blog-header-c2 .blog-header-author-avatar {
+    width: 64px; /* Figma; no token */
+    height: 64px;
+  }
+
+  .blog-header-c2 .blog-header-share {
+    margin-inline-start: auto;
+  }
+
+  .blog-header-c2:has(.blog-header-media) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s2a-spacing-xl);
+    align-content: start;
+
+    > :not(.blog-header-content),
+    .blog-header-content > :not(.blog-header-media) {
+      grid-column: 1;
+    }
+
+    .blog-header-media {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+      align-self: center;
+      order: 0;
+    }
+
+    .blog-header-byline,
+    .blog-header-authors {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .blog-header-authors {
+      display: flex;
+      gap: var(--s2a-spacing-md);
+    }
+
+    .blog-header-share {
+      margin-inline-start: 0;
+    }
+  }
+
+  .blog-divider-frame {
+    /* The guides, from the sheet's top edge to the article's end (the script sets the height). */
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block-start: calc(100% - var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)));
+      inset-inline: calc(var(--grid-margin-width) - var(--s2a-border-width-sm));
+      block-size: max(0px, calc(var(--blog-c2-header-divider-height, 100%) - 100% + var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl))));
+      background-image: var(--blog-c2-guide-dot), var(--blog-c2-guide-dot);
+      background-position: left top, right top;
+      background-repeat: repeat-y;
+      background-size: var(--s2a-border-width-md) 5px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .blog-side-navigation-c2 {
+      --blog-c2-header-divider-inline-space: calc(var(--blog-c2-column-pad, var(--s2a-spacing-3xl)) - var(--s2a-border-width-sm));
+
+      /* The rail line, from the sheet's top edge down. */
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block: calc(-1 * (var(--blog-c2-header-divider-gap) + var(--blog-c2-sheet-overlap, var(--s2a-spacing-xl)))) 0;
+        inset-inline-start: calc(100% + var(--blog-c2-header-divider-inline-space));
+        inline-size: var(--s2a-border-width-md);
+        background-image: var(--blog-c2-guide-dot);
+        background-repeat: repeat-y;
+        background-size: var(--s2a-border-width-md) 5px;
+        pointer-events: none;
+        z-index: 1;
+      }
+    }
+  }
+
+  /* Reserved here so the article doesn't move when the side navigation loads. */
+  main > .section:has(.blog-header-c2) {
+    margin-block-end: var(--blog-c2-header-divider-gap);
+
+    .blog-side-navigation-c2 {
+      inset-block-start: calc(100% + var(--blog-c2-header-divider-gap));
+      block-size: max(0px, calc(var(--blog-c2-side-navigation-track-size, 0px) - var(--blog-c2-header-divider-gap)));
+    }
+  }
+
+  .blog-share {
+    width: 368px; /* Figma; no token */
+
+    .blog-share-heading {
+      font-size: var(--s2a-font-size-2xl);
+      line-height: var(--s2a-font-line-height-24);
+      letter-spacing: var(--s2a-font-letter-spacing-4xl);
+    }
+
+    /* 8 + the 16 gap = Figma's 24 between the card and the icons. */
+    .blog-share-actions {
+      margin-block-start: var(--s2a-spacing-xs);
+    }
+
+    .blog-share-card-image {
+      height: 184px; /* Figma; no token */
+    }
+
+    .blog-share-card-text {
+      font-size: var(--s2a-font-size-md);
+      line-height: var(--s2a-font-line-height-20);
+      color: var(--s2a-color-gray-1000);
+    }
+
+    .blog-share-action svg {
+      width: 48px; /* Figma; no token */
+      height: 48px;
+    }
+  }
+
+  .dialog-modal.blog-share-modal {
+    padding: var(--s2a-spacing-2xl);
+  }
+
+  .dialog-modal.blog-share-modal button.dialog-close {
+    inset-block-start: var(--s2a-spacing-md);
+    inset-inline-end: var(--s2a-spacing-md);
+  }
+}
+
+@media (width >= 1280px) {
+  .blog-header-c2 {
+    .blog-header-summary {
+      font-size: var(--s2a-font-size-xl);
+    }
+
+    /* 48 + the block gap = Figma's 64 from the title block to the byline. */
+    .blog-header-byline {
+      gap: var(--s2a-spacing-xl);
+      margin-block-start: var(--s2a-spacing-3xl);
+    }
+
+    .blog-header-authors {
+      column-gap: var(--s2a-spacing-80);
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { getConfig, setConfig, isTrustedUrl, isSameOriginManifestPath } from '..
 import {
   handleFragmentCommand, applyPers, cleanAndSortManifestList, normalizePath,
   init, matchGlob, createContent, combineMepSources, buildVariantInfo, addSectionAnchors,
-  fetchData, DATA_TYPE, categorizeActions,
+  fetchData, DATA_TYPE, categorizeActions, replaceInner, deleteMarkedEls, handleTwpButtons,
 } from '../../../libs/features/personalization/personalization.js';
 import mepSettings from './mepSettings.js';
 import mepSettingsPreview from './mepPreviewSettings.js';
@@ -97,6 +97,32 @@ describe('Functional Test', () => {
     const nonDAMpath = 'https://www.adobe.com/foo/test.js';
     expect(normalizePath(DAMpath)).to.include('https://www.adobe.com');
     expect(normalizePath(nonDAMpath)).to.not.include('https://www.adobe.com');
+  });
+
+  it('preserves URLs with #_dnn without localizing or federating them', () => {
+    const config = getConfig();
+    const { locale } = config;
+    config.locale = { ietf: 'fr-FR', prefix: '/fr' };
+    try {
+      [
+        'https://www.adobe.com/foo?source=mep',
+        'https://main--milo--adobecom.aem.live/foo',
+        'https://www.adobe.com/federal/foo',
+        'https://www.adobe.com/content/dam/foo.jpg',
+        '/foo?source=mep',
+      ].forEach((path) => {
+        expect(normalizePath(`${path}#_dnn`)).to.equal(path);
+      });
+    } finally {
+      config.locale = locale;
+    }
+  });
+
+  it('still strips recognized origins with #_dnt or no opt-out marker', () => {
+    expect(normalizePath('https://www.adobe.com/foo?source=mep#_dnt'))
+      .to.equal('/foo?source=mep');
+    expect(normalizePath('https://www.adobe.com/foo?source=mep#section'))
+      .to.equal('/foo?source=mep#section');
   });
 
   it('scheduled manifest should apply changes if active (bts)', async () => {
@@ -198,7 +224,7 @@ describe('Functional Test', () => {
     const badManifest = [{ name: 'Broken Manifest', manifestPath: '/promos/broken/manifest.json', disabled: false }];
     await applyPers({ manifests: badManifest });
 
-    expect(config.mep.manifestErrors).to.deep.include({ name: 'Broken Manifest', manifestPath: '/promos/broken/manifest.json', error: 'Manifest' });
+    expect(config.mep.manifestErrors).to.deep.include({ name: 'Broken Manifest', manifestPath: '/promos/broken/manifest.json', error: 'Manifest', source: undefined });
   });
 
   it('records a manifestErrors entry when the manifest has no experience rows (lack of tabs)', async () => {
@@ -217,7 +243,7 @@ describe('Functional Test', () => {
     const emptyManifest = [{ name: 'Empty Manifest', manifestPath: '/promos/empty/manifest.json', disabled: false }];
     await applyPers({ manifests: emptyManifest });
 
-    expect(config.mep.manifestErrors).to.deep.include({ name: 'Empty Manifest', manifestPath: '/promos/empty/manifest.json', error: 'Experience columns' });
+    expect(config.mep.manifestErrors).to.deep.include({ name: 'Empty Manifest', manifestPath: '/promos/empty/manifest.json', error: 'Experience columns', source: undefined });
   });
 
   it('fires "was served" analytics when the consent requirement is met', async () => {
@@ -492,6 +518,32 @@ describe('Functional Test', () => {
     window.console.log.reset();
   });
 
+  it('skips the LCP check setup in preview without ?meplcp', async () => {
+    await loadManifestAndSetResponse('./mocks/manifestWithNot.json');
+    await init(mepSettingsPreview);
+    const { lcpCheck, lcpExperiments, lcpSection } = getConfig().mep;
+    expect(lcpCheck).to.be.false;
+    expect(lcpExperiments).to.be.undefined;
+    expect(lcpSection).to.be.undefined;
+  });
+
+  it('keeps variants and a pre-decoration LCP section clone with ?meplcp', async () => {
+    const { href } = window.location;
+    window.history.replaceState({}, '', `${window.location.pathname}?mepLCP`);
+    await loadManifestAndSetResponse('./mocks/manifestWithNot.json');
+    const firstSection = document.querySelector('body > main > div');
+    try {
+      await init(mepSettingsPreview);
+    } finally {
+      window.history.replaceState({}, '', href);
+    }
+    const { lcpCheck, lcpExperiments, lcpSection } = getConfig().mep;
+    expect(lcpCheck).to.be.true;
+    expect(Object.keys(lcpExperiments[0].variants)).to.not.be.empty;
+    expect(lcpSection.clone).to.not.equal(firstSection);
+    expect(lcpSection.clone.tagName).to.equal(firstSection.tagName);
+  });
+
   it('updateMetadata should be able to add and change metadata', async () => {
     let manifestJson = await readFile({ path: './mocks/actions/manifestUpdateMetadata.json' });
     manifestJson = JSON.parse(manifestJson);
@@ -718,6 +770,108 @@ describe('matchGlob function', () => {
     expect(anchor.closest('.hide-block')).to.not.be.null;
     wrapper.className = 'section'; // simulate utils.js loadArea section-class reset
     expect(anchor.closest('.hide-block')).to.not.be.null;
+  });
+  describe('removed media', () => {
+    let prevMep;
+    beforeEach(() => {
+      const config = getConfig();
+      prevMep = config.mep;
+      config.mep = {};
+    });
+    afterEach(() => { getConfig().mep = prevMep; });
+
+    it('records media of elements MEP deletes', () => {
+      const root = document.createElement('div');
+      root.innerHTML = '<div class="p13n-deleted"><picture><source srcset="./media_1a.png?width=750"><source srcset="./media_1a.png?width=2000 1x"><img src="./media_1a.png?width=750"></picture><img src="/other.png"></div><img class="p13n-deleted" src="./media_1b.png">';
+      deleteMarkedEls(root);
+      expect(root.children.length).to.equal(0);
+      expect([...getConfig().mep.removedMedia]).to.deep.equal([
+        './media_1a.png?width=750',
+        './media_1a.png?width=2000 1x',
+        './media_1b.png',
+      ]);
+    });
+
+    it('does not record images that failed to load', async () => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      try {
+        await new Promise((resolve) => {
+          root.innerHTML = '<div class="p13n-deleted"><img src="/does-not-exist/media_1broken.png"><picture><source srcset="/does-not-exist/media_1broken.png?w=2"><img src="/does-not-exist/media_1broken.png?w=1"></picture></div>';
+          const imgs = [...root.querySelectorAll('img')];
+          let pending = imgs.length;
+          imgs.forEach((img) => img.addEventListener('error', () => { pending -= 1; if (!pending) resolve(); }, { once: true }));
+        });
+        deleteMarkedEls(root);
+        expect(getConfig().mep.removedMedia).to.be.undefined;
+      } finally {
+        root.remove();
+      }
+    });
+
+    it('records the original page media on replacePage', async () => {
+      const main = document.createElement('div');
+      main.innerHTML = '<div><picture><img src="./media_1rp.png?width=750"></picture></div>';
+      setFetchResponse('<div><a href="/fragments/hero">frag</a></div>', 'text');
+      expect(await replaceInner('/products/replacement', main)).to.be.true;
+      expect([...getConfig().mep.removedMedia]).to.deep.equal(['./media_1rp.png?width=750']);
+    });
+
+    it('records nothing for deleted elements without media or when MEP is off', () => {
+      const root = document.createElement('div');
+      root.innerHTML = '<div class="p13n-deleted"><p>no media</p></div>';
+      deleteMarkedEls(root);
+      expect(getConfig().mep.removedMedia).to.be.undefined;
+      getConfig().mep = undefined;
+      root.innerHTML = '<img class="p13n-deleted" src="./media_1c.png">';
+      expect(() => deleteMarkedEls(root)).to.not.throw();
+      expect(root.children.length).to.equal(0);
+    });
+  });
+});
+
+describe('createContent sanitization', () => {
+  it('sanitizes inline content on replace: keeps markup, drops script and event handlers', async () => {
+    const el = document.createElement('div');
+    el.textContent = 'old';
+    const result = await createContent(el, {
+      content: '<p>New <strong>copy</strong><img src="x" onerror="window.mepPersXss = true"></p><script>window.mepPersXss = true</script>',
+      action: 'replace',
+      modifiers: [],
+    });
+    expect(result).to.equal(el);
+    expect(el.querySelector('strong').textContent).to.equal('copy');
+    expect(el.querySelector('img').hasAttribute('onerror')).to.be.false;
+    expect(!!el.querySelector('script')).to.be.false;
+  });
+
+  it('sanitizes inline content inserted into a new container', async () => {
+    const el = document.createElement('div');
+    const container = await createContent(el, {
+      content: '<a href="javascript:alert(1)">link</a><img src="x" onerror="window.mepPersXss = true">',
+      action: 'insertafter',
+      modifiers: [],
+    });
+    expect(container.querySelector('a').hasAttribute('href')).to.be.false;
+    expect(container.querySelector('img').hasAttribute('onerror')).to.be.false;
+  });
+
+  it('keeps a fragment path as anchor text instead of parsing it as markup', async () => {
+    const parent = document.createElement('div');
+    const el = document.createElement('div');
+    parent.appendChild(el);
+    const content = 'https://www.adobe.com/fragments/x<img src=x onerror="window.mepPersXss = true">';
+    const wrapper = await createContent(el, { content, action: 'insertafter', modifiers: [] });
+    const anchor = wrapper.querySelector('a');
+    expect(!!anchor.querySelector('img')).to.be.false;
+    expect(anchor.textContent).to.equal(content);
+  });
+
+  it('keeps leading <style> in inline content', async () => {
+    const el = document.createElement('div');
+    await createContent(el, { content: '<style>.x{color:red}</style><p>a</p>', action: 'replace', modifiers: [] });
+    expect(el.firstElementChild.tagName).to.equal('STYLE');
+    expect(el.querySelector('p').textContent).to.equal('a');
   });
 });
 
@@ -1024,6 +1178,20 @@ describe('MEP Utils', () => {
       allLinks = document.querySelectorAll('a');
       ftLinks = [...allLinks].filter((link) => link.innerHTML.toLowerCase().match(/free.trial/));
       expect(ftLinks.length).to.equal(0);
+    });
+
+    it('promotes the secondary <em> button to <strong> without rebuilding siblings', () => {
+      const p = document.createElement('p');
+      p.innerHTML = '<strong><a href="/buy">Buy</a></strong> <em class="x"><a href="/trial">Free trial</a></em>';
+      const buy = p.querySelector('a[href="/buy"]');
+      const trial = p.querySelector('a[href="/trial"]');
+      handleTwpButtons(trial, 'twp buttons');
+      expect(!!p.querySelector('em')).to.be.false;
+      const strongs = p.querySelectorAll('strong');
+      expect(strongs.length).to.equal(2);
+      expect(strongs[1].className).to.equal('x');
+      expect(p.querySelector('a[href="/buy"]')).to.equal(buy);
+      expect(p.querySelector('a[href="/trial"]')).to.equal(trial);
     });
   });
 });

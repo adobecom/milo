@@ -1,5 +1,5 @@
 import { createTag, loadStyle, getConfig } from '../../../../utils/utils.js';
-import { isWithinFirewall, onSidekickAuth } from '../../sidekick-auth.js';
+import { onSidekickAuth } from '../../sidekick-auth.js';
 import { NON_PERSONALIZED_OFFER_TEST, PERSONALIZED_OFFER } from '../../../personalization/personalization.js';
 import {
   CARD_STORAGE_KEY,
@@ -67,6 +67,7 @@ const CARD_DATA = {
       ['Preview Link', 'Add mepButton=off'],
       ['Manifest Parameters', 'Exclude from URL'],
       ['Manifest Manager', 'Data for last 7 days'],
+      ['LCP Img Check', 'Add meplcp'],
     ]],
     ['Spoof Country', ['Top Markets', 'MEP Lingo', 'Lingo M@S']],
     ['Load Manifest', 'Enter manifest path'],
@@ -135,33 +136,36 @@ function updateGnavOffset() {
 function safeUrl(url) {
   if (typeof url !== 'string') return '';
   try {
-    const { protocol } = new URL(url, window.location.origin);
+    const { protocol } = new URL(url, 'https://www.adobe.com');
     return protocol === 'http:' || protocol === 'https:' ? url : '';
   } catch (e) {
     return '';
   }
 }
 
-// Manifest-derived values are set as text, never as createTag's string content
-// arg (which routes through insertAdjacentHTML and would parse markup).
+// createTag's string content arg routes through insertAdjacentHTML; data must go in as text.
+function createTextTag(tag, attrs, text) {
+  const el = createTag(tag, attrs);
+  el.textContent = text ?? '';
+  return el;
+}
+
 function buildRow(label, value) {
   const cls = value === 'on' ? 'mep-row-value emphasis' : 'mep-row-value';
-  const row = createTag('div', { class: cls });
-  if (value) row.textContent = String(value);
-  return createTag('div', { class: 'mep-row' }, [createTag('h2', {}, label), row]);
+  const row = createTextTag('div', { class: cls }, value ? String(value) : '');
+  return createTag('div', { class: 'mep-row' }, [createTextTag('h2', {}, label), row]);
 }
 
 function buildNestedSection(label, subPairs) {
   const rows = subPairs.map(([subLabel, subValue]) => {
     const isOnOff = subValue === 'on' || subValue === 'off';
-    const valEl = createTag('div', isOnOff ? { class: subValue === 'on' ? 'mep-row-value emphasis' : 'mep-row-value' } : {});
-    valEl.textContent = subValue == null ? '' : String(subValue);
+    const valEl = createTextTag('div', isOnOff ? { class: subValue === 'on' ? 'mep-row-value emphasis' : 'mep-row-value' } : {}, subValue == null ? '' : String(subValue));
     return createTag('div', { class: 'mep-surfaces-row' }, [
-      createTag('div', { class: 'mep-row-value' }, subLabel),
+      createTextTag('div', { class: 'mep-row-value' }, subLabel),
       valEl,
     ]);
   });
-  const children = label ? [createTag('h2', {}, label), ...rows] : rows;
+  const children = label ? [createTextTag('h2', {}, label), ...rows] : rows;
   return createTag('div', { class: 'mep-row-section' }, children);
 }
 
@@ -242,18 +246,33 @@ function applyManifestStatus(card, manifest) {
   const list = createTag(
     'ul',
     { class: `mep-manifest-${level}-tooltip` },
-    messages.map((message) => createTag('li', {}, message)),
+    messages.map((message) => createTextTag('li', {}, message)),
   );
   card.classList.add(`manifest-${level}`);
   card.prepend(createTag('div', { class: `mep-manifest-${level}` }, [svgIcon('icon-alert'), label, list]));
 }
 
+function buildVariantSelect(options) {
+  const select = createTag('select', { name: 'experiences', class: 'mep-manifest-variants' });
+  options.forEach((option) => {
+    const attrs = {
+      name: option.name,
+      value: option.value,
+      title: option.title,
+      ...(option.id && { id: option.id }),
+      ...(option.dataManifest && { 'data-manifest': option.dataManifest }),
+    };
+    const optEl = createTextTag('option', attrs, option.label);
+    if (option.selected) optEl.selected = true;
+    select.append(optEl);
+  });
+  return select;
+}
+
 function buildManifestCard(manifest) {
-  const filename = createTag('span', { class: 'mep-manifest-filename' });
-  filename.textContent = manifest.fileName ?? '';
   const link = createTag('a', { href: safeUrl(manifest.editUrl), target: '_blank', rel: 'noopener' }, [
-    createTag('span', {}, `${manifest.index}. `),
-    filename,
+    createTextTag('span', {}, `${manifest.index}. `),
+    createTextTag('span', { class: 'mep-manifest-filename' }, manifest.fileName),
   ]);
   const header = createTag('div', { class: 'mep-manifest-header' }, [
     createTag('h1', {}, [link, svgIcon('icon-expand-circle-down')]),
@@ -263,7 +282,8 @@ function buildManifestCard(manifest) {
   markExpanded(card, manifest.editUrl, false);
 
   if (manifest.malformed) {
-    card.append(header);
+    const body = createTag('div', { class: 'mep-card-body' }, [buildRow('Source', manifest.source)]);
+    card.append(header, body, buildVariantSelect(manifest.options ?? []));
     applyManifestStatus(card, manifest);
     return card;
   }
@@ -276,32 +296,69 @@ function buildManifestCard(manifest) {
   rows.push(buildRow('Type', manifest.manifestType || 'none'));
   rows.push(buildRow('Override Name', manifest.manifestOverrideName || 'none'));
   rows.push(buildRow('Execution Order', manifest.executionOrder || 'none'));
-  if (manifest.showActive) rows.push(buildRow('Active?', manifest.isActive));
   if (manifest.lastSeen) rows.push(buildRow('Last Seen', manifest.lastSeen));
 
-  if (manifest.eventStart && manifest.eventEnd) {
-    const onRow = buildRow('On', manifest.eventStart);
-    onRow.querySelector('h2').append(createTag('a', { href: `?instant=${encodeURIComponent(manifest.eventStartIso ?? '')}`, target: '_blank', rel: 'noopener' }, 'Instant'));
-    rows.push(onRow, buildRow('Off', manifest.eventEnd));
+  const summary = createTag('div', { class: 'mep-manifest-summary' });
+  const statusRow = createTag('div', { class: 'mep-manifest-status-row' });
+  const start = Date.parse(manifest.eventStartIso);
+  const end = Date.parse(manifest.eventEndIso);
+  const instant = Date.parse(new URLSearchParams(window.location.search).get('instant'));
+  const now = Number.isFinite(instant) ? instant : Date.now();
+  const hasRange = Number.isFinite(start) && Number.isFinite(end) && end > start;
+  const progress = hasRange ? Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100)) : 0;
+  let state = manifest.isActive === 'active' ? 'active' : 'inactive';
+  if (hasRange && now < start) state = 'inactive';
+  if (hasRange && now > end) state = 'complete';
+  if (manifest.showActive) {
+    const label = { active: 'Active', inactive: 'Inactive', complete: 'Complete' }[state];
+    statusRow.append(createTextTag('span', { class: `mep-manifest-state ${state}` }, label));
   }
+  if (manifest.eventStart && manifest.eventEnd) {
+    const instantLink = createTag('a', {
+      href: `?instant=${encodeURIComponent(manifest.eventStartIso ?? '')}`,
+      target: '_blank',
+      rel: 'noopener',
+    });
+    instantLink.append(
+      'Instant',
+      createTag('span', { class: 'mep-visually-hidden' }, ' preview at start date (opens in a new tab)'),
+    );
+    statusRow.append(instantLink);
+    const endpoints = [
+      { label: 'Start', date: manifest.eventStartDate, time: manifest.eventStartTime },
+      { label: 'End', date: manifest.eventEndDate, time: manifest.eventEndTime },
+    ].map(({ label, date, time }) => {
+      const endpoint = createTag('div', { class: 'mep-manifest-endpoint' });
+      const srLabel = createTextTag('span', { class: 'mep-visually-hidden' }, `${label}:`);
+      const dateEl = createTextTag('span', { class: 'mep-manifest-date' }, date);
+      const timeEl = createTextTag('span', { class: 'mep-manifest-time' }, time);
+      endpoint.append(srLabel, dateEl, timeEl);
+      return endpoint;
+    });
+    const roundedProgress = Math.round(progress);
+    const track = createTag('div', {
+      class: 'mep-manifest-track',
+      role: 'progressbar',
+      'aria-label': 'Schedule progress',
+      'aria-valuenow': `${roundedProgress}`,
+      'aria-valuemin': '0',
+      'aria-valuemax': '100',
+      'aria-valuetext': `${roundedProgress}% elapsed`,
+    });
+    summary.append(createTag('div', {
+      class: `mep-manifest-timeline ${state}`,
+      style: `--mep-manifest-progress: ${progress}%`,
+    }, [track, ...endpoints]));
+  }
+  if (statusRow.childElementCount) summary.prepend(statusRow);
 
   rows.push(buildRow('Experience', manifest.isDefaultSelected ? 'default (control)' : manifest.selectedVariantName));
-  const select = createTag('select', { name: 'experiences', class: 'mep-manifest-variants' });
-  manifest.options.forEach((option) => {
-    const attrs = {
-      name: option.name,
-      value: option.value,
-      title: option.title,
-      ...(option.id && { id: option.id }),
-      ...(option.dataManifest && { 'data-manifest': option.dataManifest }),
-    };
-    const optEl = createTag('option', attrs);
-    optEl.textContent = option.label ?? '';
-    if (option.selected) optEl.selected = true;
-    select.append(optEl);
-  });
+  const select = buildVariantSelect(manifest.options);
 
-  card.append(header, createTag('div', { class: 'mep-card-body' }, rows), select);
+  card.append(header);
+  const body = createTag('div', { class: 'mep-card-body' }, rows);
+  if (summary.childElementCount) body.prepend(summary);
+  card.append(body, select);
 
   applyManifestStatus(card, manifest);
 
@@ -345,10 +402,10 @@ function buildToggleRow([title, description], pageId, showColorKey = false) {
       'aria-hidden': 'true',
     }));
   }
-  headingChildren.push(createTag('h2', {}, title));
+  headingChildren.push(createTextTag('h2', {}, title));
   const textEl = createTag('div', { class: 'mep-toggle-text' }, [
     createTag('div', { class: 'mep-toggle-heading' }, headingChildren),
-    createTag('p', { class: 'mep-row-value' }, desc),
+    createTextTag('p', { class: 'mep-row-value' }, desc),
   ]);
   return createTag('div', { class: 'mep-toggle-row' }, [textEl, switchEl]);
 }
@@ -363,7 +420,7 @@ function buildToggle(card, pageId) {
 async function populateGeoSelect(selectEl, id) {
   const geoOptions = await getSpoofGeoOptions(id) ?? [];
   selectEl.replaceChildren(...geoOptions.map(({ value, label, selected }) => {
-    const opt = createTag('option', { value }, label);
+    const opt = createTextTag('option', { value }, label);
     if (selected) opt.selected = true;
     return opt;
   }));
@@ -395,7 +452,7 @@ async function buildSpoofGeo(card, pageId) {
       await populateGeoSelect(selectEl, id);
     }
 
-    const label = createTag('label', { for: id, 'data-value': val }, val);
+    const label = createTextTag('label', { for: id, 'data-value': val }, val);
     labelMap.set(id, label);
 
     ['icon-radio-unchecked', 'icon-radio-checked'].forEach((icon) => label.prepend(svgIcon(icon)));
@@ -439,7 +496,7 @@ function buildCard(card, pageId, defaultExpanded = true) {
   const cardEl = createTag('div', { class: 'mep-card' });
   if (!card?.header) return cardEl;
 
-  const headerEl = createTag('h1', {}, card.header);
+  const headerEl = createTextTag('h1', {}, card.header);
   headerEl.appendChild(svgIcon('icon-expand-circle-down'));
 
   const bodyEl = createTag('div', { class: 'mep-card-body' });
@@ -454,6 +511,7 @@ function buildCard(card, pageId, defaultExpanded = true) {
 function buildFAB(gnavOffset) {
   const fab = createTag('button', {
     class: 'mep-fab',
+    hidden: '',
     style: `top: ${gnavOffset + 16}px`,
     popovertarget: 'mep-drawer',
   });
@@ -491,7 +549,7 @@ function buildTabsAndBody(pageId) {
 
   tabDefs.forEach(([name, content], index) => {
     const isActive = name === 'Actions';
-    const tabEl = createTag('div', { class: `mep-tab${isActive ? ' active' : ''}`, 'data-tab': index }, name);
+    const tabEl = createTextTag('div', { class: `mep-tab${isActive ? ' active' : ''}`, 'data-tab': index }, name);
     const contentEl = createTag('div', { class: `mep-tab-content${isActive ? ' active' : ''}`, 'data-tab': index });
     content.forEach((el) => contentEl.appendChild(el));
     tabsEl.appendChild(tabEl);
@@ -523,6 +581,12 @@ async function setDefaultValues() {
     toggleHighlight({ target: checkbox });
   });
 
+  const lcpCheckEl = document.querySelector('#toggle-lcp-img-check');
+  if (lcpCheckEl && getConfig().mep?.lcpCheck) {
+    lcpCheckEl.checked = true;
+    lcpCheckEl.toggleAttribute('checked', true);
+  }
+
   const excludeManifestsEl = document.querySelector('#toggle-manifest-parameters');
   if (excludeManifestsEl) excludeManifestsEl.checked = getExcludeManifestParams();
 
@@ -548,35 +612,19 @@ async function setDefaultValues() {
   selectEl.value = mepAkamaiLocale;
 }
 
-async function refreshFirewallAuth(refreshAuth) {
-  if (await isWithinFirewall()) await refreshAuth();
-}
-
-function buildLoginCard(onRefresh) {
-  const refreshButton = createTag('a', { href: '#', class: 'con-button button-l fill' }, 'Refresh');
-  refreshButton.addEventListener('click', async (event) => {
-    event.preventDefault();
-    await refreshFirewallAuth(onRefresh);
-  });
-  return createTag('div', { class: 'mep-card expanded center' }, [
-    createTag('h1', {}, 'Content Unavailable'),
-    createTag('div', { class: 'mep-card-body' }, [
-      createTag('p', {}, 'Sign into AEM Sidekick or be inside the Adobe firewall for options.'),
-      refreshButton,
-    ]),
-  ]);
-}
-
 async function renderAuthState(pageId, isAuthed) {
   const drawerEl = document.querySelector('#mep-drawer');
   const contentEl = drawerEl?.querySelector('.mep-tab-content[data-tab="0"]');
   if (!contentEl) return;
+  if (!isAuthed && drawerEl.matches(':popover-open')) drawerEl.hidePopover();
+  drawerEl.hidden = !isAuthed;
+  const fabEl = document.querySelector('.mep-fab');
+  if (fabEl) fabEl.hidden = !isAuthed;
   if (isAuthed === authenticated && authStateRendered) return;
   authenticated = isAuthed;
   authStateRendered = true;
 
   if (!authenticated) {
-    contentEl.replaceChildren(buildLoginCard(() => renderAuthState(pageId, true)));
     drawerEl.querySelector('.mep-footer')?.remove();
     return;
   }
@@ -623,6 +671,7 @@ function buildDrawer(gnavOffset, pageId) {
   return createTag('div', {
     id: 'mep-drawer',
     class: 'mep-drawer',
+    hidden: '',
     popover: 'manual',
     'data-lenis-prevent': '',
     style: `top: ${gnavOffset}px; height: calc(100vh - ${gnavOffset}px)`,
@@ -803,6 +852,8 @@ function setSummaryObserver() {
 }
 
 async function buildOverlay() {
+  authenticated = false;
+  authStateRendered = false;
   const gnavOffset = await getGnavOffset();
   lastGnavOffset = gnavOffset;
 

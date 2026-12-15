@@ -3,8 +3,6 @@ import { expect } from '@esm-bundle/chai';
 
 import init from '../../../libs/c2/blocks/quick-actions/quick-actions.js';
 
-const N_UP = ['two-up', 'three-up', 'six-up'];
-
 describe('Quick Actions', () => {
   describe('with a section header and linked tiles', () => {
     let block;
@@ -38,10 +36,9 @@ describe('Quick Actions', () => {
       expect(block.children.length).to.equal(2);
     });
 
-    it('applies exactly one responsive n-up class to the grid', () => {
+    it('keeps the grid independent from the -up grid system', () => {
       const grid = block.querySelector('.quick-actions-grid');
-      const applied = N_UP.filter((cls) => grid.classList.contains(cls));
-      expect(applied.length).to.equal(1);
+      expect([...grid.classList].some((cls) => cls.endsWith('-up'))).to.be.false;
     });
 
     it('uses the label link href as the tile href', () => {
@@ -70,6 +67,16 @@ describe('Quick Actions', () => {
       const chevron = footer.querySelector('.quick-actions-chevron');
       expect(chevron.getAttribute('aria-hidden')).to.equal('true');
       expect(chevron.querySelector('svg')).to.exist;
+    });
+
+    it('adds a ghost content-aux element right before the tile footer', () => {
+      const tiles = block.querySelectorAll('.quick-actions-tile');
+      tiles.forEach((tile) => {
+        const aux = tile.querySelector(':scope > .content-aux');
+        expect(aux).to.exist;
+        expect(aux.childElementCount).to.equal(0);
+        expect(aux.nextElementSibling.classList.contains('quick-actions-tile-footer')).to.be.true;
+      });
     });
   });
 
@@ -118,6 +125,7 @@ describe('Quick Actions', () => {
       const media = firstTile.querySelector('img.quick-actions-media');
       expect(media).to.exist;
       expect(firstTile.querySelector('picture')).to.be.null;
+      expect(firstTile.querySelector('.content-aux')).to.exist;
     });
 
     it('renders no href and no footer for a tile without a label link', () => {
@@ -125,8 +133,22 @@ describe('Quick Actions', () => {
       const noLinkTile = tiles[1];
       expect(noLinkTile.hasAttribute('href')).to.be.false;
       expect(noLinkTile.querySelector('.quick-actions-tile-footer')).to.be.null;
+      expect(noLinkTile.querySelector('.content-aux')).to.be.null;
       // media is still moved into the tile
       expect(noLinkTile.querySelector('picture.quick-actions-media')).to.exist;
+    });
+  });
+
+  describe('labelled tile without media', () => {
+    it('does not add the ghost content-aux element', () => {
+      document.body.innerHTML = `<div class="quick-actions"><div>
+        <div><p><a href="https://www.adobe.com/express/">No media</a></p></div><div></div>
+      </div></div>`;
+      const block = document.querySelector('.quick-actions');
+      init(block);
+      const tile = block.querySelector('.quick-actions-tile');
+      expect(tile.querySelector('.quick-actions-tile-footer')).to.exist;
+      expect(tile.querySelector('.content-aux')).to.be.null;
     });
   });
 
