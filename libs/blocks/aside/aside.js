@@ -227,7 +227,8 @@ export function handleImageLoad(el, image) {
 }
 
 function decorateLayout(el) {
-  const elems = el.querySelectorAll(':scope > div');
+  // Preview labels can arrive while attached content is still loading.
+  const elems = el.querySelectorAll(':scope > div:not(.block-label-container)');
   if (elems.length > 1) {
     decorateBlockBg(el, elems[0]);
   }

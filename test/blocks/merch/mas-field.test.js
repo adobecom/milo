@@ -310,7 +310,7 @@ describe('mas-field', () => {
       expect(frag.getAttribute('field')).to.not.exist;
     });
 
-    it('initializes all promo fields while connected in hidden staging', async () => {
+    it('initializes staged promo fields and preserves layout when preview notifications arrive', async () => {
       const previousConfig = getConfig();
       const fetchStub = window.fetch;
       const stagingContainers = new Set();
@@ -319,6 +319,13 @@ describe('mas-field', () => {
       const checkReady = sinon.stub(fieldPrototype, 'checkReady').callsFake(function ready() {
         expect(this.isConnected, 'fields must connect before readiness is checked').to.be.true;
         expect([...stagingContainers].some((container) => container.contains(this))).to.be.true;
+        const aside = this.closest('.aside');
+        if (!aside.querySelector('.block-label-container')) {
+          const label = document.createElement('div');
+          label.className = 'block-label-container';
+          label.innerHTML = '<div class="notification-label">obsolete</div><div class="con-label">Not consonant</div>';
+          aside.append(label);
+        }
         return originalCheckReady.call(this);
       });
       const promoPath = `${window.location.origin}/test/fragments/staged-promo`;
@@ -333,8 +340,11 @@ describe('mas-field', () => {
             expect(link.isConnected).to.be.true;
             stagingContainers.add(link.parentElement);
             expect(link.parentElement.style.display).to.equal('none');
-            const fields = Array.from({ length: 9 }, (_, index) => `<a href="https://mas.adobe.com/studio.html#content-type=merch-card&fragment=staged-${index}&field=promoText">Promo</a>`).join(' ');
-            return new Response(`<div><div class="aside promobar dark"><div><div><p>${fields}</p></div></div></div></div>`);
+            const cells = Array.from({ length: 3 }, (_, cell) => {
+              const fields = ['description', 'promoText', 'shortDescription'].map((field) => `<a href="https://mas.adobe.com/studio.html#content-type=merch-card&fragment=staged-${cell}&field=${field}">Promo</a>`).join(' ');
+              return `<div><p>${fields}</p><p><strong><a href="https://www.adobe.com/creativecloud/plans.html">See offers</a></strong></p></div>`;
+            }).join('');
+            return new Response(`<div><div class="aside promobar dark"><div><div>#000</div></div><div>${cells}</div></div></div>`);
           }
           return fetchStub(url, options);
         };
@@ -342,6 +352,10 @@ describe('mas-field', () => {
         const aside = await decorateAside({ headerElem, fedsPromoWrapper, promoPath });
 
         expect(checkReady.callCount).to.equal(9);
+        expect(aside.querySelectorAll(':scope > .foreground > .promo-text').length).to.equal(3);
+        expect(aside.querySelectorAll('.action-area .con-button').length).to.equal(3);
+        expect(aside.querySelector(':scope > .block-label-container')).to.exist;
+        expect(aside.querySelector('.block-label-container').classList.contains('foreground')).to.be.false;
         expect([...aside.querySelectorAll('mas-field')].every((field) => field.querySelector('[data-role="mas-field-content"]'))).to.be.true;
         expect([...stagingContainers].every((container) => !container.isConnected)).to.be.true;
         fedsPromoWrapper.append(aside);
