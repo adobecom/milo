@@ -40,7 +40,7 @@ async function installEdgeCacheOnContext(context) {
 // US visitor's session would have it; a ?akamaiLocale= or ?country= in the URL still wins.
 // Adobe's privacy script does the same with its own key: in a GDPR country it opens the
 // OneTrust banner over the footer (region picker timeouts). ?customPrivacyLocation= still wins.
-async function pinVisitorCountry(context) {
+export async function pinVisitorCountry(context) {
   await context.addInitScript(() => {
     try {
       if (!sessionStorage.getItem('akamai')) sessionStorage.setItem('akamai', 'us');

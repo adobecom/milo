@@ -28,6 +28,7 @@
 
 import { test as base, expect } from '@playwright/test';
 import { isEdgeCacheEnabled, isCacheable, isEdsSubresourceUrl, fulfillFromEdgeCache } from '../../libs/edge-cache.js';
+import { pinVisitorCountry } from '../../libs/nala-test.js';
 
 /** Combined RPS budget with headroom under the ~200 rps/hostname AEM.live limit. */
 const MEP_SAFE_TOTAL_RPS = 180;
@@ -91,6 +92,8 @@ function logOnce(maxRps) {
 
 export const test = base.extend({
   context: async ({ context }, use) => {
+    // A non-US runner otherwise opens the georouting modal over the MEP button.
+    await pinVisitorCountry(context);
     const maxRps = resolveMaxRps();
     if (isEdgeCacheEnabled()) {
       // Same per-worker cache as nala-test.js: only cache misses are paced, so the
