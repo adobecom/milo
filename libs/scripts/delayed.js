@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import { isAcomAssistantEnabled } from '../utils/utils.js';
+import { isAcomAssistantEnabled, signalPrivacyFailed } from '../utils/utils.js';
 
 export const loadJarvisChat = async (getConfig, getMetadata, loadScript, loadStyle) => {
   const config = getConfig();
@@ -76,11 +76,7 @@ export const loadPrivacy = async (getConfig, loadScript) => {
     }
   }
   loadScript(`https://www.${privacyEnv && `${privacyEnv}.`}adobe.com/etc.clientlibs/globalnav/clientlibs/base/privacy-standalone.js`)
-    .catch((error) => {
-      if (window.adobePrivacy || window.miloPrivacyFailed) return;
-      window.miloPrivacyFailed = true;
-      window.dispatchEvent(new CustomEvent('milo:privacy:failed', { detail: { error } }));
-    });
+    .catch(signalPrivacyFailed);
 
   // Privacy triggers can exist anywhere on the page and can be added at any time
   document.addEventListener('click', (event) => {
