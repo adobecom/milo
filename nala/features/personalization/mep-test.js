@@ -27,6 +27,7 @@
  */
 
 import { test as base, expect } from '@playwright/test';
+import { isEdgeCacheEnabled, isCacheable, isEdsSubresourceUrl, fulfillFromEdgeCache } from '../../libs/edge-cache.js';
 
 /** Combined RPS budget with headroom under the ~200 rps/hostname AEM.live limit. */
 const MEP_SAFE_TOTAL_RPS = 180;
@@ -91,7 +92,24 @@ function logOnce(maxRps) {
 export const test = base.extend({
   context: async ({ context }, use) => {
     const maxRps = resolveMaxRps();
-    if (maxRps > 0) {
+    if (isEdgeCacheEnabled()) {
+      // Same per-worker cache as nala-test.js: only cache misses are paced, so the
+      // repeated MAS/libs requests of a MEP page no longer queue at ~30 rps.
+      logOnce(maxRps);
+      const pace = maxRps > 0 ? () => throttleGap(maxRps) : undefined;
+      await context.route(isEdsSubresourceUrl, async (route) => {
+        try {
+          if (isCacheable(route.request())) {
+            await fulfillFromEdgeCache(route, pace);
+            return;
+          }
+          if (pace) await pace();
+          await route.continue();
+        } catch {
+          await route.continue().catch(() => {});
+        }
+      });
+    } else if (maxRps > 0) {
       logOnce(maxRps);
       await context.route('**/*', async (route) => {
         const req = route.request();

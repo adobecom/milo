@@ -379,8 +379,15 @@ describe('Rich Content', () => {
       // Same module instance the block imports lazily; once resolved, its resize listener is set.
       await import('../../../libs/utils/action.js');
       await new Promise((resolve) => { setTimeout(resolve, 0); });
-      window.dispatchEvent(new Event('resize'));
-      const isReapplied = await waitFor(() => block.style.getPropertyValue('--rc-media-spacing-top') !== '', 1500);
+      // The resize listener is debounced by 300ms; run that on a fake clock.
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        window.dispatchEvent(new Event('resize'));
+        await clock.tickAsync(300);
+      } finally {
+        clock.restore();
+      }
+      const isReapplied = await waitFor(() => block.style.getPropertyValue('--rc-media-spacing-top') !== '', 1500, 10);
       expect(isReapplied).to.be.true;
     });
   });

@@ -25,8 +25,13 @@
   <script type="module">
     import { runTests } from '@web/test-runner-mocha';
     import { expect } from '@esm-bundle/chai';
+    import sinon from 'sinon';
     import npsCsatForm from '../../../libs/blocks/nps-csat-form/nps-csat-form.js';
     import { ACK, CANCEL, MSG_TIMEOUT } from '../../../libs/blocks/nps-csat-form/nps-csat-form.js';
+
+    // The helpers below poll on real timers, so a test can fake the form's Ack timeout.
+    const realSetTimeout = window.setTimeout.bind(window);
+    const fakeAckClock = () => sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     
     // Access the globals set up in the non-module script
     let capturedMessages = window.capturedMessages;
@@ -104,11 +109,11 @@
           return;
         }
         
-        setTimeout(checkForMessage, 5);
+        realSetTimeout(checkForMessage, 5);
       };
       
       // Start checking immediately
-      setTimeout(checkForMessage, 0);
+      realSetTimeout(checkForMessage, 0);
     });
 
     const receiveMessageOfType = async (expectedType, timeoutMessage) => {
@@ -136,7 +141,7 @@
     // Helper to verify no message is received within a short timeout
     const expectNoMessage = (timeoutMs = 50) => new Promise((resolve, reject) => {
       const startCount = capturedMessages.length;
-      setTimeout(() => {
+      realSetTimeout(() => {
         if (capturedMessages.length > startCount) {
           const unexpected = capturedMessages.slice(startCount);
           const messages = unexpected.map(m => {
@@ -165,7 +170,7 @@
           reject(new Error('Timed out waiting for condition'));
           return;
         }
-        setTimeout(check, 5);
+        realSetTimeout(check, 5);
       };
 
       check();
@@ -210,15 +215,23 @@
           });
 
           it('should timeout and send Error message if no Ack received within timeout', async () => {
-            // Initialize the form but don't send Ack
-            await npsCsatForm(block);
-            const readyMessage = await receiveMessageOfType(Ready);
-            expect(readyMessage.type).to.equal(Ready);
+            const clock = fakeAckClock();
+            try {
+              // Initialize the form but don't send Ack
+              await npsCsatForm(block);
+              const readyMessage = await receiveMessageOfType(Ready);
+              expect(readyMessage.type).to.equal(Ready);
 
-            // Don't send Ack - wait for timeout
-            const errorMessage = await receiveMessage();
-            expect(errorMessage.type).to.equal(ErrorMsg);
-            expect(errorMessage.errorType).to.equal('timeoutErr');
+              // Don't send Ack - wait for timeout
+              await clock.tickAsync(MSG_TIMEOUT - 1);
+              expect(capturedMessages.length).to.equal(lastConsumedIndex + 1);
+              await clock.tickAsync(1);
+              const errorMessage = await receiveMessage();
+              expect(errorMessage.type).to.equal(ErrorMsg);
+              expect(errorMessage.errorType).to.equal('timeoutErr');
+            } finally {
+              clock.restore();
+            }
           });
         });
 
@@ -1199,36 +1212,48 @@
 
           describe('Timeout State Transitions', () => {
             it('should transition from STATE_EXPECT_ACK to STATE_BASE on timeout', async () => {
-              // Initialize form but don't send ACK
-              await npsCsatForm(block);
-              const readyMessage = await receiveMessageOfType(Ready);
-              expect(readyMessage.type).to.equal(Ready);
+              const clock = fakeAckClock();
+              try {
+                // Initialize form but don't send ACK
+                await npsCsatForm(block);
+                const readyMessage = await receiveMessageOfType(Ready);
+                expect(readyMessage.type).to.equal(Ready);
 
-              // Wait for timeout error
-              const timeoutError = await receiveMessage();
-              expect(timeoutError.type).to.equal(ErrorMsg);
-              expect(timeoutError.errorType).to.equal('timeoutErr');
+                // Wait for timeout error
+                await clock.tickAsync(MSG_TIMEOUT);
+                const timeoutError = await receiveMessage();
+                expect(timeoutError.type).to.equal(ErrorMsg);
+                expect(timeoutError.errorType).to.equal('timeoutErr');
 
-              // After timeout, should be back in STATE_BASE
-              // Ready/Submit messages should be ignored
-              sendMessage({ type: 'Ready' });
+                // After timeout, should be back in STATE_BASE
+                // Ready/Submit messages should be ignored
+                sendMessage({ type: 'Ready' });
 
-              // Verify no message is received (Ready should be ignored in STATE_BASE)
-              await expectNoMessage();
+                // Verify no message is received (Ready should be ignored in STATE_BASE)
+                await expectNoMessage();
+              } finally {
+                clock.restore();
+              }
             });
 
             it('should clear timeout when receiving Acknowledged in STATE_EXPECT_ACK', async () => {
-              // Initialize form
-              await npsCsatForm(block);
-              const readyMessage = await receiveMessageOfType(Ready);
-              expect(readyMessage.type).to.equal(Ready);
+              const clock = fakeAckClock();
+              try {
+                // Initialize form
+                await npsCsatForm(block);
+                const readyMessage = await receiveMessageOfType(Ready);
+                expect(readyMessage.type).to.equal(Ready);
 
-              // Send ACK before timeout
-              sendMessage(ACK);
+                // Send ACK before timeout
+                sendMessage(ACK);
 
-              // Wait a bit to ensure no timeout error occurs
-              // Use expectNoMessage to verify no timeout error is sent
-              await expectNoMessage(100);
+                // Run past the whole Ack window: no timeout error may be sent
+                const sent = capturedMessages.length;
+                await clock.tickAsync(MSG_TIMEOUT + 100);
+                expect(capturedMessages.slice(sent)).to.deep.equal([]);
+              } finally {
+                clock.restore();
+              }
             });
           });
 

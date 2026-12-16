@@ -956,6 +956,18 @@ describe('merch-card-collection autoblock', () => {
   });
 
   describe('mountProductPricingFilter', () => {
+    // The search box debounces by 300ms; the search tests tick a fake clock past it
+    // instead of sleeping. Real time keeps advancing for the other settles.
+    const SEARCH_DEBOUNCE = 300;
+    let debounceClock;
+    const fakeDebounce = () => {
+      debounceClock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    };
+    afterEach(() => {
+      debounceClock?.restore();
+      debounceClock = undefined;
+    });
+
     const data = {
       placeholders: {
         allFilters: 'All Filters',
@@ -1175,15 +1187,16 @@ describe('merch-card-collection autoblock', () => {
     });
 
     it('searches All, then returns to the prior filters when the search is cleared', async () => {
+      fakeDebounce();
       const { container } = mount();
       const search = container.querySelector('.product-pricing-filter-search-input');
+      const params = () => new URLSearchParams(window.location.hash.slice(1));
       const type = (value) => {
         search.focus();
         search.value = value;
         search.dispatchEvent(new Event('input', { bubbles: true }));
-        return delay(400);
+        return debounceClock.tickAsync(SEARCH_DEBOUNCE);
       };
-      const params = () => new URLSearchParams(window.location.hash.slice(1));
       window.location.hash = 'filter=photo&pricing=individuals&types=desktop';
       await delay(50);
       await type('acro');
@@ -1577,6 +1590,7 @@ describe('merch-card-collection autoblock', () => {
       });
 
       it('clears the search from a named button, back to the prior filters', async () => {
+        fakeDebounce();
         window.location.hash = 'filter=photo';
         const { container } = mount();
         const search = container.querySelector('.product-pricing-filter-search-input');
@@ -1592,14 +1606,14 @@ describe('merch-card-collection autoblock', () => {
         search.focus();
         search.value = 'acro';
         search.dispatchEvent(new Event('input', { bubbles: true }));
-        await delay(400);
+        await debounceClock.tickAsync(SEARCH_DEBOUNCE);
         const params = () => new URLSearchParams(window.location.hash.slice(1));
         expect(params().get('search')).to.equal('acro');
         clear.click();
         expect(search.value).to.equal('');
         // The button hides once the field is empty, so focus goes back to the field.
         expect(document.activeElement).to.equal(search);
-        await delay(400);
+        await debounceClock.tickAsync(SEARCH_DEBOUNCE);
         expect(params().has('search')).to.be.false;
         expect(params().get('filter')).to.equal('photo');
       });
@@ -1666,19 +1680,20 @@ describe('merch-card-collection autoblock', () => {
     });
 
     it('debounces search input into the hash', async () => {
+      fakeDebounce();
       const { container } = mount();
       const search = container.querySelector('.product-pricing-filter-search-input');
       // Focused, as a typing user is: sync() only overwrites an unfocused field.
       search.focus();
       search.value = ' acrobat ';
       search.dispatchEvent(new Event('input', { bubbles: true }));
-      // debounce() defaults to 300ms; wait past it, not exactly on it.
-      await delay(400);
+      // debounce() defaults to 300ms; tick exactly to it.
+      await debounceClock.tickAsync(SEARCH_DEBOUNCE);
       expect(new URLSearchParams(window.location.hash.slice(1)).get('search')).to.equal('acrobat');
       // Emptying the field drops the param rather than writing search=''.
       search.value = '';
       search.dispatchEvent(new Event('input', { bubbles: true }));
-      await delay(400);
+      await debounceClock.tickAsync(SEARCH_DEBOUNCE);
       expect(window.location.hash).to.not.include('search');
     });
   });

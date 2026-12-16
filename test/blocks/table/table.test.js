@@ -1,8 +1,12 @@
 import { readFile, sendMouse, sendKeys, resetMouse } from '@web/test-runner-commands';
 import { expect } from 'chai';
 import { getConfig, MILO_EVENTS, setConfig } from '../../../libs/utils/utils.js';
-import { delay, waitForElement } from '../../helpers/waitfor.js';
+import { waitForElement } from '../../helpers/waitfor.js';
+
 import { replaceKey } from '../../../libs/features/placeholders.js';
+
+const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve()); });
+const settleFrames = async () => { await nextFrame(); await nextFrame(); };
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
 const { default: init } = await import('../../../libs/blocks/table/table.js');
@@ -70,7 +74,8 @@ describe('table and tablemetadata', () => {
       const options = document.querySelectorAll('.filters select option');
       options[1].selected = true;
       filters[0].dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(500);
+      // the change handler is synchronous; let its observers run before asserting
+      await settleFrames();
       expect(filters[0].value).to.equal('2');
     });
 
@@ -79,7 +84,8 @@ describe('table and tablemetadata', () => {
       const options = document.querySelectorAll('.filters select option');
       options[3].selected = true;
       filters[0].dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(500);
+      // the change handler is synchronous; let its observers run before asserting
+      await settleFrames();
       expect(filters[0].value).to.equal('4');
     });
 
@@ -88,7 +94,8 @@ describe('table and tablemetadata', () => {
       const options = document.querySelectorAll('.filters select option');
       options[10].selected = true;
       filters[2].dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(500);
+      // the change handler is synchronous; let its observers run before asserting
+      await settleFrames();
       expect(filters[2].value).to.equal('2');
     });
 

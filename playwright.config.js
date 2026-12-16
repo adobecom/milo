@@ -22,6 +22,9 @@ const masFeatures = [
 const mepFeatures = [
   'features/personalization/**/*.test.js',
 ];
+// 2 keeps MEP's paced requests under the AEM.live limit; with NALA_EDGE_CACHE only cache
+// misses are paced, so a fast CI layout can raise it (mep-next-button alone is ~3m on webkit).
+const mepWorkers = Number(process.env.NALA_MEP_WORKERS) || 2;
 
 // Milo tests (non MAS & MEP)
 const miloIgnore = isCI
@@ -60,7 +63,7 @@ const config = {
   /* Retry on CI only */
   retries: process.env.CI ? 1 : 0,
   /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 7 : 3,
+  workers: Number(process.env.NALA_WORKERS) || (process.env.CI ? 7 : 3),
   /* Reporter to use. */
   reporter: process.env.CI
     ? [['github'], ['list'], ['blob'], ['./nala/utils/base-reporter.js']]
@@ -89,7 +92,7 @@ const config = {
         ...miloIgnore,
         ...getSkipTestFiles('chromium'),
       ],
-      workers: 4,
+      workers: Number(process.env.NALA_MILO_WORKERS) || 4,
       use: {
         ...devices['Desktop Chrome'],
         userAgent: USER_AGENT_DESKTOP,
@@ -103,7 +106,9 @@ const config = {
         ...miloIgnore,
         ...getSkipTestFiles('firefox'),
       ],
-      workers: 5,
+      workers: Number(process.env.NALA_MILO_WORKERS) || 5,
+      // Firefox runs brand-concierge's long tests at 21-25s, too close to 30s under load.
+      timeout: 45 * 1000,
       use: {
         ...devices['Desktop Firefox'],
         userAgent: USER_AGENT_DESKTOP,
@@ -115,7 +120,10 @@ const config = {
         ...miloIgnore,
         ...getSkipTestFiles('webkit'),
       ],
-      workers: 5,
+      workers: Number(process.env.NALA_MILO_WORKERS) || 5,
+      // WebKit runs the long block tests (comparison-table: 16-22s) close to the 30s budget
+      // and past it on a slower runner.
+      timeout: 45 * 1000,
       use: {
         ...devices['Desktop Safari'],
         userAgent: USER_AGENT_DESKTOP,
@@ -149,6 +157,7 @@ const config = {
     {
       name: 'mas-webkit',
       workers: 2,
+      timeout: 45 * 1000, // WebKit budget, as milo-live-webkit
       testMatch: isCI ? masFeatures : undefined, // only filter MAS tests in CI
       use: { ...devices['Desktop Safari'], userAgent: USER_AGENT_DESKTOP },
     },
@@ -165,7 +174,7 @@ const config = {
 
     {
       name: 'mep-chromium',
-      workers: 2,
+      workers: mepWorkers,
       testMatch: isCI ? mepFeatures : undefined, // only filter MEP tests in CI
       use: {
         ...devices['Desktop Chrome'],
@@ -175,13 +184,14 @@ const config = {
     },
     {
       name: 'mep-firefox',
-      workers: 2,
+      workers: mepWorkers,
       testMatch: isCI ? mepFeatures : undefined, // only filter MEP tests in CI
       use: { ...devices['Desktop Firefox'], userAgent: USER_AGENT_DESKTOP },
     },
     {
       name: 'mep-webkit',
-      workers: 2,
+      workers: mepWorkers,
+      timeout: 45 * 1000, // WebKit budget, as milo-live-webkit
       testMatch: isCI ? mepFeatures : undefined, // only filter MEP tests in CI
       use: { ...devices['Desktop Safari'], userAgent: USER_AGENT_DESKTOP },
     },

@@ -7,10 +7,13 @@ import {
   isElementVisible,
   unavVersion,
   addMetaDataV2,
+  fastGnavClock,
 } from './test-utilities.js';
 import { toFragment } from '../../../libs/blocks/global-navigation/utilities/utilities.js';
 import globalNavigationMock from './mocks/global-navigation.plain.js';
 import globalNavigationWideColumnMock from './mocks/global-navigation-wide-column.plain.js';
+
+fastGnavClock();
 
 describe('main nav popups', () => {
   before(() => {
@@ -146,6 +149,7 @@ describe('main nav popups', () => {
       clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
     });
 

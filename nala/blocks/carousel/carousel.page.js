@@ -194,7 +194,7 @@ export default class Carousel {
  * @return {Promise<boolean>} Returns a Promise that resolves to true or false.
  * @throws {Error} Throws an error if an invalid carousel type is provided.
  */
-  async isCarouselDisplayed(type, timeout = 3000) {
+  async isCarouselDisplayed(type, timeout = 10000) {
     let isDisplayed;
     switch (type) {
       case 'carouselLightbox':

@@ -1,6 +1,6 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { stub } from 'sinon';
+import sinon, { stub } from 'sinon';
 import { DEBOUNCE_TIME, MMM_METADATA_LOCAL_STORAGE_KEY, getLocalStorageFilter } from '../../../libs/blocks/mmm/mmm.js';
 import { getConfig } from '../../../libs/utils/utils.js';
 
@@ -13,6 +13,7 @@ config.mep = {
 const delay = (ms = 0) => new Promise((resolve) => {
   setTimeout(() => resolve(), ms);
 });
+const fakeDebounceClock = () => sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
 const getFetchPromise = (data, type = 'json') => new Promise((resolve) => {
@@ -201,8 +202,13 @@ describe('MMM', () => {
     const mmmSearchQuery = document.querySelector('#mmm-search-filter');
     expect(mmmSearchQuery).to.exist;
     mmmSearchQuery.value = 'pricing';
-    mmmSearchQuery.dispatchEvent(event);
-    await delay(DEBOUNCE_TIME + 1); // await debounce time
+    const clock = fakeDebounceClock();
+    try {
+      mmmSearchQuery.dispatchEvent(event);
+      await clock.tickAsync(DEBOUNCE_TIME + 1); // await debounce time
+    } finally {
+      clock.restore();
+    }
 
     filterData = getLocalStorageFilter();
     expect(filterData).to.not.be.null;
@@ -218,11 +224,18 @@ describe('MMM', () => {
 describe('MMM - stored data is rendered as text', () => {
   const PAYLOAD = '<img class="xss" src="x" onerror="window.mmmXss=true">';
 
-  async function initMmm(bodyPath, jsonPath) {
+  async function initMmm(bodyPath, jsonPath, clock = null) {
     await loadJsonAndSetResponse(jsonPath);
     document.body.innerHTML = await readFile({ path: bodyPath });
     const module = await import('../../../libs/blocks/mmm/mmm.js');
-    await module.default(document.querySelector('.mmm'));
+    const fake = clock?.();
+    try {
+      await module.default(document.querySelector('.mmm'));
+      // the metadata filter input is debounced by DEBOUNCE_TIME
+      await fake?.tickAsync(DEBOUNCE_TIME + 50);
+    } finally {
+      fake?.restore();
+    }
   }
 
   beforeEach(() => {
@@ -290,8 +303,7 @@ describe('MMM - stored data is rendered as text', () => {
       selectedRepo: 'cc',
       metadataFilter: `${match}\n${notFound}`,
     }));
-    await initMmm('./mocks/bodyMetadataLookup.html', './mocks/get-metadata-xss.json');
-    await delay(DEBOUNCE_TIME + 50);
+    await initMmm('./mocks/bodyMetadataLookup.html', './mocks/get-metadata-xss.json', fakeDebounceClock);
     const results = document.querySelector('.mmm-metadata-lookup__results');
     expect(results.querySelectorAll('.xss').length).to.equal(0);
     expect(window.mmmXss).to.be.undefined;

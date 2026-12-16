@@ -50,7 +50,7 @@ describe('hero-marquee video posters', () => {
     await loadArea(main);
     await setViewport({ width: 1400, height: 800 });
 
-    await waitFor(() => bgDesktop().hasAttribute('poster') && fg().hasAttribute('poster'), 1500);
+    await waitFor(() => bgDesktop().hasAttribute('poster') && fg().hasAttribute('poster'), 1500, 10);
     expect(bgDesktop().getAttribute('poster')).to.include('#bg-desktop');
     expect(fg().getAttribute('poster')).to.include('#fg');
     expect(main.querySelector('video[data-hm-poster]')).to.be.null;
@@ -73,7 +73,7 @@ describe('hero-marquee video posters', () => {
     const el = main.querySelector('video');
     expect(el.hasAttribute('poster')).to.be.false;
 
-    await waitFor(() => el.hasAttribute('poster'), 1500);
+    await waitFor(() => el.hasAttribute('poster'), 1500, 10);
     expect(el.getAttribute('poster')).to.include('#fg');
   });
 

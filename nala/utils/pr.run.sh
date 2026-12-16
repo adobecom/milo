@@ -103,12 +103,20 @@ if [[ -n "${PROJECT:-}" ]]; then
     # run ALL 3 MEP projects together
     PROJECT_ARG=(--project=mep-chromium --project=mep-firefox --project=mep-webkit)
   else
-    PROJECT_ARG=(--project="$PROJECT")
+    # one project, or a space-separated list (e.g. "mas-firefox mep-firefox")
+    for p in $PROJECT; do PROJECT_ARG+=(--project="$p"); done
   fi
 fi
 
 SHARD_ARG=()
-[[ -n "${SHARD:-}" ]] && SHARD_ARG=(--shard="$SHARD")
+if [[ -n "${SHARD:-}" && -n "${NALA_BALANCED_SHARDS:-}" ]]; then
+  # Spread each project's files over the shards on its own (nala/utils/shard-files.mjs).
+  # shellcheck disable=SC2086
+  mapfile -t SHARD_ARG < <(node nala/utils/shard-files.mjs "$SHARD" ${TAGS} ${EXCLUDE_TAGS} "${PROJECT_ARG[@]}")
+  [[ ${#SHARD_ARG[@]} -gt 0 ]] || SHARD_ARG=(--shard="$SHARD")
+elif [[ -n "${SHARD:-}" ]]; then
+  SHARD_ARG=(--shard="$SHARD")
+fi
 
 echo "Run Command : npx playwright test --config=./playwright.config.js ${TAGS} ${EXCLUDE_TAGS} ${PROJECT_ARG[*]} ${SHARD_ARG[*]} ${REPORTER}"
 echo "*******************************"

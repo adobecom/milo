@@ -1,11 +1,17 @@
 import { readFile, sendKeys, setViewport } from '@web/test-runner-commands';
 import { expect } from 'chai';
-import { delay } from '../../helpers/waitfor.js';
+import { delay, waitFor } from '../../helpers/waitfor.js';
 import { loadStyle, setConfig } from '../../../libs/utils/utils.js';
 
 const DESKTOP_WIDTH = 1200;
 const MOBILE_WIDTH = 375;
 const HEIGHT = 1500;
+
+// Resolves once a smooth scroll on el finishes (falls back after 1s).
+const scrollEnd = (el) => Promise.race([
+  new Promise((resolve) => { el.addEventListener('scrollend', resolve, { once: true }); }),
+  delay(1000),
+]);
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
 const { default: init, getRedirectionUrl, assignLinkedTabs } = await import('../../../libs/blocks/tabs/tabs.js');
@@ -85,12 +91,13 @@ describe('tabs', () => {
     const tabList = allTabs[3].querySelector('[role="tablist"]');
     const rightPaddle = allTabs[3].querySelector('.paddle-right');
     tabList.scrollLeft = 0;
-    await delay(200);
+    await waitFor(() => rightPaddle.getAttribute('disabled') === null, 2000, 10);
 
     expect(tabList.scrollLeft).to.equal(0);
     expect(rightPaddle.getAttribute('disabled')).to.equal(null);
+    const scrolled = scrollEnd(tabList);
     rightPaddle.click();
-    await delay(300);
+    await scrolled;
 
     expect(tabList.scrollLeft).to.not.equal(0);
   });
@@ -101,12 +108,13 @@ describe('tabs', () => {
     window.dispatchEvent(new Event('resize'));
     const tabList = allTabs[3].querySelector('[role="tablist"]');
     const leftPaddle = allTabs[3].querySelector('.paddle-left');
-    await delay(200);
+    await waitFor(() => leftPaddle.getAttribute('disabled') === null, 2000, 10);
 
     expect(tabList.scrollLeft).to.not.equal(0);
     expect(leftPaddle.getAttribute('disabled')).to.equal(null);
+    const scrolled = scrollEnd(tabList);
     leftPaddle.click();
-    await delay(300);
+    await scrolled;
 
     expect(tabList.scrollLeft).to.equal(0);
   });

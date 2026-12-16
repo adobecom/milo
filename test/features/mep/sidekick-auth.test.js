@@ -104,6 +104,13 @@ describe('sidekick-auth (shadow-DOM login-button probe)', () => {
   describe('onSidekickAuth — DOM signal', () => {
     // > RESOLVE_DELAY_MS (1200) — long enough for the unauthed default to commit.
     const RESOLVE_WINDOW = 1400;
+    // Tests that wait out the window run it on a fake setTimeout.
+    let clock;
+    const fakeTimeouts = () => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      return (ms) => clock.tickAsync(ms);
+    };
+    afterEach(() => { clock?.restore(); clock = undefined; });
 
     it('bypasses the gate off prod hosts / non-prod env', () => {
       setConfig({ env: { name: 'stage' } });
@@ -116,8 +123,9 @@ describe('sidekick-auth (shadow-DOM login-button probe)', () => {
       // host-keyed: ?env=stage on a real prod host must NOT disable the gate
       setConfig({ env: { name: 'stage' }, prodDomains: [window.location.hostname] });
       const cb = sinon.spy();
+      const tick = fakeTimeouts();
       onSidekickAuth(cb); // no sidekick → resolves unauthed, i.e. gated
-      await wait(RESOLVE_WINDOW);
+      await tick(RESOLVE_WINDOW);
       expect(cb.calledWith(false)).to.be.true;
       expect(cb.calledWith(true)).to.be.false;
     });
@@ -136,10 +144,11 @@ describe('sidekick-auth (shadow-DOM login-button probe)', () => {
       setConfig({ env: { name: 'prod' } });
       mountSidekick({ authed: false });
       const cb = sinon.spy();
+      const tick = fakeTimeouts();
       onSidekickAuth(cb);
-      await wait(50);
+      await tick(50);
       expect(cb.called).to.be.false; // window still open
-      await wait(RESOLVE_WINDOW);
+      await tick(RESOLVE_WINDOW);
       expect(cb.calledWith(false)).to.be.true;
     });
 
@@ -159,11 +168,12 @@ describe('sidekick-auth (shadow-DOM login-button probe)', () => {
       setConfig({ env: { name: 'prod' } });
       const { user } = mountSidekick({ authed: false });
       const cb = sinon.spy();
+      const tick = fakeTimeouts();
       onSidekickAuth(cb);
-      await wait(RESOLVE_WINDOW); // commits to false first
+      await tick(RESOLVE_WINDOW); // commits to false first
       expect(cb.calledWith(false)).to.be.true;
       signIn(user);
-      await wait(50);
+      await tick(50);
       expect(cb.calledWith(true)).to.be.true;
     });
 

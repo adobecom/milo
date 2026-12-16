@@ -143,7 +143,7 @@ describe('Comparison Table C2', () => {
     init(el);
 
     // setAccessibilityLabels resolves placeholders asynchronously
-    await waitFor(() => el.querySelector('.cell-content.empty-cell .sr-only'), 2000);
+    await waitFor(() => el.querySelector('.cell-content.empty-cell .sr-only'), 2000, 10);
     const srOnly = el.querySelector('.cell-content.empty-cell .sr-only');
     expect(srOnly).to.exist;
     expect(srOnly.textContent).to.equal('not a feature');
@@ -155,7 +155,7 @@ describe('Comparison Table C2', () => {
     init(el);
 
     const closeIcon = el.querySelector('.icon-close');
-    await waitFor(() => closeIcon.closest('.cell-content').querySelector('.sr-only'), 2000);
+    await waitFor(() => closeIcon.closest('.cell-content').querySelector('.sr-only'), 2000, 10);
 
     expect(closeIcon.getAttribute('aria-hidden')).to.equal('true');
     expect(closeIcon.closest('.cell-content').classList.contains('empty-cell')).to.be.false;
@@ -170,7 +170,7 @@ describe('Comparison Table C2', () => {
     init(el);
 
     const checkmarkIcon = el.querySelector('.icon-checkmark');
-    await waitFor(() => checkmarkIcon.closest('.cell-content').querySelector('.sr-only'), 2000);
+    await waitFor(() => checkmarkIcon.closest('.cell-content').querySelector('.sr-only'), 2000, 10);
 
     expect(checkmarkIcon.getAttribute('aria-hidden')).to.equal('true');
     expect(checkmarkIcon.querySelector('title')).to.not.exist;
@@ -188,7 +188,7 @@ describe('Comparison Table C2', () => {
     expect(selects.length).to.equal(3);
 
     // aria-labels are applied asynchronously from placeholders
-    await waitFor(() => el.querySelector('.mobile-filter-select[aria-label]'), 2000);
+    await waitFor(() => el.querySelector('.mobile-filter-select[aria-label]'), 2000, 10);
     expect(selects[0].getAttribute('aria-label')).to.equal('Choose table column 1');
     expect(selects[1].getAttribute('aria-label')).to.equal('Choose table column 2');
   });

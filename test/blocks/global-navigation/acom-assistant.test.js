@@ -1,9 +1,11 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
-import { createFullGlobalNavigation, loadStyles } from './test-utilities.js';
+import { createFullGlobalNavigation, loadStyles, fastGnavClock } from './test-utilities.js';
 import globalNavigationMock from './mocks/global-navigation.plain.js';
 import { ensureAcomAssistant } from '../../../libs/blocks/brand-concierge/acom-assistant-bootstrap.js';
 import { loadAcomAssistantGnav } from '../../../libs/features/acom-assistant-gnav.js';
+
+fastGnavClock();
 
 describe('C1 global navigation authored Assistant entry point', () => {
   let originalClient;

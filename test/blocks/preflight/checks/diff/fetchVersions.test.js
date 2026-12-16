@@ -4,6 +4,22 @@ import fetchVersions, { deriveLiveUrl } from '../../../../../libs/blocks/preflig
 import { clearPageStatusCache } from '../../../../../libs/blocks/preflight/checks/adminStatus.js';
 
 describe('preflight fetchVersions', () => {
+  // getPageStatus paces Admin API calls 125ms apart on its own timers and Date.now;
+  // run them on one fake clock shared by every test so the pacing state stays consistent.
+  let timers;
+  let clock;
+  const settle = async (promise) => {
+    await clock.runAllAsync();
+    return promise;
+  };
+
+  before(() => {
+    timers = sinon.createSandbox();
+    clock = timers.useFakeTimers({ now: Date.now(), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+
+  after(() => timers.restore());
+
   afterEach(() => {
     sinon.restore();
     clearPageStatusCache();
@@ -34,7 +50,7 @@ describe('preflight fetchVersions', () => {
       }
       return Promise.resolve({ ok: true, text: () => Promise.resolve('<main></main>') });
     });
-    const res = await fetchVersions(new URL('https://main--milo--adobecom.aem.page/p'));
+    const res = await settle(fetchVersions(new URL('https://main--milo--adobecom.aem.page/p')));
     expect(res.skipped).to.equal(true);
   });
 
@@ -53,7 +69,7 @@ describe('preflight fetchVersions', () => {
       if (s.includes('aem.live')) return Promise.resolve({ ok: true, text: () => Promise.resolve('<main>live</main>') });
       return Promise.resolve({ ok: true, text: () => Promise.resolve('<main>preview</main>') });
     });
-    const res = await fetchVersions(new URL('https://main--milo--adobecom.aem.page/p'));
+    const res = await settle(fetchVersions(new URL('https://main--milo--adobecom.aem.page/p')));
     expect(res.skipped).to.equal(false);
     expect(res.preview.html).to.contain('preview');
     expect(res.live.html).to.contain('live');
@@ -76,7 +92,7 @@ describe('preflight fetchVersions', () => {
       if (s.includes('aem.live')) return Promise.resolve({ ok: false, status: 404 });
       return Promise.resolve({ ok: true, text: () => Promise.resolve('<main>preview</main>') });
     });
-    const res = await fetchVersions(new URL('https://main--milo--adobecom.aem.page/p'));
+    const res = await settle(fetchVersions(new URL('https://main--milo--adobecom.aem.page/p')));
     expect(res.live).to.equal(null);
     expect(res.liveStatus).to.equal('missing');
     expect(res.preview.html).to.contain('preview');
@@ -97,7 +113,7 @@ describe('preflight fetchVersions', () => {
       if (s.includes('aem.live')) return Promise.resolve({ ok: false, status: 500 });
       return Promise.resolve({ ok: true, text: () => Promise.resolve('<main>preview</main>') });
     });
-    const res = await fetchVersions(new URL('https://main--milo--adobecom.aem.page/p'));
+    const res = await settle(fetchVersions(new URL('https://main--milo--adobecom.aem.page/p')));
     expect(res.live).to.equal(null);
     expect(res.liveStatus).to.equal('error');
   });
@@ -117,7 +133,7 @@ describe('preflight fetchVersions', () => {
       if (s.includes('aem.live')) return Promise.reject(new Error('network down'));
       return Promise.resolve({ ok: true, text: () => Promise.resolve('<main>preview</main>') });
     });
-    const res = await fetchVersions(new URL('https://main--milo--adobecom.aem.page/p'));
+    const res = await settle(fetchVersions(new URL('https://main--milo--adobecom.aem.page/p')));
     expect(res.live).to.equal(null);
     expect(res.liveStatus).to.equal('error');
   });

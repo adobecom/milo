@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import { constructTestUrl } from '../../libs/commerce.js';
 import { features } from './three-in-one.spec.js';
 import ThreeInOne from './three-in-one.page.js';
@@ -142,8 +142,7 @@ test.describe('ThreeInOne Block test suite', () => {
       const { iframeSrcWithAddOn, attributes } = features[4];
       const addon1st = await page.locator('input#addon-checkbox').nth(1);
       expect(addon1st).toBeVisible();
-      addon1st.check();
-      await page.waitForTimeout(500);
+      await addon1st.check();
       const cta = await page.locator('[data-wcs-osi="-lYm-YaTSZoUgv1gzqCgybgFotLqRsLwf8CgYdvdnsQ,bKwlW94xSVU_ykn4WHDjS1eiZrXopDo8VD7UhGAKYBI"][data-checkout-workflow-step="segmentation"]');
       for (const [key, value] of Object.entries(attributes)) {
         await expect(cta).toHaveAttribute(key, value);

@@ -1,6 +1,9 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { delay } from '../../helpers/waitfor.js';
+import sinon from 'sinon';
+import { waitFor } from '../../helpers/waitfor.js';
+
+const fakeTimeouts = () => sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
 const { default: init, getMetadata } = await import('../../../libs/blocks/section-metadata/section-metadata.js');
@@ -152,17 +155,24 @@ describe('Section Metdata', () => {
     await init(sm);
     expect(main.lastElementChild.classList.contains('hide-sticky-section')).to.be.true;
     window.scrollTo(0, document.body.scrollHeight);
-    await delay(500);
+    await waitFor(() => main.lastElementChild.classList.contains('fill-sticky-section'), 1000, 10);
     expect(main.lastElementChild.classList.contains('fill-sticky-section')).to.be.true;
   });
 
   it('Handles delay in loading the promobar', async () => {
     const sec = document.querySelector('.section.delay');
     const sm = sec.querySelector('.section-metadata');
-    await init(sm);
-    expect(sec.classList.contains('hide-sticky-section')).to.be.true;
-    await delay(1000);
-    expect(sec.classList.contains('hide-sticky-section')).not.to.be.true;
+    const clock = fakeTimeouts();
+    try {
+      await init(sm);
+      expect(sec.classList.contains('hide-sticky-section')).to.be.true;
+      await clock.tickAsync(999);
+      expect(sec.classList.contains('hide-sticky-section')).to.be.true;
+      await clock.tickAsync(1);
+      expect(sec.classList.contains('hide-sticky-section')).not.to.be.true;
+    } finally {
+      clock.restore();
+    }
   });
 
   it('add promobar behaviour to be visible when no-delay', async () => {
@@ -180,11 +190,17 @@ describe('Section Metdata', () => {
     document.body.prepend(header);
     sec.style.top = `${header.offsetHeight}px`;
 
-    window.dispatchEvent(new Event('resize'));
-    header.style.height = '77px';
+    const clock = fakeTimeouts();
+    try {
+      window.dispatchEvent(new Event('resize'));
+      header.style.height = '77px';
 
-    await delay(700);
-    expect(sec.style.top).to.be.eql('77px');
+      // the resize handler is debounced by 300ms
+      await clock.tickAsync(300);
+      expect(sec.style.top).to.be.eql('77px');
+    } finally {
+      clock.restore();
+    }
   });
 
   it('adds an anchor', async () => {

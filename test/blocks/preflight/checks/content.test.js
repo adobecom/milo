@@ -80,8 +80,25 @@ describe('Preflight content checks', () => {
   });
 
   describe('checkUnpublishedFragments', () => {
+    // adminStatus paces its Admin API calls 125ms apart on setTimeout and Date.now;
+    // run that pacing on a fake clock set in the past, so the real-time tests after
+    // this block never inherit a pacing slot from the future.
+    let timers;
+    let clock;
+    const settle = async (promise) => {
+      await clock.runAllAsync();
+      return promise;
+    };
+
+    before(() => {
+      timers = sinon.createSandbox();
+      clock = timers.useFakeTimers({ now: Date.now() - 60000, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    });
+
+    after(() => timers.restore());
+
     it('blocks on unpublished and failed fragments and lists the ones it could not check', async () => {
-      const result = await checkUnpublishedFragments(area('fragments'));
+      const result = await settle(checkUnpublishedFragments(area('fragments')));
       expect(result).to.include({
         checkId: 'unpublished-fragments',
         title: 'Unpublished fragments',
@@ -100,7 +117,7 @@ describe('Preflight content checks', () => {
     });
 
     it('asks the publish status once per fragment and never for one that failed to load', async () => {
-      await checkUnpublishedFragments(area('fragments'));
+      await settle(checkUnpublishedFragments(area('fragments')));
       expect(statusCalls(fetchStub, '/fragments/published')).to.equal(1);
       expect(statusCalls(fetchStub, '/fragments/broken')).to.equal(0);
     });
@@ -108,14 +125,14 @@ describe('Preflight content checks', () => {
     it('is undecided, never passing, when the publish status is unknown', async () => {
       const unknown = document.createElement('div');
       unknown.append(document.querySelector('[data-path="/fragments/nested-unknown"]').cloneNode(true));
-      const result = await checkUnpublishedFragments(unknown);
+      const result = await settle(checkUnpublishedFragments(unknown));
       expect(result.status).to.equal('limbo');
       expect(result.details).to.deep.equal({ items: [], unchecked: ['/fragments/nested-unknown'] });
     });
 
     it('treats a status request that throws as unknown', async () => {
       fetchStub.callsFake(async () => { throw new Error('offline'); });
-      const result = await checkUnpublishedFragments(area('fragments'));
+      const result = await settle(checkUnpublishedFragments(area('fragments')));
       expect(result.details.items).to.deep.equal([{ path: '/fragments/broken', reason: 'failed-to-load' }]);
       expect(result.details.unchecked).to.have.length(5);
     });
@@ -123,8 +140,8 @@ describe('Preflight content checks', () => {
     it('passes when every fragment is published, or there are none', async () => {
       const published = document.createElement('div');
       published.append(document.querySelector('[data-path="/fragments/published"]').cloneNode(true));
-      expect((await checkUnpublishedFragments(published)).status).to.equal('pass');
-      const none = await checkUnpublishedFragments(area('no-content'));
+      expect((await settle(checkUnpublishedFragments(published))).status).to.equal('pass');
+      const none = await settle(checkUnpublishedFragments(area('no-content')));
       expect(none).to.include({ status: 'pass', description: 'No fragments on this page.' });
     });
   });

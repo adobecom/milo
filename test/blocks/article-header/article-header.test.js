@@ -2,7 +2,7 @@ import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon, { stub } from 'sinon';
 import { setConfig, getConfig, loadStyle } from '../../../libs/utils/utils.js';
-import { delay, waitForElement } from '../../helpers/waitfor.js';
+import { waitFor, waitForElement } from '../../helpers/waitfor.js';
 
 const locales = { '': { ietf: 'en-US', tk: 'hah7vzn.css' } };
 const conf = { locales, miloLibs: 'http://localhost:2000/libs' };
@@ -62,7 +62,7 @@ describe('article header', () => {
   it('updates share text after deferred event', async () => {
     document.dispatchEvent(new Event('milo:deferred'));
     const shareLink = document.querySelector('.article-byline-sharing a');
-    await delay(100);
+    await waitFor(() => shareLink.getAttribute('aria-label') === 'Click to share on twitter', 2000, 10);
     expect(shareLink.getAttribute('aria-label')).to.equal('Click to share on twitter');
   });
 
@@ -71,7 +71,7 @@ describe('article header', () => {
     const copyLink = document.body.querySelector('.article-byline-sharing #copy-to-clipboard');
     sinon.fake();
     copyLink.click();
-    await delay(200);
+    await waitFor(() => copyLink.classList.contains('copy-failure'), 2000, 10);
 
     expect(copyLink.classList.contains('copy-failure')).to.true;
 
@@ -167,7 +167,7 @@ describe('article header', () => {
     document.head.innerHTML = '<meta name="article-author-link" content="off">';
     document.body.innerHTML = await readFile({ path: './mocks/body.html' });
     await init(document.body.querySelector('.article-header'));
-    await delay(100);
+    await waitFor(() => document.querySelector('.article-author').childElementCount === 0, 2000, 10);
     expect(document.querySelector('.article-author').childElementCount).to.equal(0);
   });
 });

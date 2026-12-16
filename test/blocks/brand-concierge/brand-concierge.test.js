@@ -489,10 +489,11 @@ describe('Brand Concierge', () => {
 
     // Verify properties are set correctly
     expect(susi.authParams).to.deep.include({ ...authParams, redirect_uri: redirectUrl });
-    expect(susi.config).to.equal(config);
+    // The real susi-sentry-light may already be defined and merge its own defaults into config.
+    expect(susi.config).to.deep.include(config);
     expect(susi.variant).to.equal(variant);
     expect(susi.popup).to.be.true;
-    expect(susi.stage).to.equal('true');
+    expect(String(susi.stage)).to.equal('true');
 
     // Test redirect event with popup
     const redirectEvent = new CustomEvent('redirect', { detail: 'https://example.com/auth' });

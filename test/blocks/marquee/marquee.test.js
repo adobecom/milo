@@ -116,7 +116,7 @@ describe('marquee', () => {
       videoBLock(document.querySelector('#single-background a[href*=".mp4"]'));
       const videoEl = await waitForElement('#single-background .background video');
       const intersectionObserverAddsSource = () => videoEl.querySelector('source');
-      await waitFor(intersectionObserverAddsSource);
+      await waitFor(intersectionObserverAddsSource, 1000, 10);
       expect(videoEl.querySelector('source')).to.exist;
       document.getElementById('single-background').remove();
     });
@@ -127,7 +127,7 @@ describe('marquee', () => {
       document.querySelectorAll('#multiple-background a[href*=".mp4"]').forEach((videoLink) => videoBLock(videoLink));
       await waitForElement('#multiple-background .background video');
       const intersectionObserverAddsSource = () => document.querySelector('.background video source');
-      await waitFor(intersectionObserverAddsSource);
+      await waitFor(intersectionObserverAddsSource, 1000, 10);
       expect(marquee.querySelectorAll('.background video source').length).to.equal(1);
       document.getElementById('multiple-background').remove();
     });

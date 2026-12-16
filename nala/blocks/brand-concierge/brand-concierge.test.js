@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import WebUtil from '../../libs/webutil.js';
 import { features } from './brand-concierge.spec.js';
 import BrandConciergeBlock from './brand-concierge.page.js';
@@ -14,14 +14,16 @@ const miloLibs = process.env.MILO_LIBS || '';
 // programmatic scrollTo, leaving the `bc-floating-hidden` class stale — the main
 // source of flakiness. Re-scroll + re-dispatch on each poll iteration until the
 // button reaches the expected hidden/visible state, instead of a one-shot scroll
-// plus a fixed wait.
+// plus a fixed wait. The page is often not tall enough to scroll on the first poll
+// (sections below the hero are still loading), so a short per-poll wait re-scrolls
+// soon after it grows instead of idling 2s on a scroll that never happened.
 async function pollFloatingState(page, floatingButton, scrollFn, shouldBeHidden) {
   await expect(async () => {
     await page.evaluate(scrollFn);
     if (shouldBeHidden) {
-      await expect(floatingButton).toHaveClass(/bc-floating-hidden/, { timeout: 2000 });
+      await expect(floatingButton).toHaveClass(/bc-floating-hidden/, { timeout: 500 });
     } else {
-      await expect(floatingButton).not.toHaveClass(/bc-floating-hidden/, { timeout: 2000 });
+      await expect(floatingButton).not.toHaveClass(/bc-floating-hidden/, { timeout: 500 });
     }
   }).toPass({ timeout: 20000 });
 }
@@ -207,6 +209,8 @@ test.describe('Milo Brand Concierge Block test suite', () => {
   test(
     `[Test Id - ${features[4].tcid}] ${features[4].name},${features[4].tags}`,
     async ({ page, baseURL }) => {
+      // ~21s on a quiet firefox runner; a ceiling, not a sleep.
+      test.setTimeout(60000);
       console.info(`[Test Page]: ${baseURL}${features[4].path}${miloLibs}`);
       const { data } = features[4];
 
@@ -266,7 +270,6 @@ test.describe('Milo Brand Concierge Block test suite', () => {
 
       await test.step('step-1: Go to Brand Concierge hero floating button page', async () => {
         await page.goto(`${baseURL}${features[5].path}${miloLibs}`);
-        await page.waitForLoadState('networkidle');
         await expect(page).toHaveURL(`${baseURL}${features[5].path}${miloLibs}`);
       });
 
@@ -495,7 +498,6 @@ test.describe('Milo Brand Concierge Block test suite', () => {
 
       await test.step('step-1: Go to Hero floating button page', async () => {
         await page.goto(`${baseURL}${features[11].path}${miloLibs}`);
-        await page.waitForLoadState('networkidle');
       });
 
       await test.step('step-2: Verify floating button is in hidden state', async () => {
@@ -610,7 +612,6 @@ test.describe('Milo Brand Concierge Block test suite', () => {
 
       await test.step('step-1: Go to floating-input light page', async () => {
         await page.goto(features[14].path);
-        await page.waitForLoadState('networkidle');
         await expect(page).toHaveURL(features[14].path);
       });
 
@@ -685,14 +686,7 @@ test.describe('Milo Brand Concierge Block test suite', () => {
       }
 
       await test.step('step-12: Bar lifts above footer when scrolled to bottom', async () => {
-        await page.evaluate(() => {
-          window.scrollTo(0, document.body.scrollHeight);
-          window.dispatchEvent(new Event('scroll'));
-        });
-        await page.waitForFunction(() => {
-          const bar = document.querySelector('.bc-floating-input.bc-floating-element');
-          return parseFloat(bar?.style.bottom ?? '0') > 0;
-        }, { timeout: 5000 });
+        await bc.scrollUntilBarLifts();
       });
 
       await test.step('step-13: Run accessibility test', async () => {
@@ -711,7 +705,6 @@ test.describe('Milo Brand Concierge Block test suite', () => {
 
       await test.step('step-1: Go to floating-input dark page', async () => {
         await page.goto(features[15].path);
-        await page.waitForLoadState('networkidle');
         await expect(page).toHaveURL(features[15].path);
       });
 
@@ -791,14 +784,7 @@ test.describe('Milo Brand Concierge Block test suite', () => {
       }
 
       await test.step('step-13: Bar lifts above footer when scrolled to bottom', async () => {
-        await page.evaluate(() => {
-          window.scrollTo(0, document.body.scrollHeight);
-          window.dispatchEvent(new Event('scroll'));
-        });
-        await page.waitForFunction(() => {
-          const bar = document.querySelector('.bc-floating-input.bc-floating-element');
-          return parseFloat(bar?.style.bottom ?? '0') > 0;
-        }, { timeout: 5000 });
+        await bc.scrollUntilBarLifts();
       });
 
       await test.step('step-14: Run accessibility test', async () => {
@@ -817,7 +803,6 @@ test.describe('Milo Brand Concierge Block test suite', () => {
 
       await test.step('step-1: Go to floating-input-only page', async () => {
         await page.goto(features[16].path);
-        await page.waitForLoadState('networkidle');
       });
 
       await test.step('step-2: Verify bar is initially hidden (bc-floating-hidden)', async () => {
@@ -898,14 +883,7 @@ test.describe('Milo Brand Concierge Block test suite', () => {
       }
 
       await test.step('step-12: Bar lifts above footer when scrolled to bottom', async () => {
-        await page.evaluate(() => {
-          window.scrollTo(0, document.body.scrollHeight);
-          window.dispatchEvent(new Event('scroll'));
-        });
-        await page.waitForFunction(
-          () => parseFloat(document.querySelector('.bc-floating-input.bc-floating-element')?.style.bottom ?? '0') > 0,
-          { timeout: 5000 },
-        );
+        await bc.scrollUntilBarLifts();
       });
 
       await test.step('step-13: Run accessibility test', async () => {
@@ -924,7 +902,6 @@ test.describe('Milo Brand Concierge Block test suite', () => {
 
       await test.step('step-1: Go to floating-input-delay page', async () => {
         await page.goto(features[17].path);
-        await page.waitForLoadState('networkidle');
       });
 
       await test.step('step-2: Verify block has delay and anchor-delay classes', async () => {
@@ -1001,15 +978,7 @@ test.describe('Milo Brand Concierge Block test suite', () => {
       });
 
       await test.step('step-12: Bar lifts above footer when scrolled to bottom (anchor-delay-450)', async () => {
-        await page.evaluate(() => {
-          window.scrollTo(0, document.body.scrollHeight);
-          window.dispatchEvent(new Event('scroll'));
-        });
-        await page.waitForFunction(
-          () => parseFloat(document.querySelector('.bc-floating-input.bc-floating-element')?.style.bottom ?? '0') > 0,
-          null,
-          { timeout: 5000 },
-        );
+        await bc.scrollUntilBarLifts();
       });
 
       await test.step('step-13: Run accessibility test', async () => {

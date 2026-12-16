@@ -1,9 +1,13 @@
+import { expect } from '@playwright/test';
+
 export default class MepButton {
   constructor(page) {
     this.page = page;
 
     this.mepButton = page.locator('.mep-fab');
     this.mepButtonExpanded = page.locator('#mep-drawer');
+    // The closed drawer is still display:flex (off-canvas), so only :popover-open proves it opened.
+    this.drawerOpen = page.locator('#mep-drawer:popover-open');
     this.closeButton = page.locator('#mep-drawer .icon-close');
 
     // fragment paths, badges
@@ -68,5 +72,15 @@ export default class MepButton {
     this.card2toggle2 = this.card2.locator('span.mep-switch-track').nth(1);
     this.card2toggle3 = this.card2.locator('span.mep-switch-track').nth(2);
     this.card2toggle4 = this.card2.locator('span.mep-switch-track').nth(3);
+  }
+
+  // mep-overlay.css loads after the fab is in the DOM; a click that lands before it applies
+  // hits the fab's unstyled position and misses once it jumps to position:fixed.
+  async openDrawer() {
+    await expect(this.mepButton).toHaveCSS('position', 'fixed');
+    await expect(async () => {
+      if (!await this.drawerOpen.count()) await this.mepButton.click({ timeout: 5000 });
+      await expect(this.drawerOpen).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
   }
 }

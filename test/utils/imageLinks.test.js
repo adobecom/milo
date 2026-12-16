@@ -2,6 +2,7 @@ import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { decorateImageLinks } from '../../libs/utils/utils.js';
+import { waitFor } from '../helpers/waitfor.js';
 
 document.body.innerHTML = await readFile({ path: './mocks/image-links.html' });
 
@@ -35,7 +36,7 @@ describe('Image Link', () => {
 
   it('Has video play button', async () => {
     const p = document.querySelector('.image-link-play');
-    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    await waitFor(() => p.querySelector('.modal-img-link'), 2000, 10);
     expect(p.querySelector('.modal-img-link')).to.exist;
   });
 

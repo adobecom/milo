@@ -1,7 +1,7 @@
 import { readFile, resetMouse, setViewport, sendKeys, sendMouse } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon, { stub } from 'sinon';
-import { delay, waitForElement } from '../../helpers/waitfor.js';
+import { delay, waitFor, waitForElement } from '../../helpers/waitfor.js';
 import { setConfig } from '../../../libs/utils/utils.js';
 
 window.lana = { log: stub() };
@@ -102,7 +102,7 @@ describe('Gnav', () => {
     largeMenuBtn.click();
     expect(largeMenu.classList.contains(mod.IS_OPEN)).to.be.true;
     window.scrollTo(0, 400);
-    await delay(100);
+    await waitFor(() => !largeMenu.classList.contains(mod.IS_OPEN), 2000, 10);
     expect(largeMenu.classList.contains(mod.IS_OPEN)).to.be.false;
   });
 
@@ -112,7 +112,7 @@ describe('Gnav', () => {
     largeMenuBtn.focus();
     await delay(100);
     await sendKeys({ press: 'Space' });
-    await delay(100);
+    await waitFor(() => largeMenu.classList.contains(mod.IS_OPEN), 2000, 10);
     expect(largeMenu.classList.contains(mod.IS_OPEN)).to.be.true;
   });
 
@@ -129,7 +129,7 @@ describe('Gnav', () => {
       position: [700, 1000],
       button: 'left',
     });
-    await delay(50);
+    await waitFor(() => !largeMenu.classList.contains(mod.IS_OPEN), 2000, 10);
     expect(largeMenu.classList.contains(mod.IS_OPEN)).to.be.false;
     await resetMouse();
   });

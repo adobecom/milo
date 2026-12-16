@@ -51,7 +51,7 @@ export default class ThreeInOne {
     this.closeModal = async () => {
       const modal = await this.getModal();
       await modal.dispatchEvent('closeModal');
-      await this.page.waitForTimeout(1000);
+      await modal.waitFor({ state: 'detached' });
     };
   }
 }

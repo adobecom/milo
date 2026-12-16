@@ -6,32 +6,37 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 jobs:
-  run-tests:
-    name: Running tests
+  unit-tests:
+    name: Running tests (${{ matrix.shard }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20.x]
+        # web-test-runner.config.mjs splits the test files round-robin by path.
+        shard: [1/2, 2/2]
+    env:
+      WTR_SHARD: ${{ matrix.shard }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
         fetch-depth: 2
 
-    - name: Set up Node.js ${{ matrix.node-version }}
+    - name: Set up Node.js 20.x
       uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
       with:
-        node-version: ${{ matrix.node-version }}
+        node-version: 20.x
 
     - name: Cache node_modules
+      id: nm
       uses: actions/cache@v4
       with:
-        path: |
-          ~/.npm
-          **/node_modules
-        key: npm-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('**/package-lock.json') }}
+        path: node_modules
+        key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
 
     - name: Install dependencies
+      if: steps.nm.outputs.cache-hit != 'true'
       # Retries transient install failures. Observed on PR #6682: npm ci preparing the
       # git dependency @adobecom/mas-platform (github:adobecom/mas) hit
       # "spawnSync .../web-components/node_modules/esbuild/bin/esbuild ETXTBSY" —
@@ -40,11 +45,37 @@ jobs:
       # content, and a bare rerun of the same job passed clean.
       run: npm ci --no-fund --prefer-offline || npm ci --no-fund --prefer-offline || npm ci --no-fund --prefer-offline
 
-    - name: Run the tests
-      run: npm test
+    - name: Read the Playwright version
+      id: ver
+      run: echo "playwright=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
 
+    # The tests only need Chromium's headless shell, not every Playwright browser.
+    - name: Cache the Chromium headless shell
+      id: pw
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: pw-${{ runner.os }}-${{ steps.ver.outputs.playwright }}-chromium-headless-shell
+
+    - name: Install the Chromium headless shell
+      if: steps.pw.outputs.cache-hit != 'true'
+      run: npx playwright install chromium --only-shell
+
+    - name: Run the tests
+      run: npx wtr --config ./web-test-runner.config.mjs --node-resolve --port=2000 --coverage --concurrent-browsers 4
+
+    # Codecov merges the shards' reports.
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@0565863a31f2c772f9f0395002a31e3f06189574
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: coverage/lcov.info
+
+  # Keeps the "Running tests" check for anything that looks it up by name.
+  run-tests:
+    name: Running tests
+    if: always()
+    needs: unit-tests
+    runs-on: ubuntu-24.04
+    steps:
+    - run: test "${{ needs.unit-tests.result }}" = success

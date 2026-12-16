@@ -1,8 +1,10 @@
 import sinon from 'sinon';
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { waitForElement, delay } from '../../helpers/waitfor.js';
+import { waitForElement, waitFor } from '../../helpers/waitfor.js';
 import init from '../../../libs/blocks/review/review.js';
+
+const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
 
 describe('Review Component Ratings vs. Thresholds', () => {
   let fetchStub;
@@ -80,18 +82,20 @@ describe('Review Component Ratings vs. Thresholds', () => {
           await init(document.querySelector('.review'));
           const review = await waitForElement('.hlx-ReviewWrapper');
           const ratingInputs = review.querySelectorAll('.hlx-Review-ratingFields input');
-          await delay(125);
+          // let the rating's hover effects mount before clicking
+          await nextFrame();
+          await nextFrame();
           await ratingInputs[rating - 1].dispatchEvent(new Event('click'));
-          await delay(125);
+          // aria-checked follows the rating in a later render than the comment box
+          await waitFor(() => ratingInputs[rating - 1].getAttribute('aria-checked') === 'true', 500)
+            .catch(() => {});
           expect(ratingInputs[rating - 1].getAttribute('aria-checked')).to.equal('true');
-          await delay(125);
           const comment = document.querySelectorAll('#rating-comments');
           if (rating <= threshold) {
             expect(comment.length).to.equal(1);
           } else {
             expect(comment.length).to.equal(0);
           }
-          await delay(125);
         });
       });
     });
