@@ -57,9 +57,11 @@ describe('lob', () => {
   it('should push tracking values without using or replacing marketingtech get/set', async () => {
     setCookie(AMCV_COOKIE, 'MCMID|1234567890');
     setFetchResponse(API_RESPONSE);
-    const customArray = [];
-    const mtGet = stub();
-    const mtSet = stub();
+    const customArray = [{ propertyName: 'existing', propertyValue: 'kept' }];
+    // Mirrors marketingtech main.js: path-only get/set that call path.split
+    const mtGet = stub().callsFake((path) => path.split('.')
+      .reduce((obj, key) => obj?.[key], window.alloy_all));
+    const mtSet = stub().callsFake((path) => path.split('.'));
     window.alloy_all = {
       get: mtGet,
       set: mtSet,
@@ -67,11 +69,14 @@ describe('lob', () => {
     };
     const lob = await init(true);
     expect(lob).to.equal('smb');
-    expect(window.alloy_all.get).to.equal(mtGet);
-    expect(window.alloy_all.set).to.equal(mtSet);
+    expect(window.alloy_all.get === mtGet).to.be.true;
+    expect(window.alloy_all.set === mtSet).to.be.true;
     expect(mtGet.called).to.be.false;
     expect(mtSet.called).to.be.false;
+    // eslint-disable-next-line no-underscore-dangle
+    expect(window.alloy_all.data._adobe_corpnew.event.custom === customArray).to.be.true;
     expect(customArray).to.deep.equal([
+      { propertyName: 'existing', propertyValue: 'kept' },
       { propertyName: 'spectraLob', propertyValue: 'smb' },
       { propertyName: 'spectraScore', propertyValue: 0.528565269468545 },
     ]);
@@ -81,8 +86,8 @@ describe('lob', () => {
     setFetchResponse(API_RESPONSE);
     const lob = await init(true);
     expect(lob).to.equal('smb');
-    expect(window.alloy_all.get).to.be.undefined;
-    expect(window.alloy_all.set).to.be.undefined;
+    expect(typeof window.alloy_all.get).to.equal('undefined');
+    expect(typeof window.alloy_all.set).to.equal('undefined');
     // eslint-disable-next-line no-underscore-dangle
     expect(window.alloy_all.data._adobe_corpnew.event.custom).to.deep.equal([
       { propertyName: 'spectraLob', propertyValue: 'smb' },
