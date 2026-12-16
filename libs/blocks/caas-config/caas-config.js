@@ -456,13 +456,13 @@ const UiPanel = () => {
 
   const c2SmallCardOptions = html`
     <div class="nested">
-       <${Input} label="Hide Image Thumbnail" prop="c2SmallHideImage" type="checkbox" />
+       <${Input} label="Hide Image (Thumbnail)" prop="c2SmallHideImage" type="checkbox" />
        <${Input} label="Hide Details Text (Product Icon)" prop="c2SmallHideDetailsText" type="checkbox" />
        <${Input} label="Hide Logo" prop="c2SmallHideLogo" type="checkbox" />
-       <${Input} label="Hide Content-Type Icon" prop="c2SmallHideIcon" type="checkbox" />
+       <${Input} label="Hide Icon (Content-Type)" prop="c2SmallHideIcon" type="checkbox" />
        <${Input} label="Hide Title" prop="c2SmallHideTitle" type="checkbox" />
        <${Input} label="Hide Description" prop="c2SmallHideDescription" type="checkbox" />
-       <${Input} label="Hide CTAs" prop="c2SmallHideCTAs" type="checkbox" />
+       <${Input} label="Hide Footer" prop="c2SmallHideCTAs" type="checkbox" />
     </div>
   `;
 
