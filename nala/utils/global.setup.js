@@ -1,7 +1,7 @@
 /* eslint-disable import/no-extraneous-dependencies, no-console */
 
 const { execSync } = require('child_process');
-const { isBranchURLValid } = require('../libs/baseurl.js');
+const { isBranchURLValid, waitForBranchCode } = require('../libs/baseurl.js');
 
 const MAIN_BRANCH_LIVE_URL = 'https://milo.adobe.com';
 const STAGE_BRANCH_URL = 'https://milo.stage.adobe.com';
@@ -39,6 +39,7 @@ async function getGitHubPRBranchLiveUrl() {
   try {
     if (await isBranchURLValid(prBranchLiveUrl)) {
       process.env.PR_BRANCH_LIVE_URL = prBranchLiveUrl;
+      if (prBranchLiveUrl !== MAIN_BRANCH_LIVE_URL) await waitForBranchCode(prBranchLiveUrl);
     }
     console.info('GH Ref        : ', prReference);
     console.info('GH Head Ref   : ', prHeadReference);
