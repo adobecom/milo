@@ -1,8 +1,8 @@
-import { getEnv, getConfig, getMetadata, localizeLink } from '../../../utils/utils.js';
+import { getConfig, getMetadata, getFederatedContentRoot, localizeLink } from '../../../utils/utils.js';
 
 const DEFAULT_FEDERAL_URL = 'https://main--federal--adobecom.aem.page';
 
-function getFederalDomain(config) {
+function getFederalDomain() {
   const queryParams = new URLSearchParams(window.location.search);
   const federalBranch = queryParams.get('fedsbranch');
   if (federalBranch?.trim()) {
@@ -18,15 +18,12 @@ function getFederalDomain(config) {
 
   if (extension) return `${DEFAULT_FEDERAL_URL.replace('aem.page', `aem.${extension}`)}/federal`;
 
-  const env = getEnv(config);
-  if (env.name === 'stage') return 'https://www.stage.adobe.com/federal';
-  if (env.name === 'prod') return 'https://www.adobe.com/federal';
-  return `${DEFAULT_FEDERAL_URL}/federal`;
+  return `${getFederatedContentRoot()}/federal`;
 }
 
 export default async function init(el) {
   const config = getConfig();
-  const federalDomain = getFederalDomain(config);
+  const federalDomain = getFederalDomain();
   const federalGnavUrl = new URL('libs/global-navigation/dist/main.js', `${federalDomain}/`).href;
 
   const placeholdersPromise = (async () => {

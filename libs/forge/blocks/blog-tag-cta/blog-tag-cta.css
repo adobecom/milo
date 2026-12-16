@@ -1,0 +1,84 @@
+.blog-tag-cta {
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--s2a-spacing-lg));
+  max-width: 800px; /* Figma; no token */
+  margin: 0 auto;
+  color: var(--s2a-color-content-default);
+  letter-spacing: 0;
+
+  .blog-article-section & {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .tag-cta-heading {
+    margin-block: 0 var(--s2a-spacing-lg);
+    margin-inline: 0;
+    color: var(--s2a-color-content-default);
+    font-family: var(--heading-font-family);
+    font-weight: var(--s2a-font-weight-heading);
+    font-size: var(--s2a-font-size-2xl);
+    line-height: 1;
+    letter-spacing: var(--s2a-font-letter-spacing-4xl);
+
+    &:only-child {
+      margin-block-end: 0;
+    }
+  }
+
+  .tag-cta-list a:any-link,
+  .tag-cta-tag {
+    display: block;
+    box-sizing: border-box;
+    padding: calc(var(--s2a-spacing-xs) + var(--s2a-spacing-3xs)) var(--s2a-spacing-md); /* 40px pill */
+    border-radius: var(--s2a-border-radius-sm);
+    background-color: var(--s2a-color-gray-100);
+    color: var(--s2a-color-gray-800);
+    font-size: var(--s2a-font-size-md);
+    font-weight: var(--s2a-font-weight-adobe-clean-medium);
+    line-height: var(--s2a-font-line-height-20);
+    overflow-wrap: anywhere;
+    text-decoration: none;
+  }
+
+  .tag-cta-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2a-spacing-sm);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+
+    & li {
+      max-width: 100%;
+      margin: 0;
+    }
+
+    & a:hover {
+      background-color: var(--s2a-color-gray-300);
+    }
+
+    & a:active {
+      background-color: var(--s2a-color-gray-400);
+    }
+
+    & a:focus-visible {
+      outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+      outline-offset: var(--s2a-border-width-md);
+    }
+  }
+}
+
+@media (width >= 1024px) {
+  .blog-tag-cta .tag-cta-heading {
+    font-size: var(--s2a-font-size-3xl);
+  }
+}
+
+@media (width >= 1280px) {
+  .blog-tag-cta .tag-cta-heading {
+    font-size: var(--s2a-font-size-6xl);
+    letter-spacing: var(--s2a-font-letter-spacing-xl);
+  }
+}

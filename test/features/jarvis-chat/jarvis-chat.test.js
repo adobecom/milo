@@ -3,6 +3,7 @@ import sinon from 'sinon';
 import { expect } from '@esm-bundle/chai';
 import { readFile } from '@web/test-runner-commands';
 import { initJarvisChat, openChat } from '../../../libs/features/jarvis-chat.js';
+import getJarvisClientPreview from '../../../libs/features/jarvis-client-preview.js';
 import { setConfig, getConfig } from '../../../libs/utils/utils.js';
 
 const defaultConfig = {
@@ -13,11 +14,13 @@ const defaultConfig = {
 };
 
 describe('Jarvis Chat', () => {
+  let originalUrl;
   let initializeSpy;
   let openMessagingWindowSpy;
   let isAdobeMessagingClientInitializedStub;
   let getMessagingExperienceStateStub;
   beforeEach(() => {
+    originalUrl = window.location.href;
     window.AdobeMessagingExperienceClient = window.AdobeMessagingExperienceClient
       || {
         initialize: () => {},
@@ -32,6 +35,7 @@ describe('Jarvis Chat', () => {
   });
 
   afterEach(() => {
+    window.history.replaceState(window.history.state, '', originalUrl);
     initializeSpy.restore();
     openMessagingWindowSpy.restore();
     isAdobeMessagingClientInitializedStub.restore();
@@ -273,6 +277,67 @@ describe('Jarvis Chat', () => {
     const expectedAsset = 'https://stage-client.messaging.adobe.com/latest/AdobeMessagingClient';
     expect(loadScriptSpy.calledWithExactly(`${expectedAsset}.js`)).to.be.true;
     expect(loadStyleSpy.calledWithExactly(`${expectedAsset}.css`)).to.be.true;
+  });
+
+  it('loads a pinned Jarvis PR client in dev mode', async () => {
+    const build = '1234-abc1234-1764585330123';
+    window.history.replaceState(window.history.state, '', `?jarvisClientPr=${build}`);
+    setConfig({ ...defaultConfig, jarvis: { ...defaultConfig.jarvis, onDemand: false } });
+    const loadScript = sinon.spy();
+    const loadStyle = sinon.spy();
+    await initJarvisChat(getConfig(), loadScript, loadStyle, sinon.stub());
+
+    const asset = `https://dev-client.messaging.adobe.com/pr/${build}/AdobeMessagingClient`;
+    expect(loadScript.calledOnceWithExactly(`${asset}.js`)).to.be.true;
+    expect(loadStyle.calledOnceWithExactly(`${asset}.css`)).to.be.true;
+    expect(initializeSpy.firstCall.args[0].env).to.equal('dev');
+  });
+
+  it('keeps the normal client when the preview parameter is a URL', async () => {
+    window.history.replaceState(window.history.state, '', '?jarvisClientPr=https%3A%2F%2Fexample.com');
+    setConfig({ ...defaultConfig, jarvis: { ...defaultConfig.jarvis, onDemand: false } });
+    const loadScript = sinon.spy();
+    await initJarvisChat(getConfig(), loadScript, sinon.stub(), sinon.stub());
+
+    expect(loadScript.calledOnceWithExactly('https://stage-client.messaging.adobe.com/latest/AdobeMessagingClient.js')).to.be.true;
+    expect(initializeSpy.firstCall.args[0].env).to.equal('stage');
+  });
+
+  it('accepts a Jarvis preview on the same hosts as milolibs', () => {
+    [
+      'main--milo--adobecom.aem.page',
+      'main--milo--adobecom.aem.live',
+      'main--milo--adobecom.hlx.live',
+      'www.stage.adobe.com',
+      'localhost',
+      'preview.da.live',
+    ].forEach((host) => {
+      const url = new URL(`https://${host}/?jarvisClientPr=1234`);
+      expect(getJarvisClientPreview(url), host).to.deep.equal({
+        asset: 'https://dev-client.messaging.adobe.com/pr/1234/AdobeMessagingClient',
+        env: 'dev',
+      });
+    });
+  });
+
+  it('accepts opaque Jarvis build IDs without imposing a deployment format', () => {
+    const url = new URL('https://www.stage.adobe.com/?jarvisClientPr=Preview_42.v2~qa');
+    expect(getJarvisClientPreview(url)?.asset).to.equal(
+      'https://dev-client.messaging.adobe.com/pr/Preview_42.v2~qa/AdobeMessagingClient',
+    );
+  });
+
+  it('rejects build values that could change the URL path or add a query or fragment', () => {
+    ['.', '..', 'a/b', 'a\\b', 'a?b', 'a#b', '%2f'].forEach((build) => {
+      const url = new URL('https://www.stage.adobe.com/');
+      url.searchParams.set('jarvisClientPr', build);
+      expect(getJarvisClientPreview(url), build).to.be.null;
+    });
+  });
+
+  it('ignores a valid preview ID on a host that does not allow milolibs', () => {
+    const url = new URL('https://www.adobe.com/?env=stage&jarvisClientPr=1234');
+    expect(getJarvisClientPreview(url)).to.be.null;
   });
 
   it('should use prod asset URL in prod environment', async () => {

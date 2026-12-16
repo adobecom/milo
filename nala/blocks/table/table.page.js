@@ -73,7 +73,12 @@ export default class Table {
         for (const button of buttons) {
           await expect(await headerColumn.locator(`.con-button.${button.type}`).nth(0)).toContainText(button.text);
           if (button.justifycontent) {
-            await expect(await headerColumn.locator('.buttons-wrapper')).toHaveCSS('justify-content', button.justifycontent);
+            // Chrome serializes flex alignment keywords as flow-*.
+            const justifyContent = {
+              'flex-start': /^(flex|flow)-start$/,
+              'flex-end': /^(flex|flow)-end$/,
+            }[button.justifycontent] || button.justifycontent;
+            await expect(await headerColumn.locator('.buttons-wrapper')).toHaveCSS('justify-content', justifyContent);
           }
         }
       }

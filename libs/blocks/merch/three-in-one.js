@@ -7,6 +7,7 @@ import '../../features/spectrum-web-components/dist/progress-circle.js';
 import { sanitizeUrl, sanitizeTarget } from './sanitize.js';
 
 export const MSG_SUBTYPE = {
+  AppInitiated: 'AppInitiated',
   AppLoaded: 'AppLoaded',
   EXTERNAL: 'EXTERNAL',
   SWITCH: 'SWITCH',
@@ -100,6 +101,7 @@ export const handle3in1IFrameEvents = ({ data: msgData, origin }) => {
   const relatedMerchCards = document.querySelectorAll(`a[data-modal-id="${threeInOne?.id}"]`);
   if (!threeInOne) return;
   switch (subType) {
+    case MSG_SUBTYPE.AppInitiated:
     case MSG_SUBTYPE.AppLoaded:
       iframe?.setAttribute('data-pageloaded', 'true');
       clearLoadTimeout(iframe);

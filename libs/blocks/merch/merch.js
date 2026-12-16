@@ -117,6 +117,7 @@ export const GeoMap = {
   ee: 'EE_et',
   eg_ar: 'EG_ar',
   eg_en: 'EG_en',
+  el: 'GR_el',
   es: 'ES_es',
   fr: 'FR_fr',
   gr_el: 'GR_el',
@@ -163,6 +164,7 @@ export const GeoMap = {
   sg: 'SG_en',
   cn: 'CN_zh',
   tw: 'TW_zh',
+  'zh-hant': 'TW_zh',
   hk_zh: 'HK_zh',
   jp: 'JP_ja',
   kr: 'KR_ko',
@@ -188,7 +190,7 @@ const EXTRA_MAS_LOCALES = { pr: 'es_PR' };
 /**
  * MAS locale overrides for markets that share a language but have different country codes
  */
-const MARKET_LOCALE_OVERRIDES = { en: { AU: 'en_GB', IN: 'en_GB', GB: 'en_GB' } };
+const MARKET_LOCALE_OVERRIDES = { en: { AU: 'en_GB', IN: 'en_GB', GB: 'en_GB' }, pt: { PT: 'pt_PT' } };
 
 /**
  * Used when 3in1 modals are configured with ms=e or cs=t extra parameter, but 3in1 is disabled.
@@ -466,12 +468,33 @@ export function getMasComponentUrl(componentName, masLibsBase, hostname) {
     : `https://main--mas--adobecom.aem.live/web-components/dist/${componentName}.js`;
 }
 
+export async function polyfills() {
+  if (polyfills.promise) return polyfills.promise;
+  let isSupported = false;
+  document.createElement('div', {
+    // eslint-disable-next-line getter-return
+    get is() {
+      isSupported = true;
+    },
+  });
+
+  if (isSupported) {
+    polyfills.promise = Promise.resolve();
+  } else {
+    const { base } = getConfig();
+    polyfills.promise = loadScript(`${base}/deps/custom-elements.js`);
+  }
+  return polyfills.promise;
+}
+
 /**
  * Loads a MAS component either from external URL (if masLibs present) or from production CDN
  * @param {string} componentName - Name of the component to load (e.g., 'commerce', 'merch-card')
  * @returns {Promise} Promise that resolves when component is loaded
  */
 export async function loadMasComponent(componentName) {
+  await polyfills();
+
   // Return existing loading promise if already in progress
   if (loadingPromises.has(componentName)) {
     return loadingPromises.get(componentName);
@@ -492,7 +515,7 @@ export async function loadMasComponent(componentName) {
     }
 
     try {
-      return await import(targetUrl);
+      return await import(/* webpackIgnore: true */ targetUrl);
     } catch (error) {
       failedExternalLoads.add(targetUrl);
       throw error;
@@ -541,25 +564,6 @@ export function getCommercePreloadUrl() {
     return 'https://commerce-stg.adobe.com/store/iframe/preload.js';
   }
   return 'https://commerce.adobe.com/store/iframe/preload.js';
-}
-
-export async function polyfills() {
-  if (polyfills.promise) return polyfills.promise;
-  let isSupported = false;
-  document.createElement('div', {
-    // eslint-disable-next-line getter-return
-    get is() {
-      isSupported = true;
-    },
-  });
-
-  if (isSupported) {
-    polyfills.promise = Promise.resolve();
-  } else {
-    const { base } = getConfig();
-    polyfills.promise = await loadScript(`${base}/deps/custom-elements.js`);
-  }
-  return polyfills.promise;
 }
 
 export async function fetchEntitlements() {
@@ -914,6 +918,8 @@ const closeModalWithoutEvent = (modalId) => {
 
   if (!document.querySelectorAll('.modal-curtain').length) {
     document.body.classList.remove('disable-scroll');
+    document.documentElement.classList.remove('disable-scroll');
+    window.lenis?.start();
   }
 
   [...document.querySelectorAll('header, main, footer')]
@@ -2149,6 +2155,12 @@ export function holdCtaUntilPrice(container) {
   withForegroundTimeout(price.checkReady().catch(() => false)).then(reveal);
 }
 
+function addAriaLabelToMasFieldCta(cta) {
+  if (!cta.ariaLabel && cta.onceSettled) {
+    cta.onceSettled().then(() => addAriaLabelToCta(cta));
+  }
+}
+
 /**
  * Hoists a resolved inline CTA into the authored em/strong and runs decorateButtons.
  * Deferred until every CTA mas-field in the container is hoisted, so a still-wrapped
@@ -2238,6 +2250,8 @@ function decorateInlineCtas(masField, content) {
     ensureInlinePriceStyle(masField);
     hoisted = masField.querySelector('a, button');
   }
+
+  addAriaLabelToMasFieldCta(hoisted);
 
   // decorateButtons would strip the <strong> and misclassify router-marquee's CTAs as outline.
   const pendingCTAs = container?.querySelectorAll('em > mas-field, strong > mas-field');
@@ -2403,6 +2417,8 @@ async function createInlineField(el, options) {
   if (isCtaFieldContent(content)) {
     return decorateInlineCtas(masField, content) ?? masField;
   }
+
+  masField.querySelectorAll('a, button').forEach((cta) => addAriaLabelToMasFieldCta(cta));
 
   // Non-CTA (block) fields never move after this point, so upgrading now is safe.
   upgradeCommerceLinks(content);
