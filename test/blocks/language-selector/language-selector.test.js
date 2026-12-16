@@ -4,7 +4,6 @@ import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { waitFor } from '../../helpers/waitfor.js';
 import { setConfig } from '../../../libs/utils/utils.js';
-import init, { getInternationalCookieValue } from '../../../libs/blocks/language-selector/language-selector.js';
 
 const mockLanguageMapping = {
   data: [
@@ -23,6 +22,15 @@ const mockAccentedLanguageMapping = {
     { English: 'portugues', Native: 'Português' },
   ],
 };
+
+// The block fetches the federal languages-config.json once, when the module loads, and the
+// dropdown waits for it. Serve it locally so the list never waits on the network.
+const realFetch = window.fetch;
+window.fetch = (resource, ...args) => (String(resource).endsWith('/federal/assets/data/languages-config.json')
+  ? Promise.resolve(new Response(JSON.stringify({ 'langmap-native-to-en': mockLanguageMapping })))
+  : realFetch(resource, ...args));
+const { default: init, getInternationalCookieValue } = await import('../../../libs/blocks/language-selector/language-selector.js');
+window.fetch = realFetch;
 
 // The search input is debounced by 200ms; run that timer on a fake clock.
 const typeAndPassDebounce = (input) => {
