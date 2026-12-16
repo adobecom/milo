@@ -150,13 +150,19 @@
 @media (width >= 768px) {
   .carousel-c2 {
     .carousel-wrapper {
+      align-items: stretch;
+
       .carousel-slide {
         min-height: 542px;
         height: auto;
 
         &:has(.rich-content) {
+          box-sizing: border-box;
           align-items: center;
-          padding-bottom: 0;
+
+          /* keep content clear of the indicators: bottom offset + dot + 16px gap */
+          padding-bottom: calc(var(--s2a-spacing-40) + var(--s2a-spacing-8) + var(--s2a-spacing-16));
+
           .rich-content .foreground {
             padding-inline: var(--s2a-spacing-64);
             .content {
@@ -251,9 +257,8 @@
       display: flex;
       gap: var(--carousel-slides-gap);
       position: absolute;
-      left: 50%;
-      bottom: var(--s2a-spacing-24);
-      transform: translateX(-50%);
+      inset-inline-start: calc(var(--carousel-hint-slide) + var(--s2a-spacing-64));
+      bottom: var(--s2a-spacing-40);
       list-style: none;
       margin: 0;
       padding: 0;
@@ -262,7 +267,7 @@
         width: var(--s2a-spacing-8);
         height: var(--s2a-spacing-8);
         border-radius: var(--s2a-border-radius-round);
-        background: var(--s2a-color-transparent-white-64);
+        background: #7b7b7b;
 
         &.active {
           background: var(--s2a-color-gray-25);
@@ -285,11 +290,14 @@
     --carousel-hint-slide: calc((100% - min(var(--carousel-slide-width), var(--carousel-slide-max-width))) / 2);
     --carousel-wrapper-offset: calc(min(var(--carousel-slide-max-width), var(--carousel-slide-width)) - var(--carousel-hint-slide));
     .carousel-wrapper {
+      align-items: center;
+
       .carousel-slide {
         aspect-ratio: 1600 / 890;
 
         &:has(.rich-content) {
           align-items: center;
+
           .rich-content .foreground {
             padding-inline: var(--s2a-spacing-80);
             .content {
@@ -305,6 +313,10 @@
       &:is(.prev, .next) {
         --btn-inset: 40px;
       }
+    }
+
+    ul.indicators-container {
+      inset-inline-start: calc(var(--carousel-hint-slide) + var(--s2a-spacing-80));
     }
   }
 }
