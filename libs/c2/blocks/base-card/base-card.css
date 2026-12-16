@@ -228,13 +228,13 @@
   outline: none;
 }
 
-.base-card.card-hover:is(:hover, :has(a:focus-visible)) {
+.base-card.card-hover:has(a):is(:hover, :has(a:focus-visible)) {
   background-color: var(--s2a-color-background-inverse);
   outline: 4px solid var(--s2a-color-background-inverse);
   outline-offset: 0;
 }
 
-.base-card.card-hover:is(:hover, :has(a:focus-visible)) .media::after {
+.base-card.card-hover:has(a):is(:hover, :has(a:focus-visible)) .media::after {
   opacity: 1;
 }
 
@@ -247,8 +247,7 @@ html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
   transform: scale(1);
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- sets color; the earlier rule only sets transition */
-.base-card.card-hover:is(:hover, :has(a:focus-visible)) .foreground :is(h1, h2, h3, h4, h5, h6, p, a) {
+.base-card.card-hover:has(a):is(:hover, :has(a:focus-visible)) .foreground :is(h1, h2, h3, h4, h5, h6, p, a) {
   color: var(--s2a-color-content-inverse);
 }
 
@@ -425,24 +424,6 @@ html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
 .base-card:not(.card-hover):has(.standalone-link) .foreground p a:not(.standalone-link, .con-button) {
   position: relative;
   z-index: 2;
-}
-
-@media (width >= 1024px) {
-  .base-card.featured.list-aside .foreground:not(:has(> p > a)):has(> :is(ul, ol)) {
-    grid-template-rows: auto auto 1fr;
-  }
-
-  .base-card.featured.list-aside .foreground:not(:has(> p > a)) > :is(ul, ol) {
-    grid-row: 1 / -1;
-    grid-column: 7 / -1;
-    columns: 2;
-    column-gap: var(--s2a-spacing-24, 24px);
-    margin-block: 0;
-  }
-
-  .base-card.featured.list-aside .foreground:not(:has(> p > a)) > :is(ul, ol) li {
-    break-inside: avoid;
-  }
 }
 
 @media (width >= 1280px) {
