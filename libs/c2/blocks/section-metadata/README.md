@@ -3,6 +3,11 @@
 Compose existing C2 blocks rather than authoring a separate marquee block.
 The page metadata must contain `foundation: c2`.
 
+For this light-background layout, also set page metadata `gnav-dark-font: true`.
+This uses Federal navigation's existing dark-text mode for links, hover states,
+and mobile menu icons. It belongs in page metadata, not section metadata;
+no custom navigation CSS is needed.
+
 ## Sections and blocks
 
 Keep these in three separate sections:
