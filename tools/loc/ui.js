@@ -15,12 +15,12 @@ import { getConfig } from './config.js';
 import {
   createTag,
   fetchProjectFile,
-  getAnchorHtml,
+  createAnchor,
   getLinkOrDisplayText,
   getPathFromUrl,
   loadingOFF,
   loadingON,
-  setStatus, showButtons, hideButtons, simulatePreview, stripExtension,
+  setContent, setStatus, showButtons, hideButtons, simulatePreview, stripExtension,
 } from './utils.js';
 import {
   saveFile,
@@ -52,12 +52,12 @@ function setError(msg, error) {
 
 function setProjectUrl() {
   const projectName = project.name.replace(/\.[^/.]+$/, '').replaceAll('_', ' ');
-  document.getElementById('project-url').innerHTML = `<a href="${project.sp}">${projectName}</a>`;
+  document.getElementById('project-url').replaceChildren(createAnchor(project.sp, projectName));
 }
 
 function getProjectDetailContainer() {
   const container = document.getElementsByClassName('project-detail')[0];
-  container.innerHTML = '';
+  container.replaceChildren();
   return container;
 }
 
@@ -65,16 +65,16 @@ function createRow(classValue = 'default') {
   return createTag('tr', { class: `${classValue}` });
 }
 
-function createColumn(innerHtml, classValue = 'default') {
+function createColumn(content, classValue = 'default') {
   const $th = createTag('th', { class: `${classValue}` });
-  if (innerHtml) {
-    $th.innerHTML = innerHtml;
+  if (content) {
+    setContent($th, content);
   }
   return $th;
 }
 
-function createHeaderColumn(innerHtml) {
-  return createColumn(innerHtml, 'header');
+function createHeaderColumn(content) {
+  return createColumn(content, 'header');
 }
 
 async function appendLanguages($tr, config, projects, customSuffix) {
@@ -116,9 +116,9 @@ function getSharepointStatus(doc) {
   return { hasSourceFile, msg: sharepointStatus, modificationInfo };
 }
 
-function createButton(innerHtml) {
+function createButton(text) {
   const $button = createTag('button', { type: 'button' });
-  $button.innerHTML = innerHtml;
+  $button.textContent = text;
   return $button;
 }
 
@@ -239,13 +239,13 @@ async function displayProjectDetail() {
     projects.forEach((projectInfo) => {
       const $td = createTag('td');
       if (!langstoreDocExists) {
-        $td.innerHTML = 'No Source';
+        $td.textContent = 'No Source';
       } else {
         const status = getStatus(projectInfo, url);
         if (status?.viewButtons.length > 0) {
           status.viewButtons.forEach((button) => $td.appendChild(button));
         } else {
-          $td.innerHTML = status.innerHtml;
+          setContent($td, status.innerHtml);
         }
       }
       row.appendChild($td);
@@ -274,7 +274,7 @@ async function displayProjectDetail() {
   }
   projectDetail.urls.forEach((urlInfo, url) => {
     const $tr = createRow();
-    const pageUrl = getAnchorHtml(url, getPathFromUrl(url));
+    const pageUrl = createAnchor(url, getPathFromUrl(url));
     $tr.appendChild(createColumn(pageUrl));
     const usEnDocStatus = getSharepointStatus(urlInfo.doc);
     const usEnDocDisplayText = getLinkOrDisplayText(spViewUrl, usEnDocStatus);
