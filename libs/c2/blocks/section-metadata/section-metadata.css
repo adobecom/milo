@@ -757,39 +757,6 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 }
 
-.section > .show-more-hidden {
-  display: none;
-}
-
-.section > .show-more {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: center;
-  padding-block-start: var(--s2a-spacing-32, 32px);
-}
-
-.section > .show-more[hidden] {
-  display: none;
-}
-
-.section > .show-more.show-more-done {
-  display: contents;
-}
-
-/* buttons don't inherit font-family by default */
-.section > .show-more button {
-  font-family: inherit;
-}
-
-.section > .show-more .show-more-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* stylelint-disable property-no-unknown, function-no-unknown -- scroll-driven animations */
 @supports (animation-timeline: view()) {
   .section.parallax-text-reveal .rich-content .foreground {

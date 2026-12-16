@@ -183,92 +183,6 @@
   }
 }
 
-.base-card.card-hover {
-  --card-hover-duration: 0.425s;
-  --card-hover-image-duration: 0.51s;
-
-  position: relative;
-  border-radius: var(--s2a-border-radius-16);
-  outline: 0 solid transparent;
-  transition: background-color var(--card-hover-duration) ease, outline-width var(--card-hover-duration) ease, outline-color var(--card-hover-duration) ease;
-}
-
-.base-card.card-hover .media {
-  position: relative;
-}
-
-.base-card.card-hover .media::after {
-  content: '';
-  position: absolute;
-  top: var(--s2a-spacing-xs);
-  right: var(--s2a-spacing-xs);
-  z-index: 3;
-  width: 22px;
-  height: 22px;
-  opacity: 0;
-  transition: opacity var(--card-hover-duration) ease;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='11' fill='%23000'/%3E%3Cpath d='M11 6v10M6 11h10' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
-/* stylelint-disable-next-line no-descending-specificity -- resting state; the earlier zoom rule is :hover-only */
-.base-card.card-hover .media picture:not(.icon) img {
-  transform: scale(1.05);
-  transition: transform var(--card-hover-image-duration) ease;
-}
-
-.base-card.card-hover :is(.foreground :is(h1, h2, h3, h4, h5, h6, p, a)) {
-  transition: color var(--card-hover-duration) ease;
-}
-
-.base-card.card-hover:has(a:focus-visible) {
-  box-shadow: 0 0 0 6px var(--s2a-color-focus-ring-default);
-}
-
-.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a:focus-visible {
-  outline: none;
-}
-
-.base-card.card-hover:has(a):is(:hover, :has(a:focus-visible)) {
-  background-color: var(--s2a-color-background-inverse);
-  outline: 4px solid var(--s2a-color-background-inverse);
-  outline-offset: 0;
-}
-
-.base-card.card-hover:has(a):is(:hover, :has(a:focus-visible)) .media::after {
-  opacity: 1;
-}
-
-html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
-  transform: scale(1);
-}
-
-/* stylelint-disable-next-line no-descending-specificity -- keyboard focus; the earlier zoom rules are :hover-only */
-.base-card.card-hover:has(a:focus-visible) .media picture:not(.icon) img {
-  transform: scale(1);
-}
-
-.base-card.card-hover:has(a):is(:hover, :has(a:focus-visible)) .foreground :is(h1, h2, h3, h4, h5, h6, p, a) {
-  color: var(--s2a-color-content-inverse);
-}
-
-.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a {
-  font: inherit;
-  letter-spacing: inherit;
-  margin: 0;
-  text-decoration: none;
-}
-
-.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a::after {
-  content: none;
-}
-
-.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-}
-
 /* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
 .base-card.media-natural .media picture:not(.icon) img {
   aspect-ratio: auto 4 / 3;
@@ -280,7 +194,6 @@ html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
   aspect-ratio: 309 / 377;
 }
 
-/* stylelint-disable no-descending-specificity -- different properties than the earlier hover and transition rules */
 .base-card.photo-tile {
   --photo-tile-duration: 0.85s;
 
@@ -294,6 +207,7 @@ html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
   display: block;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
 .base-card.photo-tile .media picture:not(.icon) img {
   aspect-ratio: 400 / 582;
 }
@@ -392,21 +306,11 @@ html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .base-card.card-hover,
-  .base-card.card-hover :is(.media::after, .foreground :is(h1, h2, h3, h4, h5, h6, p, a)),
   .base-card.photo-tile .foreground::before,
   .base-card.photo-tile .foreground ul {
     transition: none;
   }
-
-  .base-card.card-hover .media picture:not(.icon) img,
-  html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
-    transform: none;
-    transition: none;
-  }
 }
-
-/* stylelint-enable no-descending-specificity */
 
 .base-card.featured.featured-stacked .foreground {
   display: block;
@@ -421,7 +325,7 @@ html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
   margin-top: var(--s2a-spacing-sm, 16px);
 }
 
-.base-card:not(.card-hover):has(.standalone-link) .foreground p a:not(.standalone-link, .con-button) {
+.base-card:has(.standalone-link) .foreground p a:not(.standalone-link, .con-button) {
   position: relative;
   z-index: 2;
 }

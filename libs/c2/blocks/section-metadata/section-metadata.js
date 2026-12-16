@@ -219,61 +219,6 @@ function handleBentoStack(section) {
     .catch((e) => window.lana?.log(`bento-stack init failed: ${e}`, { tags: 'bento-stack', severity: 'info' }));
 }
 
-const SHOW_MORE_SKIP = '.section-metadata, .section-background, .background-controls, .show-more';
-
-function mostRepeatedBlocks(section) {
-  const blocks = [...section.children].filter((el) => !el.matches(SHOW_MORE_SKIP));
-  const counts = new Map();
-  blocks.forEach((el) => counts.set(el.classList[0], (counts.get(el.classList[0]) || 0) + 1));
-  const [repeated] = [...counts.entries()].sort((x, y) => y[1] - x[1])[0] || [];
-  return blocks.filter((el) => el.classList[0] === repeated);
-}
-
-export function handleShowMore(metadata, section) {
-  const count = parseInt(metadata['show-more']?.text?.[0], 10);
-  if (!section || !Number.isInteger(count) || count < 1) return;
-  const label = metadata['show-more-label']?.content?.[0]?.textContent.trim() || 'Show more';
-  const stepValue = parseInt(metadata['show-more-step']?.text?.[0], 10);
-  const step = Number.isInteger(stepValue) && stepValue > 0 ? stepValue : Infinity;
-  const items = () => mostRepeatedBlocks(section);
-  if (!section.id) section.id = `show-more-section-${[...document.querySelectorAll('.section')].indexOf(section) + 1}`;
-  const button = createTag('button', { type: 'button', class: 'con-button outline button-md', 'aria-controls': section.id }, label);
-  const status = createTag('span', { class: 'show-more-status', role: 'status' });
-  const wrap = createTag('div', { class: 'show-more' }, [button, status]);
-  section.append(wrap);
-  let shown = count;
-
-  const update = () => {
-    const all = items();
-    all.forEach((el, i) => el.classList.toggle('show-more-hidden', i >= shown));
-    wrap.hidden = all.length <= shown;
-  };
-  const observer = new MutationObserver(update);
-  observer.observe(section, { childList: true });
-  update();
-
-  button.addEventListener('click', () => {
-    const before = shown;
-    shown += step;
-    const all = items();
-    if (shown >= all.length) {
-      observer.disconnect();
-      all.forEach((el) => el.classList.remove('show-more-hidden'));
-      button.remove();
-      wrap.classList.add('show-more-done');
-      status.textContent = `Showing all ${all.length}`;
-    } else {
-      update();
-      status.textContent = `Showing ${shown} of ${all.length}`;
-    }
-    const first = all[before];
-    if (!first) return;
-    const target = first.querySelector('a[href], button') || first;
-    if (target === first) target.setAttribute('tabindex', '-1');
-    target.focus();
-  });
-}
-
 export const getMetadata = (el) => [...el.childNodes].reduce((rdx, row) => {
   if (row.children) {
     const key = row.children[0].textContent.trim().toLowerCase();
@@ -296,7 +241,6 @@ export default async function init(el) {
   if (metadata.anchor) handleAnchor(metadata.anchor.text[0], section);
   if (metadata.layout) handleStyle(metadata.layout.text, section);
   if (metadata.images) handleImages(metadata.images?.text[0], section);
-  if (metadata['show-more']) handleShowMore(metadata, section);
   handleStickyFocus(section);
   if (section?.matches('.bento.stack-mobile')) handleBentoStack(section);
 }
