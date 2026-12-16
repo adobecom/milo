@@ -1,6 +1,6 @@
 import { expect } from '@esm-bundle/chai';
 import { readFile } from '@web/test-runner-commands';
-import getPromoManifests, { isDisabled } from '../../../libs/features/personalization/promo-utils.js';
+import getPromoManifests, { getCountdownDates, isDisabled } from '../../../libs/features/personalization/promo-utils.js';
 
 describe('isDisabled', () => {
   it('should be enabled if current time is within range', () => {
@@ -137,5 +137,28 @@ describe('getPromoManifests', () => {
     document.head.innerHTML = await readFile({ path: './mocks/head-schedule.html' });
     const manifestNames = '';
     expect(getPromoManifests(manifestNames, new URLSearchParams()).length).to.be.equal(0);
+  });
+});
+
+describe('getCountdownDates', () => {
+  const schedule = (start, end) => `
+    <meta name="manifestnames" content="sale">
+    <meta name="schedule" content="sale | ${start} | ${end} | /sale.json |  | 2026-01-01T00:00:00Z | 2026-02-01T00:00:00Z">
+    <meta name="countdown-timer" content="2026-03-01T00:00:00Z,2026-04-01T00:00:00Z">`;
+
+  afterEach(() => { document.head.innerHTML = ''; });
+
+  it('uses the active MEP promo dates before page metadata', () => {
+    document.head.innerHTML = schedule('2000-01-01T00:00:00', '2300-01-01T00:00:00');
+    expect(getCountdownDates()).to.equal('2026-01-01T00:00:00Z,2026-02-01T00:00:00Z');
+  });
+
+  it('falls back to page metadata when the promo is inactive', () => {
+    document.head.innerHTML = schedule('2000-01-01T00:00:00', '2000-02-01T00:00:00');
+    expect(getCountdownDates()).to.equal('2026-03-01T00:00:00Z,2026-04-01T00:00:00Z');
+  });
+
+  it('returns null without any dates', () => {
+    expect(getCountdownDates()).to.be.null;
   });
 });
