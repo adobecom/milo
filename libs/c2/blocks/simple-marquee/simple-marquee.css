@@ -1,7 +1,6 @@
 .simple-marquee {
   --simple-marquee-heading-length: 24ch;
   --simple-marquee-body-length: 56ch;
-  --simple-marquee-cols: 12;
   /* stylelint-disable-next-line length-zero-no-unit -- unit needed inside calc() */
   --simple-marquee-header-h: 0px;
 
@@ -147,27 +146,9 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:f
   }
 }
 
-/* Content spans all columns below lg; from lg the section grid-width-* sets
-   how many of the 12 container columns (8px gutters) the copy spans. */
 @media (width >= 1280px) {
   .simple-marquee-background {
     .tablet-only:not(.desktop-only) { display: none; }
     .desktop-only { display: block; }
   }
-
-  .section.grid-width-6 .simple-marquee,
-  .section.grid-width-8 .simple-marquee { --simple-marquee-cols: 8; }
-  .section.grid-width-10 .simple-marquee { --simple-marquee-cols: 10; }
-
-  .simple-marquee-copy {
-    max-inline-size: calc(
-      (100% - 11 * var(--grid-gutter)) * var(--simple-marquee-cols) / 12
-      + (var(--simple-marquee-cols) - 1) * var(--grid-gutter)
-    );
-  }
-}
-
-/* The lg spec frame is 1440 wide, so 6 columns starts above it. */
-@media (width > 1440px) {
-  .section.grid-width-6 .simple-marquee { --simple-marquee-cols: 6; }
 }
