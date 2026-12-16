@@ -820,18 +820,16 @@ export const loadAnalyticsAndInteractionData = async (
   const requestBody = createRequestPayload(requestPayload);
 
   try {
-    const targetResp = await Promise.race([
+    const targetRespJson = await Promise.race([
       fetch(requestUrl, {
         method: 'POST',
         body: JSON.stringify(requestBody),
+      }).then((targetResp) => {
+        if (!targetResp.ok) throw new Error('Failed to fetch interact call');
+        return targetResp.json();
       }),
       new Promise((_, reject) => { setTimeout(() => reject(new Error('Request timed out')), calculatedTimeout); }),
     ]);
-
-    if (!targetResp.ok) {
-      throw new Error('Failed to fetch interact call');
-    }
-    const targetRespJson = await targetResp.json();
 
     const ECID = targetRespJson.handle
       .flatMap((item) => item.payload)
