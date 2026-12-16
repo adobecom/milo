@@ -1,4 +1,4 @@
-/* eslint-disable import/no-extraneous-dependencies, import/prefer-default-export, max-len, no-console */
+/* eslint-disable import/no-extraneous-dependencies, max-len, no-console */
 import { head } from 'axios';
 
 export async function isBranchURLValid(url) {
@@ -24,7 +24,10 @@ export async function waitForBranchCode(url, { timeout = 180000, interval = 5000
   let status;
   while (Date.now() < deadline) {
     try {
-      ({ status } = await head(`${codeUrl}?nala-code-sync=${Date.now()}`, { validateStatus: () => true }));
+      ({ status } = await head(`${codeUrl}?nala-code-sync=${Date.now()}`, {
+        validateStatus: () => true,
+        timeout: Math.max(1000, Math.min(interval * 2, deadline - Date.now())),
+      }));
       if (status === 200) {
         console.info(`\nBranch code is available (${codeUrl}).`);
         return true;
