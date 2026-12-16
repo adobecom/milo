@@ -99,6 +99,8 @@ export async function closeModal(modal, shouldFocusTriggerEl = true) {
   );
   window.dispatchEvent(closeEvent);
 
+  modal._iframeObserver?.disconnect();
+  delete modal._iframeObserver;
   const iframe = modal.querySelector('iframe');
   if (iframe?._iframeKeydownListener) {
     try {
@@ -201,6 +203,9 @@ const isSameOrigin = (iframe) => new URL(iframe.src || window.location.href).ori
 function addIframeKeydownListener(iframe, dialog) {
   try {
     const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+    if (iframe._iframeKeydownListener) {
+      iframeDoc.removeEventListener('keydown', iframe._iframeKeydownListener);
+    }
     const iframeKeydownListener = (event) => (event.key === 'Escape') && closeModal(dialog);
     iframeDoc.addEventListener('keydown', iframeKeydownListener);
     iframe._iframeKeydownListener = iframeKeydownListener;
@@ -349,41 +354,46 @@ export async function getModal(details, custom) {
   window.dispatchEvent(loadedEvent);
   if (!dialog.isConnected || custom?.signal?.aborted) return dialog;
 
-  const iframe = dialog.querySelector('iframe');
-  if (iframe) {
+  if (!custom?.closeEvent) dialog.addEventListener('iframe:modal:closed', () => closeModal(dialog));
+  const commerce = dialog.classList.contains('commerce-frame')
+    || dialog.classList.contains('dynamic-height');
+  const enableCommerceFrameFeatures = commerce
+    ? (await import('./modal.merch.js')).default : null;
+  if (enableCommerceFrameFeatures) await enableCommerceFrameFeatures({ dialog });
+  const initialized = new WeakSet();
+  const initializeIframe = async (iframe) => {
+    if (!iframe || !dialog.isConnected || dialog.dataset.closing
+      || iframe.parentElement.hidden || initialized.has(iframe)) return;
+    initialized.add(iframe);
     const title = custom?.title || details?.title;
     if (title) {
       iframe.setAttribute('title', title);
       dialog.setAttribute('aria-label', title);
     }
 
-    if (iframe.title) {
-      dialog.setAttribute('aria-label', iframe.title);
-    } else {
-      iframe.onload = () => {
-        try {
-          if (!isSameOrigin(iframe) && iframe.title) {
-            dialog.setAttribute('aria-label', iframe.title);
-            return;
-          }
-
+    const deriveTitle = !iframe.title;
+    const onLoad = () => {
+      if (!dialog.isConnected || dialog.dataset.closing || !iframe.isConnected
+        || iframe.parentElement.hidden) return;
+      try {
+        let label = iframe.title;
+        if (deriveTitle && isSameOrigin(iframe)) {
           const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
           const iframeHeading = iframeDoc.querySelector('h1, h2, h3, h4, h5, h6')?.textContent.trim();
-          if (iframeHeading) dialog.setAttribute('aria-label', iframeHeading);
+          if (iframeHeading) label = iframeHeading;
           if (!iframe.title && iframeHeading) iframe.title = iframeHeading;
-        } catch (e) {
-          // Cross-origin iframe, can't access content
         }
-      };
-    }
+        if (label) dialog.setAttribute('aria-label', label);
+        if (isSameOrigin(iframe)) addIframeKeydownListener(iframe, dialog);
+      } catch (e) {
+        // Cross-origin iframe, can't access content
+      }
+    };
+    iframe.addEventListener('load', onLoad);
+    if (iframe.title) dialog.setAttribute('aria-label', iframe.title);
+    if (isSameOrigin(iframe) && iframe.contentDocument?.readyState === 'complete') onLoad();
 
-    iframe.addEventListener('load', () => {
-      if (!isSameOrigin(iframe)) return;
-      addIframeKeydownListener(iframe, dialog);
-    });
-
-    if (dialog.classList.contains('commerce-frame') || dialog.classList.contains('dynamic-height')) {
-      const { default: enableCommerceFrameFeatures } = await import('./modal.merch.js');
+    if (enableCommerceFrameFeatures) {
       await enableCommerceFrameFeatures({ dialog, iframe });
     } else {
       /* Initially iframe height is set to 0% in CSS for the height auto adjustment feature.
@@ -391,8 +401,13 @@ export async function getModal(details, custom) {
       with the `commerce-frame` or `dynamic-height` classes */
       iframe.style.height = '100%';
     }
-    if (!custom?.closeEvent) dialog.addEventListener('iframe:modal:closed', () => closeModal(dialog));
-  } else {
+  };
+  const iframeObserver = new MutationObserver(() => initializeIframe(dialog.querySelector('iframe')));
+  iframeObserver.observe(dialog, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  dialog._iframeObserver = iframeObserver;
+  const iframe = dialog.querySelector('iframe');
+  await initializeIframe(iframe);
+  if (!iframe || iframe.parentElement.hidden) {
     const firstHeading = dialog.querySelector('h1, h2, h3, h4, h5, h6');
     if (firstHeading) dialog.setAttribute('aria-label', firstHeading.textContent.trim());
   }

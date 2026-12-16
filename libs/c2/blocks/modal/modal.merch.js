@@ -44,6 +44,9 @@ export function sendViewportDimensionsOnRequest(source) {
 }
 
 function reactToMessage({ data, source }) {
+  const iframe = [...document.querySelectorAll('.dialog-modal iframe')]
+    .find((frame) => frame.contentWindow === source && !frame.parentElement.hidden);
+  if (!iframe) return;
   if (data === 'viewportWidth' && source) {
     /* If the page inside iframe comes from another domain, it won't be able to retrieve
     the viewport dimensions, so it sends a request to receive the viewport dimensions
@@ -82,7 +85,7 @@ export function adjustStyles({ dialog, iframe }) {
 }
 
 export default async function enableCommerceFrameFeatures({ dialog, iframe }) {
-  if (!dialog || !iframe) return;
-  adjustStyles({ dialog, iframe });
+  if (!dialog) return;
   window.addEventListener('message', reactToMessage);
+  if (iframe) adjustStyles({ dialog, iframe });
 }
