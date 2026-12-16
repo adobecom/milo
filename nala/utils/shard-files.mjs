@@ -7,6 +7,8 @@
 // Prints the anchored file filters for shard i of n, one per line.
 // Usage: node nala/utils/shard-files.mjs i/n [playwright test args...]
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
 const [shardSpec, ...args] = process.argv.slice(2);
@@ -18,11 +20,14 @@ if (!(index >= 1 && total >= index)) {
 
 const root = process.cwd();
 
-const listed = JSON.parse(execFileSync(
+// The list goes to a file: playwright.config.js logs to stdout (e.g. NALA_BROWSER_SKIP).
+const out = join(mkdtempSync(join(tmpdir(), 'nala-shard-')), 'list.json');
+execFileSync(
   'npx',
   ['playwright', 'test', '--config=./playwright.config.js', '--list', '--reporter=json', ...args],
-  { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] },
-));
+  { env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: out }, stdio: ['ignore', 'ignore', 'inherit'] },
+);
+const listed = JSON.parse(readFileSync(out, 'utf8'));
 
 // file -> { tests: test count, groups: { project group -> test count } }
 const files = new Map();
