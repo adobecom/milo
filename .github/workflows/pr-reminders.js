@@ -1,5 +1,5 @@
 // Run from the root of the project for local testing: node --env-file=.env .github/workflows/pr-reminders.js
-const { getLocalConfigs } = require('./helpers.js');
+const { getLocalConfigs, pulls: { getChecks } } = require('./helpers.js');
 
 const main = async ({ github, context }) => {
   const comment = async ({ pr, message, comments }) => {
@@ -24,29 +24,14 @@ const main = async ({ github, context }) => {
           .catch(console.error);
   };
 
-  const getLatestChecks = async ({ pr }) => {
-    const { data: checks } = await github.rest.checks
-      .listForRef({
-        owner: context.repo.owner,
-        repo: context.repo.repo,
-        ref: pr.head.sha,
-      })
-      .catch((error) => {
-        console.error(error);
-        return { data: { check_runs: [] } };
-      });
-    const checksByName = checks.check_runs.reduce((map, check) => {
-      if (
-        !map.has(check.name) ||
-        new Date(map.get(check.name).completed_at) <
-          new Date(check.completed_at)
-      ) {
-        map.set(check.name, check);
-      }
-      return map;
-    }, new Map());
-    return Array.from(checksByName.values());
-  };
+  const getLatestChecks = ({ pr }) => getChecks({
+    pr, github, owner: context.repo.owner, repo: context.repo.repo,
+  })
+    .then(({ checks }) => checks)
+    .catch((error) => {
+      console.error(error);
+      return [];
+    });
 
   try {
     const { data: openPRs } = await github.rest.pulls.list({
