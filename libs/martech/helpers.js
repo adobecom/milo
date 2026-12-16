@@ -675,22 +675,17 @@ const getPayloadsByType = (data, type) => data?.handle?.filter((d) => d.type ===
   .map((d) => d.payload)
   .reduce((acc, curr) => [...acc, ...curr], []);
 
+// Write alloy_all directly: marketingtech main.js replaces its get/set with path-only versions
 const setWindowAlloy = (alloyData) => {
-  const get = (obj, path) => path.split('.').reduce((current, segment) => (current !== undefined && current !== null ? current[segment] : undefined), obj);
-
-  const set = (obj, path, val) => {
-    path.split('.').reduce((current, segment, index, segments) => {
-      if (index === segments.length - 1) current[segment] = val;
-      else current[segment] = current[segment] || {};
-      return current[segment];
-    }, obj);
-
-    return obj;
-  };
-  window.alloy_all = window.alloy_all || { get, set };
+  window.alloy_all = window.alloy_all || {};
   if (alloyData?.destinations) {
-    const xlgValue = 'data._adobe_corpnew.digitalData.adobe.xlg';
-    const existingXlg = window.alloy_all.get(window.alloy_all, xlgValue) || '';
+    const alloy = window.alloy_all;
+    alloy.data ||= {};
+    alloy.data._adobe_corpnew ||= {};
+    alloy.data._adobe_corpnew.digitalData ||= {};
+    alloy.data._adobe_corpnew.digitalData.adobe ||= {};
+    const { adobe } = alloy.data._adobe_corpnew.digitalData;
+    const existingXlg = adobe.xlg || '';
     const xlgIds = existingXlg ? new Set(existingXlg.split(',')) : new Set();
 
     for (const destination of alloyData.destinations) {
@@ -700,16 +695,24 @@ const setWindowAlloy = (alloyData) => {
       }
     }
     const updatedXlg = Array.from(xlgIds).join(',');
-    window.alloy_all.set(window.alloy_all, xlgValue, updatedXlg);
+    adobe.xlg = updatedXlg;
   }
 };
 
 const setTTMetaAndAlloyTarget = (propositions) => {
+  window.alloy_all = window.alloy_all || {};
+  const alloy = window.alloy_all;
+  alloy.data ||= {};
+  alloy.data._adobe_corpnew ||= {};
+  alloy.data._adobe_corpnew.digitalData ||= {};
+  alloy.data._adobe_corpnew.digitalData.adobe ||= {};
+  alloy.data._adobe_corpnew.digitalData.adobe.target ||= {};
+  const { target } = alloy.data._adobe_corpnew.digitalData.adobe;
   const regex = /,|:/;
   const isEmpty = (val) => !val || val?.length === 0;
   const offerNames = [];
   const activityNames = [];
-  let targetResponse = window.alloy_all.get(window.alloy_all, 'data._adobe_corpnew.digitalData.adobe.target.response') || '';
+  let targetResponse = target.response || '';
   const clean = (str) => (str || '').replace(regex, '');
 
   propositions.forEach((proposition) => {
@@ -745,7 +748,7 @@ const setTTMetaAndAlloyTarget = (propositions) => {
       }
     });
   });
-  window.alloy_all.set(window.alloy_all, 'data._adobe_corpnew.digitalData.adobe.target.response', targetResponse);
+  target.response = targetResponse;
 };
 
 function filterPropositionInJson(payloads) {
