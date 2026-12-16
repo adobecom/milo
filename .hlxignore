@@ -1,9 +1,6 @@
 *.json
 !*/**/*.json
 .*
-!/.well-known/
-/.well-known/*
-!/.well-known/poppy.json
 *.md
 test/*
 nala
