@@ -38,10 +38,13 @@ async function installEdgeCacheOnContext(context) {
 // runner outside the US every page opens the georouting modal, which then swallows clicks
 // (modal, review, table, merch-card timeouts). Pin the country Milo reads first, the way a
 // US visitor's session would have it; a ?akamaiLocale= or ?country= in the URL still wins.
+// Adobe's privacy script does the same with its own key: in a GDPR country it opens the
+// OneTrust banner over the footer (region picker timeouts). ?customPrivacyLocation= still wins.
 async function pinVisitorCountry(context) {
   await context.addInitScript(() => {
     try {
       if (!sessionStorage.getItem('akamai')) sessionStorage.setItem('akamai', 'us');
+      if (!sessionStorage.getItem('feds_location')) sessionStorage.setItem('feds_location', '{"country":"US"}');
     } catch { /* opaque origins have no sessionStorage */ }
   });
 }
