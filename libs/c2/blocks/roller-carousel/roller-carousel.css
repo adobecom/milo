@@ -92,12 +92,25 @@
     flex-shrink: 0;
   }
 
+  .rcc-heading-group {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+  }
+
   .rcc-eyebrow {
+    font-family: var(--body-font-family);
     color: var(--s2a-color-content-knockout);
   }
 
   .rcc-heading {
     color: var(--s2a-color-content-knockout);
+  }
+
+  .rcc-heading.heading-2 {
+    font-size: var(--s2a-typography-font-size-heading-2);
+    line-height: var(--s2a-typography-line-height-heading-2);
+    letter-spacing: var(--s2a-typography-letter-spacing-heading-2);
   }
 
   .rcc-carousel {

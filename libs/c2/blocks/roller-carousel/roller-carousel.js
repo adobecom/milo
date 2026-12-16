@@ -66,8 +66,21 @@ function buildMedia(apps) {
   return wrapper;
 }
 
-function buildHeader(eyebrowEl, headingEl) {
+function buildHeader(eyebrowEl, headingEl, titleOnly) {
   const header = createTag('div', { class: 'rcc-header' });
+  if (eyebrowEl && headingEl && !titleOnly) {
+    const eyebrow = createTag('span', Object.fromEntries(
+      [...eyebrowEl.attributes].map(({ name, value }) => [name, value]),
+    ));
+    eyebrow.classList.add('rcc-eyebrow', 'eyebrow');
+    eyebrow.append(...eyebrowEl.childNodes);
+    const title = createTag('span', { class: 'rcc-heading heading-2' });
+    title.append(...headingEl.childNodes);
+    headingEl.classList.add('rcc-heading-group');
+    headingEl.append(eyebrow, document.createTextNode(' '), title);
+    header.append(headingEl);
+    return header;
+  }
   if (eyebrowEl) {
     eyebrowEl.classList.add('rcc-eyebrow', 'eyebrow');
     header.append(eyebrowEl);
@@ -80,8 +93,12 @@ function buildHeader(eyebrowEl, headingEl) {
 }
 
 function parseContent(rows) {
-  const eyebrowEl = rows[0].querySelector('p');
-  const headingEl = rows[0].querySelector('h1,h2,h3,h4,h5,h6');
+  const cell = rows[0].children[0];
+  const headingEl = cell?.querySelector(':scope > :is(h1,h2,h3,h4,h5,h6)');
+  const previous = headingEl?.previousElementSibling;
+  const eyebrowEl = headingEl
+    ? previous?.matches('p') && previous
+    : cell?.querySelector(':scope > p');
 
   const apps = [];
   let currentCategory = '';
@@ -105,7 +122,7 @@ function parseContent(rows) {
   return { eyebrowEl, headingEl, apps };
 }
 
-function buildReducedMotion(block, eyebrowEl, headingEl, apps) {
+function buildReducedMotion(block, header, apps, headingLevel) {
   block.classList.add('rcc-reduced-motion');
 
   const bg = createTag('div', { class: 'rcc-bg', 'aria-hidden': 'true' });
@@ -114,16 +131,17 @@ function buildReducedMotion(block, eyebrowEl, headingEl, apps) {
   bg.append(bgSlide);
 
   const content = createTag('div', { class: 'rcc-rm-content' });
-  content.append(buildHeader(eyebrowEl, headingEl));
+  content.append(header);
 
   const list = createTag('div', { class: 'rcc-rm-list' });
+  const categoryTag = headingLevel && headingLevel < 6 ? `h${headingLevel + 1}` : 'p';
   let currentCategory = null;
   let group = null;
   apps.forEach((app) => {
     if (app.category && app.category !== currentCategory) {
       currentCategory = app.category;
       const catWrap = createTag('div', { class: 'rcc-category-wrapper rcc-rm-category' });
-      const catLabel = createTag('h3', { class: 'rcc-category heading-6' });
+      const catLabel = createTag(categoryTag, { class: 'rcc-category heading-6' });
       catLabel.textContent = currentCategory;
       catWrap.append(catLabel, createTag('div', { class: 'rcc-divider', 'aria-hidden': 'true' }));
       list.append(catWrap);
@@ -143,7 +161,7 @@ function buildReducedMotion(block, eyebrowEl, headingEl, apps) {
   block.replaceChildren(bg, content);
 }
 
-function buildRoller(block, eyebrowEl, headingEl, apps) {
+function buildRoller(block, header, apps) {
   const scrollWrapper = createTag('div', { class: 'rcc-scroll-wrapper' });
   scrollWrapper.style.height = `calc(100dvh + ${apps.length * SCROLL_PER_APP}px)`;
 
@@ -151,8 +169,6 @@ function buildRoller(block, eyebrowEl, headingEl, apps) {
   const bg = buildBg(apps);
   const content = createTag('div', { class: 'rcc-content' });
   const left = createTag('div', { class: 'rcc-left' });
-  const header = buildHeader(eyebrowEl, headingEl);
-
   const carousel = createTag('div', { class: 'rcc-carousel' });
   const categoryWrapper = createTag('div', { class: 'rcc-category-wrapper' });
   const categoryLabel = createTag('span', { class: 'rcc-category heading-6' });
@@ -332,19 +348,20 @@ function initScroll(block, refs, apps) {
   }, { passive: true });
 }
 
-function decorate(block) {
+function decorate(block, root) {
   const rows = [...block.children];
   if (rows.length < 2) return;
 
   const { eyebrowEl, headingEl, apps } = parseContent(rows);
   if (!apps.length) return;
 
+  const header = buildHeader(eyebrowEl, headingEl, root.classList.contains('semantic-title-only'));
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    buildReducedMotion(block, eyebrowEl, headingEl, apps);
+    buildReducedMotion(block, header, apps, headingEl && Number(headingEl.tagName[1]));
     return;
   }
 
-  const refs = buildRoller(block, eyebrowEl, headingEl, apps);
+  const refs = buildRoller(block, header, apps);
   optimizeImageLoading(block, refs.bg, refs.media);
   initScroll(block, refs, apps);
 }
