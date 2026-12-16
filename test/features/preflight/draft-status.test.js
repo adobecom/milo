@@ -342,4 +342,17 @@ describe('showDraftStatus', () => {
     expect(bar()).to.equal(null);
     expect(window.fetch.callCount).to.equal(checksBefore);
   });
+
+  it('closes cleanly instead of showing an error when the URL is excluded', async function test() {
+    this.timeout(10000);
+    window.fetch.callsFake(async (url) => (String(url).includes('preflight-exclusions')
+      ? { ok: true, json: async () => ({ data: [{ path: '*' }] }) }
+      : respond(url)));
+    const excludedModule = '../../../libs/features/preflight/draft-status.js?excluded';
+    const { default: showExcludedDraft } = await import(excludedModule);
+    showExcludedDraft();
+    await waitFor(() => !bar(), 5000, 50);
+    expect(bar()).to.equal(null);
+    window.fetch.callsFake(respond);
+  });
 });

@@ -358,8 +358,9 @@ describe('Utils', () => {
 
       [
         '/libs/c2/blocks/router-marquee/router-marquee.js',
-        '/libs/martech/attributes.js',
-        '/libs/utils/action.js',
+        '/libs/martech/helpers.js',
+        '/libs/utils/decorate.js',
+        '/libs/c2/blocks/section-metadata/section-metadata.js',
       ].forEach((href) => {
         const links = document.head.querySelectorAll(`link[href="${window.location.origin}${href}"]`);
         expect(links.length).to.equal(1);
@@ -367,6 +368,8 @@ describe('Utils', () => {
         expect(links[0].hasAttribute('as')).to.be.false;
         expect(links[0].crossOrigin).to.equal('anonymous');
       });
+      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
+      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
       expect(document.querySelector('.router-marquee').dataset.blockStatus).to.be.undefined;
     });
 
@@ -374,8 +377,9 @@ describe('Utils', () => {
       document.head.innerHTML = '<meta name="foundation" content="c2">';
       document.body.innerHTML = '<main><div><div class="router-marquee hide-block"></div></div><div><div class="router-marquee"></div></div></main>';
       utils.preloadLcpCodeFiles();
-      expect(document.head.querySelector('link[href$="/libs/martech/attributes.js"]')).to.not.exist;
-      expect(document.head.querySelector('link[href$="/libs/utils/action.js"]')).to.not.exist;
+      ['/libs/martech/helpers.js', '/libs/utils/decorate.js', '/libs/c2/blocks/section-metadata/section-metadata.js'].forEach((href) => {
+        expect(document.head.querySelector(`link[href$="${href}"]`)).to.not.exist;
+      });
     });
 
     it('preloads non-commerce autoblocks but excludes merch/mas', () => {
@@ -4096,6 +4100,53 @@ describe('Utils', () => {
       const region = await lingoModule.getLingoRegion();
       window.fetch = originalFetch;
       expect(region).to.be.null;
+    });
+
+    describe('when the region key suffix differs from the base prefix', () => {
+      const phase5Locales = {
+        '': { ietf: 'en-US', tk: 'hah7vzn.css' },
+        ara: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl' },
+        ae_ar: { ietf: 'ar-AE', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        mena_ar: { ietf: 'ar', tk: 'hah7vzn.css', dir: 'rtl', base: 'ara' },
+        'zh-hant': { ietf: 'zh-Hant', tk: 'hah7vzn.css' },
+        hk_zh: { ietf: 'zh-HK', tk: 'hah7vzn.css', base: 'zh-hant' },
+        tw: { ietf: 'zh-TW', tk: 'hah7vzn.css', base: 'zh-hant' },
+      };
+
+      const getRegion = async (pathname, country, extraConfig = {}) => {
+        const lingoMeta = document.createElement('meta');
+        lingoMeta.setAttribute('name', 'langfirst');
+        lingoMeta.setAttribute('content', 'on');
+        document.head.append(lingoMeta);
+        lingoModule.setConfig({
+          ...lingoRegionConfig,
+          locales: phase5Locales,
+          pathname,
+          ...extraConfig,
+        });
+        sessionStorage.setItem('akamai', country);
+        return lingoModule.getLingoRegion();
+      };
+
+      it('matches ae_ar on /ara', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'ae');
+        expect(region?.prefix).to.equal('/ae_ar');
+      });
+
+      it('matches hk_zh on /zh-hant', async () => {
+        const region = await getRegion('/zh-hant/creativecloud/', 'hk');
+        expect(region?.prefix).to.equal('/hk_zh');
+      });
+
+      it('prefers the country region over a mepLingoCountryToRegion group', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'ae', { mepLingoCountryToRegion: { mena_ar: ['ae', 'bh'] } });
+        expect(region?.prefix).to.equal('/ae_ar');
+      });
+
+      it('still falls back to the group for countries without their own region', async () => {
+        const region = await getRegion('/ara/creativecloud/', 'bh', { mepLingoCountryToRegion: { mena_ar: ['ae', 'bh'] } });
+        expect(region?.prefix).to.equal('/mena_ar');
+      });
     });
   });
 

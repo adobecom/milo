@@ -229,6 +229,7 @@
   }
 
   & .no-search-result-text {
+    display: block;
     padding: var(--s2a-spacing-sm);
     color: inherit;
     font: inherit;

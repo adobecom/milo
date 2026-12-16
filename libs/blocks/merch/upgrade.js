@@ -3,6 +3,7 @@ import { replaceKey } from '../../features/placeholders.js';
 import { sanitizeUrl, sanitizeTarget } from './sanitize.js';
 
 const MANAGE_PLAN_MSG_SUBTYPE = {
+  AppInitiated: 'AppInitiated',
   AppLoaded: 'AppLoaded',
   EXTERNAL: 'EXTERNAL',
   SWITCH: 'SWITCH',
@@ -73,6 +74,7 @@ export const handleIFrameEvents = ({ data: msgData, origin }) => {
   const sanitizedReturnUrl = sanitizeUrl(data?.returnUrl);
   const sanitizedTarget = sanitizeTarget(data?.target);
   switch (subType) {
+    case MANAGE_PLAN_MSG_SUBTYPE.AppInitiated:
     case MANAGE_PLAN_MSG_SUBTYPE.AppLoaded:
       document.querySelector('.upgrade-flow-content iframe')?.classList?.remove('loading');
       document.querySelector('.upgrade-flow-content sp-theme')?.remove();

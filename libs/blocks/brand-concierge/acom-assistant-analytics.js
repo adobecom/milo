@@ -20,11 +20,5 @@ export default function acomAssistantAnalyticsAdapter(eventsData) {
 
   if (data['event.type']?.toLowerCase() === 'click' && data['content.name']) {
     bcAnalytics({ eventType: 'cta:clicked', data: { source: data['content.name'] } });
-    return;
   }
-
-  window.lana?.log(
-    `AcomAssistant analytics: unmapped event ${data['event.workflow']}/${data['event.type']}`,
-    { tags: 'acom-assistant', severity: 'info', sampleRate: 5 },
-  );
 }

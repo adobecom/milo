@@ -578,6 +578,7 @@ class Footer {
           onCleanup,
           focusOnPointerOpen: false,
           routeWheelToList: true,
+          fitAboveGnav: true,
         });
         selector.classList.add('market-selector-c2');
         this.elements.regionPicker = selector;
@@ -823,10 +824,12 @@ class Footer {
     const text = mailingListBlock.textContent.replace(/\s+/g, ' ').trim();
     const link = mailingListBlock.querySelector('a');
     if (link) {
-      const linkText = link.textContent.trim();
-      const description = text.replace(linkText, '').trim();
+      const [linkText, ariaLabel] = link.textContent.trim().split('|').map((part) => part.trim());
+      const description = text.replace(link.textContent.trim(), '').trim();
       mailingListElem.append(toFragment`<p class="feds-footer-mailingList-text body-md">${description}</p>`);
       link.classList.add('feds-footer-mailingList-cta', 'body-md');
+      link.textContent = linkText;
+      if (ariaLabel) link.setAttribute('aria-label', ariaLabel);
       link.setAttribute('daa-ll', getAnalyticsValue(linkText, 1));
       const linkWrapper = link.closest('em, strong') || link;
       linkWrapper.replaceWith(link);

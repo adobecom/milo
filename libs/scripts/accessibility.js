@@ -42,6 +42,7 @@ function scrollTabFocusedElIntoView() {
   let isFocused = false;
   let isPadding = false;
   let isTab = false;
+  let lastScrollY = window.scrollY;
 
   function scrollElement(target) {
     if (!target) return;
@@ -99,7 +100,15 @@ function scrollTabFocusedElIntoView() {
     });
   });
 
+  window.addEventListener('scroll', () => { lastScrollY = window.scrollY; }, { passive: true });
+
   document.addEventListener('focusin', (e) => {
+    if (isPadding && e.target.closest('.parallax-move-up-fast.section')) {
+      removeScrollPadding();
+      isPadding = false;
+      window.scrollTo({ top: lastScrollY, behavior: 'instant' });
+      e.target.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+    }
     if (!isTab && !e.target.closest('footer')) return;
     const { target } = e;
     if (!isC2) {
