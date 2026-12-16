@@ -33,4 +33,19 @@ describe('C2 base-card (Milo summit-na variants)', () => {
     init(plain);
     expect(plain.querySelector('picture').classList.contains('parallax-scale-down')).to.be.true;
   });
+
+  it('keeps a link in the card text clickable above the card-wide link', async () => {
+    const { readFile } = await import('@web/test-runner-commands');
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../../libs/c2/blocks/base-card/base-card.css' });
+    document.head.append(style);
+    const el = card('', '<h3>Bring your team</h3><p>Save. <a href="/pricing">View pricing.</a> More.</p><p><a href="/letter">Download the letter</a></p>');
+    init(el);
+    const inline = el.querySelector('a[href="/pricing"]');
+    const standalone = el.querySelector('a[href="/letter"]');
+    expect(standalone.classList.contains('standalone-link')).to.be.true;
+    expect(inline.classList.contains('standalone-link')).to.be.false;
+    expect(getComputedStyle(inline).zIndex).to.equal('2');
+    style.remove();
+  });
 });

@@ -457,3 +457,10 @@
   margin-top: var(--s2a-spacing-sm, 16px);
 }
 /* stylelint-enable no-descending-specificity */
+
+/* a link inside the card text (e.g. "View pricing.") stays clickable above the card-wide link of
+   the card's standalone link (its ::before covers the card at z-index 1) */
+.base-card .foreground p a:not(.standalone-link, .con-button) {
+  position: relative;
+  z-index: 2;
+}
