@@ -180,8 +180,8 @@ export function normalizeMasFieldText(cell, bodySize, fieldSelector = 'mas-field
 }
 
 export function handleFocalpoint(pic, child, removeChild) {
-  const image = pic.querySelector('img');
-  if (!child || !image) return;
+  const media = pic.querySelector('img, video');
+  if (!child || !media) return false;
   let text = '';
   if (child.childElementCount === 2) {
     const dataElement = child.querySelectorAll('p')[1];
@@ -192,10 +192,13 @@ export function handleFocalpoint(pic, child, removeChild) {
     const childData = child.childNodes;
     if (removeChild) childData.forEach((c) => c.nodeType === Node.TEXT_NODE && c.remove());
   }
-  if (!text) return;
+  if (!text) return false;
   const directions = text.trim().toLowerCase().split(',');
   const [x, y = ''] = directions;
-  image.style.objectPosition = `${x} ${y}`;
+  const objectPosition = `${x} ${y}`.trim();
+  if (!CSS.supports('object-position', objectPosition)) return false;
+  media.style.objectPosition = objectPosition;
+  return true;
 }
 
 // Used in DA focal point feature

@@ -44,6 +44,36 @@ describe('aside-c2', () => {
     expect(childClasses(getBlock('lockup'))).to.deep.equal(['foreground', 'media']);
   });
 
+  [
+    { name: 'image', asset: '<picture><img alt="Photoshop preview"></picture>', position: 'right, bottom', expected: '100% 100%' },
+    { name: 'video', asset: '<video muted playsinline controls></video>', position: '25%, 75%', expected: '25% 75%' },
+  ].forEach(({ name, asset, position, expected }) => {
+    it(`uses native focal-point authoring beneath a foreground ${name}`, () => {
+      const block = document.createElement('div');
+      block.className = 'aside-c2';
+      block.innerHTML = `<div><div><h2>Heading</h2></div>
+        <div>${asset}<p>${position}</p></div></div>`;
+      document.body.append(block);
+      const original = block.querySelector('img, video');
+      init(block);
+      expect(block.querySelector('.media img, .media video')).to.equal(original);
+      expect(getComputedStyle(original).objectPosition).to.equal(expected);
+      expect(block.querySelector('.media').textContent.trim()).to.equal('');
+    });
+  });
+
+  it('preserves ordinary media captions and an existing crop', () => {
+    const block = document.createElement('div');
+    block.className = 'aside-c2';
+    block.innerHTML = `<div><div><h2>Heading</h2></div>
+      <div><picture><img alt="" style="object-position: 30% 20%"></picture>
+        <p>Photoshop preview</p></div></div>`;
+    document.body.append(block);
+    init(block);
+    expect(block.querySelector('.media img').style.objectPosition).to.equal('30% 20%');
+    expect(block.querySelector('.media p').textContent).to.equal('Photoshop preview');
+  });
+
   it('applies heading-4 to the heading and body-md to the body', () => {
     const block = getBlock('lockup');
     expect(block.querySelector('h2').classList.contains('heading-4')).to.be.true;

@@ -47,6 +47,25 @@ The composition supports both inline list images and AEM's paragraph-wrapped
 image/text structure. Export the complete media artwork for the video poster,
 not one of its decomposed background image fills.
 
+To set the aside foreground image or video's focal point, add a separate
+paragraph directly beneath the image/poster in the same media cell:
+
+```html
+<picture><img src="./poster.png" alt="Poster description"></picture>
+<p>right, bottom</p>
+```
+
+This reuses the C1/C2 focal-point convention: horizontal position first, then
+vertical position, separated by a comma. Keywords such as `right, bottom` and
+percentages such as `25%, 75%` are supported. For video, keep the native MP4
+image-alt authoring below and put the position paragraph beneath its poster.
+The position paragraph is consumed; ordinary captions are preserved. Omit it
+to retain the default crop. Native viewport-specific media cells may each
+specify their own position.
+
+This controls the crop where the layout uses `object-fit: cover`, not the
+placement or size of the media column.
+
 For `explore-card`, put text and its single destination link in the first row's
 first cell and the background color in its second cell. Put the artwork in
 the second row. The `show-button` variant preserves the authored CTA as a
