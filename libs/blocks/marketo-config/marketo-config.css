@@ -88,6 +88,12 @@
   border: 1px solid #d7373f;
 }
 
+.marketo-config dd.content .field-warning {
+    margin: -16px 0 12px;
+    font-size: 12px;
+    color: #e68619;
+}
+
 .tagselect .tagselect-plus,
 .tagselect .tagselect-plus::after {
   background: #EFEFEF;
@@ -359,15 +365,27 @@
 }
 
 .content-panel {
+  height: calc(100vh - 174px);
+  display: flex;
+  flex-direction: column;
   border-top: 2px solid black;
   padding-top: 12px;
 }
 
 .content-panel iframe {
   width: 100%;
-  height: 100%;
-  min-height: 80vh;
   border: none;
+}
+
+.content-panel iframe.preview {
+  min-height: 600px;
+  max-height: 800px;
+  flex: 1;
+}
+
+.content-panel iframe.thank-you {
+  height: 360px;
+  min-height: 0;
 }
 
 .tool-header h1 {
