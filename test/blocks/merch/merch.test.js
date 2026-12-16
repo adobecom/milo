@@ -1428,6 +1428,37 @@ describe('Merch Block', () => {
       expect(action).to.be.undefined;
     });
 
+    it('getModalAction: does not throw on empty offers', async () => {
+      const el = document.createElement('a');
+      const action = await getModalAction([], { modal: 'twp' }, el);
+      expect(action).to.be.undefined;
+    });
+
+    it('getCheckoutAction: does not throw on empty offers for modal CTAs', async () => {
+      // bind merch.js' Log module without mutating the shared fixtures
+      const probe = createTag('a', { class: 'merch', href: '/tools/ost?osi=abc&type=price' });
+      document.body.appendChild(probe);
+      (await merch(probe))?.remove();
+
+      const lanaLog = sinon.spy();
+      const originalLana = window.lana;
+      window.lana = { log: lanaLog };
+      Log.reset();
+      Log.use(Log.Plugins.lanaAppender);
+
+      let action;
+      try {
+        const el = document.createElement('a');
+        action = await getCheckoutAction([], { modal: 'twp' }, Promise.resolve(true), el);
+      } finally {
+        window.lana = originalLana;
+        Log.reset();
+        Log.use(Log.Plugins.quietFilter);
+      }
+      expect(action).to.be.undefined;
+      expect(lanaLog.calledWithMatch(/Failed to resolve checkout action/)).to.be.false;
+    });
+
     it('getDownloadAction: returns undefined on empty offers', async () => {
       const action = await getDownloadAction({ entitlement: true }, Promise.resolve(true), []);
       expect(action).to.be.undefined;

@@ -1239,8 +1239,8 @@ export async function getModalAction(offers, options, el, isMiloPreview = isPrev
       productArrangement: { productCode, productFamily: offerFamily } = {},
       customerSegment,
       marketSegments,
-    },
-  ] = offers ?? [{}];
+    } = {},
+  ] = offers ?? [];
   const checkoutLinkConfig = await getCheckoutLinkConfig(
     offerFamily,
     productCode,
