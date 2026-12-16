@@ -1331,6 +1331,10 @@ span.hang-opening-quote {
     view-timeline: --parallax-stagger-timeline block;
     view-timeline-inset: 40% 10%;
 
+    /* Firefox never activates a view timeline named while its section is still
+    display: none (pending/decorated), so only name it once the section is revealed */
+    &[data-status] { view-timeline-name: none; }
+
     > :not([class*="section-"]) {
       --parallax-stagger-row-index: 0;
 
