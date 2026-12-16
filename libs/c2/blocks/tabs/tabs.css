@@ -526,9 +526,6 @@
   }
 }
 
-/* fit: below 768px the tabs share the column width and long labels wrap, instead of a row that
-   runs past the column edge (the block clips its full-bleed scrolling row, so the last pill was
-   cut off). Opt-in: `Tabs (center, pill, fit)`. */
 @media (width < 768px) {
   .tabs.fit {
     > .tabs-wrapper {

@@ -95,7 +95,6 @@ describe('Base Card (featured, list-aside) layout', () => {
 
   before(async () => {
     stylesheet = document.createElement('style');
-    // browser default heading/paragraph margins stand in for Milo's global type styles here
     stylesheet.textContent = `.foreground h3, .foreground p { margin: 0; }
       ${await readFile({ path: '../../../libs/c2/blocks/base-card/base-card.css' })}`;
     document.head.append(stylesheet);
@@ -122,7 +121,6 @@ describe('Base Card (featured, list-aside) layout', () => {
     expect(listBox.left).to.be.above(headingBox.right);
     expect(listBox.width).to.be.above(foreground.getBoundingClientRect().width / 3);
     expect(Math.abs(listBox.top - headingBox.top)).to.be.below(2);
-    // the text keeps its normal place under the heading (the list's height doesn't push it down)
     const text = block.querySelector('.foreground p').getBoundingClientRect();
     expect(text.top - headingBox.bottom).to.be.below(12);
   });

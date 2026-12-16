@@ -183,12 +183,6 @@
   }
 }
 
-/*
- * Base Card (card-hover): cards that open something (e.g. a bio modal). On hover or keyboard
- * focus the card turns inverse (dark) with inverse text, the photo eases from 105% to 100% and a
- * "+" icon appears; the heading link covers the whole card. Keyboard focus also shows a focus
- * ring. No motion with reduced motion.
- */
 .base-card.card-hover {
   --card-hover-duration: 0.425s;
   --card-hover-image-duration: 0.51s;
@@ -216,7 +210,7 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='11' fill='%23000'/%3E%3Cpath d='M11 6v10M6 11h10' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- variant; the base hover zoom above still applies */
+/* stylelint-disable-next-line no-descending-specificity -- resting state; the earlier zoom rule is :hover-only */
 .base-card.card-hover .media picture:not(.icon) img {
   transform: scale(1.05);
   transition: transform var(--card-hover-image-duration) ease;
@@ -226,9 +220,12 @@
   transition: color var(--card-hover-duration) ease;
 }
 
-/* keyboard focus: a focus ring outside the dark card, not only the colour change */
 .base-card.card-hover:has(a:focus-visible) {
   box-shadow: 0 0 0 6px var(--s2a-color-focus-ring-default);
+}
+
+.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a:focus-visible {
+  outline: none;
 }
 
 .base-card.card-hover:is(:hover, :has(a:focus-visible)) {
@@ -241,18 +238,20 @@
   opacity: 1;
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- hover/focus state deliberately follows the base state */
-.base-card.card-hover:is(:hover, :has(a:focus-visible)) .media picture:not(.icon) img {
+html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
   transform: scale(1);
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- hover/focus state deliberately follows the base state */
+/* stylelint-disable-next-line no-descending-specificity -- keyboard focus; the earlier zoom rules are :hover-only */
+.base-card.card-hover:has(a:focus-visible) .media picture:not(.icon) img {
+  transform: scale(1);
+}
+
+/* stylelint-disable-next-line no-descending-specificity -- sets color; the earlier rule only sets transition */
 .base-card.card-hover:is(:hover, :has(a:focus-visible)) .foreground :is(h1, h2, h3, h4, h5, h6, p, a) {
   color: var(--s2a-color-content-inverse);
 }
 
-/* card-hover: the card's heading link (e.g. the speaker name) reads as the heading, not as a
-   small standalone link, and covers the whole card so the card is one click target. */
 .base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a {
   font: inherit;
   letter-spacing: inherit;
@@ -271,31 +270,18 @@
   z-index: 4;
 }
 
-/* the heading link's focus shows on the card (above), not as a ring around the name */
-.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a:focus-visible {
-  outline: none;
-}
-
-/* Base Card (media-natural): the photo keeps its own shape; 4:3 until it has loaded. */
-/* stylelint-disable-next-line no-descending-specificity -- variant; the base hover zoom above still applies */
+/* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
 .base-card.media-natural .media picture:not(.icon) img {
   aspect-ratio: auto 4 / 3;
   height: auto;
 }
 
-/* Base Card (media-portrait): portrait 309:377 photo. */
-/* stylelint-disable-next-line no-descending-specificity -- shape variant; the hover zoom above still applies */
+/* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
 .base-card.media-portrait .media picture:not(.icon) img {
   aspect-ratio: 309 / 377;
 }
 
-/*
- * Base Card (photo-tile): the photo fills a tall 400:582 tile with the eyebrow as a badge and the
- * heading on the photo, over a light scrim; the list appears over a dark overlay on hover or
- * focus (always shown without hover). A tile without a link is a named focus stop (base-card.js).
- * No fade with reduced motion. Badge colours are left to the page (neutral by default).
- */
-/* stylelint-disable no-descending-specificity -- photo-tile targets different elements than the other card styles */
+/* stylelint-disable no-descending-specificity -- different properties than the earlier hover and transition rules */
 .base-card.photo-tile {
   --photo-tile-duration: 0.85s;
 
@@ -321,8 +307,6 @@
   flex-direction: column;
   align-items: flex-start;
   padding: var(--s2a-spacing-sm);
-
-  /* the heading and badge sit on the photo: a scrim at the top keeps them readable */
   background: linear-gradient(to bottom, var(--s2a-color-transparent-black-48), var(--s2a-color-transparent-black-00) 55%);
 }
 
@@ -416,7 +400,8 @@
     transition: none;
   }
 
-  .base-card.card-hover .media picture:not(.icon) img {
+  .base-card.card-hover .media picture:not(.icon) img,
+  html .base-card.card-hover:has(a):hover .media picture:not(.icon) img {
     transform: none;
     transition: none;
   }
@@ -424,12 +409,6 @@
 
 /* stylelint-enable no-descending-specificity */
 
-/*
- * Base Card (featured, featured-stacked): the copy sits under the photo at every width (title,
- * text and link one after another), instead of the featured split row; the photo doesn't zoom on
- * scroll (base-card.js). With `media-natural` the photo keeps its own shape (promo banners).
- */
-/* stylelint-disable no-descending-specificity -- featured-stacked overrides the featured layout above */
 .base-card.featured.featured-stacked .foreground {
   display: block;
   padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0;
@@ -442,24 +421,12 @@
 .base-card.featured.featured-stacked .foreground p:has(> a) a {
   margin-top: var(--s2a-spacing-sm, 16px);
 }
-/* stylelint-enable no-descending-specificity */
 
-/*
- * A link inside the card text (e.g. "View pricing.") of a card that also has a standalone link:
- * it stays clickable above the standalone link's card-wide hit area (::before, z-index 1). Only
- * those cards; card-hover cards keep their heading link on top.
- */
-/* stylelint-disable-next-line no-descending-specificity -- text links, not the heading or standalone links */
 .base-card:not(.card-hover):has(.standalone-link) .foreground p a:not(.standalone-link, .con-button) {
   position: relative;
   z-index: 2;
 }
 
-/*
- * Base Card (featured, list-aside): a featured card with a list and no link (e.g. a topics list)
- * shows the list in the right half, beside the heading and text, in two columns, from 1024px.
- * The list spans an extra flexible row, which takes its spare height.
- */
 @media (width >= 1024px) {
   .base-card.featured.list-aside .foreground:not(:has(> p > a)):has(> :is(ul, ol)) {
     grid-template-rows: auto auto 1fr;
@@ -478,11 +445,6 @@
   }
 }
 
-/*
- * Section option `row-gap-xl` (cards): 40px between wrapped rows of cards at every width. Milo
- * keeps 40px below 1280px and the 8px grid gutter from 1280px; this keeps 40px there too.
- * Below 768px see section-metadata.css (stacked cards in a grid-width section).
- */
 @media (width >= 1280px) {
   div.section.base-card-section.row-gap-xl {
     row-gap: var(--s2a-spacing-2xl);
