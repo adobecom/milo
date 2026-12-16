@@ -41,7 +41,7 @@ describe('Logo Ticker', () => {
     expect(block.querySelectorAll('span.icon').length).to.equal(9);
   });
 
-  it('accepts picture logos alongside icons, in authored order', async () => {
+  it('pictures option: accepts picture logos alongside icons, in authored order', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/pictures.html' });
     const block = document.querySelector('.logo-ticker');
     init(block);
@@ -52,6 +52,17 @@ describe('Logo Ticker', () => {
     expect(first).to.deep.equal(['picture', 'span', 'picture']);
     expect(sets[0].querySelector('img').getAttribute('alt')).to.equal('Partner one');
     expect(block.querySelectorAll('.logo-ticker-set picture').length).to.equal(6);
+  });
+
+  it('without the pictures option, pictures in the logo row are not logos (icons only)', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/pictures.html' });
+    const block = document.querySelector('.logo-ticker');
+    block.classList.remove('pictures');
+    init(block);
+
+    const sets = block.querySelectorAll('.logo-ticker-set');
+    expect([...sets[0].children].map((logo) => logo.tagName.toLowerCase())).to.deep.equal(['span']);
+    expect(block.querySelectorAll('.logo-ticker-set picture').length).to.equal(0);
   });
 
   it('labels the track from the first segment of the second row', async () => {

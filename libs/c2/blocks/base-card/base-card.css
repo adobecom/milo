@@ -115,9 +115,7 @@
   }
 }
 
-/* wrapped rows keep 40px between them at every width (the 8px grid gutter left a card's text
-   almost touching the next row's image from 1280px) */
-@media (width >= 768px) {
+@media (768px <= width < 1280px) {
   div.section.base-card-section {
     row-gap: var(--s2a-spacing-2xl);
   }
@@ -158,26 +156,6 @@
         p:has(> a) a {
           margin-top: 0;
         }
-
-        /* A list and no link (e.g. a topics list): the list sits in the right half, beside the
-           heading and text, in two columns. Otherwise it would fall into a single 1/12 column.
-           The list spans an extra flexible row, which takes its spare height, so the text
-           keeps its normal gap under the heading. */
-        &:not(:has(> p > a)):has(> :is(ul, ol)) {
-          grid-template-rows: auto auto 1fr;
-        }
-
-        &:not(:has(> p > a)) > :is(ul, ol) {
-          grid-row: 1 / -1;
-          grid-column: 7 / -1;
-          columns: 2;
-          column-gap: var(--s2a-spacing-24, 24px);
-          margin-block: 0;
-
-          li {
-            break-inside: avoid;
-          }
-        }
       }
 
       .media picture:not(.icon) img {
@@ -189,12 +167,12 @@
 
 @media (width >= 1280px) {
   .base-card {
-    .foreground {
-      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
-    }
-
     &.featured .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
+    }
+
+    .foreground {
+      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
     }
   }
 }
@@ -206,26 +184,19 @@
 }
 
 /*
- * Base-card buttons: base-card marks every link that is alone in its paragraph as
- * `.standalone-link` (inline-block), including authored buttons (`.con-button`), which then lose
- * the button's centring. Restore the button layout for that combination only.
- */
-.base-card .con-button.standalone-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/*
  * Base Card (card-hover): cards that open something (e.g. a bio modal). On hover or keyboard
- * focus the card turns black with white text, the photo eases from 105% to 100% and a "+" icon
- * appears; the heading link covers the whole card.
+ * focus the card turns inverse (dark) with inverse text, the photo eases from 105% to 100% and a
+ * "+" icon appears; the heading link covers the whole card. Keyboard focus also shows a focus
+ * ring. No motion with reduced motion.
  */
 .base-card.card-hover {
+  --card-hover-duration: 0.425s;
+  --card-hover-image-duration: 0.51s;
+
   position: relative;
-  border-radius: 16px;
+  border-radius: var(--s2a-border-radius-16);
   outline: 0 solid transparent;
-  transition: background-color 0.425s ease, outline-width 0.425s ease, outline-color 0.425s ease;
+  transition: background-color var(--card-hover-duration) ease, outline-width var(--card-hover-duration) ease, outline-color var(--card-hover-duration) ease;
 }
 
 .base-card.card-hover .media {
@@ -235,29 +206,34 @@
 .base-card.card-hover .media::after {
   content: '';
   position: absolute;
-  top: 11px;
-  right: 11px;
+  top: var(--s2a-spacing-xs);
+  right: var(--s2a-spacing-xs);
   z-index: 3;
   width: 22px;
   height: 22px;
   opacity: 0;
-  transition: opacity 0.425s ease;
+  transition: opacity var(--card-hover-duration) ease;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='11' fill='%23000'/%3E%3Cpath d='M11 6v10M6 11h10' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* stylelint-disable-next-line no-descending-specificity -- variant; the base hover zoom above still applies */
 .base-card.card-hover .media picture:not(.icon) img {
   transform: scale(1.05);
-  transition: transform 0.51s ease;
+  transition: transform var(--card-hover-image-duration) ease;
 }
 
 .base-card.card-hover :is(.foreground :is(h1, h2, h3, h4, h5, h6, p, a)) {
-  transition: color 0.425s ease;
+  transition: color var(--card-hover-duration) ease;
+}
+
+/* keyboard focus: a focus ring outside the dark card, not only the colour change */
+.base-card.card-hover:has(a:focus-visible) {
+  box-shadow: 0 0 0 6px var(--s2a-color-focus-ring-default);
 }
 
 .base-card.card-hover:is(:hover, :has(a:focus-visible)) {
-  background-color: #000;
-  outline: 4px solid #000;
+  background-color: var(--s2a-color-background-inverse);
+  outline: 4px solid var(--s2a-color-background-inverse);
   outline-offset: 0;
 }
 
@@ -272,7 +248,7 @@
 
 /* stylelint-disable-next-line no-descending-specificity -- hover/focus state deliberately follows the base state */
 .base-card.card-hover:is(:hover, :has(a:focus-visible)) .foreground :is(h1, h2, h3, h4, h5, h6, p, a) {
-  color: #fff;
+  color: var(--s2a-color-content-inverse);
 }
 
 /* card-hover: the card's heading link (e.g. the speaker name) reads as the heading, not as a
@@ -295,6 +271,11 @@
   z-index: 4;
 }
 
+/* the heading link's focus shows on the card (above), not as a ring around the name */
+.base-card.card-hover .foreground :is(h1, h2, h3, h4, h5, h6) a:focus-visible {
+  outline: none;
+}
+
 /* Base Card (media-natural): the photo keeps its own shape; 4:3 until it has loaded. */
 /* stylelint-disable-next-line no-descending-specificity -- variant; the base hover zoom above still applies */
 .base-card.media-natural .media picture:not(.icon) img {
@@ -309,16 +290,19 @@
 }
 
 /*
- * Base Card (photo-tile): the photo fills a tall 400:582 tile, the eyebrow is a translucent badge
- * (`badge-light` = white), the heading sits on the photo, and the list appears over a dark overlay
- * on hover or focus (always shown without hover). Two tiles in a four-up section are centred.
+ * Base Card (photo-tile): the photo fills a tall 400:582 tile with the eyebrow as a badge and the
+ * heading on the photo, over a light scrim; the list appears over a dark overlay on hover or
+ * focus (always shown without hover). A tile without a link is a named focus stop (base-card.js).
+ * No fade with reduced motion. Badge colours are left to the page (neutral by default).
  */
 /* stylelint-disable no-descending-specificity -- photo-tile targets different elements than the other card styles */
 .base-card.photo-tile {
+  --photo-tile-duration: 0.85s;
+
   position: relative;
   overflow: hidden;
-  border-radius: 16px;
-  color: #fff;
+  border-radius: var(--s2a-border-radius-16);
+  color: var(--s2a-color-content-inverse);
 }
 
 .base-card.photo-tile > div {
@@ -336,7 +320,10 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 16px;
+  padding: var(--s2a-spacing-sm);
+
+  /* the heading and badge sit on the photo: a scrim at the top keeps them readable */
+  background: linear-gradient(to bottom, var(--s2a-color-transparent-black-48), var(--s2a-color-transparent-black-00) 55%);
 }
 
 .base-card.photo-tile .foreground::before {
@@ -344,35 +331,27 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgb(0 0 0 / 85%);
+  background: var(--s2a-color-transparent-black-88);
   opacity: 0;
-  transition: opacity 0.85s ease;
+  transition: opacity var(--photo-tile-duration) ease;
 }
 
 .base-card.photo-tile .foreground .eyebrow {
-  padding: 8px;
-  border: 0.7px solid rgb(20 115 230 / 50%);
-  border-radius: 6.3px;
-  background: rgb(20 115 230 / 50%);
-  backdrop-filter: blur(20px);
-  color: #fff;
-  font-size: 12px;
+  padding: var(--s2a-spacing-2xs);
+  border-radius: var(--s2a-border-radius-6);
+  background: var(--s2a-color-transparent-black-64);
+  color: var(--s2a-color-content-inverse);
+  font-size: var(--s2a-font-size-12);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
-.base-card.photo-tile.badge-light .foreground .eyebrow {
-  border-color: rgb(255 255 255 / 50%);
-  background: rgb(255 255 255 / 50%);
-  color: #000;
-}
-
 .base-card.photo-tile .foreground :is(h1, h2, h3, h4, h5, h6) {
-  margin: 8px 0;
-  color: #fff;
-  font-size: 32px;
+  margin: var(--s2a-spacing-2xs) 0;
+  color: var(--s2a-color-content-inverse);
+  font-size: var(--s2a-font-size-32);
   line-height: 0.98;
   letter-spacing: -0.02em;
 }
@@ -382,13 +361,13 @@
   padding: 0;
   list-style: none;
   opacity: 0;
-  transition: opacity 0.85s ease;
+  transition: opacity var(--photo-tile-duration) ease;
 }
 
 .base-card.photo-tile .foreground li {
   padding-bottom: 6px;
-  color: #fff;
-  font-size: 14px;
+  color: var(--s2a-color-content-inverse);
+  font-size: var(--s2a-font-size-14);
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -400,7 +379,7 @@
 }
 
 .base-card.photo-tile:focus-visible {
-  outline: 2px solid var(--s2a-color-focus-ring, #274dea);
+  outline: 2px solid var(--s2a-color-focus-ring-default);
   outline-offset: 2px;
 }
 
@@ -416,52 +395,96 @@
 
 @media (min-width: 1440px) {
   .base-card.photo-tile .foreground {
-    padding: 24px;
+    padding: var(--s2a-spacing-md);
   }
 
   .base-card.photo-tile .foreground :is(h1, h2, h3, h4, h5, h6) {
-    margin: 12px 0;
-    font-size: 42px;
+    margin: var(--s2a-spacing-xs) 0;
+    font-size: var(--s2a-font-size-42, 42px);
   }
 
   .base-card.photo-tile .foreground li {
-    padding-bottom: 8px;
+    padding-bottom: var(--s2a-spacing-2xs);
   }
 }
 
-/* two tiles in a four-up grid sit in the middle columns from 768px (source spacer cells) */
-@media (min-width: 768px) {
-  .section.four-up:has(> .base-card.photo-tile):not(:has(> :nth-child(3 of .base-card))) > :nth-child(1 of .base-card) {
-    grid-column-start: 2;
+@media (prefers-reduced-motion: reduce) {
+  .base-card.card-hover,
+  .base-card.card-hover :is(.media::after, .foreground :is(h1, h2, h3, h4, h5, h6, p, a)),
+  .base-card.photo-tile .foreground::before,
+  .base-card.photo-tile .foreground ul {
+    transition: none;
+  }
+
+  .base-card.card-hover .media picture:not(.icon) img {
+    transform: none;
+    transition: none;
   }
 }
 
 /* stylelint-enable no-descending-specificity */
 
 /*
- * Base Card (featured, stacked): the copy sits under the photo at every width (title, text and
- * link one after another), instead of the featured split row; the photo doesn't zoom on scroll
- * (base-card.js). With `media-natural` the photo keeps its own shape (promo banners).
+ * Base Card (featured, featured-stacked): the copy sits under the photo at every width (title,
+ * text and link one after another), instead of the featured split row; the photo doesn't zoom on
+ * scroll (base-card.js). With `media-natural` the photo keeps its own shape (promo banners).
  */
-/* stylelint-disable no-descending-specificity -- stacked overrides the featured layout above */
-.base-card.featured.stacked .foreground {
+/* stylelint-disable no-descending-specificity -- featured-stacked overrides the featured layout above */
+.base-card.featured.featured-stacked .foreground {
   display: block;
   padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0;
 }
 
-.base-card.featured.stacked .foreground p:has(> a) {
+.base-card.featured.featured-stacked .foreground p:has(> a) {
   display: block;
 }
 
-.base-card.featured.stacked .foreground p:has(> a) a {
+.base-card.featured.featured-stacked .foreground p:has(> a) a {
   margin-top: var(--s2a-spacing-sm, 16px);
 }
 /* stylelint-enable no-descending-specificity */
 
-/* a link inside the card text (e.g. "View pricing.") stays clickable above the card-wide link of
-   the card's standalone link (its ::before covers the card at z-index 1) */
+/*
+ * A link inside the card text (e.g. "View pricing.") of a card that also has a standalone link:
+ * it stays clickable above the standalone link's card-wide hit area (::before, z-index 1). Only
+ * those cards; card-hover cards keep their heading link on top.
+ */
 /* stylelint-disable-next-line no-descending-specificity -- text links, not the heading or standalone links */
-.base-card .foreground p a:not(.standalone-link, .con-button) {
+.base-card:not(.card-hover):has(.standalone-link) .foreground p a:not(.standalone-link, .con-button) {
   position: relative;
   z-index: 2;
+}
+
+/*
+ * Base Card (featured, list-aside): a featured card with a list and no link (e.g. a topics list)
+ * shows the list in the right half, beside the heading and text, in two columns, from 1024px.
+ * The list spans an extra flexible row, which takes its spare height.
+ */
+@media (width >= 1024px) {
+  .base-card.featured.list-aside .foreground:not(:has(> p > a)):has(> :is(ul, ol)) {
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .base-card.featured.list-aside .foreground:not(:has(> p > a)) > :is(ul, ol) {
+    grid-row: 1 / -1;
+    grid-column: 7 / -1;
+    columns: 2;
+    column-gap: var(--s2a-spacing-24, 24px);
+    margin-block: 0;
+  }
+
+  .base-card.featured.list-aside .foreground:not(:has(> p > a)) > :is(ul, ol) li {
+    break-inside: avoid;
+  }
+}
+
+/*
+ * Section option `row-gap-xl` (cards): 40px between wrapped rows of cards at every width. Milo
+ * keeps 40px below 1280px and the 8px grid gutter from 1280px; this keeps 40px there too.
+ * Below 768px see section-metadata.css (stacked cards in a grid-width section).
+ */
+@media (width >= 1280px) {
+  div.section.base-card-section.row-gap-xl {
+    row-gap: var(--s2a-spacing-2xl);
+  }
 }

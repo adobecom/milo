@@ -226,6 +226,18 @@ const SHOW_MORE_SKIP = '.section-metadata, .section-background, .background-cont
  * the section (e.g. the cards of a grid) and a button that reveals the rest. Blocks added later,
  * such as the cards of inline fragments, are hidden too until the button is used.
  */
+/**
+ * The blocks show-more counts: the repeated block of the section (e.g. its cards), so a heading
+ * block before them is not one of the N.
+ */
+function showMoreItems(section) {
+  const blocks = [...section.children].filter((el) => !el.matches(SHOW_MORE_SKIP));
+  const counts = new Map();
+  blocks.forEach((el) => counts.set(el.classList[0], (counts.get(el.classList[0]) || 0) + 1));
+  const [repeated] = [...counts.entries()].sort((x, y) => y[1] - x[1])[0] || [];
+  return blocks.filter((el) => el.classList[0] === repeated);
+}
+
 export function handleShowMore(metadata, section) {
   const count = parseInt(metadata['show-more']?.text?.[0], 10);
   if (!section || !Number.isInteger(count) || count < 1) return;
@@ -233,8 +245,9 @@ export function handleShowMore(metadata, section) {
   // show-more-step: how many more each click shows (default: all the rest at once)
   const stepValue = parseInt(metadata['show-more-step']?.text?.[0], 10);
   const step = Number.isInteger(stepValue) && stepValue > 0 ? stepValue : Infinity;
-  const items = () => [...section.children].filter((el) => !el.matches(SHOW_MORE_SKIP));
-  if (!section.id) section.id = `show-more-${Math.random().toString(36).slice(2, 8)}`;
+  const items = () => showMoreItems(section);
+  // a stable id (the section's position on the page) for aria-controls and analytics
+  if (!section.id) section.id = `show-more-section-${[...document.querySelectorAll('.section')].indexOf(section) + 1}`;
   const button = createTag('button', { type: 'button', class: 'con-button outline button-md', 'aria-controls': section.id }, label);
   const status = createTag('span', { class: 'show-more-status', role: 'status' });
   const wrap = createTag('div', { class: 'show-more' }, [button, status]);
@@ -257,7 +270,10 @@ export function handleShowMore(metadata, section) {
     if (shown >= all.length) {
       observer.disconnect();
       all.forEach((el) => el.classList.remove('show-more-hidden'));
-      wrap.remove();
+      // the button goes; the status stays (taking no space) to announce the full list
+      button.remove();
+      wrap.classList.add('show-more-done');
+      status.textContent = `Showing all ${all.length}`;
     } else {
       update();
       status.textContent = `Showing ${shown} of ${all.length}`;

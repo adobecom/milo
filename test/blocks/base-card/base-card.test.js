@@ -90,7 +90,7 @@ describe('Base Card', () => {
   });
 });
 
-describe('Base Card (featured) layout', () => {
+describe('Base Card (featured, list-aside) layout', () => {
   let stylesheet;
 
   before(async () => {
@@ -125,6 +125,16 @@ describe('Base Card (featured) layout', () => {
     // the text keeps its normal place under the heading (the list's height doesn't push it down)
     const text = block.querySelector('.foreground p').getBoundingClientRect();
     expect(text.top - headingBox.bottom).to.be.below(12);
+  });
+
+  it('without list-aside, a featured card keeps the list in the normal flow', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    document.body.innerHTML = await readFile({ path: './mocks/featured-list.html' });
+    const block = document.querySelector('.base-card');
+    block.classList.remove('list-aside');
+    await init(block);
+
+    expect(getComputedStyle(block.querySelector('.foreground ul')).columnCount).to.equal('auto');
   });
 
   it('keeps the list in the normal flow below 1024px', async () => {

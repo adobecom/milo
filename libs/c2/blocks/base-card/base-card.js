@@ -27,8 +27,8 @@ function decorateCard(block, root) {
 
   media.classList.add('media');
   if (root.classList.contains('featured')) media.classList.add('parallax-featured-card-media');
-  // stacked featured cards keep their photo still (no 1.1 zoom-out on scroll)
-  if (!root.classList.contains('stacked')) media.querySelector('picture')?.classList.add('parallax-scale-down');
+  // featured-stacked cards keep their photo still (no 1.1 zoom-out on scroll)
+  if (!root.classList.contains('featured-stacked')) media.querySelector('picture')?.classList.add('parallax-scale-down');
 
   // Move icon from foreground to media overlay
   const firstCell = foreground.children[0];
@@ -47,8 +47,15 @@ function decorateCard(block, root) {
 export default function init(el) {
   el.closest('.section').classList.add('base-card-section');
   decorateViewportContent(el, decorateCard);
-  // photo-tile: the list shows on hover or focus; a tile without a link takes keyboard focus
+  // photo-tile: the list shows on hover or focus. A tile without a link is a named focus stop
+  // (a group labelled by its heading), so keyboard users can reveal the list too.
   if (el.classList.contains('photo-tile') && !el.querySelector('a[href], button')) {
+    const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
     el.setAttribute('tabindex', '0');
+    el.setAttribute('role', 'group');
+    if (heading) {
+      if (!heading.id) heading.id = `photo-tile-${heading.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      el.setAttribute('aria-labelledby', heading.id);
+    }
   }
 }

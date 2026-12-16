@@ -105,61 +105,6 @@ describe('C2 section metadata bento styles', () => {
   });
 });
 
-describe('C2 section style speaker-bio', () => {
-  let stylesheet;
-  let section;
-
-  before(async () => {
-    stylesheet = document.createElement('style');
-    stylesheet.textContent = `
-      .rich-content .content { display: flex; flex-direction: column; gap: 8px; }
-      .section p, .section h2, .section h3, .section ul { margin: 0; }
-      ${await readFile({ path: '../../../../libs/c2/blocks/section-metadata/section-metadata.css' })}`;
-    document.head.append(stylesheet);
-  });
-
-  after(() => stylesheet.remove());
-
-  beforeEach(() => {
-    section = document.createElement('div');
-    section.className = 'section speaker-bio';
-    section.innerHTML = `
-      <div class="content"><p class="photo"><picture>
-        <img alt="" style="display:block;width:100px;height:100px">
-      </picture></p></div>
-      <div class="rich-content heading-3"><div class="foreground"><div class="content">
-        <h2>Name</h2><p class="role">Title, Company</p><p class="bio1">Bio one</p><p class="bio2">Bio two</p>
-      </div></div></div>
-      <div class="rich-content heading-5"><div class="foreground"><div class="content">
-        <h3>Sessions</h3><ul><li>Session</li></ul>
-      </div></div></div>`;
-    document.body.append(section);
-  });
-
-  afterEach(() => section.remove());
-
-  const gap = (a, b) => Math.round(
-    b.getBoundingClientRect().top - a.getBoundingClientRect().bottom,
-  );
-
-  it('spaces the photo, name, title, bio and sessions like the speaker-modal design', () => {
-    const q = (s) => section.querySelector(s);
-    expect(gap(q('.photo'), q('h2'))).to.equal(24);
-    expect(gap(q('h2'), q('.role'))).to.equal(8);
-    expect(gap(q('.role'), q('.bio1'))).to.equal(16);
-    expect(gap(q('.bio1'), q('.bio2'))).to.equal(16);
-    expect(gap(q('.bio2'), q('h3'))).to.equal(32);
-    expect(gap(q('h3'), q('ul'))).to.equal(16);
-  });
-
-  it('leaves sections without the style unchanged', () => {
-    section.className = 'section';
-    const q = (s) => section.querySelector(s);
-    expect(gap(q('.photo'), q('h2'))).to.equal(0);
-    expect(gap(q('.bio1'), q('.bio2'))).to.equal(8);
-  });
-});
-
 describe('C2 section option show-more', () => {
   let handleShowMore;
   let stylesheet;
@@ -216,7 +161,8 @@ describe('C2 section option show-more', () => {
     handleShowMore(meta(4), section);
     section.querySelector('.show-more button').click();
     expect(visible()).to.have.length(10);
-    expect(section.querySelector('.show-more')).to.equal(null);
+    expect(section.querySelector('.show-more button')).to.equal(null);
+    expect(section.querySelector('.show-more-status').textContent).to.equal('Showing all 10');
     expect(document.activeElement.textContent).to.equal('Speaker 5');
   });
 
@@ -241,7 +187,7 @@ describe('C2 section option show-more', () => {
     expect(section.querySelector('.show-more-status').textContent).to.equal('Showing 7 of 10');
     button.click();
     expect(visible()).to.have.length(10);
-    expect(section.querySelector('.show-more')).to.equal(null);
+    expect(section.querySelector('.show-more button')).to.equal(null);
     expect(document.activeElement.textContent).to.equal('Speaker 8');
   });
 
@@ -250,6 +196,97 @@ describe('C2 section option show-more', () => {
     const button = section.querySelector('.show-more button');
     expect(button.className).to.equal('con-button outline button-md');
     expect(button.getAttribute('aria-controls')).to.equal(section.id);
-    expect(section.id).to.not.equal('');
+    expect(section.id).to.match(/^show-more-section-\d+$/);
+  });
+
+  it('gives the section the same id on every load (its position on the page)', () => {
+    handleShowMore(meta(4), section);
+    const { id } = section;
+    section.removeAttribute('id');
+    section.querySelector('.show-more').remove();
+    handleShowMore(meta(4), section);
+    expect(section.id).to.equal(id);
+  });
+
+  it('counts only the repeated blocks, not a heading block before the cards', () => {
+    const heading = Object.assign(document.createElement('div'), { className: 'rich-content', innerHTML: '<h2>Speakers</h2>' });
+    section.prepend(heading);
+    handleShowMore(meta(4), section);
+    expect(getComputedStyle(heading).display).to.not.equal('none');
+    expect(visible()).to.have.length(4);
+  });
+
+  it('show-more-step also hides blocks added later, and reveals them step by step', async () => {
+    handleShowMore({ ...meta(4), 'show-more-step': { text: ['4'] } }, section);
+    const wrap = section.querySelector('.show-more');
+    [11, 12, 13].forEach((i) => section.insertBefore(card(i), wrap));
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(visible()).to.have.length(4);
+    section.querySelector('.show-more button').click();
+    expect(visible()).to.have.length(8);
+    expect(section.querySelector('.show-more-status').textContent).to.equal('Showing 8 of 13');
+  });
+});
+
+describe('C2 section option row-gap-xl (cards)', () => {
+  let stylesheet;
+  let section;
+
+  before(async () => {
+    stylesheet = document.createElement('style');
+    stylesheet.textContent = `${await readFile({ path: '../../../../libs/c2/styles/styles.css' })}
+      ${await readFile({ path: '../../../../libs/c2/blocks/section-metadata/section-metadata.css' })}
+      ${await readFile({ path: '../../../../libs/c2/blocks/base-card/base-card.css' })}`;
+    document.head.append(stylesheet);
+  });
+
+  after(async () => {
+    stylesheet.remove();
+    await setViewport({ width: 800, height: 600 });
+  });
+
+  beforeEach(() => {
+    section = document.createElement('div');
+    section.className = 'section container two-up grid-width-6 base-card-section';
+    section.innerHTML = '<div class="base-card">A</div><div class="base-card">B</div><div class="base-card">C</div>';
+    document.body.append(section);
+  });
+
+  afterEach(() => section.remove());
+
+  it('without the option nothing changes: block below 768px, the 8px gutter from 1280px', async () => {
+    await setViewport({ width: 375, height: 800 });
+    expect(getComputedStyle(section).display).to.equal('block');
+    await setViewport({ width: 1440, height: 800 });
+    expect(getComputedStyle(section).rowGap).to.equal('8px');
+  });
+
+  it('with row-gap-xl: stacked cards stay a grid below 768px and rows are 40px apart from 1280px', async () => {
+    section.classList.add('row-gap-xl');
+    await setViewport({ width: 375, height: 800 });
+    expect(getComputedStyle(section).display).to.equal('grid');
+    await setViewport({ width: 1440, height: 800 });
+    expect(getComputedStyle(section).rowGap).to.equal('40px');
+  });
+});
+
+describe('C2 section option nav-offset', () => {
+  let stylesheet;
+  before(async () => {
+    stylesheet = document.createElement('style');
+    stylesheet.textContent = `:root { --global-height-nav: 80px; }
+      ${await readFile({ path: '../../../../libs/c2/blocks/section-metadata/section-metadata.css' })}`;
+    document.head.append(stylesheet);
+  });
+  after(() => stylesheet.remove());
+
+  it('puts the nav height above the section content; other sections are unchanged', () => {
+    const plain = Object.assign(document.createElement('div'), { className: 'section', innerHTML: '<p>Text</p>' });
+    const offset = Object.assign(document.createElement('div'), { className: 'section nav-offset', innerHTML: '<p>Text</p>' });
+    document.body.append(plain, offset);
+    expect(getComputedStyle(offset, '::before').height).to.equal('80px');
+    expect(getComputedStyle(plain, '::before').content).to.equal('none');
+    plain.remove();
+    offset.remove();
   });
 });

@@ -8,8 +8,10 @@ const PAUSE_SVG = '<svg class="logo-ticker-pause-icon" xmlns="http://www.w3.org/
 
 function parseAuthoring(el) {
   const rows = [...el.children];
-  // Logos are icons (span.icon) or pictures, e.g. partner logos that are not in the icon set
-  const logos = [...rows[0]?.querySelectorAll('span.icon, picture') ?? []];
+  // Logos are icons (span.icon). Logo Ticker (pictures) also takes pictures, e.g. partner logos
+  // that are not in the icon set.
+  const selector = el.classList.contains('pictures') ? 'span.icon, picture' : 'span.icon';
+  const logos = [...rows[0]?.querySelectorAll(selector) ?? []];
   const [trackLabel = '', playLabel = 'Play logos', pauseLabel = 'Pause logos'] = (rows[1]?.textContent ?? '').split('||').map((s) => s.trim());
   return { logos, trackLabel, playLabel, pauseLabel };
 }

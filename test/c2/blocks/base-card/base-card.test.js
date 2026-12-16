@@ -18,14 +18,21 @@ describe('C2 base-card (Milo summit-na variants)', () => {
     expect(el.getAttribute('tabindex')).to.equal('0');
   });
 
+  it('photo-tile without a link is a group named by its heading', () => {
+    const el = card('photo-tile', '<h3 id="day-one">Day one</h3><ul><li>Keynote</li></ul>');
+    init(el);
+    expect(el.getAttribute('role')).to.equal('group');
+    expect(el.getAttribute('aria-labelledby')).to.equal('day-one');
+  });
+
   it('photo-tile with a link is reached through the link', () => {
     const el = card('photo-tile', '<h3>Day one</h3><p><a href="/agenda">Agenda</a></p>');
     init(el);
     expect(el.hasAttribute('tabindex')).to.be.false;
   });
 
-  it('featured stacked keeps the photo still; other cards zoom it out on scroll', () => {
-    const stacked = card('featured stacked');
+  it('featured-stacked keeps the photo still; other cards zoom it out on scroll', () => {
+    const stacked = card('featured featured-stacked');
     init(stacked);
     expect(stacked.querySelector('picture').classList.contains('parallax-scale-down')).to.be.false;
     expect(stacked.querySelector('.media').classList.contains('parallax-featured-card-media')).to.be.true;
