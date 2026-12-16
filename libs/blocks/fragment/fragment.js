@@ -55,6 +55,25 @@ const updateFragMap = async (fragment, a, href) => {
   }
 };
 
+/**
+ * Ids in inlined fragment content that are already on the page (e.g. the same speaker heading in
+ * a featured list and in the full list) get a -2, -3 ... suffix, so ids stay unique. The first
+ * element keeps its id, so links to it still work.
+ */
+export function uniqueIds(nodes, doc = document) {
+  [...nodes].forEach((node) => {
+    if (node.nodeType !== 1) return;
+    [node, ...node.querySelectorAll('[id]')].forEach((el) => {
+      if (!el.id) return;
+      const existing = doc.getElementById(el.id);
+      if (!existing || existing === el) return;
+      let n = 2;
+      while (doc.getElementById(`${el.id}-${n}`)) n += 1;
+      el.id = `${el.id}-${n}`;
+    });
+  });
+}
+
 const insertInlineFrag = async (sections, a, relHref) => {
   // Inline fragments only support one section, other sections are ignored
   const contentCount = [...sections]
@@ -81,6 +100,7 @@ const insertInlineFrag = async (sections, a, relHref) => {
     fragChildren = [...section.children];
   }
   if (!fragChildren.length) return;
+  uniqueIds(fragChildren);
 
   if (rowOrCellInsertContainer && fragmentBlock) {
     rowOrCellInsertContainer.replaceWith(...fragChildren);
