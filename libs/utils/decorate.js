@@ -41,6 +41,8 @@ const C2_PLAY_PAUSE_ICONS = `
 `;
 let videoCounter = 0;
 
+const getMotionLabel = (index) => (videoCounter > 1 && index ? `${videoLabels.playMotion} ${index}` : videoLabels.playMotion);
+
 export function getButtonType(buttonParent) {
   const buttonTypeMap = { STRONG: 'blue', EM: 'outline', A: 'blue' };
   let { nodeName } = buttonParent;
@@ -356,9 +358,9 @@ export function syncPausePlayIcon(video) {
   offsetFiller.classList.toggle('is-playing', isPlaying);
   const changedLabel = isPlaying ? videoLabels.pauseMotion : videoLabels.playMotion;
   const oldLabel = isPlaying ? videoLabels.playMotion : videoLabels.pauseMotion;
-  playPauseBtn.setAttribute('title', changedLabel);
-  playPauseBtn.setAttribute('aria-label', changedLabel);
+  playPauseBtn.setAttribute('aria-label', getMotionLabel(playPauseBtn.getAttribute('video-index')));
   playPauseBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+  playPauseBtn.dataset.trackingLabel = changedLabel;
   playPauseBtn.querySelector('.pause-icon')?.setAttribute('alt', videoLabels.pauseMotion);
   playPauseBtn.querySelector('.play-icon')?.setAttribute('alt', videoLabels.playMotion);
   const daaLL = playPauseBtn.getAttribute('daa-ll');
@@ -377,7 +379,7 @@ export function addAccessibilityControl(videoString, videoAttrs, indexOfVideo, t
   }
 
   const fedRoot = getFederatedContentRoot();
-  const labels = `title='${videoLabels.playMotion}' aria-label='${videoLabels.playMotion}' tabindex=${tabIndex} aria-pressed=false video-index=${indexOfVideo}`;
+  const labels = `aria-label='${getMotionLabel(indexOfVideo)}' tabindex=${tabIndex} aria-pressed=false video-index=${indexOfVideo}`;
   const icons = `
     <div class='offset-filler'>
       <img class='accessibility-control pause-icon' alt='${videoLabels.pauseIcon}' src='${fedRoot}/federal/assets/svgs/accessibility-pause.svg'/>
@@ -612,6 +614,7 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
   let video = `<video ${attrs} data-video-source=${src} ${videoIndex}></video>`;
   if (!attrs.includes('controls') && !attrs.includes('hoverplay') && accessibilityEnabled) {
     videoCounter += 1;
+    if (videoCounter === 2) document.querySelector('[video-index="1"]')?.setAttribute('aria-label', getMotionLabel(1));
   }
   const indexOfVideo = videoCounter;
   if (accessibilityEnabled) {

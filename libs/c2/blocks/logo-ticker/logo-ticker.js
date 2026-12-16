@@ -26,10 +26,10 @@ function buildTrack(logos, trackLabel) {
   return track;
 }
 
-function buildPlayPauseButton(pauseLabel) {
+function buildPlayPauseButton(playLabel) {
   return createTag('button', {
     class: 'logo-ticker-play-pause is-playing',
-    'aria-label': pauseLabel,
+    'aria-label': playLabel,
     'aria-pressed': 'true',
   }, `${PLAY_SVG}${PAUSE_SVG}`);
 }
@@ -41,7 +41,7 @@ function initPlayPause(button, el, playLabel, pauseLabel) {
   const update = (playing) => {
     isPlaying = playing;
     el.style.setProperty('--logo-ticker-play-state', playing ? 'running' : 'paused');
-    button.setAttribute('aria-label', playing ? pauseLabel : playLabel);
+    button.dataset.trackingLabel = playing ? pauseLabel : playLabel;
     button.setAttribute('aria-pressed', String(playing));
     button.classList.toggle('is-playing', playing);
   };
@@ -110,7 +110,7 @@ export default function init(el) {
   const track = buildTrack(logos, trackLabel);
   const wrap = createTag('div', { class: 'logo-ticker-wrap' });
   wrap.append(track);
-  const button = buildPlayPauseButton(pauseLabel);
+  const button = buildPlayPauseButton(playLabel);
   el.replaceChildren(wrap, button);
 
   syncTrackMetrics(track, el);

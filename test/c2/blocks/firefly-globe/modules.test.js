@@ -47,7 +47,6 @@ describe('firefly-globe controls', () => {
     disposer = createDisposer();
     controls = createGlobeControls({ q: (sel) => root.querySelector(sel), disposer }, {
       name: 'firefly-globe',
-      labels: { pauseSpin: 'Pause', resumeSpin: 'Resume' },
       getVisible: () => visible,
       getHintDismissed: () => dismissed,
       rotate,
@@ -62,9 +61,10 @@ describe('firefly-globe controls', () => {
     expect(root.lastElementChild).to.equal(layer);
     controls.update();
     expect(layer.classList.contains('is-visible')).to.equal(true);
-    expect(spin.getAttribute('aria-label')).to.equal('Pause');
+    expect(spin.getAttribute('aria-pressed')).to.equal('true');
     spin.click();
     expect(controls.isSpinPaused()).to.equal(true);
+    expect(spin.getAttribute('aria-pressed')).to.equal('false');
     expect(spin.getAttribute('daa-ll')).to.equal('resume_spin--firefly_globe');
     dismissed = true;
     visible = false;
@@ -88,7 +88,7 @@ describe('firefly-globe controls', () => {
     expect(controls.isSpinPaused()).to.equal(true);
     expect(root.querySelector('.globe-controls').classList.contains('is-visible')).to.equal(false);
     controls.setup();
-    expect(spin.getAttribute('aria-label')).to.equal('Resume');
+    expect(spin.getAttribute('aria-pressed')).to.equal('false');
   });
 });
 

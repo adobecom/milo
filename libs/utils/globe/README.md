@@ -341,7 +341,8 @@ hint copy / rotate → row. One visibility window for the layer: `globeLive()`. 
 
 - Tab order is entry widget → spin → rotate ← → rotate →; `controls.setup()` runs after `a11y.setup()`. Hiding doesn't
   move focus anywhere: the browser keeps the sequential focus start point.
-- The spin toggle's `aria-label` and `daa-ll` name the action it performs; no `aria-pressed`.
+- The spin toggle keeps a fixed `aria-label` (`resumeSpin`) with `aria-pressed="true"` while spinning; `daa-ll` names
+  the action it performs. The `pauseSpin` label slot is kept for authoring position only.
 - A rotate press keeps pitch and roll and doesn't pause the spin.
 - The barrel's hint copy fades on `retired` (`.is-dismissed`); the chevrons stay.
 - RTL: the rotate arrows don't mirror (they're spatial); `html[dir="rtl"] .globe-hint` uses `row-reverse` to keep the
