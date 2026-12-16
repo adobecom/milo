@@ -14,7 +14,7 @@ import { getMetadata, getConfig, setConfig, loadIms } from '../../libs/utils/uti
 import { waitFor } from '../helpers/waitfor.js';
 
 describe('Delayed', () => {
-  const loadScript = sinon.stub().returns(() => new Promise((resolve) => { resolve(); }));
+  const loadScript = sinon.stub().resolves();
   const loadStyle = sinon.stub().returns(() => new Promise((resolve) => { resolve(); }));
 
   it('should load privacy feature', async () => {
@@ -25,6 +25,50 @@ describe('Delayed', () => {
     window.adobePrivacy = { showPreferenceCenter: sinon.stub() };
     document.getElementById('privacy-link')?.click();
     expect(window.adobePrivacy.showPreferenceCenter.called).to.be.true;
+  });
+
+  describe('privacy failures', () => {
+    let originalPrivacy;
+    let originalFailure;
+    let onFailure;
+
+    beforeEach(() => {
+      originalPrivacy = window.adobePrivacy;
+      originalFailure = window.miloPrivacyFailed;
+      delete window.adobePrivacy;
+      delete window.miloPrivacyFailed;
+      onFailure = sinon.spy();
+      window.addEventListener('milo:privacy:failed', onFailure);
+    });
+
+    afterEach(() => {
+      window.removeEventListener('milo:privacy:failed', onFailure);
+      window.adobePrivacy = originalPrivacy;
+      window.miloPrivacyFailed = originalFailure;
+    });
+
+    it('signals a rejected privacy script once with its error', async () => {
+      const error = new Error('Privacy script blocked');
+      const rejectScript = sinon.stub().rejects(error);
+      await loadPrivacy(getConfig, rejectScript);
+      await loadPrivacy(getConfig, rejectScript);
+      expect(window.miloPrivacyFailed).to.be.true;
+      expect(onFailure.calledOnce).to.be.true;
+      expect(onFailure.firstCall.args[0].detail.error).to.equal(error);
+    });
+
+    it('does not signal failure if privacy is already available', async () => {
+      window.adobePrivacy = {};
+      await loadPrivacy(getConfig, sinon.stub().rejects(new Error('Duplicate script blocked')));
+      expect(window.miloPrivacyFailed).to.be.undefined;
+      expect(onFailure.called).to.be.false;
+    });
+
+    it('does not signal failure for a successful script load', async () => {
+      await loadPrivacy(getConfig, sinon.stub().resolves());
+      expect(window.miloPrivacyFailed).to.be.undefined;
+      expect(onFailure.called).to.be.false;
+    });
   });
 
   it('should load jarvis feature', async () => {

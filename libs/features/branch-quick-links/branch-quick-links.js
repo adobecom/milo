@@ -33,11 +33,13 @@ async function decorateQuickLink(a, hasConsent, isNewTab) {
   const { locale } = getConfig();
   let ecid = null;
   const urlObj = new URL(a.href, window.location.origin);
-  try {
-    const data = await window.alloy_getIdentity;
-    ecid = data?.identity?.ECID;
-  } catch (e) {
-    window.lana.log(`Error fetching ECID: ${e}`, { tags: 'branch-quick-links', severity: 'error' });
+  if (hasConsent) {
+    try {
+      const data = await window.alloy_getIdentity;
+      ecid = data?.identity?.ECID;
+    } catch (e) {
+      window.lana.log(`Error fetching ECID: ${e}`, { tags: 'branch-quick-links', severity: 'error' });
+    }
   }
   if (ecid && hasConsent && !a.href.includes('ecid')) {
     urlObj.searchParams.set('ecid', ecid);
@@ -60,23 +62,27 @@ export default function processQuickLink(a) {
 
   function waitForConsent() {
     return new Promise((resolve) => {
-      const fallbackTimeout = setTimeout(() => resolve(false), 30000);
       if (window.adobePrivacy) {
-        clearTimeout(fallbackTimeout);
         resolve(getConsentStatus());
+        return;
       }
-      window.addEventListener('adobePrivacy:PrivacyConsent', () => {
-        clearTimeout(fallbackTimeout);
-        resolve(true);
-      });
-      window.addEventListener('adobePrivacy:PrivacyReject', () => {
-        clearTimeout(fallbackTimeout);
+      if (window.miloPrivacyFailed) {
         resolve(false);
-      });
-      window.addEventListener('adobePrivacy:PrivacyCustom', () => {
+        return;
+      }
+      const listeners = new Map();
+      let fallbackTimeout;
+      const finish = (consent) => {
         clearTimeout(fallbackTimeout);
-        resolve(getConsentStatus());
-      });
+        listeners.forEach((listener, event) => window.removeEventListener(event, listener));
+        resolve(consent);
+      };
+      listeners.set('adobePrivacy:PrivacyConsent', () => finish(true));
+      listeners.set('adobePrivacy:PrivacyReject', () => finish(false));
+      listeners.set('adobePrivacy:PrivacyCustom', () => finish(getConsentStatus()));
+      listeners.set('milo:privacy:failed', () => finish(false));
+      fallbackTimeout = setTimeout(() => finish(false), 30000);
+      listeners.forEach((listener, event) => window.addEventListener(event, listener));
     });
   }
 

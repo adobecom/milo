@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import { isAcomAssistantEnabled } from '../utils/utils.js';
+import { isAcomAssistantEnabled, signalPrivacyFailed } from '../utils/utils.js';
 
 export const loadJarvisChat = async (getConfig, getMetadata, loadScript, loadStyle) => {
   const config = getConfig();
@@ -75,7 +75,8 @@ export const loadPrivacy = async (getConfig, loadScript) => {
       privacyEnv = param;
     }
   }
-  loadScript(`https://www.${privacyEnv && `${privacyEnv}.`}adobe.com/etc.clientlibs/globalnav/clientlibs/base/privacy-standalone.js`);
+  loadScript(`https://www.${privacyEnv && `${privacyEnv}.`}adobe.com/etc.clientlibs/globalnav/clientlibs/base/privacy-standalone.js`)
+    .catch(signalPrivacyFailed);
 
   // Privacy triggers can exist anywhere on the page and can be added at any time
   document.addEventListener('click', (event) => {
