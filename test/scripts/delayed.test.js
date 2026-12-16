@@ -5,6 +5,7 @@ import loadDelayed, {
   loadJarvisChat,
   loadGoogleLogin,
   addRUMCampaignTrackingParameters,
+  observeCustomElementBlocksForRUM,
   loadPreflightResults,
   isDaPreview,
   isPreflightAutoDisabled,
@@ -112,6 +113,87 @@ describe('addRUMCampaignTrackingParameters', () => {
     const sampleRUM = sinon.stub();
     addRUMCampaignTrackingParameters({ sampleRUM });
     expect(sampleRUM.notCalled).to.be.true;
+  });
+
+  it('queues campaign params and triggers deferred sampleRUM.enhance() in loadDelayed', async () => {
+    // Let any unawaited dynamic imports from earlier loadDelayed tests settle before stubbing.
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    document.querySelectorAll('script[src*="rum-enhancer"]').forEach((el) => el.remove());
+
+    const savedUrl = window.location.href;
+    const sendBeacon = sinon.stub(navigator, 'sendBeacon');
+    const appended = [];
+    const appendStub = sinon.stub(document.head, 'appendChild').callsFake((node) => {
+      if (node.tagName === 'SCRIPT' && node.src?.includes('rum-enhancer')) {
+        appended.push(node);
+        node.type = 'text/plain';
+        document.body.appendChild(node);
+        return node;
+      }
+      return appendStub.wrappedMethod.call(document.head, node);
+    });
+    const noopLoadScript = sinon.stub().resolves();
+    const noopLoadStyle = sinon.stub().resolves();
+    const noopLoadIms = sinon.stub().resolves();
+    try {
+      delete window.hlx;
+      window.hlx = { RUM_MANUAL_ENHANCE: true };
+      window.history.replaceState({}, '', `${window.location.pathname}?rum=on&sdid=12345678&mv=foo`);
+      const { sampleRUM } = await import('../../libs/utils/samplerum.js');
+      sampleRUM();
+      expect(sendBeacon.calledOnce).to.be.true;
+      expect(appended).to.have.lengthOf(0);
+
+      await loadDelayed([getConfig, getMetadata, noopLoadScript, noopLoadStyle, noopLoadIms], 0);
+      await waitFor(() => appended.length === 1, 2000, 10);
+
+      expect(sendBeacon.calledOnce).to.be.true;
+      expect(appended).to.have.lengthOf(1);
+      const utmItems = window.hlx.rum.queue.filter(([ck]) => ck === 'utm');
+      expect(utmItems.map(([, d]) => d)).to.deep.equal([
+        { source: 'utm_campaign', target: '12345678' },
+        { source: 'utm_source', target: 'foo' },
+      ]);
+    } finally {
+      appendStub.restore();
+      sendBeacon.restore();
+      appended.forEach((el) => el.remove());
+      delete window.hlx;
+      window.history.replaceState({}, '', savedUrl);
+    }
+  });
+
+  it('re-notifies data-block-status on custom-element blocks once rum-enhancer loads', async () => {
+    const card = document.createElement('merch-card');
+    card.dataset.blockName = 'merch-card';
+    card.dataset.blockStatus = 'loaded';
+    document.body.appendChild(card);
+
+    const script = document.createElement('script');
+    script.type = 'text/plain';
+    script.setAttribute('src', 'http://localhost:2000/.rum/@adobe/helix-rum-enhancer@^2/src/index.js');
+    document.body.appendChild(script);
+
+    const mutated = [];
+    const mo = new MutationObserver((records) => {
+      records.forEach((r) => mutated.push(r.target));
+    });
+    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-block-status'] });
+
+    try {
+      window.hlx = { rum: { isSelected: true, collector: () => {} } };
+      observeCustomElementBlocksForRUM();
+      expect(mutated).to.have.lengthOf(0);
+
+      script.dispatchEvent(new Event('load'));
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      expect(mutated).to.include(card);
+    } finally {
+      mo.disconnect();
+      card.remove();
+      script.remove();
+      delete window.hlx;
+    }
   });
 });
 

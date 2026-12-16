@@ -1051,6 +1051,8 @@ export async function createCollection(el, options) {
   // card analytics is enabled in postProcessAutoblock
   enableAnalytics(collection);
   paintStPriceRed(collection, locale);
+  container.dataset.blockName = 'merch-card-collection';
+  container.dataset.blockStatus = 'loaded';
 }
 
 export default async function init(el) {

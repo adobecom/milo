@@ -325,4 +325,99 @@ describe('tabs', () => {
       expect(buttons[0].getAttribute('aria-selected')).to.equal('false');
     });
   });
+
+  describe('Deep-linked tab initialization without synthetic click', () => {
+    const originalUrl = window.location.href;
+    let fragment;
+
+    const buildDeepLinkFixture = (extraConfig = '') => {
+      fragment = document.createElement('div');
+      fragment.className = 'fragment';
+      fragment.innerHTML = `
+        <div class="section">
+          <div class="tabs">
+            <div><div><ol><li>Individuals</li><li>Business</li></ol></div></div>
+            <div><div>id</div><div>dl</div></div>
+            ${extraConfig}
+          </div>
+        </div>
+        <div class="section">
+          <p>Tab 1 content</p>
+          <div class="section-metadata">
+            <div><div>tab</div><div>dl, 1</div></div>
+            <div><div>deeplink</div><div>ind</div></div>
+          </div>
+        </div>
+        <div class="section">
+          <p>Tab 2 content</p>
+          <div class="section-metadata">
+            <div><div>tab</div><div>dl, 2</div></div>
+            <div><div>deeplink</div><div>biz</div></div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(fragment);
+      return fragment.querySelector('.tabs');
+    };
+
+    afterEach(() => {
+      fragment?.remove();
+      fragment = null;
+      window.history.replaceState({}, '', originalUrl);
+    });
+
+    it('activates ?tab= deep link without dispatching a synthetic DOM click event', async () => {
+      window.history.replaceState({}, '', `${window.location.pathname}?tab=dl-2`);
+      const tabsEl = buildDeepLinkFixture();
+      let docClicks = 0;
+      let tabChanged = 0;
+      const onClick = () => { docClicks += 1; };
+      const onChange = () => { tabChanged += 1; };
+      document.addEventListener('click', onClick);
+      window.addEventListener('milo:tab:changed', onChange);
+      try {
+        await init(tabsEl);
+        expect(fragment.querySelector('#tab-dl-2').getAttribute('aria-selected')).to.equal('true');
+        expect(fragment.querySelector('#tab-dl-1').getAttribute('aria-selected')).to.equal('false');
+        expect(fragment.querySelector('#tab-panel-dl-2').hasAttribute('hidden')).to.be.false;
+        expect(fragment.querySelector('#tab-panel-dl-1').hasAttribute('hidden')).to.be.true;
+        expect(tabChanged).to.equal(1);
+        expect(docClicks).to.equal(0);
+      } finally {
+        document.removeEventListener('click', onClick);
+        window.removeEventListener('milo:tab:changed', onChange);
+      }
+    });
+
+    it('activates custom ?<id>= deep link without dispatching a synthetic DOM click event', async () => {
+      window.history.replaceState({}, '', `${window.location.pathname}?dl=biz`);
+      const tabsEl = buildDeepLinkFixture();
+      let docClicks = 0;
+      const onClick = () => { docClicks += 1; };
+      document.addEventListener('click', onClick);
+      try {
+        await init(tabsEl);
+        expect(fragment.querySelector('#tab-dl-2').getAttribute('aria-selected')).to.equal('true');
+        expect(fragment.querySelector('#tab-panel-dl-2').hasAttribute('hidden')).to.be.false;
+        expect(docClicks).to.equal(0);
+      } finally {
+        document.removeEventListener('click', onClick);
+      }
+    });
+
+    it('activates configured active-tab without dispatching a synthetic DOM click event', async () => {
+      const tabsEl = buildDeepLinkFixture('<div><div>active-tab</div><div>2</div></div>');
+      let docClicks = 0;
+      const onClick = () => { docClicks += 1; };
+      document.addEventListener('click', onClick);
+      try {
+        await init(tabsEl);
+        expect(fragment.querySelector('#tab-dl-2').getAttribute('aria-selected')).to.equal('true');
+        expect(fragment.querySelector('#tab-panel-dl-2').hasAttribute('hidden')).to.be.false;
+        expect(docClicks).to.equal(0);
+      } finally {
+        document.removeEventListener('click', onClick);
+      }
+    });
+  });
 });

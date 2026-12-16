@@ -87,8 +87,7 @@ function getContentElement(parent, traversalDepth) {
   return element.lastElementChild;
 }
 
-function changeTabs(e, config) {
-  const target = e.currentTarget;
+function activateTab(target, config) {
   const targetId = target.getAttribute('id');
   const redirectionUrl = getRedirectionUrl(linkedTabs, targetId);
   /* c8 ignore next 4 */
@@ -135,6 +134,10 @@ function changeTabs(e, config) {
   saveActiveTabInStorage(targetId, config);
 }
 
+function changeTabs(e, config) {
+  activateTab(e.currentTarget, config);
+}
+
 function getStringKeyName(str) {
   // The \p{L} and \p{N} Unicode props are used to match any letter or digit character in any lang.
   const regex = /[^\p{L}\p{N}_-]/gu;
@@ -153,7 +156,7 @@ function configTabs(config, rootElem) {
   if (deeplinkParam) {
     const tabBtn = rootElem.querySelector(`[data-deeplink="${deeplinkParam}"]`);
     if (tabBtn) {
-      tabBtn.click();
+      activateTab(tabBtn, config);
       if (config.remember === 'on') {
         const deeplinkUrl = new URL(window.location.href);
         deeplinkUrl.searchParams.delete(config.id);
@@ -170,7 +173,7 @@ function configTabs(config, rootElem) {
     if (tabsId === config.id) {
       const tabBtn = rootElem.querySelector(`#tab-${config.id}-${tabIdx}`);
       if (tabBtn) {
-        tabBtn.click();
+        activateTab(tabBtn, config);
         return;
       }
     }
@@ -180,8 +183,7 @@ function configTabs(config, rootElem) {
     const id = `#tab-${CSS.escape(config['tab-id'])}-${CSS.escape(getStringKeyName(config['active-tab']))}`;
     const sel = rootElem.querySelector(id);
     if (sel) {
-      sel.addEventListener('click', (e) => e.stopPropagation(), { once: true });
-      sel.click();
+      activateTab(sel, config);
     }
   }
 }

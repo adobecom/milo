@@ -1532,6 +1532,105 @@ export function parseNestedPlaceholders({ placeholders }) {
   });
 }
 
+const RUM_SLUG_MAX_LEN = 64;
+const RUM_SLUG_REGEX = /^[\w-]+$/;
+const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+export function toRumExperimentSlug(value, maxLen = RUM_SLUG_MAX_LEN) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes('@') || trimmed.startsWith('AT:') || UUID_REGEX.test(trimmed)) {
+    return '';
+  }
+  const slug = trimmed
+    .toLowerCase()
+    .replace(/[^\w-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .slice(0, maxLen)
+    .replace(/[-_]+$/g, '');
+  return RUM_SLUG_REGEX.test(slug) ? slug : '';
+}
+
+function getManifestPathSlug(manifestPath) {
+  if (typeof manifestPath !== 'string' || !manifestPath) return '';
+  const cleaned = manifestPath.split(/[?#]/)[0].replace(/\.json$/i, '');
+  const segments = cleaned.split('/').filter(Boolean);
+  if (!segments.length) return '';
+  const last = segments[segments.length - 1];
+  const candidate = last.toLowerCase() === 'manifest' && segments.length > 1
+    ? segments[segments.length - 2]
+    : last;
+  return toRumExperimentSlug(candidate);
+}
+
+export function getRumExperimentData(experiment) {
+  if (!experiment || experiment.disabled) return null;
+  const {
+    selectedVariantName,
+    selectedVariant,
+    manifestOverrideName,
+    event,
+    name,
+    manifestPath,
+  } = experiment;
+  if (!selectedVariantName
+    || selectedVariantName.toLowerCase() === 'default'
+    || !selectedVariant
+    || selectedVariant === 'default') {
+    return null;
+  }
+
+  const rawVariant = selectedVariantName.trim();
+  const variantBeforeColon = rawVariant.includes(':') && !rawVariant.startsWith(':')
+    ? rawVariant.split(':', 2)[0]
+    : rawVariant;
+  // Strip query param values (e.g. "param-foo=bar" -> "param-foo") so URL values are never emitted
+  const sanitizedVariant = variantBeforeColon.replace(/=[^,\s]*/g, '');
+  const target = toRumExperimentSlug(sanitizedVariant);
+  if (!target || target === 'default') return null;
+
+  const source = toRumExperimentSlug(manifestOverrideName)
+    || toRumExperimentSlug(event?.name)
+    || toRumExperimentSlug(name)
+    || getManifestPathSlug(manifestPath);
+  if (!source) return null;
+
+  return { source, target };
+}
+
+export function emitRumExperiments(experiments, config, sampleRUMFn) {
+  if (!experiments?.length || typeof sampleRUMFn !== 'function') return;
+  const mep = config?.mep;
+  if (mep && !mep.rumTrackedExperiments) mep.rumTrackedExperiments = new Set();
+  const tracked = mep?.rumTrackedExperiments || new Set();
+  experiments.forEach((exp) => {
+    const rumData = getRumExperimentData(exp);
+    if (!rumData) return;
+    const key = `${rumData.source}:${rumData.target}`;
+    if (tracked.has(key)) return;
+    tracked.add(key);
+    sampleRUMFn('experiment', rumData);
+  });
+}
+
+function trackRumExperiments(experiments, config) {
+  if (!experiments?.length) return;
+  if (window.hlx?.rum) {
+    if (window.hlx.rum.isSelected) {
+      emitRumExperiments(experiments, config, window.hlx.rum.sampleRUM);
+    }
+    return;
+  }
+  if (window.hlx?.rumInit) {
+    window.hlx.rumInit.then((sampleRUM) => {
+      if (window.hlx?.rum?.isSelected) {
+        emitRumExperiments(experiments, config, sampleRUM);
+      }
+    });
+  }
+}
+
 export async function applyPers({ manifests }) {
   if (!manifests?.length) return;
   let experiments = manifests;
@@ -1563,6 +1662,7 @@ export async function applyPers({ manifests }) {
   )).filter(Boolean);
 
   config.mep.experiments = [...config.mep.experiments, ...experiments];
+  trackRumExperiments(experiments, config);
   config.mep.blocks = consolidateObjects(results, 'blocks', config.mep.blocks);
   config.mep.fragments = consolidateObjects(results, 'fragments', config.mep.fragments);
   config.mep.commands = consolidateArray(results, 'commands', config.mep.commands);

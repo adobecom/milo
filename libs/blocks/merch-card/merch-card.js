@@ -845,6 +845,8 @@ export default async function init(el) {
     parseTwpContent(el, merchCard);
   }
   el.replaceWith(merchCard);
+  merchCard.dataset.blockName = 'merch-card';
+  merchCard.dataset.blockStatus = 'loaded';
   decorateMerchCardLinkAnalytics(merchCard);
   return merchCard;
 }

@@ -105,6 +105,23 @@ export const loadAriaAutomation = async () => {
   addAriaLabels();
 };
 
+export const observeCustomElementBlocksForRUM = () => {
+  if (!window.hlx?.rum?.isSelected) return;
+  const notify = () => {
+    document.querySelectorAll('[data-block-status="loaded"]:not(div)').forEach((el) => {
+      el.setAttribute('data-block-status', 'loaded');
+    });
+  };
+  if (window.hlx.rum.collector?.name === 'trackCheckpoint') {
+    notify();
+    return;
+  }
+  const script = document.querySelector('script[src*="rum-enhancer"]');
+  if (script) {
+    script.addEventListener('load', notify, { once: true });
+  }
+};
+
 export const addRUMCampaignTrackingParameters = ({ sampleRUM }) => {
   const usp = new URLSearchParams(window.location.search);
   [
@@ -206,6 +223,8 @@ const loadDelayed = ([
     import('../utils/samplerum.js').then(({ sampleRUM }) => {
       sampleRUM();
       addRUMCampaignTrackingParameters({ sampleRUM });
+      sampleRUM.enhance();
+      observeCustomElementBlocksForRUM();
     });
   }, DELAY);
 });

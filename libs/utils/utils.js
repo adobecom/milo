@@ -2900,6 +2900,22 @@ export async function scrollToHashedElement(hash, area = document, behavior = 's
   });
 }
 
+const PAGEPERF_NAMED_RATES = {
+  high: 10,
+  default: 5,
+  medium: 1,
+  low: 0.1,
+  off: 0,
+};
+
+function parsePageperfRate(raw) {
+  const normalized = raw?.trim().toLowerCase();
+  if (!normalized) return undefined;
+  if (normalized in PAGEPERF_NAMED_RATES) return PAGEPERF_NAMED_RATES[normalized];
+  const parsed = parseInt(normalized, 10);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
 export async function loadDeferred(area, blocks, config) {
   area.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
 
@@ -2925,7 +2941,7 @@ export async function loadDeferred(area, blocks, config) {
     import('./logWebVitals.js')
       .then((mod) => mod.default(getConfig().mep, {
         delay: getMetadata('pageperf-delay'),
-        sampleRate: parseInt(getMetadata('pageperf-rate'), 10),
+        sampleRate: parsePageperfRate(getMetadata('pageperf-rate') || getMetadata('rum-rate')),
       }));
   }
   if (config.mep?.preview) {
@@ -3404,6 +3420,50 @@ function warmTypekit() {
     .forEach((href) => loadLink(href, { rel: 'preconnect', crossorigin: 'anonymous' }));
 }
 
+const RUM_RATE_ALIASES = {
+  high: 'high',
+  10: 'high',
+  default: '20',
+  20: '20',
+  medium: 'medium',
+  100: 'medium',
+  low: 'low',
+  1000: 'low',
+  off: 'off',
+  0: 'off',
+};
+
+export function resolveRumRate(raw) {
+  const normalized = raw?.trim().toLowerCase();
+  if (!normalized) return null;
+  return RUM_RATE_ALIASES[normalized] || null;
+}
+
+export function configureRumRate(doc = document) {
+  if (!window.SAMPLE_PAGEVIEWS_AT_RATE) {
+    const rumRate = resolveRumRate(getMetadata('rum-rate', doc))
+      || resolveRumRate(getMetadata('pageperf-rate', doc));
+    if (rumRate) {
+      window.SAMPLE_PAGEVIEWS_AT_RATE = rumRate;
+    } else if (getMetadata('template', doc) === '404') {
+      window.SAMPLE_PAGEVIEWS_AT_RATE = 'high';
+    }
+  }
+  window.hlx = window.hlx || {};
+  if (window.hlx.RUM_MANUAL_ENHANCE === undefined) {
+    window.hlx.RUM_MANUAL_ENHANCE = true;
+  }
+}
+
+export function initRum(doc = document) {
+  configureRumRate(doc);
+  window.hlx.rumInit = import('./samplerum.js').then(({ sampleRUM }) => {
+    sampleRUM();
+    return sampleRUM;
+  });
+  return window.hlx.rumInit;
+}
+
 export async function loadArea(area = document) {
   const isDoc = area === document;
   let jsonLdOptions;
@@ -3422,6 +3482,7 @@ export async function loadArea(area = document) {
   };
   if (isDoc) {
     if (document.getElementById('page-load-ok-milo')) return;
+    initRum();
     if (getMetadata('foundation') === 'c2') {
       warmTypekit();
       importFonts();
