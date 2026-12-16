@@ -74,9 +74,11 @@ html[dir="rtl"] {
       contain: layout;
 
       .elastic-carousel-item-header {
+        --elastic-carousel-header-padding: var(--s2a-spacing-lg);
+
         display: flex;
         flex-direction: row;
-        padding: var(--s2a-spacing-lg);
+        padding: var(--elastic-carousel-header-padding);
         gap: var(--s2a-spacing-md);
         align-items: center;
 
@@ -209,7 +211,7 @@ html[dir="rtl"] {
         width: calc(100cqw / calc(var(--slides) - 1.5)); /* stylelint-disable-line unit-no-unknown */
 
         .elastic-carousel-item-header {
-          padding: var(--s2a-spacing-md);
+          --elastic-carousel-header-padding: var(--s2a-spacing-md);
         }
       }
     }
@@ -292,16 +294,17 @@ html[dir="rtl"] {
 }
 
 @media (hover: hover) and (width >= 768px) {
-  /* Keep text wrapping stable while the media expands on hover/focus. */
-  .elastic-carousel .elastic-carousel-container .elastic-carousel-item .elastic-carousel-item-header,
-  .elastic-carousel .elastic-carousel-container .elastic-carousel-item .elastic-carousel-item-footer {
-    box-sizing: border-box;
-    width: var(--elastic-carousel-text-width);
+  /* Keep text wrapping stable without narrowing the card-wide arrow frame. */
+  .elastic-carousel .elastic-carousel-container .elastic-carousel-item .elastic-carousel-item-header p {
+    max-width: calc(var(--elastic-carousel-text-width) - 2 * var(--elastic-carousel-header-padding) - 24px - var(--s2a-spacing-md));
   }
 
   .elastic-carousel .elastic-carousel-container .elastic-carousel-item .elastic-carousel-item-footer {
-    max-width: 270px;
     padding-inline-end: calc(var(--s2a-spacing-lg) + 24px + var(--s2a-spacing-md));
+
+    > :is(h1, h2, h3, h4, h5, h6, p) {
+      max-width: calc(min(270px, var(--elastic-carousel-text-width)) - 2 * var(--s2a-spacing-lg) - 24px - var(--s2a-spacing-md));
+    }
   }
 }
 
@@ -430,12 +433,9 @@ html[dir="rtl"] {
           animation-range: entry 0% exit 100%;
           overflow-x: clip;
 
-          /* Reserve wrapping at the narrowest stack width to keep the view timeline stable. */
-          .elastic-carousel-item-header,
-          .elastic-carousel-item-footer {
-            box-sizing: border-box;
-            width: calc(100cqw - 2 * var(--stack-shrink)); /* stylelint-disable-line unit-no-unknown */
-            margin-inline: auto;
+          /* Reserve text wrapping at the narrowest stack width, not the header frame. */
+          .elastic-carousel-item-footer > :is(h1, h2, h3, h4, h5, h6, p) {
+            max-width: calc(100cqw - 2 * var(--stack-shrink) - 2 * var(--s2a-spacing-lg)); /* stylelint-disable-line unit-no-unknown */
           }
 
           .elastic-carousel-item-header {
@@ -450,6 +450,7 @@ html[dir="rtl"] {
               height: 24px;
               flex-shrink: 0;
               margin: 0;
+              margin-inline-start: auto;
               opacity: 1;
               background-color: var(--s2a-color-gray-25);
               border-radius: var(--s2a-border-radius-round);
@@ -461,6 +462,7 @@ html[dir="rtl"] {
             p {
               flex: 1;
               min-width: 0;
+              max-width: calc(100cqw - 2 * var(--stack-shrink) - 2 * var(--s2a-spacing-lg) - 48px - 2 * var(--s2a-spacing-md)); /* stylelint-disable-line unit-no-unknown */
               color: var(--s2a-color-gray-25);
             }
 
