@@ -74,12 +74,13 @@ describe('Log Web Vitals Utils', () => {
     const lanaLog = sinon.spy();
     window.lana = { log: lanaLog };
 
+    const setTimeoutSpy = sinon.spy(window, 'setTimeout');
     const randomStub = sinon.stub(Math, 'random').returns(0.6);
     await loadDeferred(document, undefined, getConfig());
     await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(setTimeoutSpy.getCalls().some((call) => call.args[1] === 1000)).to.be.false;
     expect(lanaLog.called).to.be.false;
 
-    const setTimeoutSpy = sinon.spy(window, 'setTimeout');
     randomStub.returns(0.1);
     await loadDeferred(document, undefined, getConfig());
     const delayCall = await new Promise((resolve) => {

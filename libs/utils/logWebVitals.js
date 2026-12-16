@@ -104,8 +104,7 @@ function observeLCP(lanaData, delay, mep, { activationStart, getFirstHiddenTime,
   const sectionOne = document.querySelector('main > div');
   let timerId;
 
-  const observer = new PerformanceObserver((list) => {
-    const entries = list.getEntries();
+  const handleEntries = (entries) => {
     const firstHiddenTime = getFirstHiddenTime();
     const validEntries = entries.filter((entry) => entry.startTime < firstHiddenTime);
 
@@ -140,10 +139,18 @@ function observeLCP(lanaData, delay, mep, { activationStart, getFirstHiddenTime,
         sendToLana(lanaData);
       }, delay);
     }
+  };
+
+  const observer = new PerformanceObserver((list) => {
+    handleEntries(list.getEntries());
   });
 
   observer.observe({ type: 'largest-contentful-paint', buffered: true });
-  return { observer, hasLcp: () => timerId !== undefined };
+  return {
+    observer,
+    flush: () => handleEntries(observer.takeRecords()),
+    hasLcp: () => timerId !== undefined,
+  };
 }
 
 function logMepExperiments(lanaData, mep) {
@@ -191,6 +198,7 @@ export default function webVitals(mep, {
       firstHiddenTime = Math.min(firstHiddenTime, event.timeStamp);
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onHidden);
+      lcp?.flush();
       if (!lcp?.hasLcp()) disconnectObservers();
     }
 
@@ -224,8 +232,8 @@ export default function webVitals(mep, {
       return;
     }
 
-    window.addEventListener('adobePrivacy:PrivacyConsent', handleConsent, { once: true });
-    window.addEventListener('adobePrivacy:PrivacyCustom', handleConsent, { once: true });
+    window.addEventListener('adobePrivacy:PrivacyConsent', handleConsent);
+    window.addEventListener('adobePrivacy:PrivacyCustom', handleConsent);
   };
 
   if (document.prerendering) {

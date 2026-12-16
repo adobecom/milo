@@ -36,9 +36,11 @@ function createMockPerformanceObserver() {
       this.callback = callback;
       this.type = null;
       this.disconnected = false;
+      this.pending = [];
       this.disconnect = sinon.spy(() => {
         this.disconnected = true;
       });
+      this.takeRecords = sinon.spy(() => this.pending.splice(0));
       observers.push(this);
     }
 
@@ -285,6 +287,31 @@ describe('Log Web Vitals', () => {
       expect(lcpObs.disconnect.called).to.be.true;
     });
 
+    it('flushes buffered pre-hide LCP entries via takeRecords before disconnecting on hide', () => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let state = 'visible';
+      restoreFns.push(stubDocumentProp('visibilityState', () => state));
+      stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
+
+      logWebVitals(mepObject, { delay: 100, sampleRate: 100 });
+      const lcpObs = mockPO.getByType('largest-contentful-paint');
+
+      const hideEvent = new Event('visibilitychange');
+      const preHideStart = hideEvent.timeStamp / 2;
+      lcpObs.pending.push({ startTime: preHideStart, element: getHeroEl() });
+
+      state = 'hidden';
+      document.dispatchEvent(hideEvent);
+
+      expect(lcpObs.takeRecords.calledOnce).to.be.true;
+      expect(lcpObs.disconnect.called).to.be.false;
+
+      clock.tick(100);
+      expect(lanaLog.calledOnce).to.be.true;
+      expect(parseVitals(lanaLog.firstCall.args[0]).lcp).to.equal(String(Math.floor(preHideStart)));
+      expect(lcpObs.disconnect.calledOnce).to.be.true;
+    });
+
     it('subtracts activationStart for already-activated prerendered pages', () => {
       clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
@@ -404,6 +431,43 @@ describe('Log Web Vitals', () => {
       expect(vitals).to.not.have.property('isMep');
     });
 
+    it('reports isFrag and isMep for an LCP element inside a .fragment', () => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
+      stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
+
+      const frag = document.createElement('div');
+      frag.className = 'fragment';
+      frag.dataset.path = '/cc-shared/fragments/tests/2024/q2/ace0875/ace0875';
+      const fragEl = document.createElement('p');
+      fragEl.textContent = 'Fragment hero';
+      frag.append(fragEl);
+      document.querySelector('main > div').append(frag);
+      restoreFns.push(() => frag.remove());
+
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      const firstLcpObs = mockPO.observers.filter(
+        (obs) => obs.type === 'largest-contentful-paint',
+      )[0];
+      firstLcpObs.emit([{ startTime: 220, element: fragEl }]);
+      clock.tick(0);
+
+      const mepVitals = parseVitals(lanaLog.firstCall.args[0]);
+      expect(mepVitals.isFrag).to.equal('true');
+      expect(mepVitals.isMep).to.equal('true');
+
+      logWebVitals(null, { delay: 0, sampleRate: 100 });
+      const secondLcpObs = mockPO.observers.filter(
+        (obs) => obs.type === 'largest-contentful-paint',
+      )[1];
+      secondLcpObs.emit([{ startTime: 240, element: fragEl }]);
+      clock.tick(0);
+
+      const nonMepVitals = parseVitals(lanaLog.secondCall.args[0]);
+      expect(nonMepVitals.isFrag).to.equal('true');
+      expect(nonMepVitals.isMep).to.equal('false');
+    });
+
     it('handles delayed consent and avoids duplicate observers across consent events', () => {
       clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
@@ -423,8 +487,9 @@ describe('Log Web Vitals', () => {
       window.dispatchEvent(new Event('adobePrivacy:PrivacyCustom'));
       expect(mockPO.observers).to.have.lengthOf(2);
 
-      // Extra consent event should not attach duplicate observers
+      // Extra consent events should not attach duplicate observers
       window.dispatchEvent(new Event('adobePrivacy:PrivacyConsent'));
+      window.dispatchEvent(new Event('adobePrivacy:PrivacyCustom'));
       expect(mockPO.observers).to.have.lengthOf(2);
 
       const lcpObs = mockPO.getByType('largest-contentful-paint');
@@ -433,6 +498,30 @@ describe('Log Web Vitals', () => {
 
       expect(lanaLog.calledOnce).to.be.true;
       expect(parseVitals(lanaLog.firstCall.args[0]).lcp).to.equal('250');
+    });
+
+    it('still starts observers when PrivacyCustom is later re-dispatched with C0002', () => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
+      stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
+
+      let groups = ['C0001'];
+      window.adobePrivacy = { activeCookieGroups: () => groups };
+
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      window.dispatchEvent(new Event('adobePrivacy:PrivacyCustom'));
+      expect(mockPO.observers).to.have.lengthOf(0);
+
+      groups = ['C0001', 'C0002'];
+      window.dispatchEvent(new Event('adobePrivacy:PrivacyCustom'));
+      expect(mockPO.observers).to.have.lengthOf(2);
+
+      const lcpObs = mockPO.getByType('largest-contentful-paint');
+      lcpObs.emit([{ startTime: 275, element: getHeroEl() }]);
+      clock.tick(0);
+
+      expect(lanaLog.calledOnce).to.be.true;
+      expect(parseVitals(lanaLog.firstCall.args[0]).lcp).to.equal('275');
     });
 
     it('tracks firstHiddenTime while waiting for delayed consent', () => {
@@ -465,18 +554,33 @@ describe('Log Web Vitals', () => {
 
       const randomStub = sinon.stub(Math, 'random').returns(0.6);
       logWebVitals(mepObject, { delay: null, sampleRate: Number.NaN });
+      logWebVitals(mepObject, { delay: -5, sampleRate: -10 });
       expect(mockPO.observers).to.have.lengthOf(0);
 
       randomStub.returns(0.1);
       logWebVitals(mepObject, { delay: null, sampleRate: Number.NaN });
-      const lcpObs = mockPO.getByType('largest-contentful-paint');
-      expect(lcpObs).to.exist;
+      const [firstLcpObs] = mockPO.observers.filter(
+        (obs) => obs.type === 'largest-contentful-paint',
+      );
+      expect(firstLcpObs).to.exist;
 
-      lcpObs.emit([{ startTime: 300, element: getHeroEl() }]);
+      firstLcpObs.emit([{ startTime: 300, element: getHeroEl() }]);
       clock.tick(999);
       expect(lanaLog.called).to.be.false;
       clock.tick(1);
       expect(lanaLog.calledOnce).to.be.true;
+
+      logWebVitals(mepObject, { delay: -5, sampleRate: -10 });
+      const secondLcpObs = mockPO.observers.filter(
+        (obs) => obs.type === 'largest-contentful-paint',
+      )[1];
+      expect(secondLcpObs).to.exist;
+
+      secondLcpObs.emit([{ startTime: 320, element: getHeroEl() }]);
+      clock.tick(999);
+      expect(lanaLog.calledOnce).to.be.true;
+      clock.tick(1);
+      expect(lanaLog.calledTwice).to.be.true;
     });
 
     it('preserves explicit 0 sampleRate instead of falling back to default', () => {
