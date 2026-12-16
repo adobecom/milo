@@ -1,6 +1,6 @@
 import { expect } from '@esm-bundle/chai';
 import { readFile, setViewport } from '@web/test-runner-commands';
-import { loadArea, loadBlock, loadStyle, setConfig } from '../../../../libs/utils/utils.js';
+import { loadBlock, loadStyle, setConfig } from '../../../../libs/utils/utils.js';
 import { waitFor } from '../../../helpers/waitfor.js';
 
 describe('C2 product bento composition', () => {
@@ -44,60 +44,6 @@ describe('C2 product bento composition', () => {
     stylesheets.forEach((stylesheet) => stylesheet.remove());
     foundation.remove();
     await setViewport(originalViewport);
-  });
-
-  [
-    { key: 'style', classes: 'container bento product-bento' },
-    { key: 'layout', classes: 'container', layout: 'bento,product-bento' },
-  ].forEach(({ key, classes, layout }) => {
-    it(`initializes the responsive layout from DA ${key} and masonry metadata`, async () => {
-      document.body.innerHTML = await readFile({ path: './mocks/product-bento.html' });
-      const section = document.querySelector('main > div');
-      section.className = classes;
-      if (layout !== undefined) section.dataset.layout = layout;
-      section.dataset.masonry = 'full-width, full-width, full-width, full-width';
-      section.dataset.masonryTablet = section.dataset.masonry;
-      section.dataset.masonryDesktop = 'full-width, span 8, span 4, full-width';
-      section.querySelector('.section-metadata').remove();
-
-      await loadArea(document.querySelector('main'));
-
-      const [primary, secondary] = section.querySelectorAll('.base-card');
-      expect(section.matches('.section.container.bento.product-bento.masonry-responsive')).to.be.true;
-      expect(primary.classList.contains('grid-span-8')).to.be.true;
-      expect(secondary.classList.contains('grid-span-4')).to.be.true;
-      expect(primary.getBoundingClientRect().top).to.equal(secondary.getBoundingClientRect().top);
-      await setViewport({ width: 375, height: 1080 });
-      await waitFor(() => primary.classList.contains('grid-full-width'));
-      expect(secondary.getBoundingClientRect().top)
-        .to.be.at.least(primary.getBoundingClientRect().bottom + 15);
-    });
-  });
-
-  it('does not replace authored metadata with DA attributes', async () => {
-    document.body.innerHTML = await readFile({ path: './mocks/product-bento.html' });
-    const section = document.querySelector('main > div');
-    section.dataset.masonry = 'span 4, span 4, span 4, span 4';
-    section.dataset.layout = 'unexpected-layout';
-
-    await loadArea(document.querySelector('main'));
-
-    expect(section.querySelectorAll('.section-metadata')).to.have.lengthOf(1);
-    expect(section.querySelector('.bento-primary').classList.contains('grid-span-8')).to.be.true;
-    expect(section.classList.contains('unexpected-layout')).to.be.false;
-  });
-
-  it('does not change non-C2 section handling', async () => {
-    foundation.content = '';
-    document.body.innerHTML = '<main><div class="container" data-masonry="span 6"><p>Content</p></div></main>';
-    document.querySelector('main > div').dataset.layout = 'bento,product-bento';
-    try {
-      await loadArea(document.querySelector('main'));
-      expect(document.querySelector('.section-metadata')).not.to.exist;
-      expect(document.querySelector('main > div').className).to.equal('section');
-    } finally {
-      foundation.content = 'c2';
-    }
   });
 
   it('uses the shared responsive masonry layout and lets long copy grow', async () => {

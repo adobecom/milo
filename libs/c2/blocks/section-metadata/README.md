@@ -4,6 +4,7 @@ The opt-in `product-bento` style composes existing C2 blocks for a product offer
 a centered introduction, a wide product card, a narrow dark card, and optional
 plan links. It does not register a new block or change existing bento sections.
 The page must use `foundation: c2`.
+For a standalone demo without site navigation, set page metadata `header: off`.
 
 ## Authoring
 
@@ -29,26 +30,14 @@ mobile, tablet, desktop. Include one span entry per content item.
 
 | Key | Mobile / shared | Tablet | Desktop |
 | --- | --- | --- | --- |
-| style | container, bento, product-bento | | |
+| style | container | | |
+| layout | bento, product-bento | | |
 | masonry | full-width, full-width, full-width, full-width | full-width, full-width, full-width, full-width | full-width, span 8, span 4, full-width |
 
-For DA pages, use one value cell per row instead. DA's preview conversion retains
-only the first value cell of section metadata. Separate viewport keys preserve
-all three settings:
-
-| Key | Value |
-| --- | --- |
-| style | container |
-| layout | bento, product-bento |
-| masonry | full-width, full-width, full-width, full-width |
-| masonry-tablet | full-width, full-width, full-width, full-width |
-| masonry-desktop | full-width, span 8, span 4, full-width |
-
-Milo restores these DA section attributes into the existing C2 metadata block
-before loading the section. Bento classes may be authored in either `style` or
-`layout`; both use the existing C2 styling handler.
-A native metadata block takes precedence when present.
-Omitted tablet values inherit mobile; omitted desktop values inherit tablet.
+Use Milo's native Section Metadata block. The existing C2 handler reads all three
+value cells from the single `masonry` row; separate `masonry-tablet` and
+`masonry-desktop` rows are not supported. Bento classes may be authored in either
+`style` or `layout`; both use the existing C2 styling handler.
 
 Omit the final span from each masonry value if there is no plan-links paragraph.
 Do not add `stack-mobile`; that animation targets explore-card, not these cards.
