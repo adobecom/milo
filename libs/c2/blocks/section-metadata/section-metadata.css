@@ -873,3 +873,47 @@ body:has(header.local-nav) .section.bento.stack-mobile {
 .section > .show-more[hidden] {
   display: none;
 }
+
+/* the button element doesn't inherit the page font */
+.section > .show-more button {
+  font-family: inherit;
+}
+
+.section > .show-more .show-more-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * Section option `parallax-text-reveal`: the section's rich-content items (eyebrow, heading,
+ * text, buttons) fade in and rise 10px one after another as the section scrolls into view: the
+ * text half of Milo's garage-door reveal (same keyframes and ranges), without moving the section.
+ * For heading groups on plain sections. Static with reduced motion or without scroll-driven
+ * animations.
+ */
+/* stylelint-disable property-no-unknown, function-no-unknown -- scroll-driven animations */
+@supports (animation-timeline: view()) {
+  .section.parallax-text-reveal .rich-content .foreground {
+    view-timeline-name: --text-reveal-vt;
+    view-timeline-axis: block;
+  }
+
+  .section.parallax-text-reveal .rich-content .foreground .content > * {
+    --gd-item-order: calc(sibling-index() - 1);
+
+    animation: garage-door-text-reveal linear both;
+    animation-timeline: --text-reveal-vt;
+    animation-range: cover calc(7.35% + (var(--gd-item-order, 0) * 4.41%)) cover 49%;
+  }
+
+  /* A garage-door band that ends the page: no section shift, which pulled the footer up over
+     the photo. The photo and text reveal stay. */
+  main > .section.parallax-garage-door-reveal:last-child {
+    animation: none;
+  }
+}
+/* stylelint-enable property-no-unknown, function-no-unknown */

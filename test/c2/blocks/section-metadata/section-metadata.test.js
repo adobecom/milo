@@ -231,4 +231,25 @@ describe('C2 section option show-more', () => {
     expect(section.querySelector('.show-more')).to.equal(null);
     expect(visible()).to.have.length(10);
   });
+
+  it('show-more-step: each click shows the next blocks until the list ends', () => {
+    handleShowMore({ ...meta(4), 'show-more-step': { text: ['3'] } }, section);
+    const button = section.querySelector('.show-more button');
+    button.click();
+    expect(visible()).to.have.length(7);
+    expect(document.activeElement.textContent).to.equal('Speaker 5');
+    expect(section.querySelector('.show-more-status').textContent).to.equal('Showing 7 of 10');
+    button.click();
+    expect(visible()).to.have.length(10);
+    expect(section.querySelector('.show-more')).to.equal(null);
+    expect(document.activeElement.textContent).to.equal('Speaker 8');
+  });
+
+  it('uses a medium outline button that controls the section', () => {
+    handleShowMore(meta(4), section);
+    const button = section.querySelector('.show-more button');
+    expect(button.className).to.equal('con-button outline button-md');
+    expect(button.getAttribute('aria-controls')).to.equal(section.id);
+    expect(section.id).to.not.equal('');
+  });
 });

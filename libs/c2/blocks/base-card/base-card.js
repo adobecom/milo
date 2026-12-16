@@ -27,7 +27,8 @@ function decorateCard(block, root) {
 
   media.classList.add('media');
   if (root.classList.contains('featured')) media.classList.add('parallax-featured-card-media');
-  media.querySelector('picture')?.classList.add('parallax-scale-down');
+  // stacked featured cards keep their photo still (no 1.1 zoom-out on scroll)
+  if (!root.classList.contains('stacked')) media.querySelector('picture')?.classList.add('parallax-scale-down');
 
   // Move icon from foreground to media overlay
   const firstCell = foreground.children[0];
@@ -46,4 +47,8 @@ function decorateCard(block, root) {
 export default function init(el) {
   el.closest('.section').classList.add('base-card-section');
   decorateViewportContent(el, decorateCard);
+  // photo-tile: the list shows on hover or focus; a tile without a link takes keyboard focus
+  if (el.classList.contains('photo-tile') && !el.querySelector('a[href], button')) {
+    el.setAttribute('tabindex', '0');
+  }
 }

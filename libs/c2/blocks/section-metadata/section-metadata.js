@@ -230,26 +230,39 @@ export function handleShowMore(metadata, section) {
   const count = parseInt(metadata['show-more']?.text?.[0], 10);
   if (!section || !Number.isInteger(count) || count < 1) return;
   const label = metadata['show-more-label']?.content?.[0]?.textContent.trim() || 'Show more';
+  // show-more-step: how many more each click shows (default: all the rest at once)
+  const stepValue = parseInt(metadata['show-more-step']?.text?.[0], 10);
+  const step = Number.isInteger(stepValue) && stepValue > 0 ? stepValue : Infinity;
   const items = () => [...section.children].filter((el) => !el.matches(SHOW_MORE_SKIP));
-  const button = createTag('button', { type: 'button', class: 'con-button outline button-l' }, label);
-  const wrap = createTag('div', { class: 'show-more' }, button);
+  if (!section.id) section.id = `show-more-${Math.random().toString(36).slice(2, 8)}`;
+  const button = createTag('button', { type: 'button', class: 'con-button outline button-md', 'aria-controls': section.id }, label);
+  const status = createTag('span', { class: 'show-more-status', role: 'status' });
+  const wrap = createTag('div', { class: 'show-more' }, [button, status]);
   section.append(wrap);
+  let shown = count;
 
   const update = () => {
     const all = items();
-    all.forEach((el, i) => el.classList.toggle('show-more-hidden', i >= count));
-    wrap.hidden = all.length <= count;
+    all.forEach((el, i) => el.classList.toggle('show-more-hidden', i >= shown));
+    wrap.hidden = all.length <= shown;
   };
   const observer = new MutationObserver(update);
   observer.observe(section, { childList: true });
   update();
 
   button.addEventListener('click', () => {
-    observer.disconnect();
-    const revealed = items().filter((el) => el.classList.contains('show-more-hidden'));
-    revealed.forEach((el) => el.classList.remove('show-more-hidden'));
-    wrap.remove();
-    const first = revealed[0];
+    const before = shown;
+    shown += step;
+    const all = items();
+    if (shown >= all.length) {
+      observer.disconnect();
+      all.forEach((el) => el.classList.remove('show-more-hidden'));
+      wrap.remove();
+    } else {
+      update();
+      status.textContent = `Showing ${shown} of ${all.length}`;
+    }
+    const first = all[before];
     if (!first) return;
     const target = first.querySelector('a[href], button') || first;
     if (target === first) target.setAttribute('tabindex', '-1');

@@ -1,0 +1,36 @@
+import { expect } from '@esm-bundle/chai';
+import init from '../../../../libs/c2/blocks/base-card/base-card.js';
+
+const card = (cls, text = '<h3>Day one</h3><ul><li>Keynote</li></ul>') => {
+  const section = document.createElement('div');
+  section.className = 'section';
+  section.innerHTML = `<div class="base-card ${cls}"><div><div>${text}</div><div><picture><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""></picture></div></div></div>`;
+  document.body.append(section);
+  return section.querySelector('.base-card');
+};
+
+describe('C2 base-card (Milo summit-na variants)', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('photo-tile without a link takes keyboard focus, so its list can be revealed', () => {
+    const el = card('photo-tile');
+    init(el);
+    expect(el.getAttribute('tabindex')).to.equal('0');
+  });
+
+  it('photo-tile with a link is reached through the link', () => {
+    const el = card('photo-tile', '<h3>Day one</h3><p><a href="/agenda">Agenda</a></p>');
+    init(el);
+    expect(el.hasAttribute('tabindex')).to.be.false;
+  });
+
+  it('featured stacked keeps the photo still; other cards zoom it out on scroll', () => {
+    const stacked = card('featured stacked');
+    init(stacked);
+    expect(stacked.querySelector('picture').classList.contains('parallax-scale-down')).to.be.false;
+    expect(stacked.querySelector('.media').classList.contains('parallax-featured-card-media')).to.be.true;
+    const plain = card('');
+    init(plain);
+    expect(plain.querySelector('picture').classList.contains('parallax-scale-down')).to.be.true;
+  });
+});
