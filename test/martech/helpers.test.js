@@ -338,6 +338,13 @@ describe('loadAnalyticsAndInteractionData', () => {
   });
 
   describe('alloy_all writes', () => {
+    const ECID = '65550139393016453617222570753620662484';
+    const AMCV_KEY = encodeURIComponent('AMCV_9E1005A551ED61CA0A490D45@AdobeOrg');
+    const KNDCTR_IDENTITY = 'kndctr_9E1005A551ED61CA0A490D45_AdobeOrg_identity';
+    const KNDCTR_CLUSTER = 'kndctr_9E1005A551ED61CA0A490D45_AdobeOrg_cluster';
+    const NEW_RESPONSE = 'T:123:act::opt::::';
+    let cookieWrites;
+
     const runInteract = () => {
       window.fetch = () => Promise.resolve({
         ok: true,
@@ -351,6 +358,14 @@ describe('loadAnalyticsAndInteractionData', () => {
               }],
             },
             { type: 'activation:pull', payload: [{ segments: [{ id: 'seg1' }, { id: 'seg2' }] }] },
+            { type: 'identity:result', payload: [{ id: ECID, namespace: { code: 'ECID' } }] },
+            {
+              type: 'state:store',
+              payload: [
+                { key: KNDCTR_CLUSTER, value: 'irl1' },
+                { key: KNDCTR_IDENTITY, value: 'identity-value' },
+              ],
+            },
           ],
         }),
       });
@@ -361,54 +376,87 @@ describe('loadAnalyticsAndInteractionData', () => {
       });
     };
     // eslint-disable-next-line no-underscore-dangle
-    const getAdobe = () => window.alloy_all.data._adobe_corpnew.digitalData.adobe;
+    const getDigitalData = () => window.alloy_all.data._adobe_corpnew.digitalData;
+    const seedData = () => ({
+      _adobe_corpnew: {
+        digitalData: {
+          page: { pageInfo: { language: 'en-US' } },
+          adobe: { xlg: 'seg0,seg1', target: { response: 'T:999:old' } },
+        },
+      },
+    });
+    // Mirrors marketingtech main.js: path-only get/set that call path.split
+    const launchLikeMethods = () => {
+      const resolve = (path) => path.split('.').reduce((obj, key) => obj?.[key], window.alloy_all);
+      return {
+        get: sinon.spy((path) => resolve(path)),
+        set: sinon.spy((path, val) => {
+          const keys = path.split('.');
+          const last = keys.pop();
+          const parent = keys.reduce((obj, key) => {
+            obj[key] ||= {};
+            return obj[key];
+          }, window.alloy_all);
+          parent[last] = val;
+        }),
+      };
+    };
+    const expectSeededResult = (result) => {
+      expect(result.result?.propositions).to.have.lengthOf(1);
+      expect(getDigitalData().page.pageInfo.language).to.equal('en-US');
+      expect(getDigitalData().adobe.xlg).to.equal('seg0,seg1,seg2');
+      expect(getDigitalData().adobe.target.response).to.equal(`T:999:old,${NEW_RESPONSE}`);
+    };
+    const expectCookieUpdates = () => {
+      expect(cookieWrites.some((c) => c.startsWith(`${AMCV_KEY}=MCMID|${ECID};`))).to.be.true;
+      expect(cookieWrites.some((c) => c.startsWith(`${KNDCTR_CLUSTER}=irl1;`))).to.be.true;
+      expect(cookieWrites.some((c) => c.startsWith(`${KNDCTR_IDENTITY}=identity-value;`))).to.be.true;
+    };
+
+    beforeEach(() => {
+      cookieWrites = [];
+      Object.defineProperty(document, 'cookie', {
+        configurable: true,
+        get: () => '',
+        set: (val) => { cookieWrites.push(val); },
+      });
+    });
 
     afterEach(() => {
+      delete document.cookie;
       delete window.alloy_all;
     });
 
     it('should write to alloy_all without using or replacing marketingtech get/set', async () => {
-      const mtGet = sinon.stub();
-      const mtSet = sinon.stub();
-      window.alloy_all = { get: mtGet, set: mtSet };
+      const { get, set } = launchLikeMethods();
+      window.alloy_all = { get, set, data: seedData() };
       const result = await runInteract();
-      expect(result.result.propositions).to.have.lengthOf(1);
-      expect(window.alloy_all.get).to.equal(mtGet);
-      expect(window.alloy_all.set).to.equal(mtSet);
-      expect(mtGet.called).to.be.false;
-      expect(mtSet.called).to.be.false;
-      expect(getAdobe().xlg).to.equal('seg1,seg2');
-      expect(getAdobe().target.response).to.include('T:123:act');
+      expectSeededResult(result);
+      expectCookieUpdates();
+      expect(window.alloy_all.get === get).to.be.true;
+      expect(window.alloy_all.set === set).to.be.true;
+      expect(get.called).to.be.false;
+      expect(set.called).to.be.false;
     });
 
     it('should write to a plain alloy_all without methods and keep its existing data', async () => {
-      window.alloy_all = {
-        data: {
-          _adobe_corpnew: {
-            digitalData: {
-              page: { pageInfo: { language: 'en-US' } },
-              adobe: { xlg: 'seg0' },
-            },
-          },
-        },
-      };
+      window.alloy_all = { data: seedData() };
       const result = await runInteract();
-      expect(result.result.propositions).to.have.lengthOf(1);
-      expect(window.alloy_all.get).to.be.undefined;
-      // eslint-disable-next-line no-underscore-dangle
-      expect(window.alloy_all.data._adobe_corpnew.digitalData.page.pageInfo.language).to.equal('en-US');
-      expect(getAdobe().xlg).to.equal('seg0,seg1,seg2');
-      expect(getAdobe().target.response).to.include('T:123:act');
+      expectSeededResult(result);
+      expectCookieUpdates();
+      expect(typeof window.alloy_all.get).to.equal('undefined');
+      expect(typeof window.alloy_all.set).to.equal('undefined');
     });
 
     it('should create alloy_all without methods when it does not exist yet', async () => {
       delete window.alloy_all;
       const result = await runInteract();
-      expect(result.result.propositions).to.have.lengthOf(1);
-      expect(window.alloy_all.get).to.be.undefined;
-      expect(window.alloy_all.set).to.be.undefined;
-      expect(getAdobe().xlg).to.equal('seg1,seg2');
-      expect(getAdobe().target.response).to.include('T:123:act');
+      expect(result.result?.propositions).to.have.lengthOf(1);
+      expect(typeof window.alloy_all.get).to.equal('undefined');
+      expect(typeof window.alloy_all.set).to.equal('undefined');
+      expect(getDigitalData().adobe.xlg).to.equal('seg1,seg2');
+      expect(getDigitalData().adobe.target.response).to.equal(NEW_RESPONSE);
+      expectCookieUpdates();
     });
   });
 
