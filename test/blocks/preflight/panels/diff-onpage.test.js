@@ -229,12 +229,12 @@ describe('preflight diff-onpage', () => {
       const overlay = h2.querySelector(':scope > .preflight-diff-overlay');
       expect(overlay).to.exist;
       expect(overlay.classList.contains('is-added')).to.equal(true);
-      expect(overlay.classList.contains('is-block')).to.equal(false);
+      expect(overlay.classList.contains('is-inset')).to.equal(false);
     });
 
-    it('marks a block-kind change overlay with is-block so it gets the inset-frame treatment', () => {
-      root.innerHTML = '<div class="section"><div class="marquee"><p>Block text</p></div></div>';
-      const diff = {
+    const highlightBlock = (blockStyle) => {
+      root.innerHTML = `<div class="section"><div class="marquee" style="${blockStyle}"><p>Block text</p></div></div>`;
+      highlightOnPage({
         added: [{
           type: 'added',
           kind: 'block',
@@ -244,14 +244,34 @@ describe('preflight diff-onpage', () => {
         }],
         modified: [],
         removed: [],
-      };
+      }, root);
+      return root.querySelector('.marquee > .preflight-diff-overlay');
+    };
 
-      highlightOnPage(diff, root);
-
-      const overlay = root.querySelector('.marquee > .preflight-diff-overlay');
+    it('frames a narrow, non-clipping block outward (no is-inset)', () => {
+      const overlay = highlightBlock('width: 200px; margin-left: 50px;');
       expect(overlay).to.exist;
-      expect(overlay.classList.contains('is-block')).to.equal(true);
       expect(overlay.classList.contains('is-added')).to.equal(true);
+      expect(overlay.classList.contains('is-inset')).to.equal(false);
+    });
+
+    ['hidden', 'clip'].forEach((overflow) => {
+      it(`frames a block with overflow: ${overflow} inset, since it clips its own outline`, () => {
+        const overlay = highlightBlock(`width: 200px; margin-left: 50px; overflow: ${overflow};`);
+        expect(overlay.classList.contains('is-inset')).to.equal(true);
+      });
+    });
+
+    it('frames a full-bleed block inset, since its outline would paint off-screen', () => {
+      const overlay = highlightBlock('margin-left: -50px; width: 100vw;');
+      expect(overlay.classList.contains('is-inset')).to.equal(true);
+    });
+
+    it('never insets a non-block change, even inside a clipping block', () => {
+      root.innerHTML = '<div style="overflow: hidden; margin-left: -50px;"><h2>New heading</h2></div>';
+      highlightOnPage({ added: [{ type: 'added', tag: 'H2', path: '/div[1]/h2[1]' }], modified: [], removed: [] }, root);
+      const overlay = root.querySelector('h2 > .preflight-diff-overlay');
+      expect(overlay.classList.contains('is-inset')).to.equal(false);
     });
 
     it('appends a preflight-diff-overlay child with is-modified for a resolved modified change', () => {
