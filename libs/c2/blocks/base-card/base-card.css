@@ -122,7 +122,7 @@
     transform: scale(1.03);
   }
 
-  &.featured {
+  &.featured:not(.stat) {
     .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
     }
@@ -165,7 +165,7 @@
 }
 
 @media (width >= 768px) {
-  .base-card.featured:not(.filled, .stroke) .foreground {
+  .base-card.featured:not(.stat, .filled, .stroke) .foreground {
     padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
   }
 }
@@ -185,7 +185,7 @@
     margin-bottom: var(--s2a-spacing-2xs);
   }
 
-  .base-card.featured {
+  .base-card.featured:not(.stat) {
     .foreground {
       display: grid;
       grid-template-columns: repeat(12, 1fr);
@@ -220,7 +220,7 @@
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
     }
 
-    &.featured:not(.filled, .stroke) .foreground {
+    &.featured:not(.stat, .filled, .stroke) .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
     }
   }
@@ -229,5 +229,76 @@
 @media (width >= 2560px) {
   .base-card.featured .parallax-featured-card-media {
     animation-name: none;
+  }
+}
+
+.base-card.stat {
+  .stat-top {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2a-spacing-md);
+    margin-block-end: var(--s2a-spacing-xl);
+
+    .eyebrow {
+      margin: 0;
+    }
+  }
+
+  .stat-media {
+    margin: 0;
+    line-height: 0;
+
+    picture {
+      display: inline-flex;
+    }
+
+    img {
+      display: block;
+      height: var(--s2a-spacing-lg);
+      width: auto;
+    }
+  }
+
+  .stat-metric {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    margin-block-end: var(--s2a-spacing-xs);
+
+    h2 {
+      margin: 0;
+    }
+
+    .stat-unit-percent {
+      line-height: 1;
+      vertical-align: baseline;
+    }
+
+    .stat-byline {
+      color: var(--s2a-color-content-default);
+      padding-inline-start: var(--s2a-spacing-2xs);
+    }
+  }
+
+  .stat-detail sub {
+    font-size: inherit;
+    line-height: inherit;
+    vertical-align: baseline;
+  }
+
+  &.filled.dark,
+  .dark &.filled {
+    --s2a-color-content-subtle: var(--s2a-color-content-default);
+    --s2a-color-content-eyebrow: var(--s2a-color-content-default);
+  }
+}
+
+.base-card.stat:not(.filled, .stroke) .foreground {
+  padding: 0;
+}
+
+@media (width >= 768px) {
+  .base-card.stat:not(.filled, .stroke) .foreground {
+    padding-inline-end: var(--s2a-spacing-md);
   }
 }
