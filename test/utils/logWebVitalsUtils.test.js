@@ -99,6 +99,36 @@ describe('Log Web Vitals Utils', () => {
     delayCall.args[0]();
     expect(lanaLog.calledOnce).to.be.true;
   }).timeout(5000);
+
+  it('allows pageperf-rate query param to override pageperf-rate metadata', async () => {
+    const originalUrl = window.location.href;
+    document.head.innerHTML = `
+      <meta name="pageperf" content="on">
+      <meta name="pageperf-rate" content="0">
+      <meta name="pageperf-delay" content="0">
+    `;
+    const lanaLog = sinon.spy();
+    window.lana = { log: lanaLog };
+    sinon.stub(Math, 'random').returns(0.95);
+    window.history.replaceState({}, '', '?pageperf-rate=100');
+
+    try {
+      await loadDeferred(document, undefined, getConfig());
+      await new Promise((resolve) => {
+        const check = () => {
+          if (lanaLog.called) {
+            resolve();
+          } else {
+            setTimeout(check, 20);
+          }
+        };
+        check();
+      });
+      expect(lanaLog.calledOnce).to.be.true;
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
+  }).timeout(5000);
 });
 
 // Sample log string:

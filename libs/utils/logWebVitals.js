@@ -174,7 +174,11 @@ export default function webVitals(mep, {
   };
 
   const resolvedDelay = parseOption(delay, DEFAULT_DELAY);
-  const resolvedSampleRate = parseOption(sampleRate, DEFAULT_SAMPLE_RATE);
+  const rateParam = new URLSearchParams(window.location.search).get('pageperf-rate');
+  const resolvedSampleRate = parseOption(
+    rateParam,
+    parseOption(sampleRate, DEFAULT_SAMPLE_RATE),
+  );
 
   if (!isChrome() || Math.random() * 100 >= resolvedSampleRate) return;
 

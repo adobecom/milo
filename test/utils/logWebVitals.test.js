@@ -592,6 +592,35 @@ describe('Log Web Vitals', () => {
       expect(mockPO.observers).to.have.lengthOf(0);
       expect(lanaLog.called).to.be.false;
     });
+
+    it('overrides sampleRate with the pageperf-rate query parameter', () => {
+      const originalUrl = window.location.href;
+      restoreFns.push(() => window.history.replaceState({}, '', originalUrl));
+      restoreFns.push(stubDocumentProp('visibilityState', () => 'visible'));
+      stubPerformanceEntries({ visibilityState: [{ name: 'visible', startTime: 0 }] });
+
+      const randomStub = sinon.stub(Math, 'random').returns(0.95);
+      window.history.replaceState({}, '', '?pageperf-rate=100');
+      logWebVitals(mepObject, { delay: 0, sampleRate: 20 });
+      expect(mockPO.observers).to.have.lengthOf(2);
+
+      randomStub.returns(0);
+      window.history.replaceState({}, '', '?pageperf-rate=0');
+      logWebVitals(mepObject, { delay: 0, sampleRate: 100 });
+      expect(mockPO.observers).to.have.lengthOf(2);
+
+      // Invalid or negative query param falls back to metadata/option sampleRate
+      randomStub.returns(0.25);
+      window.history.replaceState({}, '', '?pageperf-rate=invalid');
+      logWebVitals(mepObject, { delay: 0, sampleRate: 20 });
+      window.history.replaceState({}, '', '?pageperf-rate=-5');
+      logWebVitals(mepObject, { delay: 0, sampleRate: 20 });
+      expect(mockPO.observers).to.have.lengthOf(2);
+
+      randomStub.returns(0.1);
+      logWebVitals(mepObject, { delay: 0, sampleRate: 20 });
+      expect(mockPO.observers).to.have.lengthOf(4);
+    });
   });
 });
 
