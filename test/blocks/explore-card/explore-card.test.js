@@ -62,6 +62,69 @@ describe('Explore Card', () => {
     expect(block.querySelector('.explore-card-content p a')).to.be.null;
   });
 
+  it('keeps show-link behavior unchanged', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+    const block = document.querySelector('.explore-card');
+    block.classList.add('show-link');
+    const link = block.querySelector('a');
+    init(block);
+
+    expect(block.querySelector('.explore-card-link-container a')).to.equal(link);
+    expect(link.classList.contains('standalone-link')).to.be.true;
+    expect(link.getAttribute('tabindex')).to.equal('-1');
+    expect(link.textContent).to.equal('Explore');
+  });
+
+  ['plain', 'emphasized'].forEach((style) => {
+    it(`shows a noninteractive ${style} CTA pill inside a single whole-card link`, async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      const block = document.querySelector('.explore-card');
+      block.classList.add('show-button');
+      const link = block.querySelector('a');
+      const copy = document.createElement('span');
+      copy.textContent = 'Explore our products';
+      link.replaceChildren(copy, document.createTextNode(' today'));
+      if (style === 'emphasized') {
+        const emphasis = document.createElement('strong');
+        link.replaceWith(emphasis);
+        emphasis.append(link);
+      }
+      const text = block.textContent.replace(/\s+/g, ' ').trim();
+      init(block);
+
+      const outerLink = block.querySelector('.explore-card-link-container');
+      expect(block.querySelectorAll('a')).to.have.lengthOf(1);
+      expect(outerLink.getAttribute('href')).to.equal('https://www.adobe.com/explore');
+      expect(outerLink.getAttribute('data-tracking-label')).to.equal('Card heading');
+      outerLink.focus();
+      expect(document.activeElement).to.equal(outerLink);
+      const pill = outerLink.querySelector('span.con-button');
+      expect(pill).to.exist;
+      expect(pill.classList.contains(style === 'emphasized' ? 'blue' : 'outline')).to.be.true;
+      expect(pill.querySelector('span')).to.equal(copy);
+      expect(pill.textContent).to.equal('Explore our products today');
+      expect(pill.matches('[tabindex], [role], [href]')).to.be.false;
+      expect(outerLink.querySelector('a, button')).to.be.null;
+      expect(block.textContent.replace(/\s+/g, ' ').trim()).to.equal(text);
+    });
+  });
+
+  it('preserves native fill styling and consumes its marker before setting the card destination', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+    const block = document.querySelector('.explore-card');
+    block.classList.add('show-button', 'dark');
+    const link = block.querySelector('a');
+    link.setAttribute('href', '/creativecloud.html#_button-fill');
+    const emphasis = document.createElement('strong');
+    link.replaceWith(emphasis);
+    emphasis.append(link);
+    init(block);
+
+    const outerLink = block.querySelector('.explore-card-link-container');
+    expect(outerLink.querySelector('span.con-button.fill')).to.exist;
+    expect(outerLink.href).to.equal(new URL('/creativecloud.html', window.location.href).href);
+  });
+
   it('does not create a link container when there is no link, and removes an empty foreground row', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/no-link.html' });
     const block = document.querySelector('.explore-card');

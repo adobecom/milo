@@ -6,7 +6,14 @@ import { waitFor, waitForElement } from '../../helpers/waitfor.js';
 import { setConfig, createTag, getFedsPlaceholderConfig } from '../../../libs/utils/utils.js';
 import { decorateAnchorVideo, handlePause, applyHoverPlay, USER_PAUSED_ATTR } from '../../../libs/utils/decorate.js';
 
-setConfig({});
+setConfig({
+  placeholders: {
+    'play-motion': 'Play motion',
+    'pause-motion': 'Pause motion',
+    'play-icon': 'Play icon',
+    'pause-icon': 'Pause icon',
+  },
+});
 const { default: init } = await import('../../../libs/blocks/video/video.js');
 
 describe('video uploaded using franklin bot', () => {
@@ -16,6 +23,10 @@ describe('video uploaded using franklin bot', () => {
     clock = sinon.useFakeTimers({
       toFake: ['setTimeout'],
       shouldAdvanceTime: true,
+    });
+    const { setAttribute } = HTMLSourceElement.prototype;
+    sinon.stub(HTMLSourceElement.prototype, 'setAttribute').callsFake(function setSource(name, value) {
+      return setAttribute.call(this, name, name === 'src' ? 'data:video/mp4,' : value);
     });
     document.body.innerHTML = await readFile({ path: './mocks/body.html' });
   });
@@ -213,6 +224,111 @@ describe('video uploaded using franklin bot', () => {
         expect(control.getAttribute('title')).to.equal(control.getAttribute('aria-label'));
         expect(control.getAttribute('aria-pressed')).to.equal(String(playing));
       }
+
+      describe('opt-in viewport motion preference', () => {
+        let previousObserver;
+        let intersect;
+        let reducedMotion;
+
+        beforeEach(() => {
+          previousObserver = window.videoIntersectionObs;
+          delete window.videoIntersectionObs;
+          reducedMotion = true;
+          const matchMedia = window.matchMedia.bind(window);
+          sinon.stub(window, 'matchMedia').callsFake((query) => (
+            query === '(prefers-reduced-motion: reduce)'
+              ? { matches: reducedMotion } : matchMedia(query)
+          ));
+          sinon.stub(window, 'IntersectionObserver').callsFake((callbackFn, options) => {
+            if (options.threshold) {
+              intersect = (ratio) => callbackFn([{ target: video, intersectionRatio: ratio }]);
+            }
+            return { observe: sinon.stub() };
+          });
+        });
+
+        afterEach(() => {
+          window.videoIntersectionObs = previousObserver;
+        });
+
+        async function decorateViewportVideo(hash) {
+          video.srcObject = null;
+          const anchor = createTag('a', { href: `/motion-test.mp4${hash}` });
+          document.body.replaceChildren(anchor);
+          decorate.decorateAnchorVideo({ src: 'data:video/mp4,', anchorTag: anchor });
+          video = document.querySelector('video');
+          control = document.querySelector('.play-pause-button, .pause-play-wrapper');
+          const canPlay = new Promise((resolve) => {
+            video.addEventListener('canplay', resolve, { once: true });
+          });
+          video.srcObject = stream;
+          await canPlay;
+        }
+
+        it('suppresses opted-in automatic starts but preserves manual play and pause intent', async () => {
+          await decorateViewportVideo('#_autoplay_viewportplay_respect-motion');
+          const play = sinon.spy(video, 'play');
+          expect(video.hasAttribute('data-respect-motion')).to.be.true;
+          expectState(false);
+          intersect(1);
+          video.dispatchEvent(new Event('canplay'));
+          expect(play.called).to.be.false;
+          expect(video.hasAttribute(USER_PAUSED_ATTR)).to.be.false;
+
+          control.click();
+          await play.lastCall.returnValue;
+          expectState(true);
+          intersect(1);
+          expect(video.paused).to.be.false;
+          control.click();
+          expectState(false);
+          expect(video.hasAttribute(USER_PAUSED_ATTR)).to.be.true;
+
+          reducedMotion = false;
+          intersect(0);
+          intersect(1);
+          expect(play.calledOnce).to.be.true;
+          control.focus();
+          await sendKeys({ press: 'Enter' });
+          await play.lastCall.returnValue;
+          expectState(true);
+          expect(video.hasAttribute(USER_PAUSED_ATTR)).to.be.false;
+          reducedMotion = true;
+          intersect(0);
+          expectState(false);
+          intersect(1);
+          expect(video.paused).to.be.true;
+          expect(play.calledTwice).to.be.true;
+        });
+
+        it('keeps normal viewport playback and hidden-view pauses for opted-in videos', async () => {
+          reducedMotion = false;
+          await decorateViewportVideo('#autoplay#viewportplay#_respect-motion');
+          const play = sinon.spy(video, 'play');
+          intersect(1);
+          await play.lastCall.returnValue;
+          expectState(true);
+          intersect(0);
+          expectState(false);
+          intersect(1);
+          await play.lastCall.returnValue;
+          expectState(true);
+        });
+
+        it('leaves unopted viewport playback unchanged and accepts the explicit data attribute', async () => {
+          await decorateViewportVideo('#_autoplay_viewportplay');
+          const play = sinon.spy(video, 'play');
+          expect(video.hasAttribute('data-respect-motion')).to.be.false;
+          intersect(1);
+          await play.lastCall.returnValue;
+          expectState(true);
+          intersect(0);
+          video.setAttribute('data-respect-motion', '');
+          intersect(1);
+          expect(video.paused).to.be.true;
+          expectState(false);
+        });
+      });
 
       it('renders the control in the paused state before playback starts', () => {
         const holder = createTag('div');
@@ -453,7 +569,7 @@ describe('video uploaded using franklin bot', () => {
 
     init(a);
     const video = block.querySelector('video');
-    const playSpy = sinon.spy(video, 'play');
+    const playSpy = sinon.stub(video, 'play').resolves();
     const pauseSpy = sinon.spy(video, 'pause');
     const intersectionObserverAddsSource = () => video.querySelector('source');
     await waitFor(intersectionObserverAddsSource);
@@ -485,7 +601,7 @@ describe('video uploaded using franklin bot', () => {
 
     init(a);
     const video = block.querySelector('video');
-    const playSpy = sinon.spy(video, 'play');
+    const playSpy = sinon.stub(video, 'play').resolves();
     const pauseSpy = sinon.spy(video, 'pause');
     const endedSpy = sinon.spy();
     const intersectionObserverAddsSource = () => video.querySelector('source');

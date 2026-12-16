@@ -3,6 +3,9 @@ import sinon from 'sinon';
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { delay } from '../../../helpers/waitfor.js';
 import init from '../../../../libs/c2/blocks/section-metadata/section-metadata.js';
+import initAside from '../../../../libs/c2/blocks/aside-c2/aside-c2.js';
+import initExplore from '../../../../libs/c2/blocks/explore-card/explore-card.js';
+import initRichContent from '../../../../libs/c2/blocks/rich-content/rich-content.js';
 
 describe('C2 section metadata sticky focus', () => {
   it('resets to the page top unless focus is in a block that keeps it in view', async () => {
@@ -102,5 +105,135 @@ describe('C2 section metadata bento styles', () => {
       .to.equal('1 / 1.1');
     expect(getComputedStyle(section.querySelector('.grid-full-width .content-aux')).aspectRatio)
       .to.equal('1 / 1.1');
+  });
+});
+
+describe('C2 product marquee composition', () => {
+  let section;
+  let viewport;
+  let styles;
+  let foundation;
+
+  before(async () => {
+    viewport = { width: window.innerWidth, height: window.innerHeight };
+    foundation = document.createElement('meta');
+    foundation.name = 'foundation';
+    foundation.content = 'c2';
+    document.head.append(foundation);
+    styles = await Promise.all([
+      '../../../../libs/c2/styles/styles.css',
+      '../../../../libs/c2/blocks/section-metadata/section-metadata.css',
+      '../../../../libs/c2/blocks/aside-c2/aside-c2.css',
+      '../../../../libs/c2/blocks/explore-card/explore-card.css',
+      '../../../../libs/c2/blocks/rich-content/rich-content.css',
+    ].map(async (path) => {
+      const style = document.createElement('link');
+      style.rel = 'stylesheet';
+      style.href = new URL(path, import.meta.url).href;
+      await new Promise((resolve, reject) => {
+        style.onload = resolve;
+        style.onerror = () => reject(new Error(`Unable to load ${style.href}`));
+        document.head.append(style);
+      });
+      return style;
+    }));
+  });
+
+  after(async () => {
+    styles.forEach((style) => style.remove());
+    foundation.remove();
+    await setViewport(viewport);
+  });
+
+  beforeEach(async () => {
+    const fixture = document.createElement('div');
+    fixture.innerHTML = await readFile({ path: './mocks/product-marquee.html' });
+    section = fixture.firstElementChild;
+    document.body.append(section);
+    await initAside(section.querySelector('.aside-c2'));
+    await initExplore(section.querySelector('.explore-card'));
+    await init(section.querySelector('.section-metadata'));
+  });
+
+  afterEach(() => section.remove());
+
+  [375, 767, 768, 1023, 1024, 1279, 1280, 1920].forEach((width) => {
+    it(`uses native spans and the composed media visibility at ${width}px`, async () => {
+      await setViewport({ width, height: 1000 });
+      await delay(50);
+      const aside = section.querySelector('.aside-c2');
+      const explore = section.querySelector('.explore-card');
+      const media = aside.querySelector('.media');
+      const artwork = explore.querySelector('.explore-card-foreground');
+      const asideBox = aside.getBoundingClientRect();
+      const exploreBox = explore.getBoundingClientRect();
+
+      expect(getComputedStyle(media).display === 'none').to.equal(width < 1024);
+      expect(getComputedStyle(artwork).display === 'none').to.equal(width < 768);
+      if (width < 1024) {
+        expect(exploreBox.top).to.be.at.least(asideBox.bottom);
+      } else {
+        expect(Math.abs(exploreBox.top - asideBox.top)).to.be.lessThan(1);
+        expect(exploreBox.left).to.be.at.least(asideBox.right);
+        expect(asideBox.width).to.be.greaterThan(exploreBox.width * 1.8);
+        expect(Math.abs(asideBox.height - 480)).to.be.lessThan(2);
+      }
+
+      section.classList.remove('product-marquee');
+      expect(getComputedStyle(media).display).not.to.equal('none');
+    });
+  });
+
+  it('grows for longer copy and does not overflow a 320px viewport', async () => {
+    await setViewport({ width: 320, height: 1000 });
+    await delay(50);
+    const foreground = section.querySelector('.foreground');
+    const copy = document.createElement('p');
+    copy.textContent = 'Longer translated copy needs space without clipping. '.repeat(24);
+    foreground.append(copy);
+    const inner = section.querySelector('.inner');
+    expect(inner.getBoundingClientRect().height).to.be.at.least(foreground.scrollHeight);
+    expect(section.scrollWidth).to.be.at.most(window.innerWidth);
+    expect(section.querySelector('.explore-card').getBoundingClientRect().top)
+      .to.be.at.least(inner.getBoundingClientRect().bottom);
+  });
+
+  it('renders the authored pill with native button styling and one card action', () => {
+    const card = section.querySelector('.explore-card');
+    const link = card.querySelector('.explore-card-link-container');
+    const pill = link.querySelector('span.con-button');
+    const style = getComputedStyle(pill);
+    expect(link.querySelector('a, button, [tabindex]')).to.be.null;
+    expect(pill.textContent).to.equal('Try free');
+    expect(style.backgroundColor).to.equal('rgb(255, 255, 255)');
+    expect(parseFloat(style.borderRadius)).to.be.greaterThan(0);
+    expect(pill.getBoundingClientRect().height).to.be.at.least(24);
+  });
+
+  it('keeps section backgrounds behind the cards and fills the composed intro', async () => {
+    await setViewport({ width: 1920, height: 1000 });
+    const intro = document.createElement('div');
+    intro.className = 'section spacing-lg-static-top spacing-xs-static-bottom';
+    intro.innerHTML = `<div class="rich-content center container merch-moment">
+      <div><div><p>Adobe Photoshop</p><h1>There is only one Photoshop.</h1>
+      <p>Creative tools for everyone.</p></div></div></div>
+      <div class="section-metadata"><div><div>background</div><div>#f4f4f4</div></div></div>`;
+    section.before(intro);
+    try {
+      await initRichContent(intro.querySelector('.rich-content'));
+      await init(intro.querySelector('.section-metadata'));
+      await delay(50);
+      const background = intro.querySelector('.section-background > div');
+      expect(background.getBoundingClientRect().height)
+        .to.equal(intro.getBoundingClientRect().height);
+      const aside = section.querySelector('.aside-c2');
+      const { left, top } = aside.getBoundingClientRect();
+      expect(aside.contains(document.elementFromPoint(left + 8, top + 8))).to.be.true;
+      await setViewport({ width: 320, height: 1000 });
+      intro.querySelector('h1').style.fontSize = '64px';
+      expect(intro.scrollWidth).to.be.at.most(window.innerWidth);
+    } finally {
+      intro.remove();
+    }
   });
 });

@@ -744,3 +744,262 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     }
   }
 }
+
+:root:has(meta[name="foundation"][content="c2"]) .section.bento.product-marquee {
+  /* The composed mobile reference keeps empty space below the card copy. */
+  --product-marquee-card-size: 384px;
+  --grid-margin-width: var(--s2a-spacing-xs);
+
+  gap: var(--s2a-spacing-xs);
+  align-items: stretch;
+
+  > :is(.aside-c2, .explore-card) {
+    position: relative;
+    z-index: 1;
+    min-inline-size: 0;
+    border-radius: var(--s2a-border-radius-md);
+    overflow: clip;
+  }
+
+  .aside-c2 {
+    background: var(--s2a-color-gray-25);
+  }
+
+  .inner {
+    grid-template-rows: minmax(var(--product-marquee-card-size), auto);
+    min-block-size: var(--product-marquee-card-size);
+    margin: 0;
+    padding: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .explore-card-content > :not(.explore-card-foreground) {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+  }
+
+  .foreground {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    min-inline-size: 0;
+    padding: var(--s2a-spacing-lg);
+    gap: var(--s2a-spacing-md);
+  }
+
+  .product-lockup {
+    margin-block-end: var(--s2a-spacing-xs);
+  }
+
+  .product-lockup :is(picture, img),
+  .icon :is(picture, img) {
+    display: block;
+    inline-size: var(--s2a-spacing-xl);
+    block-size: var(--s2a-spacing-xl);
+  }
+
+  .foreground [class*='heading-'] {
+    font-size: var(--s2a-typography-font-size-heading-5);
+    line-height: var(--s2a-typography-line-height-heading-5);
+    letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+  }
+
+  .foreground ul {
+    list-style: none;
+    padding-inline-start: 0;
+    margin: 0;
+  }
+
+  .foreground li {
+    display: flex;
+    align-items: start;
+    gap: var(--s2a-spacing-2xs);
+  }
+
+  .foreground li > :is(picture, p:has(picture)) {
+    flex: 0 0 var(--s2a-spacing-md);
+  }
+
+  .foreground li :is(picture, img) {
+    display: block;
+    inline-size: var(--s2a-spacing-md);
+    block-size: var(--s2a-spacing-md);
+  }
+
+  .foreground li + li {
+    margin-block-start: var(--s2a-spacing-xs);
+  }
+
+  .media {
+    display: none;
+  }
+
+  .explore-card {
+    background: var(--s2a-color-gray-900);
+  }
+
+  .explore-card-content {
+    min-block-size: var(--product-marquee-card-size);
+    padding: var(--s2a-spacing-lg);
+    gap: var(--s2a-spacing-md);
+  }
+
+  .explore-card-content :is([class*='heading-'], [class*='body-']) {
+    padding: 0;
+    margin: 0;
+    max-inline-size: none;
+    opacity: 1;
+  }
+
+  .icon {
+    display: flex;
+    position: static;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+    line-height: var(--s2a-spacing-xl);
+    margin-block-end: var(--s2a-spacing-xs);
+  }
+
+  .explore-card-foreground,
+  .content-aux {
+    display: none;
+  }
+
+  .explore-card-link-container::before {
+    display: none;
+  }
+}
+
+:root:has(meta[name="foundation"][content="c2"]) .section:has(> .rich-content.merch-moment):has(+ .product-marquee) {
+  grid-template-columns: minmax(0, 1fr);
+
+  /* A solid background must not occupy merch-moment's image-only second row. */
+  > .section-background,
+  > .section-background > div {
+    position: absolute;
+    inset: 0;
+    block-size: 100%;
+  }
+
+  .rich-content .body-lg:not(.action-area) {
+    inline-size: 100%;
+    max-inline-size: calc(var(--grid-max-width-default) / 2);
+  }
+}
+
+:root:has(meta[name="foundation"][content="c2"]) .section.product-marquee + .section > .content {
+  position: relative;
+  text-align: center;
+}
+
+@media (width >= 768px) {
+  :root:has(meta[name="foundation"][content="c2"]) .section.bento.product-marquee {
+    /* The supplied tablet composition retains a taller, stacked copy card. */
+    --product-marquee-card-size: 432px;
+    --grid-margin-width: var(--s2a-spacing-md);
+
+    .explore-card-foreground {
+      display: block;
+      position: absolute;
+      z-index: 0;
+
+      /* Measured placement of the existing artwork in the updated Figma card. */
+      inset-block: 35.85% auto;
+      inset-inline: 8.03% auto;
+      inline-size: 92%;
+      aspect-ratio: auto;
+      block-size: 103.21%;
+      pointer-events: none;
+    }
+
+    .explore-card-foreground img {
+      object-fit: fill;
+      object-position: left top;
+    }
+
+    /* Preserve the Figma scrim's measured angle and transition stops. */
+    .explore-card-content::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background: linear-gradient(-69.393deg, transparent 64.043%, var(--s2a-color-gray-900) 78.955%);
+      pointer-events: none;
+    }
+  }
+}
+
+@media (width >= 1024px) {
+  :root:has(meta[name="foundation"][content="c2"]) .section.bento.product-marquee {
+    /* The visible desktop Figma card row is 480px; content may grow at zoom. */
+    --product-marquee-card-size: 480px;
+    --grid-margin-width: var(--s2a-spacing-lg);
+
+    > .aside-c2 {
+      grid-column: span 8;
+    }
+
+    > .explore-card {
+      grid-column: span 4;
+    }
+
+    .inner {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 0;
+    }
+
+    .media {
+      display: grid;
+      grid-column: 2;
+      grid-row: 1;
+      align-self: stretch;
+      min-inline-size: 0;
+      padding: var(--s2a-spacing-xs);
+    }
+
+    .media :is(picture, img, video, .video-container) {
+      block-size: 100%;
+      min-block-size: 0;
+      object-fit: cover;
+    }
+
+    .media > :is(picture, .video-container) {
+      position: absolute;
+      inset: var(--s2a-spacing-xs);
+      inline-size: auto;
+      block-size: auto;
+    }
+
+    .media :is(img, video) {
+      border-radius: var(--s2a-border-radius-xs);
+    }
+
+    /* Match the Figma playback control's 2px circular ring. */
+    .media .play-pause-button {
+      inline-size: var(--s2a-spacing-2xl);
+      block-size: var(--s2a-spacing-2xl);
+      border: 2px solid var(--s2a-color-gray-25);
+      border-radius: 50%;
+      background: var(--s2a-color-gray-900);
+      color: var(--s2a-color-gray-25);
+    }
+
+    .media .play-icon path {
+      fill: currentcolor;
+    }
+
+    .media .pause-icon path {
+      stroke: currentcolor;
+    }
+
+  }
+}
+
+@media (width >= 1280px) {
+  :root:has(meta[name="foundation"][content="c2"]) .section.bento.product-marquee {
+    /* The HD Figma composition uses 128px margins at 1920px. */
+    --grid-margin-width: calc(100% / 15);
+  }
+}

@@ -322,8 +322,9 @@ export function getVideoAttrs(hash, dataset) {
   const isAutoplayOnce = hash?.includes('autoplay1');
   const playOnHover = hash?.includes('hoverplay');
   const playInViewport = hash?.includes('viewportplay');
+  const respectMotion = /(?:^|[#_])respect-motion(?:$|[#_])/.test(hash);
   const poster = getImgSrc(dataset.videoPoster);
-  const globalAttrs = `playsinline ${poster}`;
+  const globalAttrs = `playsinline ${poster}${respectMotion ? ' data-respect-motion' : ''}`;
   const autoPlayAttrs = playInViewport ? 'muted' : 'autoplay muted';
   const playInViewportAttrs = playInViewport ? 'data-play-viewport' : '';
 
@@ -488,13 +489,16 @@ function getVideoIntersectionObserver() {
         const isHaveLoopAttr = video.getAttributeNames().includes('loop');
         const { playedOnce = false } = video.dataset;
         const isUserPaused = video.hasAttribute(USER_PAUSED_ATTR);
+        const respectReducedMotion = video.hasAttribute('data-respect-motion')
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const isPlaying = video.currentTime > 0 && !video.paused && !video.ended
           && video.readyState > video.HAVE_CURRENT_DATA;
 
         if (intersectionRatio <= 0.8) {
           video.pause();
           syncPausePlayIcon(video);
-        } else if (!isUserPaused && (isHaveLoopAttr || !playedOnce) && !isPlaying) {
+        } else if (!isUserPaused && !respectReducedMotion
+          && (isHaveLoopAttr || !playedOnce) && !isPlaying) {
           video.play();
           syncPausePlayIcon(video);
         }

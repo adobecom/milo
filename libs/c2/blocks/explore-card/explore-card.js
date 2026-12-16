@@ -67,7 +67,14 @@ function decorate(block, root, el) {
 
   if (!link) return;
   const linkContainer = createTag('a', { class: `${blockName}-link-container`, href: link.href, 'data-tracking-label': heading?.textContent });
-  if (el.classList.contains('show-link')) {
+  if (el.classList.contains('show-button')) {
+    const pill = createTag('span', { class: link.className });
+    pill.classList.add('con-button');
+    if (!pill.matches('.blue, .outline')) pill.classList.add('outline');
+    if (![...pill.classList].some((cls) => cls.startsWith('button-'))) pill.classList.add('button-md');
+    pill.append(...link.childNodes);
+    link.replaceWith(pill);
+  } else if (el.classList.contains('show-link')) {
     link.classList.add('standalone-link', 'label');
     link.setAttribute('tabindex', '-1');
   } else link.remove();
