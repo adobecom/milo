@@ -2,6 +2,7 @@
 import { expect } from '@esm-bundle/chai';
 import {
   createFullGlobalNavigation,
+  fastGnavClock,
   selectors,
   isElementVisible,
   unavVersion,
@@ -9,6 +10,7 @@ import {
 } from './test-utilities.js';
 import globalNavigationCrossCloud from './mocks/global-navigation-cross-cloud.plain.js';
 
+fastGnavClock();
 describe('Cross Cloud Menu', () => {
   before(() => {
     document.head.innerHTML = `

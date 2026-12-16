@@ -132,27 +132,14 @@ export default class EmailCollectionBlock {
     await occupationLabel.fill('QE');
   }
 
+  // dismiss the oneTrust banner and its follow-up panel whenever they block an action
   async closeOneTrustBanner() {
-    try {
-      const acceptButton = await this.page.waitForSelector('#onetrust-accept-btn-handler', {
-        timeout: 2000,
-        state: 'visible',
-      });
-
-      if (acceptButton) {
-        await acceptButton.click();
-        const closeButton = await this.page.waitForSelector('.cs-close', {
-          timeout: 2000,
-          state: 'visible',
-        }).catch(() => null);
-
-        if (closeButton) {
-          await closeButton.click();
-        }
-      }
-    } catch (error) {
-      'Button not visible';
-    }
+    await this.page.addLocatorHandler(this.page.locator('#onetrust-accept-btn-handler'), async (btn) => {
+      await btn.click();
+    });
+    await this.page.addLocatorHandler(this.page.locator('.cs-close'), async (btn) => {
+      await btn.click();
+    });
   }
 
   async selectCountry(value) {

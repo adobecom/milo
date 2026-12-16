@@ -104,7 +104,7 @@ describe('C2 Brand Concierge navigation renderer selection', () => {
     expect(initialize.called).to.be.false;
     document.body.prepend(header);
     decorateAcomAssistantGnav(header);
-    await waitFor(() => window.milo?.brandConcierge?.brandConciergeGlobal);
+    await waitFor(() => window.milo?.brandConcierge?.brandConciergeGlobal, 1000, 10);
 
     const foundation = document.createElement('meta');
     foundation.name = 'foundation';

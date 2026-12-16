@@ -199,6 +199,21 @@ describe('groupByPriority', () => {
 describe('preview dock notification', function previewDockSuite() {
   this.timeout(10000);
 
+  // The dock waits on the merch check's 3000ms hydration delay; run those
+  // timeouts on a fake clock and tick until the awaited work settles.
+  let clock;
+  const fakeClock = () => {
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  };
+  const drive = async (promise) => {
+    let done = false;
+    promise.then(() => { done = true; }, () => { done = true; });
+    // eslint-disable-next-line no-await-in-loop
+    while (!done) await clock.tickAsync(1000);
+    return promise;
+  };
+  afterEach(() => { clock?.restore(); clock = undefined; });
+
   before(() => {
     setConfig({ codeRoot: '/libs', georouting: { enabled: 'off' }, footerReady: true });
     const fetchStub = sinon.stub(window, 'fetch').resolves({
@@ -228,7 +243,8 @@ describe('preview dock notification', function previewDockSuite() {
 
   it('auto-expands for Blocker without stealing focus, supports quiet mode, mute + undo, and unified diff', async () => {
     const focusSpy = sinon.spy(HTMLElement.prototype, 'focus');
-    await showNotification();
+    fakeClock();
+    await drive(showNotification());
 
     const dock = document.querySelector('.milo-preflight-overlay.preflight-dock');
     expect(Boolean(dock)).to.be.true;
@@ -405,6 +421,7 @@ describe('preview dock notification', function previewDockSuite() {
   it('preserves focus when slow SEO checks settle and never reverts to Checking Preflight', async () => {
     const { clearPreflightCache } = await import('../../libs/blocks/preflight/checks/preflightApi.js');
     clearPreflightCache();
+    fakeClock();
 
     let releaseLinkCheck;
     const linkPending = new Promise((resolve) => { releaseLinkCheck = resolve; });
@@ -420,13 +437,13 @@ describe('preview dock notification', function previewDockSuite() {
     const unregister = regDiff({ active: true, onToggle: () => true, onDismiss: () => {} });
 
     const showPromise = showSlow();
-    await new Promise((resolve) => {
+    await drive(new Promise((resolve) => {
       const poll = () => {
         if (document.querySelector('.preflight-dock .preflight-collapse-btn')) resolve();
-        else setTimeout(poll, 20);
+        else setTimeout(poll, 250);
       };
       poll();
-    });
+    }));
 
     const dock = document.querySelector('.milo-preflight-overlay.preflight-dock');
     const collapseBtn = dock.querySelector('.preflight-collapse-btn');
@@ -435,7 +452,7 @@ describe('preview dock notification', function previewDockSuite() {
 
     // Settle the slow SEO check while focus is inside the dock: focus must stay on collapseBtn.
     releaseLinkCheck({ ok: false, status: 404 });
-    await showPromise;
+    await drive(showPromise);
     expect(document.activeElement === collapseBtn).to.be.true;
     unregister();
     dock.remove();
@@ -450,13 +467,13 @@ describe('preview dock notification', function previewDockSuite() {
     const { default: showSlow2, registerDiffControl: regDiff2 } = await import(modUrl2);
     const unregister2 = regDiff2({ active: true, onToggle: () => true, onDismiss: () => {} });
     const showPromise2 = showSlow2();
-    await new Promise((resolve) => {
+    await drive(new Promise((resolve) => {
       const poll = () => {
         if (document.querySelector('.preflight-dock .preflight-mute-page-btn')) resolve();
-        else setTimeout(poll, 20);
+        else setTimeout(poll, 250);
       };
       poll();
-    });
+    }));
 
     const dock2 = document.querySelector('.milo-preflight-overlay.preflight-dock');
     dock2.querySelector('.preflight-mute-page-btn').click();
@@ -465,7 +482,7 @@ describe('preview dock notification', function previewDockSuite() {
     expect(Boolean(dock2.querySelector('.preflight-checking-chip'))).to.be.false;
 
     releaseSecond({ ok: false, status: 404 });
-    await showPromise2;
+    await drive(showPromise2);
     unregister2();
     unmuteNotification();
     link.remove();

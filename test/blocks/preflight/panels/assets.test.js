@@ -5,11 +5,15 @@ import Assets from '../../../../libs/blocks/preflight/panels/assets.js';
 import { setLikelyLcp } from '../../../../libs/blocks/preflight/checks/performance.js';
 import { setConfig } from '../../../../libs/utils/utils.js';
 
+// When set, waits advance this fake clock instead of sleeping.
+let clock = null;
+const sleep = (ms) => (clock ? clock.tickAsync(ms) : new Promise((r) => { setTimeout(r, ms); }));
+
 const waitFor = async (fn, tries = 100) => {
   for (let i = 0; i < tries; i += 1) {
     if (fn()) return;
     // eslint-disable-next-line no-await-in-loop
-    await new Promise((r) => { setTimeout(r, 15); });
+    await sleep(clock ? 100 : 15);
   }
   throw new Error('waitFor timed out');
 };
@@ -78,6 +82,7 @@ describe('Preflight Assets Panel (render paths)', () => {
     container.remove();
     document.querySelectorAll('main, .preflight-return-popover').forEach((n) => n.remove());
     sinon.restore();
+    clock = null;
   });
 
   const mount = () => {
@@ -102,9 +107,11 @@ describe('Preflight Assets Panel (render paths)', () => {
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: [] }) });
     });
+    // The resize handler is debounced by 250ms; run it on a fake clock.
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     mount();
     render(html`<${Assets} />`, container);
-    await new Promise((r) => { setTimeout(r, 50); }); // let the effect attach its resize listener
+    await sleep(50); // let the effect attach its resize listener
     window.dispatchEvent(new Event('resize'));
     await waitFor(() => container.querySelector('.assets-columns') && !container.textContent.includes('Please resize'));
     await waitFor(() => container.querySelectorAll('.grid-heading').length >= 3);
@@ -123,9 +130,11 @@ describe('Preflight Assets Panel (render paths)', () => {
     await main.querySelector('img').decode();
     setLikelyLcp();
     const listedImages = () => container.querySelectorAll('.assets-image-grid-item:not(.full-width)');
+    // The merch check waits 3s for prices to hydrate; run it on a fake clock.
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     mount();
     render(html`<${Assets} />`, container);
-    await new Promise((r) => { setTimeout(r, 50); });
+    await sleep(50);
     window.dispatchEvent(new Event('resize'));
     await waitFor(() => listedImages().length === 1, 600);
 
@@ -147,9 +156,11 @@ describe('Preflight Assets Panel (render paths)', () => {
     document.body.prepend(main);
     await main.querySelector('img').decode();
     setLikelyLcp();
+    // The merch check waits 3s for prices to hydrate; run it on a fake clock.
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     mount();
     render(html`<${Assets} />`, container);
-    await new Promise((r) => { setTimeout(r, 50); });
+    await sleep(50);
     window.dispatchEvent(new Event('resize'));
     const listed = () => container.querySelector('.assets-image-grid-item:not(.full-width)');
     await waitFor(listed, 600);

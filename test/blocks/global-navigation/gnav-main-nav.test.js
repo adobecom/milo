@@ -9,9 +9,12 @@ import {
   viewports,
   unavVersion,
   addMetaDataV2,
+  fastGnavClock,
 } from './test-utilities.js';
 import { isDesktop, setActiveLink, toFragment } from '../../../libs/blocks/global-navigation/utilities/utilities.js';
 import globalNavigationActiveMock from './mocks/global-navigation-active.plain.js';
+
+fastGnavClock();
 
 describe('main nav', () => {
   before(() => {
@@ -41,6 +44,7 @@ describe('main nav', () => {
       const clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
 
       await createFullGlobalNavigation();

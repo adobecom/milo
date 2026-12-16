@@ -17,72 +17,146 @@ permissions:
 
 jobs:
   run-nala-tests:
-    name: ${{ matrix.project == 'mas' && 'Running MAS (all browsers)' || matrix.project == 'mep' && 'Running MEP (all browsers)' || format('Running MILO ({0} browser)', matrix.browser) }}
+    # Each job runs milo, MAS and MEP for one browser, on one shard of the tests.
+    name: Running Nala (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    env:
+      # Each worker replays EDS subresources (libs, fragments, media) it already fetched,
+      # which keeps the run well under aem.live's rate limit at these worker counts.
+      NALA_EDGE_CACHE: "1"
+      NALA_EDGE_CACHE_LOG: /tmp/nala-edge-cache.log
+      NALA_WORKERS: ${{ matrix.workers || '10' }}
+      NALA_MILO_WORKERS: ${{ matrix.milo_workers || '6' }}
+      NALA_MEP_WORKERS: ${{ matrix.mep_workers || '4' }}
+      # Split each project's files over the shards on its own (nala/utils/shard-files.mjs).
+      NALA_BALANCED_SHARDS: "1"
     strategy:
       fail-fast: false
       matrix:
-        node-version: [20.x]
-        project: [milo-live-chromium, milo-live-firefox, milo-live-webkit, mas, mep]
         include:
-          - project: milo-live-chromium
-            browser: chromium
-          - project: milo-live-firefox
-            browser: firefox
-          - project: milo-live-webkit
-            browser: webkit
-          - project: mas
-            browser: MAS (All Browsers) 
-          - project: mep
-            browser: MEP (All Browsers)
-            # shard: 1
+          # One chromium job at 10+ workers is CPU-bound, so two shards.
+          - name: chromium 1/2
+            project: milo-live-chromium mas-chromium mep-chromium
+            shard: 1/2
+            browsers: chromium
+          - name: chromium 2/2
+            project: milo-live-chromium mas-chromium mep-chromium
+            shard: 2/2
+            browsers: chromium
+          # Firefox and WebKit slow down past 8 workers a runner, so three shards each.
+          - name: firefox 1/3
+            project: milo-live-firefox mas-firefox mep-firefox
+            shard: 1/3
+            browsers: firefox
+            workers: 8
+            milo_workers: 4
+          - name: firefox 2/3
+            project: milo-live-firefox mas-firefox mep-firefox
+            shard: 2/3
+            browsers: firefox
+            workers: 8
+            milo_workers: 4
+          - name: firefox 3/3
+            project: milo-live-firefox mas-firefox mep-firefox
+            shard: 3/3
+            browsers: firefox
+            workers: 8
+            milo_workers: 4
+          # WebKit at 4 MEP workers next to 4 milo workers starved the runner.
+          - name: webkit 1/3
+            project: milo-live-webkit mas-webkit mep-webkit
+            shard: 1/3
+            browsers: webkit
+            workers: 8
+            milo_workers: 4
+            mep_workers: 2
+          - name: webkit 2/3
+            project: milo-live-webkit mas-webkit mep-webkit
+            shard: 2/3
+            browsers: webkit
+            workers: 8
+            milo_workers: 4
+            mep_workers: 2
+          - name: webkit 3/3
+            project: milo-live-webkit mas-webkit mep-webkit
+            shard: 3/3
+            browsers: webkit
+            workers: 8
+            milo_workers: 4
+            mep_workers: 2
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 1
 
-      - name: Set up Node.js ${{ matrix.node-version }}
+      - name: Set up Node.js 20.x
         uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 20.x
 
-      # Cache node_modules
       - name: Cache node_modules
+        id: nm
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.npm
-            **/node_modules
-          key: npm-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('**/package-lock.json') }}
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node20-${{ hashFiles('package-lock.json') }}
 
-      # Cache Playwright browser binaries across runs
+      - name: Install dependencies
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci --no-fund --prefer-offline || npm ci --no-fund --prefer-offline || npm ci --no-fund --prefer-offline
+
+      - name: Read the Playwright version
+        id: ver
+        run: echo "playwright=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
+        id: pw
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ matrix.node-version }}-${{ matrix.browser }}
-          restore-keys: |
-            ms-playwright-${{ runner.os }}-${{ matrix.node-version }}-
+          key: pw-${{ runner.os }}-${{ steps.ver.outputs.playwright }}-${{ matrix.browsers }}
 
-      # Install dependencies (cheap on cache hit, ensures Playwright is in node_modules)
-      - name: Install dependencies
-        run: npm ci --no-fund --prefer-offline
+      # Chromium and Firefox run on the image's own libraries.
+      - name: Install Playwright (${{ matrix.browsers }})
+        if: matrix.browsers != 'webkit' && steps.pw.outputs.cache-hit != 'true'
+        run: npx playwright install ${{ matrix.browsers }}
 
-      # Install only the browser needed for this matrix job (fast; uses the cache above)
-      - name: Install Playwright (${{ matrix.browser }})
+      # WebKit needs ~220 MB of system packages, and one apt mirror took 6 minutes for them.
+      # They come from the Actions cache instead, and dpkg installs only what the image lacks.
+      - name: Cache WebKit's system packages
+        if: matrix.browsers == 'webkit'
+        id: debs
+        uses: actions/cache@v4
+        with:
+          path: ~/webkit-debs
+          key: webkit-debs-${{ runner.os }}-noble-${{ steps.ver.outputs.playwright }}
+
+      - name: Install WebKit and its system libraries
+        if: matrix.browsers == 'webkit'
         run: |
-          if [[ "${{ matrix.project }}" == "mas"  || "${{ matrix.project }}" == "mep" ]]; then
-            echo "Installing all Playwright browsers for ${{ matrix.project }} test run..."
-            npx playwright install --with-deps chromium firefox webkit
+          mkdir -p ~/webkit-debs
+          # No fsync per package: the runner is thrown away after the job.
+          echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/unsafe-io >/dev/null
+          missing=()
+          for d in ~/webkit-debs/*.deb; do
+            [ -e "$d" ] || continue
+            dpkg-query -W -f='${Status}' "$(dpkg-deb -f "$d" Package)" 2>/dev/null | grep -q 'ok installed' || missing+=("$d")
+          done
+          echo "cached packages missing from the image: ${#missing[@]}"
+          if [ "${{ steps.debs.outputs.cache-hit }}" = true ] && [ "${#missing[@]}" -gt 0 ] \
+            && sudo DEBIAN_FRONTEND=noninteractive dpkg -i --force-confdef "${missing[@]}" >/tmp/apt.log 2>&1; then
+            tail -1 /tmp/apt.log
+            npx playwright install webkit
           else
-            case "${{ matrix.browser }}" in
-              chromium) npx playwright install chromium ;;
-              firefox)  npx playwright install firefox  ;;
-              webkit)  npx playwright install --with-deps chromium firefox webkit ;;
-            esac
+            # The saved packages no longer fit the image: repair, then take the full path.
+            grep -A5 'Errors were' /tmp/apt.log 2>/dev/null || true
+            if [ -s /tmp/apt.log ]; then sudo apt-get update -q >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -f install -y -q >/dev/null; fi
+            sudo cp ~/webkit-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+            npx playwright install --with-deps webkit
+            cp /var/cache/apt/archives/*.deb ~/webkit-debs/
           fi
 
       - name: Set execute permission for pr.run.sh
@@ -107,14 +181,17 @@ jobs:
           EMAIL_COLLECTION_IMS_MAIL: ${{ secrets.EMAIL_COLLECTION_IMS_MAIL }}
           EMAIL_COLLECTION_IMS_PASS: ${{ secrets.EMAIL_COLLECTION_IMS_PASS }}
           PROJECT: ${{ matrix.project }}
-          # SHARD: ${{ matrix.shard }}     # disabled for now
-          # reporter: list,blob            # disabled for now (as it is driven from playwright.config.js)
+          SHARD: ${{ matrix.shard }}
+
+      - name: Edge cache stats
+        if: always()
+        run: awk '{h+=$1; m+=$2} END {print "edge cache hits=" h " misses=" m}' /tmp/nala-edge-cache.log || true
 
       - name: Upload blob report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blob-report-${{ matrix.project }}
+          name: blob-report-${{ strategy.job-index }}
           path: blob-report
           if-no-files-found: ignore
           overwrite: true

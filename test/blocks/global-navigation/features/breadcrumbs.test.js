@@ -2,7 +2,9 @@ import { expect } from '@esm-bundle/chai';
 import { stub } from 'sinon';
 import breadcrumbs from '../../../../libs/blocks/global-navigation/features/breadcrumbs/breadcrumbs.js';
 import { toFragment } from '../../../../libs/blocks/global-navigation/utilities/utilities.js';
-import { mockRes, createFullGlobalNavigation } from '../test-utilities.js';
+import { mockRes, createFullGlobalNavigation, fastGnavClock } from '../test-utilities.js';
+
+fastGnavClock();
 
 export const breadcrumbMock = () => toFragment`
   <div class="breadcrumbs">

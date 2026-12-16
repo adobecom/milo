@@ -2,9 +2,11 @@ import { sendKeys, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { decorateLinksAsync, loadStyle, setConfig } from '../../../libs/utils/utils.js';
 import { mockFetch, readMockText } from '../merch/mocks/fetch.js';
+import { waitFor } from '../../helpers/waitfor.js';
 
 const { default: init } = await import('../../../libs/blocks/merch-card/merch-card.js');
 const delay = (duration = 100) => new Promise((resolve) => { setTimeout(resolve, duration); });
+const until = (predicate) => waitFor(predicate, 2000, 10);
 
 const locales = { '': { ietf: 'en-US', tk: 'hah7vzn.css' } };
 const conf = { codeRoot: '/libs', locales };
@@ -425,15 +427,15 @@ describe('Merch Card with Offer Selection', () => {
   it('Change quantity select ', async () => {
     document.body.innerHTML = await readMockText('/test/blocks/merch-card/mocks/selection-cards.html');
     await init(document.querySelector('.quantity-select'));
-    await delay();
     const merchCard = document.querySelector('merch-card');
     const quantitySelect = merchCard.querySelector('merch-quantity-select');
+    await until(() => quantitySelect.shadowRoot?.querySelector('button'));
     const picker = quantitySelect.shadowRoot.querySelector('button');
     picker.click();
-    await delay();
+    await until(() => quantitySelect.shadowRoot.querySelectorAll('.item').length > 2);
     const items = quantitySelect.shadowRoot.querySelectorAll('.item');
     items[2].click();
-    await delay();
+    await until(() => merchCard.querySelector('.con-button')?.getAttribute('data-quantity') === '3');
     const button = merchCard.querySelector('.con-button');
     expect(button.getAttribute('data-quantity')).to.equal('3');
   });
@@ -450,7 +452,7 @@ describe('Merch Card with Offer Selection', () => {
 
     const merchCards = document.querySelectorAll('.merch-card');
     const segmentCard = await init(merchCards[0]);
-    await delay();
+    await until(() => segmentCard.querySelector('[slot="callout-content"] div > div img.callout-icon'));
 
     // Assert
     const calloutSlot = segmentCard.querySelector('[slot="callout-content"]');
@@ -469,7 +471,7 @@ describe('Merch Card with Offer Selection', () => {
 
     // Assert that price-commitment slot is appended
     const miniCompareChart = await init(merchCards[1]);
-    await delay();
+    await until(() => miniCompareChart.querySelector('[slot="price-commitment"]'));
     const priceCommitmentSlot = miniCompareChart.querySelector('[slot="price-commitment"]');
     expect(priceCommitmentSlot).to.exist;
   });

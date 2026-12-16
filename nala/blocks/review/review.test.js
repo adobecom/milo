@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import { features } from './review.spec.js';
 import ReviewBlock from './review.page.js';
 import { runAccessibilityTest } from '../../libs/accessibility.js';
@@ -41,6 +41,10 @@ test.describe('Milo Review Block test suite', () => {
     });
 
     await test.step('step-2: Verify the accessibility test on the review block', async () => {
+      // The block fades in (0.5s); a contrast scan mid-fade reports the dimmed title.
+      const wrapper = review.review.locator('.hlx-ReviewWrapper');
+      await wrapper.waitFor();
+      await wrapper.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await runAccessibilityTest({ page, testScope: review.review });
     });
 

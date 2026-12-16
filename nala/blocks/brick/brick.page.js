@@ -304,19 +304,11 @@ export default class Brick {
   }
 
   // close georouting wrapper
+  // dismiss the georouting modal whenever it blocks an action, without a fixed wait
   async closeGeoroutingWrapper() {
-    try {
-      const closeButton = await this.page.waitForSelector('.dialog-close', {
-        timeout: 2000,
-        state: 'visible',
-      });
-
-      if (closeButton) {
-        await closeButton.click();
-      }
-    } catch (error) {
-      'Button not visible';
-    }
+    await this.page.addLocatorHandler(this.page.locator('.dialog-close').first(), async (btn) => {
+      await btn.click();
+    });
   }
 
   // return all bricks

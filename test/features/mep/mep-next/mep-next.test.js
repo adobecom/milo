@@ -808,13 +808,12 @@ describe('M@S highlight click-driven re-stamp (tabs / accordions / filters)', ()
   // chips). These tests use the side-effect of injectMasBadges (a collection
   // surface gains its sibling edit badge) to verify the listener fires.
 
-  // Wait long enough for the debounce timer + a microtask flush. We add a
-  // generous margin so timer slop on busy CI machines doesn't cause flake.
-  const waitForRestamp = () => new Promise((resolve) => {
-    setTimeout(resolve, MAS_RESTAMP_DEBOUNCE_MS + 100);
-  });
+  // The debounce runs on a fake clock; advancing it fires the timer and flushes microtasks.
+  let clock;
+  const waitForRestamp = () => clock.tickAsync(MAS_RESTAMP_DEBOUNCE_MS);
 
   beforeEach(() => {
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
     document.querySelectorAll('[data-mas-block], a.mep-mas-edit-badge, .mep-mas-card-actions, merch-card').forEach((el) => el.remove());
     document.body.dataset.mepMasHighlight = 'true';
     // Idempotent: watchForMasContent guards against double-attach internally.
@@ -822,6 +821,7 @@ describe('M@S highlight click-driven re-stamp (tabs / accordions / filters)', ()
   });
 
   afterEach(() => {
+    clock.restore();
     delete document.body.dataset.mepMasHighlight;
   });
 
@@ -1070,12 +1070,17 @@ describe('masAemLoadHandler — aem:load event handler', () => {
       referencesTree: [{ identifier: 'sub-id-1', fieldName: 'subFilter', referencesTree: [] }],
       references: { 'sub-id-1': { value: { fields: { label: 'Sub One', queryLabel: 'sub-one' } } } },
     };
-    aemFragment.dispatchEvent(new CustomEvent('aem:load', { bubbles: true, detail }));
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
+    try {
+      aemFragment.dispatchEvent(new CustomEvent('aem:load', { bubbles: true, detail }));
 
-    expect(mepMasSubCollections.get(container)?.length, 'sub-collections stored on the container').to.equal(1);
-    expect(mepMasSubCollections.get(container)[0].id).to.equal('sub-id-1');
+      expect(mepMasSubCollections.get(container)?.length, 'sub-collections stored on the container').to.equal(1);
+      expect(mepMasSubCollections.get(container)[0].id).to.equal('sub-id-1');
 
-    await new Promise((resolve) => { setTimeout(resolve, MAS_RESTAMP_DEBOUNCE_MS + 100); });
+      await clock.tickAsync(MAS_RESTAMP_DEBOUNCE_MS);
+    } finally {
+      clock.restore();
+    }
     expect(document.querySelector('a.mep-mas-edit-badge'), 'collection badge injected after debounced re-stamp').to.exist;
   });
 });

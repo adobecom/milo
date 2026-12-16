@@ -44,7 +44,7 @@ describe('C1 Brand Concierge Assistant initialization', () => {
     await init(document.querySelector('.brand-concierge'));
 
     const client = window.AdobeMessagingExperienceClient;
-    await waitFor(() => client.initialize.called);
+    await waitFor(() => client.initialize.called, 1000, 10);
     expect(client.initialize.calledOnce).to.be.true;
     expect(client.initialize.firstCall.args[0].appid).to.equal('adobedotcom-jcbc');
     expect(client.openMessagingWindow.called).to.be.false;
@@ -52,7 +52,7 @@ describe('C1 Brand Concierge Assistant initialization', () => {
     expect(document.getElementById('acomAssistant-gnav-mount')).to.not.exist;
 
     document.querySelector('.prompt-card-button').click();
-    await waitFor(() => client.sendUserMessage.called);
+    await waitFor(() => client.sendUserMessage.called, 1000, 10);
     expect(client.sendUserMessage.firstCall.args[0].label).to.equal('Prompt one');
     expect(client.openMessagingWindow.calledOnce).to.be.true;
 

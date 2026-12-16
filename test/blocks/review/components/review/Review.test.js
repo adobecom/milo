@@ -1,8 +1,10 @@
 import { expect } from '@esm-bundle/chai';
 import { html, render } from '../../../../../libs/deps/htm-preact.js';
-import { waitForElement, delay } from '../../../../helpers/waitfor.js';
+import { waitForElement, waitFor } from '../../../../helpers/waitfor.js';
 
 import Review from '../../../../../libs/blocks/review/components/review/Review.js';
+
+const until = (predicate) => waitFor(predicate, 2000, 10);
 
 describe('Review', () => {
   beforeEach(() => {
@@ -22,21 +24,19 @@ describe('Review', () => {
   });
 
   it('should test ratings active decoration ', async () => {
-    await delay(100);
     const reviewElement = await waitForElement('.hlx-ReviewWrapper');
     const ratingElements = reviewElement.querySelectorAll('.hlx-Review-ratingFields input');
-    await delay(100);
+    await until(() => [...ratingElements].every((rating) => rating.classList.contains('is-Active')));
     ratingElements.forEach((rating) => {
       expect(rating.classList.contains('is-Active')).to.be.true;
     });
-    await delay(100);
   });
 
   it('should test ratings click above comment threshold', async () => {
     const reviewElement = await waitForElement('.hlx-ReviewWrapper');
     const ratingElement = reviewElement.querySelectorAll('.hlx-Review-ratingFields input')[4];
     ratingElement.dispatchEvent(new Event('click'));
-    await delay(100);
+    await until(() => ratingElement.getAttribute('aria-checked') === 'true');
     const comments = reviewElement.querySelector('#rating-comments');
     expect(ratingElement.getAttribute('aria-checked')).to.equal('true');
     expect(comments).not.to.exist;
@@ -46,7 +46,7 @@ describe('Review', () => {
     const reviewElement = await waitForElement('.hlx-ReviewWrapper');
     const ratingElement = reviewElement.querySelectorAll('.hlx-Review-ratingFields input')[1];
     ratingElement.dispatchEvent(new Event('click'));
-    await delay(100);
+    await until(() => ratingElement.getAttribute('aria-checked') === 'true' && reviewElement.querySelector('#rating-comments'));
     const comments = reviewElement.querySelector('#rating-comments');
     expect(ratingElement.getAttribute('aria-checked')).to.equal('true');
     expect(comments).to.exist;
@@ -56,7 +56,7 @@ describe('Review', () => {
     const reviewElement = await waitForElement('.hlx-ReviewWrapper');
     const ratingElement = reviewElement.querySelectorAll('.hlx-Review-ratingFields input')[2];
     ratingElement.dispatchEvent(new Event('click'));
-    await delay(100);
+    await until(() => ratingElement.getAttribute('aria-checked') === 'true' && reviewElement.querySelector('#rating-comments'));
     const comments = reviewElement.querySelector('#rating-comments');
     expect(ratingElement.getAttribute('aria-checked')).to.equal('true');
     expect(comments).to.exist;
@@ -77,7 +77,7 @@ describe('Review', () => {
     const reviewElement = await waitForElement('.hlx-ReviewWrapper');
     const formElement = reviewElement.querySelector('.hlx-Review');
     formElement.dispatchEvent(new Event('submit'));
-    await delay(100);
+    await until(() => reviewElement.querySelector('.hlx-submitResponse'));
     const thankYouElement = reviewElement.querySelector('.hlx-submitResponse');
     expect(thankYouElement).to.exist;
   });

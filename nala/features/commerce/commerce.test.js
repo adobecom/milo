@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import { PRICE_PATTERN, constructTestUrl } from '../../libs/commerce.js';
 import WebUtil from '../../libs/webutil.js';
 import { features } from './commerce.spec.js';
@@ -424,7 +424,6 @@ test.describe('Commerce feature test suite', () => {
       await page.goto(testPage);
       await page.waitForLoadState('domcontentloaded');
       await expect(COMM.buyNowCta).toBeVisible();
-      await page.waitForTimeout(1000);
     });
 
     // Validate there are no unresolved commerce placeholders
@@ -432,12 +431,8 @@ test.describe('Commerce feature test suite', () => {
       // Wait for at least one placeholder to be resolved
       await page.waitForSelector('[data-wcs-osi].placeholder-resolved', { timeout: 10000 });
 
-      const unresolvedPlaceholders = await page.evaluate(
-        () => [...document.querySelectorAll('[data-wcs-osi]')].filter(
-          (el) => !el.classList.contains('placeholder-resolved'),
-        ),
-      );
-      expect(unresolvedPlaceholders.length).toBe(0);
+      // every placeholder resolves; a failed one never does, so this still fails on it
+      await expect(page.locator('[data-wcs-osi]:not(.placeholder-resolved)')).toHaveCount(0, { timeout: 10000 });
     });
 
     await test.step('Validate Buy now CTA', async () => {

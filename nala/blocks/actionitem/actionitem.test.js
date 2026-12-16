@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import { features } from './actionitem.spec.js';
 import ActionItem from './actionitem.page.js';
 import { runAccessibilityTest } from '../../libs/accessibility.js';
@@ -160,20 +160,14 @@ test.describe('Milo Action-Item block test suite', () => {
     });
 
     await test.step('step-4: Click the float button', async () => {
-      const pagesBefore = page.context().pages();
+      // the button either opens a new tab or navigates this one; wait for whichever happens
+      const popup = page.context().waitForEvent('page', { timeout: 15000 }).catch(() => null);
+      const navigated = page.waitForURL((url) => url.href !== testPage, { timeout: 15000 })
+        .then(() => page).catch(() => null);
 
       await actionItem.floatButton.click();
 
-      await page.waitForTimeout(5000);
-
-      const pagesAfter = page.context().pages();
-      let targetPage;
-
-      if (pagesAfter.length > pagesBefore.length) {
-        targetPage = pagesAfter[pagesAfter.length - 1];
-      } else {
-        targetPage = page;
-      }
+      const targetPage = (await Promise.race([popup, navigated])) || page;
       await targetPage.waitForLoadState('domcontentloaded', { timeout: 30000 });
       await expect(targetPage).not.toHaveURL(testPage);
     });

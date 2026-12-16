@@ -6,6 +6,12 @@ import RequestHandler from '../../../tools/floodbox/request-handler.js';
 describe('crawl', () => {
   let callback;
   let requestHandlerStub;
+  let clock;
+  // crawl walks the tree on a 100ms setInterval throttle; run it on a fake clock.
+  const settle = async (promise) => {
+    await clock.runAllAsync();
+    return promise;
+  };
 
   const grayboxTree = [
     { path: '/org/repo-graybox/exp/drafts/file1.html', ext: 'html' },
@@ -19,6 +25,7 @@ describe('crawl', () => {
   beforeEach(() => {
     callback = sinon.spy();
     requestHandlerStub = sinon.stub(RequestHandler.prototype, 'daFetch');
+    clock = sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   });
 
   afterEach(() => {
@@ -34,7 +41,7 @@ describe('crawl', () => {
       path: '/org/repo-graybox/exp',
       crawlType: 'graybox',
     });
-    const crawledFiles = await results;
+    const crawledFiles = await settle(results);
     expect(crawledFiles).to.eql(grayboxTree);
   });
 
@@ -49,7 +56,7 @@ describe('crawl', () => {
       crawlType: 'graybox',
       isDraftsOnly: true,
     });
-    const crawledFiles = await results;
+    const crawledFiles = await settle(results);
     expect(crawledFiles).to.eql([
       { path: '/org/repo-graybox/exp/drafts/file1.html', ext: 'html' },
     ]);
@@ -65,7 +72,7 @@ describe('crawl', () => {
       path: '/org/repo-pink',
       crawlType: 'floodgate',
     });
-    const crawledFiles = await results;
+    const crawledFiles = await settle(results);
     expect(crawledFiles).to.eql(floodgateTree);
   });
 
@@ -80,7 +87,7 @@ describe('crawl', () => {
       crawlType: 'floodgate',
       isDraftsOnly: true,
     });
-    const crawledFiles = await results;
+    const crawledFiles = await settle(results);
     expect(crawledFiles).to.eql([
       { path: '/org/repo-pink/drafts/file1.html', ext: 'html' },
     ]);

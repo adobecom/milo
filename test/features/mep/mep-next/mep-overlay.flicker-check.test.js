@@ -59,17 +59,26 @@ function makeHeader(bottom = 50) {
 
 const wait = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 
+// The idle checks run the drawer's timers and frames on a fake clock installed
+// before init(), so every product timer and rAF is inside the observed window.
+const IDLE_FAKES = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+  'requestAnimationFrame', 'cancelAnimationFrame'];
+let clock;
+afterEach(() => { clock?.restore(); clock = undefined; });
+
 describe('mep-drawer idle flicker check', () => {
   it('does not mutate #mep-drawer style/attrs while idle (no scroll/resize/DOM changes)', async () => {
+    clock = sinon.useFakeTimers({ toFake: IDLE_FAKES });
+    const tick = (ms) => clock.tickAsync(ms);
     const bodyEl = makeBody();
     const headerEl = makeHeader(50);
     await init();
-    await wait(150);
+    await tick(150);
 
     const drawer = bodyEl.querySelector('#mep-drawer');
     expect(drawer).to.exist;
     try { drawer.showPopover(); } catch { /* jsdom/older engines */ }
-    await wait(150);
+    await tick(150);
 
     let attrMutations = 0;
     let childMutations = 0;
@@ -82,14 +91,15 @@ describe('mep-drawer idle flicker check', () => {
     obs.observe(drawer, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
 
     let rafCalls = 0;
-    const origRaf = window.requestAnimationFrame.bind(window);
+    // keep the unbound (fake-clock) function so clock.restore() recognises it
+    const origRaf = window.requestAnimationFrame;
     window.requestAnimationFrame = (cb) => {
       rafCalls += 1;
-      return origRaf(cb);
+      return origRaf.call(window, cb);
     };
 
     // Idle window: no scroll, no resize, no synthetic DOM mutation triggered by us.
-    await wait(3000);
+    await tick(3000);
 
     obs.disconnect();
     window.requestAnimationFrame = origRaf;
@@ -107,18 +117,20 @@ describe('mep-drawer idle flicker check', () => {
   }).timeout(6000);
 
   it('does not rebuild the M@S summary DOM when a re-rendering merch-card leaves the count unchanged', async () => {
+    clock = sinon.useFakeTimers({ toFake: IDLE_FAKES });
+    const tick = (ms) => clock.tickAsync(ms);
     const bodyEl = makeBody();
     const headerEl = makeHeader(50);
     await init();
-    await wait(150);
+    await tick(150);
 
     const drawer = bodyEl.querySelector('#mep-drawer');
     try { drawer.showPopover(); } catch { /* jsdom/older engines */ }
-    await wait(150);
+    await tick(150);
 
     // Switch to the Summary tab so the M@S card body exists in the DOM.
     drawer.querySelector('.mep-tab[data-tab="1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await wait(50);
+    await tick(50);
 
     const masBody = drawer.querySelector('[data-card-key="M@S"] .mep-card-body');
     expect(masBody).to.exist;
@@ -133,7 +145,7 @@ describe('mep-drawer idle flicker check', () => {
     // a genuine data change that must rebuild the summary once.
     let currentCard = document.createElement('merch-card');
     document.body.append(currentCard);
-    await wait(300);
+    await tick(300);
     expect(childMutations, 'baseline card add should rebuild the summary once').to.equal(1);
 
     // Simulate a component that re-renders itself (swaps its own element for a
@@ -146,7 +158,7 @@ describe('mep-drawer idle flicker check', () => {
       currentCard.remove();
       currentCard = nextCard;
       // eslint-disable-next-line no-await-in-loop
-      await wait(250);
+      await tick(250);
     }
 
     obs.disconnect();

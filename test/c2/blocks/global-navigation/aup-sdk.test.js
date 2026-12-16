@@ -86,7 +86,7 @@ describe('C2 global-navigation AUP SDK', () => {
       if (select) setSelect(select);
       signIn(signedIn);
       initAupSdk({ imsReady: Promise.resolve(), unavEnabled: unav });
-      if (expected) await waitFor(() => ready.called);
+      if (expected) await waitFor(() => ready.called, 1000, 10);
       await settle();
 
       expect(preloadSDK.callCount).to.equal(expected ? 1 : 0);
@@ -139,7 +139,7 @@ describe('C2 global-navigation AUP SDK', () => {
     setSelect('on');
     preloadSDK.onFirstCall().rejects(new Error('SDK unavailable'));
     const fetchAUPSDKInstance = initAupSdk({ imsReady: Promise.resolve(), unavEnabled: false });
-    await waitFor(() => window.lana.log.called);
+    await waitFor(() => window.lana.log.called, 1000, 10);
 
     expect(window.aupsdk).to.equal(undefined);
     expect(ready.called).to.be.false;
@@ -159,7 +159,7 @@ describe('C2 global-navigation AUP SDK', () => {
     const listen = sinon.spy(failed, 'addEventListener');
     const fetchAUPSDKInstance = initAupSdk({ imsReady: Promise.resolve(), unavEnabled: false });
     const attempt = fetchAUPSDKInstance();
-    await waitFor(() => listen.calledWith('error'));
+    await waitFor(() => listen.calledWith('error'), 1000, 10);
     failed.dispatchEvent(new Event('error'));
 
     expect((await attempt.catch((error) => error)).message).to.include('error loading script');
@@ -178,7 +178,7 @@ describe('C2 global-navigation AUP SDK', () => {
     expect(preloadSDK.called).to.be.false;
 
     window.dispatchEvent(new Event('onImsLibInstance'));
-    await waitFor(() => ready.called);
+    await waitFor(() => ready.called, 1000, 10);
     expect(preloadSDK.calledOnce).to.be.true;
     expect(window.aupsdk).to.equal(instance);
 

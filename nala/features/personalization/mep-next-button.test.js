@@ -32,7 +32,7 @@ test(`[Test Id - ${features[0].tcid}] ${features[0].name},${features[0].tags}`, 
   await expect(mepButtonLoc.masHighlightActive).toHaveCount(0);
 
   // highlight options
-  await mepButtonLoc.mepButton.click();
+  await mepButtonLoc.openDrawer();
 
   await mepButtonLoc.card2toggle1.click();
   await mepButtonLoc.card2toggle2.click();
@@ -79,15 +79,14 @@ test(`[Test Id - ${features[2].tcid}] ${features[2].name},${features[2].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   await mepButtonLoc.closeButton.click();
-  // await expect(mepButtonLoc.mepButtonExpanded).not.toBeVisible();
-  // alternate code because the above line of code mysteriously fails:
-  await page.waitForTimeout(1500);
-  const opacity = await mepButtonLoc.mepButtonExpanded.evaluate((el) => getComputedStyle(el).opacity);
-  await expect(opacity).toBe('0');
+  // The drawer fades out (opacity) instead of hiding, so toBeVisible can't see it close.
+  await expect.poll(
+    () => mepButtonLoc.mepButtonExpanded.evaluate((el) => getComputedStyle(el).opacity),
+    { timeout: 10000 },
+  ).toBe('0');
 });
 
 // Test 3: the Actions and Summary tabs should switch content
@@ -96,8 +95,7 @@ test(`[Test Id - ${features[3].tcid}] ${features[3].name},${features[3].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   // Actions tab is active by default
   await expect(mepButtonLoc.actionsTabContent).toBeVisible();
@@ -120,8 +118,7 @@ test(`[Test Id - ${features[4].tcid}] ${features[4].name},${features[4].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   // the checkbox input is visually hidden, so click the switch track to flip it
   await mepButtonLoc.toggleMepTrack.click();
@@ -137,8 +134,7 @@ test(`[Test Id - ${features[5].tcid}] ${features[5].name},${features[5].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   // the Highlight card starts expanded
   await expect(mepButtonLoc.highlightCard).toHaveClass(/expanded/);
@@ -158,8 +154,7 @@ test(`[Test Id - ${features[6].tcid}] ${features[6].name},${features[6].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   await mepButtonLoc.toggleMepTrack.click();
 
@@ -173,8 +168,7 @@ test(`[Test Id - ${features[7].tcid}] ${features[7].name},${features[7].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   await mepButtonLoc.previewLinkTrack.click();
 
@@ -188,8 +182,7 @@ test(`[Test Id - ${features[8].tcid}] ${features[8].name},${features[8].tags}`, 
   console.info(`[Test Page]: ${URL}`);
   await page.goto(URL);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   // switch to the Summary tab and confirm the summary cards render
   await mepButtonLoc.summaryTab.click();
@@ -208,8 +201,7 @@ test(`[Test Id - ${features[9].tcid}] ${features[9].name},${features[9].tags}`, 
   // the accordion should not be present before the manifest is applied
   await expect(mepButtonLoc.accordion).toHaveCount(0);
 
-  await mepButtonLoc.mepButton.click();
-  await expect(mepButtonLoc.mepButtonExpanded).toBeVisible();
+  await mepButtonLoc.openDrawer();
 
   // the Load Manifest card starts expanded, so the input is immediately available
   await mepButtonLoc.loadManifestInput.fill(features[9].data.pathToManifest);

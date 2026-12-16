@@ -8,9 +8,12 @@ import {
   isElementVisible,
   mockRes,
   unavVersion,
+  fastGnavClock,
 } from './test-utilities.js';
 
 const ogFetch = window.fetch;
+
+fastGnavClock();
 
 describe('search', () => {
   let clock;
@@ -42,6 +45,7 @@ describe('search', () => {
       clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
       trigger = document.querySelector(selectors.searchTrigger);
     });
@@ -158,6 +162,7 @@ describe('search', () => {
       clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
       trigger = document.querySelector(selectors.searchTrigger);
     });
@@ -203,6 +208,7 @@ describe('search', () => {
       clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
       trigger = document.querySelector(selectors.searchTrigger);
     });

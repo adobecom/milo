@@ -1,5 +1,7 @@
 import { defaultReporter, summaryReporter } from '@web/test-runner';
 import { playwrightLauncher } from '@web/test-runner-playwright';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const GITHUB_ACTIONS = process.env.GITHUB_ACTIONS === 'true';
 
@@ -16,8 +18,22 @@ function customReporter() {
     },
   };
 }
+// WTR_SHARD=<i>/<n> runs one CI shard: every n-th test file, in path order.
+function shardFiles(shard) {
+  const [index, total] = shard.split('/').map(Number);
+  const all = [];
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).forEach((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) walk(path);
+    else if (/\.test\.(js|html)$/.test(e.name)) all.push(path);
+  });
+  walk('test');
+  return all.sort().filter((_, i) => i % total === index - 1);
+}
+
 export default {
   playwright: true,
+  ...(process.env.WTR_SHARD ? { files: shardFiles(process.env.WTR_SHARD) } : {}),
   browsers: [
     playwrightLauncher({ product: 'chromium', launchOptions: { headless: true } }),
   ],

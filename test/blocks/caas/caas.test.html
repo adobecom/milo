@@ -95,7 +95,7 @@
         it('inits the CaaS collection', async () => {
           const a = document.getElementById('caaslink');
           await init(a);
-          await waitFor(() => caasEl !== null);
+          await waitFor(() => caasEl !== null, 1000, 10);
           expect(loadScript.callCount).to.equal(3);
           expect(loadStyle.callCount).to.equal(1);
           expect(caasEl).to.equal(document.getElementById('caas'));
@@ -105,14 +105,14 @@
           const a = document.getElementById('caaslink');
           expect(a).to.exist;
           await init(a);
-          await waitFor(() => caasEl !== null);
+          await waitFor(() => caasEl !== null, 1000, 10);
           expect(document.getElementById('caas')).to.exist;
         });
 
         it('it can use the v2 hash format', async () => {
           const a = document.getElementById('v2-caaslink');
           await init(a);
-          await waitFor(() => caasEl !== null);
+          await waitFor(() => caasEl !== null, 1000, 10);
           expect(loadScript.callCount).to.equal(3);
           expect(loadStyle.callCount).to.equal(1);
           expect(caasEl).to.equal(document.getElementById('caas'));
@@ -125,7 +125,7 @@
           document.body.append(block);
           try {
             await init(block.querySelector('a'));
-            await waitFor(() => caasEl !== null);
+            await waitFor(() => caasEl !== null, 1000, 10);
             expect(loadScript.callCount).to.equal(3);
             expect(caasEl).to.equal(block.querySelector('#caas'));
           } finally {
@@ -163,7 +163,7 @@
           });
           try {
             await loadCaas(link);
-            await waitFor(() => caasEl !== null);
+            await waitFor(() => caasEl !== null, 1000, 10);
             expect(config.collection.totalCardsToShow).to.equal(10);
             expect(config.collection.resultsPerPage).to.equal(10);
             expect(config.collection.endpoint).to.contain('&size=150');
@@ -204,13 +204,13 @@
           const loading = loadCaas(link)
             .then(() => { finished = true; });
           try {
-            await waitFor(() => window.fetch.calledWith(mappingUrl));
-            await waitFor(() => finished);
+            await waitFor(() => window.fetch.calledWith(mappingUrl), 1000, 10);
+            await waitFor(() => finished, 1000, 10);
             expect(caasEl).to.equal(null);
           } finally {
             resolveMapping({ ok: true, json: async () => ({ data: [] }) });
             await loading;
-            await waitFor(() => caasEl !== null);
+            await waitFor(() => caasEl !== null, 1000, 10);
             parseEncodedConfig.returns(state);
             link.remove();
           }

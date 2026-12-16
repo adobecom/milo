@@ -1,7 +1,7 @@
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
-import { waitForElement, waitFor, delay } from '../../helpers/waitfor.js';
+import { waitForElement, waitFor } from '../../helpers/waitfor.js';
 import { setConfig } from '../../../libs/utils/utils.js';
 import { getAuthoredGnavCards } from '../../../libs/features/acom-assistant-gnav.js';
 
@@ -9,6 +9,20 @@ setConfig({ codeRoot: '/libs', brandConciergeAA: 'testAA' });
 
 const { default: init } = await import('../../../libs/blocks/brand-concierge-global/brand-concierge-global.js');
 const { sideOverlayTop } = await import('../../../libs/blocks/brand-concierge/bc-bootstrap.js');
+
+const until = (predicate) => waitFor(predicate, 1000, 10);
+
+// init polls for the gnav every 100ms; run that poll on a fake clock
+const fakeNavPoll = () => sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+const initBlock = async (el) => {
+  const clock = fakeNavPoll();
+  try {
+    init(el);
+    await clock.tickAsync(100);
+  } finally {
+    clock.restore();
+  }
+};
 
 describe('Brand Concierge Global', () => {
   let block;
@@ -36,7 +50,7 @@ describe('Brand Concierge Global', () => {
   });
 
   it('decorates the gnav with a button, input and cards, sets the global flag and cleans up', async () => {
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
 
     // injected into the gnav wrapper, not the authored block
@@ -70,8 +84,14 @@ describe('Brand Concierge Global', () => {
     const header = document.querySelector('header.global-navigation');
     header.remove();
 
-    init(block);
-    document.body.prepend(header);
+    const clock = fakeNavPoll();
+    try {
+      init(block);
+      document.body.prepend(header);
+      await clock.tickAsync(100);
+    } finally {
+      clock.restore();
+    }
 
     const bcGnav = await waitForElement('.bc-gnav');
     expect(header.querySelector('.feds-bc-wrapper .bc-gnav')).to.equal(bcGnav);
@@ -85,7 +105,7 @@ describe('Brand Concierge Global', () => {
 
   it('adds the no-gnav-mobile modifier to the button section', async () => {
     block.classList.add('no-gnav-mobile');
-    init(block);
+    await initBlock(block);
     await waitForElement('.bc-gnav');
 
     const buttonSection = document.querySelector('.feds-bc-wrapper .bc-gnav-button');
@@ -103,7 +123,7 @@ describe('Brand Concierge Global', () => {
     const cards = block.firstElementChild;
     try {
       init(block);
-      await waitFor(() => getAuthoredGnavCards() === cards);
+      await until(() => getAuthoredGnavCards() === cards);
 
       expect(document.querySelector('#acomAssistant-gnav-mount')).to.be.null;
       expect(document.querySelector('.bc-gnav')).to.be.null;
@@ -116,7 +136,7 @@ describe('Brand Concierge Global', () => {
   });
 
   it('activates the input and cards on focus and deactivates on blur', async () => {
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
     const inputField = bcGnav.querySelector('.bc-input-field');
     const cards = bcGnav.querySelector('.bc-prompt-cards');
@@ -126,15 +146,23 @@ describe('Brand Concierge Global', () => {
     expect(inputField.classList.contains('active')).to.be.true;
     expect(cards.classList.contains('active')).to.be.true;
 
-    textarea.dispatchEvent(new Event('focusout'));
-    await delay(300);
+    // deactivation is deferred 250ms after the blur
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      textarea.dispatchEvent(new Event('focusout'));
+      await clock.tickAsync(249);
+      expect(cards.classList.contains('active')).to.be.true;
+      await clock.tickAsync(1);
+    } finally {
+      clock.restore();
+    }
     expect(inputField.classList.contains('active')).to.be.false;
     expect(cards.classList.contains('active')).to.be.false;
   });
 
   it('opens the side modal when the gnav button is clicked', async () => {
     window.adobe = { concierge: { bootstrap: sinon.spy() } };
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
 
     bcGnav.querySelector('.gnav-button').click();
@@ -151,7 +179,7 @@ describe('Brand Concierge Global', () => {
 
   it('hides the block when the user rejects cookies', async () => {
     window.adobePrivacy = undefined;
-    init(block);
+    await initBlock(block);
     await waitForElement('.bc-gnav');
     expect(block.classList.contains('hide-block')).to.be.false;
 
@@ -162,7 +190,7 @@ describe('Brand Concierge Global', () => {
 
   it('submits typed input and opens the side modal with the message', async () => {
     window.adobe = { concierge: { bootstrap: sinon.spy() } };
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
     const textarea = bcGnav.querySelector('textarea');
     const submit = bcGnav.querySelector('.input-field-button');
@@ -175,7 +203,7 @@ describe('Brand Concierge Global', () => {
 
     const modal = await waitForElement('#brand-concierge-side');
     const mount = modal.querySelector('#brand-concierge-mount');
-    await waitFor(() => mount.dataset.initialMessage === 'Design a logo');
+    await until(() => mount.dataset.initialMessage === 'Design a logo');
     expect(mount.dataset.initialMessage).to.equal('Design a logo');
 
     // the input is cleared and the send button disabled again after submit
@@ -185,19 +213,19 @@ describe('Brand Concierge Global', () => {
 
   it('opens the side modal with the prompt text when a card is clicked', async () => {
     window.adobe = { concierge: { bootstrap: sinon.spy() } };
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
 
     bcGnav.querySelectorAll('.prompt-card-button')[1].click();
 
     const modal = await waitForElement('#brand-concierge-side');
     const mount = modal.querySelector('#brand-concierge-mount');
-    await waitFor(() => mount.dataset.initialMessage === 'Prompt two');
+    await until(() => mount.dataset.initialMessage === 'Prompt two');
     expect(mount.dataset.initialMessage).to.equal('Prompt two');
   });
 
   it('keeps the panel active while a prompt card is pressed during blur', async () => {
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
     const cards = bcGnav.querySelector('.bc-prompt-cards');
     const textarea = bcGnav.querySelector('textarea');
@@ -207,37 +235,42 @@ describe('Brand Concierge Global', () => {
     expect(cards.classList.contains('active')).to.be.true;
 
     // pressing a card flags the panel to stay active through the blur
-    cardButton.dispatchEvent(new Event('mousedown'));
-    textarea.dispatchEvent(new Event('focusout'));
-    await delay(300);
-    expect(cards.classList.contains('active')).to.be.true;
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      cardButton.dispatchEvent(new Event('mousedown'));
+      textarea.dispatchEvent(new Event('focusout'));
+      await clock.tickAsync(300);
+      expect(cards.classList.contains('active')).to.be.true;
 
-    // releasing the card clears the flag so a later blur can deactivate
-    cardButton.dispatchEvent(new Event('mouseup'));
-    textarea.dispatchEvent(new Event('focus'));
-    textarea.dispatchEvent(new Event('focusout'));
-    await delay(300);
-    expect(cards.classList.contains('active')).to.be.false;
+      // releasing the card clears the flag so a later blur can deactivate
+      cardButton.dispatchEvent(new Event('mouseup'));
+      textarea.dispatchEvent(new Event('focus'));
+      textarea.dispatchEvent(new Event('focusout'));
+      await clock.tickAsync(300);
+      expect(cards.classList.contains('active')).to.be.false;
+    } finally {
+      clock.restore();
+    }
   });
 
   it('closes the side modal when the gnav button is clicked while open', async () => {
     window.adobe = { concierge: { bootstrap: sinon.spy() } };
-    init(block);
+    await initBlock(block);
     const bcGnav = await waitForElement('.bc-gnav');
     const button = bcGnav.querySelector('.gnav-button');
 
     button.click();
-    await waitFor(() => document.body.classList.contains('bc-side-open'));
+    await until(() => document.body.classList.contains('bc-side-open'));
 
     button.click();
-    await waitFor(() => !document.body.classList.contains('bc-side-open'));
+    await until(() => !document.body.classList.contains('bc-side-open'));
     expect(localStorage.getItem('bc-side-overlay')).to.equal('closed');
   });
 
   it('clears chat history on feds:signOut', async () => {
     const clearHistory = sinon.spy();
     window.adobe = { concierge: { clearHistory } };
-    init(block);
+    await initBlock(block);
     await waitForElement('.bc-gnav');
 
     window.dispatchEvent(new CustomEvent('feds:signOut'));

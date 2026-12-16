@@ -23,6 +23,23 @@ describe('preflight adminStatus getPageStatus', () => {
   const ok = { ok: true, json: async () => ({ preview: { lastModified: 'a' }, live: {} }) };
   const page = (path) => new URL(`https://main--cc--adobecom.aem.page${path}`);
 
+  // The module paces Admin API calls (125ms apart) and honours Retry-After on its own
+  // timers and Date.now; run them on one fake clock shared by every test here, so the
+  // module's pacing state stays consistent from test to test.
+  let timers;
+  let clock;
+  const settle = async (promise) => {
+    await clock.runAllAsync();
+    return promise;
+  };
+
+  before(() => {
+    timers = sinon.createSandbox();
+    clock = timers.useFakeTimers({ now: Date.now(), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+
+  after(() => timers.restore());
+
   afterEach(() => {
     sinon.restore();
     clearPageStatusCache();
@@ -30,11 +47,11 @@ describe('preflight adminStatus getPageStatus', () => {
 
   it('asks the Admin API once per URL until the cache is cleared', async () => {
     const fetchStub = sinon.stub(window, 'fetch').resolves(ok);
-    await Promise.all([getPageStatus(page('/a')), getPageStatus(page('/a'))]);
-    await getPageStatus(page('/a'));
+    await settle(Promise.all([getPageStatus(page('/a')), getPageStatus(page('/a'))]));
+    await settle(getPageStatus(page('/a')));
     expect(fetchStub.callCount).to.equal(1);
     clearPageStatusCache();
-    await getPageStatus(page('/a'));
+    await settle(getPageStatus(page('/a')));
     expect(fetchStub.callCount).to.equal(2);
   });
 
@@ -42,8 +59,8 @@ describe('preflight adminStatus getPageStatus', () => {
     const fetchStub = sinon.stub(window, 'fetch');
     fetchStub.onFirstCall().resolves({ ok: false, status: 401 });
     fetchStub.onSecondCall().resolves(ok);
-    expect(await getPageStatus(page('/b'))).to.be.null;
-    expect(await getPageStatus(page('/b'))).to.not.be.null;
+    expect(await settle(getPageStatus(page('/b')))).to.be.null;
+    expect(await settle(getPageStatus(page('/b')))).to.not.be.null;
   });
 
   it('retries a rate-limited (429) call once after Retry-After', async () => {
@@ -51,10 +68,10 @@ describe('preflight adminStatus getPageStatus', () => {
     const fetchStub = sinon.stub(window, 'fetch');
     fetchStub.onFirstCall().resolves(rateLimited);
     fetchStub.onSecondCall().resolves(ok);
-    expect(await getPageStatus(page('/429-once'))).to.not.be.null;
+    expect(await settle(getPageStatus(page('/429-once')))).to.not.be.null;
     fetchStub.reset();
     fetchStub.resolves(rateLimited);
-    expect(await getPageStatus(page('/429-twice'))).to.be.null;
+    expect(await settle(getPageStatus(page('/429-twice')))).to.be.null;
     expect(fetchStub.callCount).to.equal(2);
   });
 
@@ -63,9 +80,9 @@ describe('preflight adminStatus getPageStatus', () => {
     fetchStub.onFirstCall().rejects(new Error('offline'));
     fetchStub.onSecondCall().resolves(ok);
     let error;
-    await getPageStatus(page('/c')).catch((e) => { error = e; });
+    await settle(getPageStatus(page('/c')).catch((e) => { error = e; }));
     expect(error?.message).to.equal('offline');
-    expect(await getPageStatus(page('/c'))).to.not.be.null;
+    expect(await settle(getPageStatus(page('/c')))).to.not.be.null;
   });
 
   it('keeps a newer cached call when an older one fails after the cache was cleared', async () => {
@@ -74,12 +91,12 @@ describe('preflight adminStatus getPageStatus', () => {
     fetchStub.onFirstCall().returns(new Promise((resolve) => { failOldCall = resolve; }));
     fetchStub.onSecondCall().resolves(ok);
     const oldCall = getPageStatus(page('/d'));
-    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    await clock.tickAsync(200);
     clearPageStatusCache();
-    await getPageStatus(page('/d'));
+    await settle(getPageStatus(page('/d')));
     failOldCall({ ok: false, status: 500 });
-    await oldCall;
-    await getPageStatus(page('/d'));
+    await settle(oldCall);
+    await settle(getPageStatus(page('/d')));
     expect(fetchStub.callCount).to.equal(2);
   });
 
@@ -89,14 +106,14 @@ describe('preflight adminStatus getPageStatus', () => {
       startedAt.push(Date.now());
       return ok;
     });
-    await Promise.all(['/1', '/2', '/3', '/4'].map((p) => getPageStatus(page(p))));
+    await settle(Promise.all(['/1', '/2', '/3', '/4'].map((p) => getPageStatus(page(p)))));
     const gaps = startedAt.slice(1).map((time, i) => time - startedAt[i]);
     gaps.forEach((gap) => expect(gap).to.be.at.least(120));
   });
 
   it('sends the Sidekick login cookie, since protected sites reject anonymous calls', async () => {
     const fetchStub = sinon.stub(window, 'fetch').resolves(ok);
-    const status = await getPageStatus(new URL('https://main--cc--adobecom.aem.page/x'));
+    const status = await settle(getPageStatus(new URL('https://main--cc--adobecom.aem.page/x')));
     expect(fetchStub.firstCall.args[1]).to.deep.equal({ cache: 'no-store', credentials: 'include' });
     expect(status.live.lastModified).to.be.null;
   });

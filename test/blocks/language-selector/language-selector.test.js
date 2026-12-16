@@ -2,8 +2,8 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
+import { waitFor } from '../../helpers/waitfor.js';
 import { setConfig } from '../../../libs/utils/utils.js';
-import init, { getInternationalCookieValue } from '../../../libs/blocks/language-selector/language-selector.js';
 
 const mockLanguageMapping = {
   data: [
@@ -21,6 +21,26 @@ const mockAccentedLanguageMapping = {
     { English: 'espanol', Native: 'Español' },
     { English: 'portugues', Native: 'Português' },
   ],
+};
+
+// The block fetches the federal languages-config.json once, when the module loads, and the
+// dropdown waits for it. Serve it locally so the list never waits on the network.
+const realFetch = window.fetch;
+window.fetch = (resource, ...args) => (String(resource).endsWith('/federal/assets/data/languages-config.json')
+  ? Promise.resolve(new Response(JSON.stringify({ 'langmap-native-to-en': mockLanguageMapping })))
+  : realFetch(resource, ...args));
+const { default: init, getInternationalCookieValue } = await import('../../../libs/blocks/language-selector/language-selector.js');
+window.fetch = realFetch;
+
+// The search input is debounced by 200ms; run that timer on a fake clock.
+const typeAndPassDebounce = (input) => {
+  const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    clock.tick(250);
+  } finally {
+    clock.restore();
+  }
 };
 
 describe('Language Selector Block', async () => {
@@ -52,14 +72,9 @@ describe('Language Selector Block', async () => {
     const regionPickerElem = document.querySelector('.feds-regionPicker');
     regionPickerElem.click();
 
-    await new Promise((resolve) => { setTimeout(resolve, 150); });
-
-    const dropdown = document.querySelector('.language-dropdown');
-    const languageItems = document.querySelectorAll('.language-list .language-item');
-
-    if (!dropdown || dropdown.style.display !== 'block' || languageItems.length === 0) {
-      await new Promise((resolve) => { setTimeout(resolve, 100); });
-    }
+    // Wait (at most as long as before) for the open dropdown's focus frame to have run.
+    await waitFor(() => document.querySelector('.language-dropdown.fixed-height')
+      && document.querySelectorAll('.language-list .language-item').length, 250).catch(() => {});
   });
 
   it('renders the language list with correct options', async () => {
@@ -139,8 +154,7 @@ describe('Language Selector Block', async () => {
   it('filters languages based on search input', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'Deutsch';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); }); // debounce
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.equal(1);
@@ -150,8 +164,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by ISO codes', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -160,8 +173,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by IETF codes', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -170,8 +182,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by language prefixes', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'de';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/de/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -180,8 +191,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by partial ISO codes', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'j';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -190,8 +200,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by partial IETF codes', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -200,8 +209,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by exact matches', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -210,8 +218,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by case-insensitive search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'JA';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -220,8 +227,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by mixed case search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'Ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -230,8 +236,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by French search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'fr';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/fr/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -240,8 +245,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by Korean search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ko';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ko/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -250,8 +254,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by English search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'en';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/en/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -260,8 +263,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by partial native name search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'Deut';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -270,8 +272,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by exact native name search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'Deutsch';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -280,8 +281,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by case-insensitive native name search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'deutsch';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -290,8 +290,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by mixed case native name search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'DeuTsch';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -300,8 +299,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by IETF language part search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -310,8 +308,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by full IETF code search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -320,8 +317,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by partial IETF code search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'ja';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/ja/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -330,8 +326,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by language prefix exact match', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'de';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/de/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -340,8 +335,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by language prefix partial match', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'd';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/de/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -350,8 +344,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by case-insensitive language prefix search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'DE';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/de/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -360,8 +353,7 @@ describe('Language Selector Block', async () => {
   it('filters languages by mixed case language prefix search', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'De';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.href.includes('/de/'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -446,7 +438,8 @@ describe('Language Selector Block', async () => {
         clientY: rect.top + 120,
         bubbles: true,
       }));
-      await new Promise((resolve) => { setTimeout(resolve, 350); });
+      // Closes on the 0.3s transform transition's end.
+      await waitFor(() => dropdown.style.display === 'none', 1000).catch(() => {});
       expect(dropdown && dropdown.style.display).to.equal('none');
     }
   });
@@ -494,7 +487,8 @@ describe('Language Selector Block', async () => {
         ],
         bubbles: true,
       }));
-      await new Promise((resolve) => { setTimeout(resolve, 350); });
+      // Closes on the 0.3s transform transition's end.
+      await waitFor(() => dropdown.style.display === 'none', 1000).catch(() => {});
       expect(dropdown && dropdown.style.display).to.equal('none');
     }
   });
@@ -508,8 +502,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'German';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -526,8 +519,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'Germ';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -544,8 +536,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'german';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -562,8 +553,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'GerMan';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Deutsch'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -580,8 +570,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'francais';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Français'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -598,8 +587,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'français';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Français'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -616,8 +604,7 @@ describe('Language Selector Block', async () => {
 
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'franc';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     const filtered = languageLinks.filter((link) => link.textContent.includes('Français'));
     expect(filtered.length).to.be.greaterThan(0);
@@ -628,8 +615,7 @@ describe('Language Selector Block', async () => {
   it('handles empty search input', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = '';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     expect(languageLinks.length).to.be.greaterThan(0);
   });
@@ -637,8 +623,7 @@ describe('Language Selector Block', async () => {
   it('handles search with no results', async () => {
     const searchInput = document.querySelector('.search-input');
     searchInput.value = 'xyz123';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    typeAndPassDebounce(searchInput);
     const languageLinks = Array.from(document.querySelectorAll('.language-link'));
     expect(languageLinks.length).to.equal(0);
   });

@@ -24,9 +24,12 @@ describe('global footer', () => {
   before(() => notifyTargetReady());
   beforeEach(async () => {
     document.body.innerHTML = baseFooter;
+    // Advance in 4ms steps (the browser's timer clamp) so the footer's
+    // setTimeout(0) yields don't each wait for the default 20ms step.
     clock = sinon.useFakeTimers({
       toFake: ['setTimeout'],
       shouldAdvanceTime: true,
+      advanceTimeDelta: 4,
     });
 
     stub(window, 'fetch').callsFake(async (url) => {

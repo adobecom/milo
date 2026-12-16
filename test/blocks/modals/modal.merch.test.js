@@ -2,7 +2,9 @@ import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import enableCommerceFrameFeatures, { MOBILE_MAX, TABLET_MAX, adjustModalHeight } from '../../../libs/blocks/modal/modal.merch.js';
-import { delay } from '../../helpers/waitfor.js';
+import { delay, waitFor } from '../../helpers/waitfor.js';
+
+const until = (predicate) => waitFor(predicate, 1000, 5);
 
 document.body.innerHTML = await readFile({ path: './mocks/iframe.plain.html' });
 
@@ -82,14 +84,14 @@ describe('Modal dialog with a `commerce-frame` class', () => {
     await setViewport({ width: 1200, height: 1000 });
     window.location.hash = '#first-dialog';
     window.postMessage({ contentHeight: contentHeight.desktop }, '*');
-    await delay(50);
+    await until(() => dialog.clientHeight === contentHeight.desktop);
     expect(iframe.clientHeight).to.equal(contentHeight.desktop);
     expect(iframeWrapper.clientHeight).to.equal(contentHeight.desktop);
     expect(dialog.clientHeight).to.equal(contentHeight.desktop);
 
     await setViewport({ width: 320, height: 600 });
     window.postMessage({ contentHeight: contentHeight.mobile }, '*');
-    await delay(50);
+    await until(() => iframe.style.height === contentHeight.mobile && dialog.style.height === '');
     expect(iframe.style.height).to.equal(contentHeight.mobile);
     expect(iframeWrapper.style.height).to.equal('');
     expect(dialog.style.height).to.equal('');
@@ -109,14 +111,14 @@ describe('Modal dialog with a `commerce-frame` class', () => {
     await setViewport({ width: 1200, height: 1000 });
     window.location.hash = '#first-dialog';
     window.postMessage({ contentHeight: contentHeight.desktop1 }, '*');
-    await delay(50);
+    await until(() => dialog.clientHeight === contentHeight.desktop1);
     expect(iframe.clientHeight).to.equal(contentHeight.desktop1);
     expect(iframeWrapper.clientHeight).to.equal(contentHeight.desktop1);
     expect(dialog.clientHeight).to.equal(contentHeight.desktop1);
 
     await setViewport({ width: 320, height: 600 });
     window.postMessage({ contentHeight: contentHeight.mobile }, '*');
-    await delay(50);
+    await until(() => iframe.style.height === contentHeight.mobile && dialog.style.height === '');
     expect(iframe.style.height).to.equal(contentHeight.mobile);
     expect(iframeWrapper.style.height).to.equal('');
     expect(dialog.style.height).to.equal('');
@@ -125,7 +127,7 @@ describe('Modal dialog with a `commerce-frame` class', () => {
     await setViewport({ width: 1200, height: 1000 });
     window.location.hash = '#second-dialog';
     window.postMessage({ contentHeight: contentHeight.desktop2 }, '*');
-    await delay(50);
+    await until(() => secondDialog.clientHeight === contentHeight.desktop2);
     expect(secondIframe.clientHeight).to.equal(contentHeight.desktop2);
     expect(secondIframeWrapper.clientHeight).to.equal(contentHeight.desktop2);
     expect(secondDialog.clientHeight).to.equal(contentHeight.desktop2);

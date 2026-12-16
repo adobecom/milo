@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import { constructTestUrl } from '../../libs/commerce.js';
 import { features } from './tabs.spec.js';
 import TabBlock from './tabs.page.js';
@@ -89,7 +89,6 @@ test.describe('Milo Tab block feature test suite', () => {
   test(`[Test Id - ${features[0].tcid}] ${features[2].tags}`, async ({ page, baseURL, isMobile }) => {
     console.log(`[Test Page]: ${constructTestUrl(baseURL, features[2].path)}`);
     await page.goto(constructTestUrl(baseURL, features[2].path));
-    await page.waitForLoadState('networkidle');
 
     await test.step('checking the setup', async () => {
       await expect(tab.tab1).toBeVisible();
@@ -151,7 +150,6 @@ test.describe('Milo Tab block feature test suite', () => {
   test(`[Test Id - ${features[3].tcid}] ${features[3].tags}`, async ({ page, baseURL }) => {
     console.log(`[Test Page]: ${constructTestUrl(baseURL, features[3].path)}`);
     await page.goto(constructTestUrl(baseURL, features[3].path));
-    await page.waitForLoadState('networkidle');
 
     await test.step('checking the setup', async () => {
       await expect(tab.tab1).toBeVisible();
@@ -196,8 +194,10 @@ test.describe('Milo Tab block feature test suite', () => {
     await test.step('step-2: Verify tab selection based on custom deeplink parameter', async () => {
       const newUrl = new URL(page.url());
       newUrl.searchParams.set('plans', data.deeplinkValue);
-      await page.goto(newUrl.toString());
-      await page.waitForLoadState('domcontentloaded');
+      // a fresh page: re-navigating the same page with a new query can hang in Linux WebKit
+      const deeplinkPage = await page.context().newPage();
+      await deeplinkPage.goto(newUrl.toString(), { waitUntil: 'domcontentloaded' });
+      tab = new TabBlock(deeplinkPage);
 
       // Verify the correct tab is selected based on deeplink
       const selectedTab = await tab.tab3;
@@ -210,7 +210,9 @@ test.describe('Milo Tab block feature test suite', () => {
       const newUrl = new URL(page.url());
       newUrl.searchParams.delete('plans');
       newUrl.searchParams.set('tab', 'plans-1');
-      await page.goto(newUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 6000 });
+      const fallbackPage = await page.context().newPage();
+      await fallbackPage.goto(newUrl.toString(), { waitUntil: 'domcontentloaded' });
+      tab = new TabBlock(fallbackPage);
 
       // Verify the correct tab is selected based on tab parameter
       await expect(await tab.tab1).toHaveAttribute('aria-selected', 'true');

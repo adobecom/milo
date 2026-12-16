@@ -1,7 +1,9 @@
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { setConfig } from '../../../libs/utils/utils.js';
-import { delay } from '../../helpers/waitfor.js';
+import { delay, waitFor } from '../../helpers/waitfor.js';
+
+const until = (predicate) => waitFor(predicate, 2000, 10);
 
 const DESKTOP_WIDTH = 1200;
 const MOBILE_WIDTH = 375;
@@ -92,7 +94,7 @@ describe('Comparison Table', () => {
     });
 
     it('header items contain buttons', async () => {
-      await delay(100);
+      await until(() => comparisonTable.querySelector('.header-item .con-button'));
       const buttons = comparisonTable.querySelectorAll('.header-item .con-button');
       expect(buttons.length).to.be.greaterThan(0);
     });
@@ -177,13 +179,13 @@ describe('Comparison Table', () => {
       expect(columnHeaderButton.getAttribute('aria-expanded')).to.equal('true');
 
       columnHeaderButton.click();
-      await delay(300);
+      await until(() => table.classList.contains('hide'));
 
       expect(table.classList.contains('hide')).to.be.true;
       expect(columnHeaderButton.getAttribute('aria-expanded')).to.equal('false');
 
       columnHeaderButton.click();
-      await delay(300);
+      await until(() => !table.classList.contains('hide'));
 
       expect(table.classList.contains('hide')).to.be.false;
       expect(columnHeaderButton.getAttribute('aria-expanded')).to.equal('true');
@@ -214,7 +216,7 @@ describe('Comparison Table', () => {
     });
 
     it('close icon has an accessible name distinguishing it from an empty cell', async () => {
-      await delay(100);
+      await until(() => comparisonTable.querySelector('.icon-close')?.closest('div').querySelector('.sr-only')?.textContent);
       const closeIcon = comparisonTable.querySelector('.icon-close');
       expect(closeIcon).to.exist;
       expect(closeIcon.getAttribute('aria-hidden')).to.equal('true');
@@ -224,7 +226,7 @@ describe('Comparison Table', () => {
     });
 
     it('checkmark icon has an sr-only accessible name and no native title', async () => {
-      await delay(100);
+      await until(() => comparisonTable.querySelector('.icon-checkmark')?.closest('div').querySelector('.sr-only')?.textContent);
       const checkmarkIcon = comparisonTable.querySelector('.icon-checkmark');
       expect(checkmarkIcon).to.exist;
       expect(checkmarkIcon.getAttribute('aria-hidden')).to.equal('true');
@@ -289,15 +291,14 @@ describe('Comparison Table', () => {
   describe('Responsive Behavior', () => {
     const comparisonTable = document.querySelector('.comparison-table');
 
+    const lastTwoHeaders = () => Array.from(comparisonTable.querySelectorAll('.header-item[data-column-index]')).slice(-2);
+
     it('hides last two columns on mobile', async () => {
       await setViewport({ width: MOBILE_WIDTH, height: HEIGHT });
       window.dispatchEvent(new Event('resize'));
-      await delay(200);
+      await until(() => lastTwoHeaders().every((h) => h.classList.contains('hidden')));
 
-      const headerItems = comparisonTable.querySelectorAll('.header-item[data-column-index]');
-      const lastTwoHeaders = Array.from(headerItems).slice(-2);
-
-      lastTwoHeaders.forEach((header) => {
+      lastTwoHeaders().forEach((header) => {
         expect(header.classList.contains('hidden')).to.be.true;
       });
     });
@@ -305,12 +306,9 @@ describe('Comparison Table', () => {
     it('shows all columns on desktop', async () => {
       await setViewport({ width: DESKTOP_WIDTH, height: HEIGHT });
       window.dispatchEvent(new Event('resize'));
-      await delay(200);
+      await until(() => lastTwoHeaders().every((h) => !h.classList.contains('hidden')));
 
-      const headerItems = comparisonTable.querySelectorAll('.header-item[data-column-index]');
-      const lastTwoHeaders = Array.from(headerItems).slice(-2);
-
-      lastTwoHeaders.forEach((header) => {
+      lastTwoHeaders().forEach((header) => {
         expect(header.classList.contains('hidden')).to.be.false;
       });
     });
@@ -358,7 +356,7 @@ describe('Comparison Table', () => {
     const comparisonTable = document.querySelector('.comparison-table');
 
     it('sets aria-label on mobile filter selects', async () => {
-      await delay(100);
+      await until(() => comparisonTable.querySelector('.mobile-filter-select')?.getAttribute('aria-label'));
       const mobileSelects = comparisonTable.querySelectorAll('.mobile-filter-select');
       mobileSelects.forEach((select) => {
         const ariaLabel = select.getAttribute('aria-label');
@@ -371,15 +369,17 @@ describe('Comparison Table', () => {
   describe('Equal Height Functionality', () => {
     const comparisonTable = document.querySelector('.comparison-table');
 
+    const hasMinHeight = (els) => Array.from(els).some((e) => e.style.minHeight && e.style.minHeight !== 'auto');
+
     it('applies min-height to table cells', async () => {
-      await delay(300);
+      await until(() => hasMinHeight(comparisonTable.querySelectorAll('.table-cell div')));
       const tableCells = comparisonTable.querySelectorAll('.table-cell div');
       const cellsWithMinHeight = Array.from(tableCells).filter((cell) => cell.style.minHeight && cell.style.minHeight !== 'auto');
       expect(cellsWithMinHeight.length).to.be.greaterThan(0);
     });
 
     it('applies min-height to sub-header containers', async () => {
-      await delay(300);
+      await until(() => hasMinHeight(comparisonTable.querySelectorAll('.sub-header-item-container:not(:last-of-type)')));
       const subHeaders = comparisonTable.querySelectorAll('.sub-header-item-container:not(:last-of-type)');
       const subHeadersWithMinHeight = Array.from(subHeaders).filter((header) => header.style.minHeight && header.style.minHeight !== 'auto');
       expect(subHeadersWithMinHeight.length).to.be.greaterThan(0);

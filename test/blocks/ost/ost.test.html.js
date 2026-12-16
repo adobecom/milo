@@ -1,5 +1,4 @@
 import { expect } from '@esm-bundle/chai';
-import { delay } from '../../helpers/waitfor.js';
 import { mockOstDeps, unmockOstDeps } from './mocks/ost-utils.js';
 import { DEFAULT_CTA_TEXT, createLinkMarkup, addToggleSwitches, getMasLibsBase } from '../../../libs/blocks/ost/ost.js';
 
@@ -352,7 +351,6 @@ describe('OST: toggle switches', () => {
 
     cbLandscape.checked = true;
     cbLandscape.dispatchEvent(new Event('change'));
-    await delay(100);
 
     const url = new URL(windowObj.location.href);
     expect(url.searchParams.get('commerce.landscape')).to.equal('DRAFT');
@@ -371,7 +369,6 @@ describe('OST: toggle switches', () => {
 
     cbLDefaults.checked = false;
     cbLDefaults.dispatchEvent(new Event('change'));
-    await delay(100);
 
     const url = new URL(windowObj.location.href);
     expect(url.searchParams.get('commerce.landscape')).to.be.null;
@@ -392,7 +389,6 @@ describe('OST: toggle switches', () => {
 
     cbLandscape.checked = false;
     cbLandscape.dispatchEvent(new Event('change'));
-    await delay(100);
 
     const url = new URL(windowObj.location.href);
     expect(url.searchParams.get('commerce.landscape')).to.be.null;
@@ -415,7 +411,6 @@ describe('OST: toggle switches', () => {
 
     cbLDefaults.checked = true;
     cbLDefaults.dispatchEvent(new Event('change'));
-    await delay(100);
 
     const url = new URL(windowObj.location.href);
     expect(url.searchParams.get('commerce.landscape')).to.equal('DRAFT');
