@@ -12,13 +12,13 @@ tools:
 - '@adobe/aem-cli@16.20.5'
 
 # Exact host names, port 443. A host missing here does not fail loudly: the page is photographed without what it would
-# have loaded. Measured by loading the pages of preview.yaml in a browser (16 December 2026), without sign-in. Ads and
-# analytics hosts are left out on purpose.
+# have loaded. Measured on 16 December 2026, without sign-in: what the pages of preview.yaml load, and whether the picture
+# changes without it. Hosts that make no useful difference are left out, and so are ads and analytics.
 egress:
 # install: packages, and the two dependencies that come from GitHub
 - host: registry.npmjs.org
 - host: codeload.github.com
-# install: headers to build dtrace-provider, an optional native package
+# install: headers to build dtrace-provider, an optional native package that the mas dependency brings in
 - host: nodejs.org
 # install: Playwright's browsers, and the second site it tries when the first one fails
 - host: cdn.playwright.dev
@@ -26,26 +26,24 @@ egress:
 # unit tests: the floodbox tools import code from da.live, and the walls-io block loads its script from walls.io
 - host: da.live
 - host: walls.io
-# the local preview's upstream, and the branch overlay_pattern renders on
+# the local preview's upstream
 - host: main--milo--adobecom.aem.page
-- host: stage--milo--adobecom.aem.page
 # consumer pages of preview.yaml
 - host: main--homepage--adobecom.aem.live
 - host: main--cc--adobecom.aem.live
 - host: main--dc--adobecom.aem.live
 - host: main--upp--adobecom.aem.live
-- host: main--da-dc--adobecom.aem.page
 - host: main--da-dc--adobecom.aem.live
-- host: main--da-bacom--adobecom.aem.page
 - host: main--da-bacom--adobecom.aem.live
-- host: main--da-cc--adobecom.aem.live
 - host: main--da-blog--adobecom.aem.live
 - host: main--da-express-milo--adobecom.aem.live
 - host: www.stage.adobe.com
 - host: milo.adobe.com
 - host: blog.adobe.com
-# what those pages load: Milo, the shared header and footer, cards and prices, images, fonts, the consent banner
-- host: main--milo--adobecom.aem.live
+# capture_hosts of preview.yaml: no page listed there uses them, but links pasted in a ticket are photographed there
+- host: main--da-dc--adobecom.aem.page
+- host: main--da-bacom--adobecom.aem.page
+# what those pages load: the shared header and footer, cards and prices, images, the visitor's country, fonts
 - host: main--federal--adobecom.aem.page
 - host: main--federal--adobecom.aem.live
 - host: main--mas--adobecom.aem.live
@@ -53,17 +51,12 @@ egress:
 - host: www.adobe.com
 - host: odinpreview.corp.adobe.com
 - host: commerce.adobe.com
-- host: commerce-stg.adobe.com
-- host: cc-api-data-stage.adobe.io
 - host: stage.adobeccstatic.com
-- host: stage-client.messaging.adobe.com
 - host: design-assets.adobeprojectm.com
 - host: geo2.adobe.com
-- host: cdn.cookielaw.org
 - host: use.typekit.net
-- host: p.typekit.net
-# sign-in (auth_profiles.ims.idp_hosts, and the sign-in library every page loads)
+# the sign-in library: without the adobeid hosts the header loses its app switcher or Sign in button, and without
+# auth.services the bulk publisher page never finishes checking for a user
 - host: auth.services.adobe.com
-- host: ims-na1.adobelogin.com
 - host: adobeid-na1.services.adobe.com
 - host: adobeid-na1-stg1.services.adobe.com
