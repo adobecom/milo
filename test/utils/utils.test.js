@@ -4796,6 +4796,12 @@ describe('utils.js market — marketsLangForLocale()', () => {
     expect(result.langName).to.equal('French');
   });
 
+  it('falls back to the root row when locale.base is an empty string', () => {
+    const rootSecond = [languages[1], languages[0]];
+    const result = marketsLangForLocale({ languages: rootSecond }, { prefix: '/xx', base: '' });
+    expect(result.langName).to.equal('English');
+  });
+
   it('returns the first language when no match and no base', () => {
     const result = marketsLangForLocale({ languages }, { prefix: '/xx' });
     expect(result.langName).to.equal('English');
