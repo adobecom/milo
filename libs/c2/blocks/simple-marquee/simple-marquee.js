@@ -4,7 +4,6 @@ import { decorateBlockBg, decorateBlockText, decorateButtons, decorateViewportCo
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const PRICE = '[is="inline-price"], mas-field[field="prices"]';
 const MAS_CTAS = 'mas-field[field^="ctas"]';
-// Commerce elements can still be empty while their prices/fields resolve.
 const COMMERCE = 'mas-field, [is="inline-price"], .con-button, a[data-wcs-osi]';
 
 const hasContent = (cell) => !!cell && (!!cell.textContent.trim() || !!cell.querySelector('img, video'));

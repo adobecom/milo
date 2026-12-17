@@ -64,6 +64,7 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:f
   display: flex;
   flex-direction: column;
   gap: var(--s2a-spacing-lg);
+  overflow-wrap: anywhere;
 }
 
 .simple-marquee-copy {
