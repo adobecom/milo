@@ -200,8 +200,63 @@ describe('side-by-side (c2)', () => {
       await setViewport(MOBILE);
       const card = overlayOf('media-height-auto');
       const cardRect = rect(card);
+      const foregroundRect = rect(card.querySelector('.foreground'));
       expect(cardRect.height).to.be.closeTo((cardRect.width * 2) / 3, 1);
-      expect(rect(card.querySelector('.foreground')).bottom).to.be.closeTo(cardRect.bottom, 1);
+      expect(foregroundRect.bottom).to.be.closeTo(cardRect.bottom, 1);
+      expect(foregroundRect.top).to.be.above(cardRect.top + 1);
+    });
+
+    describe('with video controls', () => {
+      const TABLET = { width: 1024, height: 800 };
+      let meta;
+
+      before(async () => {
+        meta = document.createElement('meta');
+        meta.name = 'foundation';
+        meta.content = 'c2';
+        document.head.append(meta);
+        await Promise.all([
+          loadStyle('../../../libs/blocks/video/video.css'),
+          loadStyle('../../../libs/features/video-transcript/video-transcript.css'),
+        ]);
+      });
+
+      after(() => meta.remove());
+
+      const addControls = (card) => {
+        const media = card.querySelector('.media');
+        const container = document.createElement('div');
+        container.className = 'video-container';
+        container.innerHTML = '<a class="transcript-button video-button label" href="#t">Transcript</a><button class="play-pause-button video-button" aria-label="Pause"></button>';
+        container.prepend(media.querySelector('picture'));
+        media.append(container);
+        return container;
+      };
+
+      it('keeps play/pause clickable when the copy layer covers the media on mobile', async () => {
+        await setViewport(MOBILE);
+        const card = overlayOf('media-height-auto-long-copy');
+        const button = addControls(card).querySelector('.play-pause-button');
+        button.scrollIntoView({ block: 'center' });
+        const buttonRect = rect(button);
+        expect(rect(card.querySelector('.foreground')).top).to.be.at.most(buttonRect.top);
+        const hit = document.elementFromPoint(
+          buttonRect.left + buttonRect.width / 2,
+          buttonRect.top + buttonRect.height / 2,
+        );
+        expect(hit?.closest('.play-pause-button, .foreground')?.className).to.equal(button.className);
+        expect(rect(card.querySelector('.foreground h3')).top).to.be.at.least(buttonRect.bottom);
+      });
+
+      it('keeps long copy clear of the bottom controls from tablet up', async () => {
+        await setViewport(TABLET);
+        const card = overlayOf('media-height-auto-long-copy');
+        const controls = addControls(card);
+        const lastCopy = card.querySelector('.foreground').lastElementChild;
+        ['.play-pause-button', '.transcript-button'].forEach((selector) => {
+          expect(rect(lastCopy).bottom).to.be.at.most(rect(controls.querySelector(selector)).top);
+        });
+      });
     });
 
     it('renders the content-below copy under media sized by the asset ratio', () => {
@@ -209,6 +264,26 @@ describe('side-by-side (c2)', () => {
       const mediaRect = rect(card.querySelector('.media'));
       expect(mediaRect.height).to.be.closeTo((mediaRect.width * 2) / 3, 1);
       expect(rect(card.querySelector('.foreground')).top).to.be.at.least(mediaRect.bottom - 1);
+    });
+
+    it('reserves a 16:9 box for a video before its metadata loads', () => {
+      const media = overlayOf('media-height-auto-content-below').querySelector('.media');
+      media.querySelector('picture').replaceWith(document.createElement('video'));
+      const videoRect = rect(media.querySelector('video'));
+      expect(videoRect.height).to.be.closeTo((videoRect.width * 9) / 16, 1);
+      expect(rect(media).height).to.be.closeTo(videoRect.height, 1);
+    });
+
+    it('sizes a video from its poster before the video metadata loads', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/layout.html' });
+      const block = document.querySelector('#media-height-auto-content-below');
+      const video = document.createElement('video');
+      video.setAttribute('poster', "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='500'/%3E");
+      block.querySelector('picture').replaceWith(video);
+      init(block);
+      await waitFor(() => video.style.getPropertyValue('--video-aspect-ratio'));
+      const videoRect = rect(video);
+      expect(videoRect.height).to.be.closeTo((videoRect.width * 5) / 4, 1);
     });
 
     it('crops a taller asset to the default card ratio for content-below without media-height-auto', () => {

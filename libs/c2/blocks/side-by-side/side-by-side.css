@@ -4,6 +4,9 @@
   --card-gap: var(--s2a-spacing-xs);
   --play-pause-button-inset: var(--s2a-spacing-md);
 
+  /* Mirrors the C2 --play-pause-button-size (video.css), which is only set on the buttons. */
+  --card-controls-size: 24px;
+
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--card-gap);
@@ -208,9 +211,9 @@
     align-self: end;
   }
 
-  /* Keep the copy clear of the top-pinned video controls (inset + 24px button + inset). */
+  /* Keep the copy clear of the top-pinned video controls. */
   .side-by-side.media-height-auto:not(.content-below) .card-overlay:has(.play-pause-button, .transcript-button) .foreground {
-    padding-block-start: calc(2 * var(--play-pause-button-inset) + 24px);
+    padding-block-start: calc(2 * var(--play-pause-button-inset) + var(--card-controls-size));
   }
 }
 
@@ -257,6 +260,11 @@
       min-height: auto;
     }
 
+    /* Keep long copy clear of the bottom video controls. */
+    &.media-height-auto:not(.content-below, .featured) .card-overlay:has(.play-pause-button, .transcript-button) .foreground {
+      padding-block-end: calc(2 * var(--play-pause-button-inset) + var(--card-controls-size));
+    }
+
     &.reverse {
       > :first-child { grid-column: span 4; }
       > :last-child { grid-column: span 8; }
@@ -292,6 +300,7 @@
 @media (width >= 1280px) {
   .side-by-side {
     --play-pause-button-inset: var(--s2a-spacing-xl);
+    --card-controls-size: 32px;
 
     .card-overlay .foreground {
       --card-overlay-padding: var(--s2a-spacing-xl);
@@ -344,6 +353,11 @@
     height: auto;
   }
 
+  /* Ratio from the poster or video metadata (side-by-side.js); 16:9 until either is known. */
+  .media video {
+    aspect-ratio: var(--video-aspect-ratio, auto 16 / 9);
+  }
+
   &:not(.content-below) .card-overlay {
     display: grid;
     overflow: clip;
@@ -366,8 +380,14 @@
       }
     }
 
+    /* The copy layer spans the media, so only its content should catch clicks, not the video controls. */
     .foreground {
       padding: var(--card-overlay-padding);
+      pointer-events: none;
+
+      > * {
+        pointer-events: auto;
+      }
     }
   }
 }

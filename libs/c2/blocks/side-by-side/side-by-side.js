@@ -28,10 +28,32 @@ function decorateCardText(foreground) {
   decorateStandaloneLink(foreground);
 }
 
+// Size the video from its poster, then its metadata, so media-height-auto doesn't shift on load.
+function setVideoAspectRatio(video) {
+  const applyRatio = (width, height) => {
+    if (!width || !height) return false;
+    video.style.setProperty('--video-aspect-ratio', `${width} / ${height}`);
+    return true;
+  };
+  const applyVideoRatio = () => applyRatio(video.videoWidth, video.videoHeight);
+
+  if (applyVideoRatio()) return;
+  video.addEventListener('loadedmetadata', applyVideoRatio, { once: true });
+
+  const poster = video.getAttribute('poster');
+  if (!poster) return;
+  const posterImg = new Image();
+  posterImg.addEventListener('load', () => {
+    if (!video.videoWidth) applyRatio(posterImg.naturalWidth, posterImg.naturalHeight);
+  }, { once: true });
+  posterImg.src = poster;
+}
+
 function replaceVideoIntersectionObserver(medias) {
   medias.forEach((media) => {
     const videoEl = media.querySelector('video');
     if (!videoEl) return;
+    setVideoAspectRatio(videoEl);
     const oldObserver = window?.videoIntersectionObs;
     if (oldObserver) oldObserver.unobserve(videoEl);
 
