@@ -276,6 +276,8 @@ const defaultOptions = {
   },
 };
 
+const horizontalLayoutTypes = { '1up': '1up', ...defaultOptions.layoutType };
+
 const getTagList = (root) => Object.entries(root).reduce((options, [, tag]) => {
   options[tag.tagID] = tag.title;
   return options;
@@ -514,7 +516,7 @@ const UiPanel = () => {
     <${Select} label="Layout" prop="container" options=${defaultOptions.container} />
       ${state.container === 'carousel' && carouselOptions}
     <${Select} label="Layout Type" prop="layoutType" options=${state.cardStyle === 'c2-horizontal-card'
-  ? { '1up': '1up', ...defaultOptions.layoutType } : defaultOptions.layoutType} />
+  ? horizontalLayoutTypes : defaultOptions.layoutType} />
     <${Select} label="Grid Gap (Gutter)" prop="gutter" options=${defaultOptions.gutter} />
     <${Select} label="Theme" prop="theme" options=${defaultOptions.theme} />
     <${Select} label="Details Text (Eyebrow)" prop="detailsTextOption" options=${defaultOptions.detailsTextOption} />
@@ -1333,7 +1335,7 @@ const Configurator = ({ rootEl, isV2 }) => {
           <div class="preview-context">
             <span>Preview updates as you make changes</span>
             <span class="preview-layout">
-              ${defaultOptions.layoutType[state.layoutType]} layout
+              ${horizontalLayoutTypes[state.layoutType]} layout
               <span aria-hidden="true"> / </span>
               ${defaultOptions.cardStyle[state.cardStyle]?.replace('...', '')}
             </span>

@@ -86,6 +86,7 @@
           });
 
           it('configures C2 horizontal variants and limits 1up to that card style', async () => {
+            setQuery('?version=v2');
             await mount();
             const cardStyle = findByLabel('Card Style', root);
             cardStyle.value = 'c2-horizontal-card';
@@ -105,6 +106,7 @@
             await waitFor(() => config.collection.c2HorizontalCard.variant === 'blog'
               && config.collection.c2HorizontalCard.background === 'subtle'
               && config.collection.layout.type === '1up');
+            await waitFor(() => root.querySelector('.preview-layout').textContent.includes('1up layout'));
 
             cardStyle.value = 'c2-small-card';
             cardStyle.dispatchEvent(new Event('change'));
@@ -120,6 +122,7 @@
             cardStyle.value = 'c2-horizontal-card';
             cardStyle.dispatchEvent(new Event('change'));
             await waitFor(() => config.collection.cardStyle === 'c2-horizontal-card');
+            expect(config.c2CardBackground).to.equal('default');
             expect(config.collection.c2HorizontalCard.background).to.equal('default');
             expect(findByLabel('Card Background (Consonant2 only)', root)
               .querySelector('option[value="transparent"]')).to.be.null;
