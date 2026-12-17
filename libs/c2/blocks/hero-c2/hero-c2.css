@@ -99,6 +99,11 @@
     overflow: clip;
     place-items: center;
     position: relative;
+
+    &:empty {
+      aspect-ratio: auto;
+      min-block-size: var(--s2a-spacing-xl);
+    }
   }
 
   .hero-c2-media-bg {

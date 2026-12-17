@@ -30,6 +30,27 @@ describe('C2 section metadata sticky focus', () => {
   });
 });
 
+describe('C2 section metadata background video control', () => {
+  it('moves the play/pause control to the section, linked to its video', async () => {
+    const section = document.createElement('div');
+    section.className = 'section';
+    section.innerHTML = `<div class="content"><p>Copy</p></div>
+      <div class="section-metadata"><div><div>background</div><div>
+        <div class="video-container video-holder"><video></video><button class="play-pause-button"></button></div>
+      </div></div></div>`;
+    document.body.append(section);
+    try {
+      await init(section.querySelector('.section-metadata'));
+      const control = section.querySelector('.play-pause-button');
+      const video = section.querySelector('.section-background video');
+      expect(section.lastElementChild).to.equal(control);
+      expect(control.getAttribute('aria-controls')).to.equal(video.id);
+    } finally {
+      section.remove();
+    }
+  });
+});
+
 describe('C2 section metadata bento styles', () => {
   let stylesheet;
   let section;

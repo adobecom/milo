@@ -59,8 +59,7 @@ let backgroundVideoId = 0;
 // Relocating the control out of its `.video-holder` breaks the ancestry the shared
 // video handlers use, so re-link it to the video via `aria-controls`.
 function handleBackgroundControls(section) {
-  const host = section.querySelector(':scope > .background-controls');
-  if (!host) return;
+  const host = section.querySelector(':scope > .background-controls') || section;
 
   section.querySelectorAll('.section-background .play-pause-button').forEach((control) => {
     const container = control.closest('.video-container');
