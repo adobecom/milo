@@ -18,6 +18,8 @@ import {
   getCookie,
   isMasImsLoginEnabled,
   normCountryCode,
+  toRumSlug,
+  trackRumCheckpoint,
 } from '../../utils/utils.js';
 import { getMepConsentConfig, sendAnalytics } from '../../martech/helpers.js';
 import { sanitizeHtmlBody } from '../../utils/sanitizeHtml.js';
@@ -1532,26 +1534,17 @@ export function parseNestedPlaceholders({ placeholders }) {
   });
 }
 
-const RUM_SLUG_MAX_LEN = 64;
 const RUM_TARGET_MAX_LEN = 256;
 const RUM_MAX_AUDIENCE_SEGMENTS = 15;
-const RUM_SLUG_REGEX = /^[\w-]+$/;
 const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-export function toRumExperimentSlug(value, maxLen = RUM_SLUG_MAX_LEN) {
+export function toRumExperimentSlug(value, maxLen) {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed || trimmed.includes('@') || trimmed.startsWith('AT:') || UUID_REGEX.test(trimmed)) {
     return '';
   }
-  const slug = trimmed
-    .toLowerCase()
-    .replace(/[^\w-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^[-_]+|[-_]+$/g, '')
-    .slice(0, maxLen)
-    .replace(/[-_]+$/g, '');
-  return RUM_SLUG_REGEX.test(slug) ? slug : '';
+  return toRumSlug(trimmed, maxLen);
 }
 
 function prefixRumSlug(prefix, slug) {
@@ -1614,12 +1607,13 @@ export function getRumExperimentData(experiment) {
   const sources = (Array.isArray(expSources) ? expSources : [expSources])
     .filter((s) => typeof s === 'string')
     .map((s) => s.toLowerCase());
-  const isTarget = sources.includes('target')
-    || (typeof selectedVariantName === 'string' && selectedVariantName.toLowerCase().startsWith(TARGET_EXP_PREFIX));
-  const isAjo = !isTarget && sources.includes('ajo');
-  const isPromo = !isTarget && !isAjo && (manifestType === 'promo' || sources.includes('promo'));
-  const isPzn = !isTarget && !isAjo && !isPromo
-    && (manifestType === TRACKED_MANIFEST_TYPE || sources.includes('pzn') || sources.includes('pzn-roc'));
+  const type = typeof manifestType === 'string' ? manifestType.toLowerCase() : '';
+  const isAjo = sources.includes('ajo');
+  const isTarget = !isAjo && (sources.includes('target')
+    || (typeof selectedVariantName === 'string' && selectedVariantName.toLowerCase().startsWith(TARGET_EXP_PREFIX)));
+  const isPromo = !isTarget && !isAjo && (type === 'promo' || sources.includes('promo'));
+  const isPzn = !isTarget && !isAjo && !isPromo && type !== 'test'
+    && (type === TRACKED_MANIFEST_TYPE || sources.includes('pzn') || sources.includes('pzn-roc'));
 
   const isDefault = !selectedVariantName
     || selectedVariantName.toLowerCase() === 'default'
@@ -1665,37 +1659,13 @@ export function getRumExperimentData(experiment) {
   return { checkpoint: 'experiment', data: { source, target } };
 }
 
-export function emitRumExperiments(experiments, config, sampleRUMFn) {
-  if (!experiments?.length || typeof sampleRUMFn !== 'function') return;
-  const mep = config?.mep;
-  if (mep && !mep.rumTrackedExperiments) mep.rumTrackedExperiments = new Set();
-  const tracked = mep?.rumTrackedExperiments || new Set();
+function trackRumExperiments(experiments) {
+  if (!experiments?.length) return;
   experiments.forEach((exp) => {
     const rumPayload = getRumExperimentData(exp);
     if (!rumPayload) return;
-    const { checkpoint, data } = rumPayload;
-    const key = `${checkpoint}:${data.source}:${data.target}`;
-    if (tracked.has(key)) return;
-    tracked.add(key);
-    sampleRUMFn(checkpoint, data);
+    trackRumCheckpoint(rumPayload.checkpoint, rumPayload.data);
   });
-}
-
-function trackRumExperiments(experiments, config) {
-  if (!experiments?.length) return;
-  if (window.hlx?.rum) {
-    if (window.hlx.rum.isSelected) {
-      emitRumExperiments(experiments, config, window.hlx.rum.sampleRUM);
-    }
-    return;
-  }
-  if (window.hlx?.rumInit) {
-    window.hlx.rumInit.then((sampleRUM) => {
-      if (window.hlx?.rum?.isSelected) {
-        emitRumExperiments(experiments, config, sampleRUM);
-      }
-    });
-  }
 }
 
 export async function applyPers({ manifests }) {
@@ -1729,7 +1699,7 @@ export async function applyPers({ manifests }) {
   )).filter(Boolean);
 
   config.mep.experiments = [...config.mep.experiments, ...experiments];
-  trackRumExperiments(experiments, config);
+  trackRumExperiments(experiments);
   config.mep.blocks = consolidateObjects(results, 'blocks', config.mep.blocks);
   config.mep.fragments = consolidateObjects(results, 'fragments', config.mep.fragments);
   config.mep.commands = consolidateArray(results, 'commands', config.mep.commands);

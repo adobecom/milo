@@ -8,7 +8,10 @@ import {
   enhanceRum,
   initRum,
   observeCustomElementBlocksForRUM,
+  parsePageperfRate,
   resolveRumRate,
+  toRumSlug,
+  trackRumCheckpoint,
 } from '../../libs/utils/utils.js';
 
 describe('SampleRUM', () => {
@@ -425,13 +428,83 @@ describe('SampleRUM', () => {
         expect(mutated).to.include(card);
 
         // Idempotent guard prevents re-notifying twice
+        const before = mutated.length;
         observeCustomElementBlocksForRUM();
+        appended[0].dispatchEvent(new Event('load'));
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        expect(window.hlx.rumCustomBlocksObserved).to.be.true;
+        expect(mutated).to.have.lengthOf(before);
       } finally {
         mo.disconnect();
         appendStub.restore();
         card.remove();
         appended.forEach((el) => el.remove());
       }
+    });
+
+    it('observeCustomElementBlocksForRUM notifies immediately when enhancer trackCheckpoint is already active', async () => {
+      const card = document.createElement('merch-card');
+      card.dataset.blockName = 'merch-card';
+      card.dataset.blockStatus = 'loaded';
+      document.body.appendChild(card);
+
+      const mutated = [];
+      const mo = new MutationObserver((records) => {
+        records.forEach((r) => mutated.push(r.target));
+      });
+      mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-block-status'] });
+
+      const trackCheckpoint = function trackCheckpoint() {};
+      try {
+        window.hlx = { rum: { isSelected: true, collector: trackCheckpoint } };
+        observeCustomElementBlocksForRUM();
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        expect(mutated).to.include(card);
+      } finally {
+        mo.disconnect();
+        card.remove();
+      }
+    });
+
+    it('parsePageperfRate converts named rates, preserves pageperf percentages, and converts rum-rate weights', () => {
+      expect(parsePageperfRate('high')).to.equal(10);
+      expect(parsePageperfRate('default')).to.equal(5);
+      expect(parsePageperfRate('medium')).to.equal(1);
+      expect(parsePageperfRate('low')).to.equal(0.1);
+      expect(parsePageperfRate('off')).to.equal(0);
+      expect(parsePageperfRate('25')).to.equal(25);
+      expect(parsePageperfRate('100')).to.equal(100);
+      expect(parsePageperfRate('invalid')).to.be.undefined;
+      expect(parsePageperfRate(null)).to.be.undefined;
+
+      // Fallback to rum-rate converts OpTel collector weights to percentages
+      expect(parsePageperfRate(null, '1000')).to.equal(0.1);
+      expect(parsePageperfRate(null, '100')).to.equal(1);
+      expect(parsePageperfRate(null, '20')).to.equal(5);
+      expect(parsePageperfRate(null, '10')).to.equal(10);
+      expect(parsePageperfRate(null, '0')).to.equal(0);
+      expect(parsePageperfRate(null, 'default')).to.equal(5);
+      expect(parsePageperfRate(null, 'on')).to.be.undefined;
+      expect(parsePageperfRate('50', '1000')).to.equal(50);
+    });
+
+    it('toRumSlug, trackRumCheckpoint, and enhanceRum handle normalization, dedupe, and null rumInit safely', async () => {
+      expect(toRumSlug('  Hello_World 2026! ')).to.equal('hello-world-2026');
+      expect(toRumSlug(null)).to.equal('');
+
+      const stub = sinon.stub();
+      window.hlx = { rum: { isSelected: true, sampleRUM: stub } };
+      trackRumCheckpoint('audience', { source: 'mas-en-ch', target: 'mas-en-us:mas-en-ch' }, 'audience:mas');
+      trackRumCheckpoint('audience', { source: 'mas-en-ch', target: 'mas-en-us:mas-en-ch' }, 'audience:mas');
+      expect(stub.calledOnce).to.be.true;
+
+      window.hlx = { rumInit: Promise.resolve(null) };
+      trackRumCheckpoint('audience', { source: 'tab-1-1', target: 'tab-1:tab-1-1:tab-1-2' });
+      await enhanceRum();
+      expect(stub.calledOnce).to.be.true;
+
+      window.hlx = { rumInit: Promise.resolve(() => {}) };
+      await enhanceRum();
     });
   });
 });

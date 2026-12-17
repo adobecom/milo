@@ -398,6 +398,56 @@ describe('tabs', () => {
       expect(getTabRumAudience(tabsEl, { 'tab-id': 'dl' })).to.be.null;
     });
 
+    it('falls back to 1-based tab position for non-Latin tab labels without authored id', async () => {
+      const rumCalls = [];
+      window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+      fragment = document.createElement('div');
+      fragment.className = 'fragment';
+      fragment.innerHTML = `
+        <div class="section">
+          <div class="tabs">
+            <div><div><ol><li>個人向け</li><li>法人向け</li></ol></div></div>
+          </div>
+        </div>
+        <div class="section"><p>Tab 1</p><div class="section-metadata"><div><div>tab</div><div>1, 1</div></div></div></div>
+        <div class="section"><p>Tab 2</p><div class="section-metadata"><div><div>tab</div><div>1, 2</div></div></div></div>
+      `;
+      document.body.appendChild(fragment);
+      const tabsEl = fragment.querySelector('.tabs');
+      await init(tabsEl);
+      expect(rumCalls).to.have.lengthOf(1);
+      const { source, target } = rumCalls[0][1];
+      const parts = target.split(':');
+      expect(parts).to.have.lengthOf(3);
+      expect(parts[1]).to.not.equal(parts[2]);
+      expect(parts.slice(1)).to.include(source);
+    });
+
+    it('uses tab index slugs without bogus undefined when id is authored without deeplink rows', async () => {
+      const rumCalls = [];
+      window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+      fragment = document.createElement('div');
+      fragment.className = 'fragment';
+      fragment.innerHTML = `
+        <div class="section">
+          <div class="tabs">
+            <div><div><ol><li>Individuals</li><li>Business</li></ol></div></div>
+            <div><div>id</div><div>plans</div></div>
+          </div>
+        </div>
+        <div class="section"><p>Tab 1</p><div class="section-metadata"><div><div>tab</div><div>plans, 1</div></div></div></div>
+        <div class="section"><p>Tab 2</p><div class="section-metadata"><div><div>tab</div><div>plans, 2</div></div></div></div>
+      `;
+      document.body.appendChild(fragment);
+      const tabsEl = fragment.querySelector('.tabs');
+      await init(tabsEl);
+      expect(fragment.querySelector('#tab-plans-1').hasAttribute('data-deeplink')).to.be.false;
+      expect(rumCalls).to.deep.equal([[
+        'audience',
+        { source: 'tab-plans-1', target: 'tab-plans:tab-plans-1:tab-plans-2' },
+      ]]);
+    });
+
     it('activates ?tab= deep link without dispatching a synthetic DOM click event', async () => {
       window.history.replaceState({}, '', `${window.location.pathname}?tab=dl-2`);
       const tabsEl = buildDeepLinkFixture();

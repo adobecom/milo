@@ -87,4 +87,28 @@ describe('c2 tabs OpTel deep-link and audience tracking', () => {
       document.removeEventListener('click', onClick);
     }
   });
+
+  it('falls back to 1-based tab position for non-Latin labels without authored id', async () => {
+    const rumCalls = [];
+    window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+    const frag = document.createElement('div');
+    frag.className = 'fragment';
+    frag.innerHTML = `
+      <div class="section">
+        <div class="tabs">
+          <div><div><ol><li>個人向け</li><li>法人向け</li></ol></div></div>
+        </div>
+      </div>
+      <div class="section"><p>Ind</p><div class="section-metadata"><div><div>tab</div><div>1, 1</div></div></div></div>
+      <div class="section"><p>Biz</p><div class="section-metadata"><div><div>tab</div><div>1, 2</div></div></div></div>
+    `;
+    document.body.append(frag);
+    await init(frag.querySelector('.tabs'));
+    expect(rumCalls).to.have.lengthOf(1);
+    const { source, target } = rumCalls[0][1];
+    const parts = target.split(':');
+    expect(parts).to.have.lengthOf(3);
+    expect(parts[1]).to.not.equal(parts[2]);
+    expect(parts.slice(1)).to.include(source);
+  });
 });

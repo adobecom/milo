@@ -36,27 +36,28 @@ Upstream OpTel constraints verified directly in the collector, bundler, and Expl
 
 We will standardize Milo's OpTel integration around seven rules:
 
-### 1. Embedded `libs/utils/samplerum.js` synced to `adobe/helix-rum-js@2.17.0`
-- Keep `sampleRUM` embedded in `libs/utils/samplerum.js` (synced to `adobe/helix-rum-js@2.17.0/src/index.js`) with three Milo adjustments:
-  1. Default sampling weight `20` (5%) instead of `100` (1%).
+### 1. Embedded `libs/utils/samplerum.js` synced to `adobe/helix-rum-js@2.18.1`
+- Keep `sampleRUM` embedded in `libs/utils/samplerum.js` (synced to `adobe/helix-rum-js@2.18.1/src/index.js`, including the `window.RUM_BASE` DOM-clobbering guard) with three Milo adjustments:
+  1. Default sampling weight `20` (5%) instead of `100` (1%), with `20: 20` and `default: 20` keys in `rateValue`.
   2. URL precedence `params.get('rum') || params.get('optel') || window.SAMPLE_PAGEVIEWS_AT_RATE || (currentScript && currentScript.dataset.rate)` so both `?rum=` and `?optel=` override page metadata.
   3. Suppress `checkpoint === 'loadresource'` before calling `window.hlx.rum.collector(...)`, preserving `missingresource` (4xx/5xx failures) and all other checkpoints without forking `helix-rum-enhancer`.
 - Import `./samplerum.js` dynamically inside `loadArea(document)` so `libs/navigation/build.mjs` (`deadWeightFilenames`) keeps it excluded from the standalone gnav bundle.
 
 ### 2. Two-phase initialization (`loadArea()` + `loadPostLCP()`), keeping `delayed.js` untouched
-- Call `initRum()` at the top of `loadArea(document)` (before `checkForPageMods()`), synchronously configuring `window.SAMPLE_PAGEVIEWS_AT_RATE` and `window.hlx.RUM_MANUAL_ENHANCE = true`, then dynamically importing `./samplerum.js` to send `top` and register early error/rejection/CSP listeners immediately across all Milo consumers (`da-cc`, `da-dc`, and Milo sites).
-- Call `enhanceRum()` (`sampleRUM.enhance()` + `observeCustomElementBlocksForRUM()`) in `loadPostLCP()` (with an idempotent fallback in `documentPostSectionLoading()` for 0-section pages).
+- Call `initRum()` at the top of `loadArea(document)` (before `checkForPageMods()`), synchronously configuring `window.SAMPLE_PAGEVIEWS_AT_RATE` and `window.hlx.RUM_MANUAL_ENHANCE = true`, then dynamically importing `./samplerum.js` to send `top` and register early error/rejection/CSP listeners immediately across all Milo consumers (`da-cc`, `da-dc`, and Milo sites). Catch import/init failures inside `initRum()` (logging once at warning severity via Lana and resolving to `null`) so telemetry fetch failures never create unhandled promise rejections.
+- Remove the duplicate 404 pre-set from `libs/scripts/scripts.js` so `configureRumRate()` is the single owner of the rate precedence across all Milo sites.
+- Call `enhanceRum()` (`sampleRUM.enhance?.()` + `observeCustomElementBlocksForRUM()`) in `loadPostLCP()` (with an idempotent fallback in `documentPostSectionLoading()` for 0-section pages).
 - Leave `libs/scripts/delayed.js` unchanged (preserving existing `addRUMCampaignTrackingParameters` for `sdid`/`mv`/`mv2`).
 
 ### 3. Sampling defaults and interchangeable `rum-rate` / `pageperf-rate` metadata
 - Default sampling weight across Milo pages is `20` (5%).
-- Evaluate `<meta name="rum-rate">` and `<meta name="pageperf-rate">` interchangeably once before the first `sampleRUM()` call so `weight` never changes mid-pageview.
+- Evaluate `<meta name="rum-rate">` and `<meta name="pageperf-rate">` once before the first `sampleRUM()` call so `weight` never changes mid-pageview.
 - Precedence: `?rum=` > `?optel=` > pre-set `window.SAMPLE_PAGEVIEWS_AT_RATE` > `<meta name="rum-rate">` > `<meta name="pageperf-rate">` > `<meta name="template" content="404">` (`high`, weight `10`) > default (`20`, 5%).
-- Allowed metadata values: named rates (`high`, `default`, `medium`, `low`, `off`) and collector weights (`10`, `20`, `100`, `1000`, `0`). Block 100% (`on` / `1`) in page metadata (URL overrides only).
-- Keep legacy Lana `pageperf` (`logWebVitals.js` in `loadDeferred()`) working with numeric percentages and safely convert named rates (`high`: 10, `default`: 5, `medium`: 1, `low`: 0.1, `off`: 0) instead of `NaN`.
+- Allowed OpTel metadata values: named rates (`high`, `default`, `medium`, `low`, `off`) and collector weights (`10`, `20`, `100`, `1000`, `0`). Block 100% (`on` / `1`) in page metadata (100% sampling is URL-only via `?rum=on` or `?optel=on`).
+- Keep legacy Lana `pageperf` (`logWebVitals.js` in `loadDeferred()`) working via `parsePageperfRate(pageperfRate, rumRate)`: named rates map identically (`high`: 10, `default`: 5, `medium`: 1, `low`: 0.1, `off`: 0), `rum-rate` collector weights convert to Lana percentages (`1000` -> `0.1`, `100` -> `1`, `20` -> `5`, `10` -> `10`, `0` -> `0`), and numeric `pageperf-rate` values stay Lana percentages (note: numeric `pageperf-rate` values are read as collector weights by OpTel and percentages by Lana, so prefer named rates or `rum-rate` when driving both; when neither meta is set, `parsePageperfRate()` returns `undefined`, activating `logWebVitals.js`'s 50% default instead of the prior `NaN` 100% quirk).
 
 ### 4. Unified `experiment` vs `audience` taxonomy
-We will separate treatments from persistent context/state using lowercase kebab-case (`[a-z0-9-]`), max 64 chars, zero PII/UUIDs/query values, and fixed domain prefixes:
+We will separate treatments from persistent context/state using lowercase kebab-case (`[a-z0-9-]`), max 64 chars, zero PII/UUIDs/query values, and fixed domain prefixes, backed by shared helpers in `libs/utils/utils.js` (`toRumSlug`, `trackRumCheckpoint`, `buildTabRumAudience`):
 
 - **`experiment`** = treatments and tests that change over time (Adobe Target/AJO tests, timed promos, MEP split tests).
 - **`audience`** = persistent context and page state (M@S commerce market, MEP visitor segments, initial/deep-linked visible tabs).
@@ -67,9 +68,9 @@ We will separate treatments from persistent context/state using lowercase kebab-
 | Adobe Target / AJO | `libs/features/personalization/personalization.js` (`applyPers`) | `experiment` | `tgt-<activity>` / `ajo-<activity>` | `<variant>` (leading `target-` stripped; e.g. `control`, `experience-b`) |
 | MEP promos and split tests | `libs/features/personalization/personalization.js` (`applyPers`) | `experiment` | `promo-<name>` / `mep-<name>` | `<variant>` (nickname before `:`, `param-*=...` stripped) |
 | MEP personalization (PZN) | `libs/features/personalization/personalization.js` (`applyPers`) | `audience` | `mep-<segment>` or `default` | `mep-<manifest>:<seg1>:<seg2>...` (falls back to `<manifestSlug>:<source>` if >15 segments or >256 chars) |
-| Initial / deep-linked tabs | `libs/blocks/tabs/tabs.js`, `libs/c2/blocks/tabs/tabs.js` (`initTabs`) | `audience` | `tab-<tabsId>-<tabKey>` (uses `data-deeplink` when authored) | `tab-<tabsId>:<tab1>:<tab2>...` (visible tabs only, emitted once on initial load, never on user clicks) |
+| Initial / deep-linked tabs | `libs/blocks/tabs/tabs.js`, `libs/c2/blocks/tabs/tabs.js` (`initTabs`) | `audience` | `tab-<tabsId>-<tabKey>` (uses `data-deeplink` when authored, ignores `"undefined"`, falls back to 1-based tab index for non-Latin or colliding mixed-script labels) | `tab-<tabsId>:<tab1>:<tab2>...` (visible tabs only, emitted once on initial load, never on user clicks) |
 
-All emitters deduplicate per pageview (including across pre-LCP and post-LCP `martechReturned` `applyPers()` calls), skip unselected visits, support in-flight `window.hlx.rumInit` promises, exclude `default`/disabled experiment entries, and strip emails, UUIDs, and opaque `AT:` Target IDs.
+All emitters route through `trackRumCheckpoint()` in `libs/utils/utils.js` to deduplicate per pageview (including across pre-LCP and post-LCP `martechReturned` `applyPers()` calls), skip unselected visits, and await in-flight `window.hlx.rumInit` promises. Personalization emitters exclude `default`/disabled experiment entries, normalize `manifestType` case-insensitively, check `ajo` before `target-` variant prefixes, exclude `test` manifests from PZN fallbacks, and strip emails, UUIDs, and opaque `AT:` Target IDs.
 
 This unlocks multi-dimensional root-cause slicing across `mep-*`, `tab-*`, and `mas-*` on the same page view (for example isolating slowness from a specific MEP manifest inside a specific tab for a non-US commerce country on a US page):
 - In OpTel Explorer UI (cross-facet filters use AND): combine `url`, `experiment.source` (`promo-*` / `tgt-*` / `mep-*`), `audience.source` (`tab-plan-team`), and `audience.target` (`mas-en-us:mas-en-ch`).
@@ -104,7 +105,8 @@ This unlocks multi-dimensional root-cause slicing across `mep-*`, `tab-*`, and `
 ### Costs and risks
 
 - Raising default sampling from 1% to 5% increases event volume ~5x; suppressing `loadresource` offsets most of that growth, though `www.adobe.com` may still trigger automatic hourly downsampling during traffic peaks.
-- Three Milo-specific lines in `libs/utils/samplerum.js` (default weight `20`, `?optel=` precedence, `loadresource` filter) must be preserved when syncing future `helix-rum-js` releases.
+- Milo-specific adjustments in `libs/utils/samplerum.js` (default weight `20` plus `20`/`default` keys in `rateValue`, `?optel=` precedence, `loadresource` filter) must be preserved when syncing future `helix-rum-js` releases.
+- Numeric `pageperf-rate` values have inverse scales between Lana (percentage) and OpTel (collector weight), so pages already setting numeric `pageperf-rate` should migrate to named rates or explicit `rum-rate`.
 - On the 5% sampled visits of M@S plans pages where cards hydrate after `loadPostLCP()`, fetching the enhancer scripts overlaps slightly with async card hydration; 95% of visitors pay zero cost.
 - `mas-<lang>-<country>` encodes detected commerce country and remains subject to `#optel-explorers` / privacy review (isolated to `trackMasRumAudience` in `libs/blocks/merch/merch.js` if adjustment is needed).
 - Granular LCP/CLS leaf attribution (replacing bare `"merch-card"` with specific slot labels via `data-rum-source`) and optional allowlisted commerce API `loadresource` timings (`/mas/io/fragment`, `/web_commerce_artifact`) remain separate follow-ups.

@@ -2,7 +2,14 @@
  * tabs - consonant v6
  * https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/Tab_Role
  */
-import { createTag, MILO_EVENTS, getConfig, localizeLinkAsync } from '../../../utils/utils.js';
+import {
+  createTag,
+  MILO_EVENTS,
+  getConfig,
+  localizeLinkAsync,
+  buildTabRumAudience,
+  trackRumCheckpoint,
+} from '../../../utils/utils.js';
 import { processTrackingLabels } from '../../../martech/attributes.js';
 
 const tabColor = {};
@@ -358,72 +365,20 @@ function configTabs(config, rootElem) {
   activateTab(sel, config);
 }
 
-const TAB_RUM_SLUG_MAX_LEN = 64;
-const TAB_RUM_TARGET_MAX_LEN = 256;
-const TAB_RUM_MAX_OPTIONS = 15;
-const TAB_RUM_SLUG_RE = /^[\w-]+$/;
-
-function toTabRumSlug(value) {
-  if (typeof value !== 'string') return '';
-  const slug = value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, TAB_RUM_SLUG_MAX_LEN)
-    .replace(/-+$/g, '');
-  return TAB_RUM_SLUG_RE.test(slug) ? slug : '';
-}
-
 export function getTabRumAudience(elm, config) {
-  if (!elm || !config || elm.closest('[hidden]')) return null;
-  const tabBtns = [...elm.querySelectorAll(':scope > .tabs-wrapper [role="tab"], :scope > .tabs-wrapper input[type="radio"]')];
-  if (tabBtns.length < 2) return null;
+  const tabBtns = elm
+    ? [...elm.querySelectorAll(':scope > .tabs-wrapper [role="tab"], :scope > .tabs-wrapper input[type="radio"]')]
+    : [];
   const activeBtn = tabBtns.find(
     (b) => b.getAttribute('aria-selected') === 'true' || b.checked === true,
   );
-  if (!activeBtn) return null;
-
-  const tabId = String(config['tab-id'] ?? '');
-  const groupSlug = toTabRumSlug(`tab-${tabId}`);
-  if (!groupSlug) return null;
-
-  const prefix = `tab-${tabId}-`;
-  const btnSlug = (btn) => {
-    const key = btn.dataset.deeplink
-      || (btn.id?.startsWith(prefix) ? btn.id.slice(prefix.length) : btn.id);
-    return toTabRumSlug(`${groupSlug}-${key}`);
-  };
-
-  const source = btnSlug(activeBtn);
-  if (!source) return null;
-
-  const allSlugs = [...new Set(tabBtns.map(btnSlug).filter(Boolean))];
-  if (!allSlugs.includes(source)) allSlugs.push(source);
-  const fullTarget = [groupSlug, ...allSlugs].join(':');
-  const fitsLimit = allSlugs.length <= TAB_RUM_MAX_OPTIONS
-    && fullTarget.length <= TAB_RUM_TARGET_MAX_LEN;
-  const target = fitsLimit ? fullTarget : `${groupSlug}:${source}`;
-  return { source, target };
+  return buildTabRumAudience(elm, tabBtns, activeBtn, config);
 }
 
 function trackInitialTabRumAudience(elm, config) {
   const audience = getTabRumAudience(elm, config);
   if (!audience) return;
-  const emit = (sampleRUMFn) => {
-    if (!window.hlx?.rum?.isSelected) return;
-    if (!window.hlx.rumTrackedTabs) window.hlx.rumTrackedTabs = new Set();
-    const key = `${audience.source}:${audience.target}`;
-    if (window.hlx.rumTrackedTabs.has(key)) return;
-    window.hlx.rumTrackedTabs.add(key);
-    sampleRUMFn('audience', audience);
-  };
-  if (window.hlx?.rum) {
-    emit(window.hlx.rum.sampleRUM);
-  } else if (window.hlx?.rumInit) {
-    window.hlx.rumInit.then((sampleRUMFn) => emit(sampleRUMFn));
-  }
+  trackRumCheckpoint('audience', audience);
 }
 
 function initTabs(elm, config, rootElem) {

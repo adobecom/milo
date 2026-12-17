@@ -2,6 +2,7 @@ import {
   createTag, getConfig, loadArea, loadScript, loadStyle, localizeLinkAsync, getMetadata,
   shouldAllowKrTrial, getCountry, getValidatedMasLibsUrl, isAupEnabled,
   getAupSelectValue, whenTargetReady, getValidatedMarket, isSupportedMarket,
+  toRumSlug, trackRumCheckpoint,
 } from '../../utils/utils.js';
 import { replaceKey, getGeoIpPlaceholders } from '../../features/placeholders.js';
 import { decorateButtons, getBlockSize, getCdtScope, loadCDT } from '../../utils/decorate.js';
@@ -1355,38 +1356,22 @@ function applyAupSelect(service) {
   });
 }
 
-const MAS_AUDIENCE_SLUG_RE = /^[\w-]+$/;
-
 export function getMasRumAudience(language, country, pageCountry) {
-  const norm = (v) => (typeof v === 'string'
-    ? v.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
-    : '');
-  const lang = norm(language);
-  const ctry = norm(country);
+  const lang = toRumSlug(language);
+  const ctry = toRumSlug(country);
   if (!lang || !ctry) return null;
-  const source = `mas-${lang}-${ctry}`;
-  if (!MAS_AUDIENCE_SLUG_RE.test(source)) return null;
-  const pageCtry = norm(pageCountry);
-  const pageSlug = pageCtry && pageCtry !== ctry ? `mas-${lang}-${pageCtry}` : '';
-  const target = pageSlug && MAS_AUDIENCE_SLUG_RE.test(pageSlug)
-    ? `${pageSlug}:${source}`
-    : source;
+  const source = toRumSlug(`mas-${lang}-${ctry}`);
+  if (!source) return null;
+  const pageCtry = toRumSlug(pageCountry);
+  const pageSlug = pageCtry && pageCtry !== ctry ? toRumSlug(`mas-${lang}-${pageCtry}`) : '';
+  const target = pageSlug ? `${pageSlug}:${source}` : source;
   return { source, target };
 }
 
 export function trackMasRumAudience(language, country, pageCountry) {
   const audience = getMasRumAudience(language, country, pageCountry);
   if (!audience) return;
-  const emit = (sampleRUMFn) => {
-    if (!window.hlx?.rum?.isSelected || window.hlx.rumMasAudienceTracked) return;
-    window.hlx.rumMasAudienceTracked = true;
-    sampleRUMFn('audience', audience);
-  };
-  if (window.hlx?.rum) {
-    emit(window.hlx.rum.sampleRUM);
-  } else if (window.hlx?.rumInit) {
-    window.hlx.rumInit.then((sampleRUMFn) => emit(sampleRUMFn));
-  }
+  trackRumCheckpoint('audience', audience, 'audience:mas');
 }
 
 /**

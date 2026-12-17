@@ -7,7 +7,7 @@ import {
   handleFragmentCommand, applyPers, cleanAndSortManifestList, normalizePath,
   init, matchGlob, createContent, combineMepSources, buildVariantInfo, addSectionAnchors,
   fetchData, DATA_TYPE, categorizeActions, replaceInner, deleteMarkedEls, handleTwpButtons,
-  toRumExperimentSlug, getRumExperimentData, emitRumExperiments,
+  toRumExperimentSlug, getRumExperimentData,
 } from '../../../libs/features/personalization/personalization.js';
 import mepSettings from './mepSettings.js';
 import mepSettingsPreview from './mepPreviewSettings.js';
@@ -1304,6 +1304,7 @@ describe('OpTel RUM experiment checkpoints', () => {
 
   it('normalizes slugs to collector-valid /^[\\w-]+$/ and rejects PII/opaque IDs', () => {
     expect(toRumExperimentSlug('  ACOM Plans Hero: Test 2  ')).to.equal('acom-plans-hero-test-2');
+    expect(toRumExperimentSlug('q4_promo_banner')).to.equal('q4-promo-banner');
     expect(toRumExperimentSlug('user@example.com')).to.equal('');
     expect(toRumExperimentSlug('AT:eyJjb250ZXh0Ijp7fX0=')).to.equal('');
     expect(toRumExperimentSlug('12345678-1234-1234-1234-123456789abc')).to.equal('');
@@ -1400,6 +1401,40 @@ describe('OpTel RUM experiment checkpoints', () => {
       data: { source: 'default', target: 'mep-plans-pzn:mep-phone:mep-desktop' },
     });
 
+    // AJO activity with target-prefixed variant still uses ajo- prefix
+    expect(getRumExperimentData({
+      name: 'AJO Plans Banner',
+      manifestPath: '/dc-shared/ajo.json',
+      selectedVariantName: 'target-exp-a',
+      selectedVariant: { commands: [] },
+      source: ['ajo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'ajo-plans-banner', target: 'exp-a' },
+    });
+
+    // Page-listed Test manifest with pzn source does not leak fake PZN audience on default
+    expect(getRumExperimentData({
+      manifestPath: '/dc-shared/target-test.json',
+      manifestType: 'test',
+      variantNames: ['target-var-a', 'target-var-b'],
+      selectedVariantName: 'default',
+      selectedVariant: 'default',
+      source: ['pzn'],
+    })).to.be.null;
+
+    // Capitalized default manifestType 'Promo' on a page-listed (pzn) manifest classifies as promo
+    expect(getRumExperimentData({
+      manifestPath: '/cc-shared/manifests/no-info-promo.json',
+      manifestType: 'Promo',
+      selectedVariantName: 'promo-b',
+      selectedVariant: { commands: [] },
+      source: ['pzn'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'promo-no-info-promo', target: 'promo-b' },
+    });
+
     // Default promo/test and disabled entries are skipped
     expect(getRumExperimentData({
       manifestPath: '/m.json',
@@ -1433,7 +1468,6 @@ describe('OpTel RUM experiment checkpoints', () => {
       experiments: [],
       consentState: { performance: true, advertising: true },
     };
-    delete config.mep.rumTrackedExperiments;
 
     const initialManifest = {
       manifestPath: '/cc-shared/manifests/plans-promo.json',
@@ -1488,7 +1522,6 @@ describe('OpTel RUM experiment checkpoints', () => {
       experiments: [],
       consentState: { performance: true, advertising: true },
     };
-    delete config.mep.rumTrackedExperiments;
 
     const manifest = {
       manifestPath: '/cc-shared/manifests/unselected-test.json',
@@ -1504,7 +1537,6 @@ describe('OpTel RUM experiment checkpoints', () => {
     let resolveInit;
     window.hlx = { rumInit: new Promise((resolve) => { resolveInit = resolve; }) };
     config.mep.experiments = [];
-    delete config.mep.rumTrackedExperiments;
 
     await applyPers({ manifests: [manifest] });
     expect(sampleRUMStub.called).to.be.false;
@@ -1518,9 +1550,5 @@ describe('OpTel RUM experiment checkpoints', () => {
       'experiment',
       { source: 'promo-unselected-test', target: 'var-a' },
     ]);
-
-    // emitRumExperiments ignores invalid inputs safely
-    emitRumExperiments([], config, sampleRUMStub);
-    expect(sampleRUMStub.calledOnce).to.be.true;
   });
 });
