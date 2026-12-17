@@ -871,16 +871,11 @@ export default async function init(block, {
   let currentMarketCode = await getValidatedMarket();
   const commerceService = document.head.querySelector('mas-commerce-service');
 
-  // Baby sites with geo detection off: keep MAS prices from the page and the selector in sync.
-  const params = new URLSearchParams(window.location.search);
-  const geoOn = ['on', 'true'].includes(
-    (params.get('mas-geo-detection') ?? getMetadata('mas-geo-detection'))?.toLowerCase(),
-  );
-  const regions = currentLang.supportedRegions?.split(',').map((r) => norm(r.trim())) || [];
-  if (commerceService && !geoOn && locale?.base !== undefined && !params.get('country')
-    && !regions.includes(norm(getCookie('country') || ''))) {
-    const { getMiloLocaleSettings } = await import('../merch/merch.js');
-    currentMarketCode = getMiloLocaleSettings(locale).country.toLowerCase();
+  // Baby sites with geo detection off: MAS prices from the page locale; keep the selector in sync.
+  if (commerceService && locale?.base !== undefined) {
+    const { isMasGeoDetectionEnabled, getMiloLocaleSettings } = await import('../merch/merch.js');
+    const pageCountry = !isMasGeoDetectionEnabled() && getMiloLocaleSettings(locale).country;
+    if (pageCountry) currentMarketCode = pageCountry.toLowerCase();
   }
 
   commerceService?.setAttribute('country', currentMarketCode.toUpperCase());
