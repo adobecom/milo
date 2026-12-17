@@ -1,8 +1,6 @@
 .simple-marquee {
   --simple-marquee-heading-length: 24ch;
   --simple-marquee-body-length: 56ch;
-  /* stylelint-disable-next-line length-zero-no-unit -- unit needed inside calc() */
-  --simple-marquee-header-h: 0px;
 
   isolation: isolate;
   position: relative;
@@ -18,19 +16,12 @@
   &.body-length-lg { --simple-marquee-body-length: 64ch; }
 }
 
-/* main is pulled under the global nav; clear it when the marquee leads the page */
-body:has(.global-navigation) main > .section:first-child > .simple-marquee:first-child {
-  --simple-marquee-header-h: var(--global-height-nav, 80px);
+.section:has(> .simple-marquee) {
+  --simple-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--simple-marquee-breadcrumbs-h, 0px));
 }
 
-body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:first-child {
-  --simple-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--feds-height-breadcrumbs, 33px));
-}
-
-@media (width < 1024px) {
-  body:has(header .feds-localnav-bar) main > .section:first-child > .simple-marquee:first-child {
-    --simple-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--global-height-breadcrumbs, 46px));
-  }
+body:has(header.has-breadcrumbs) .section:has(> .simple-marquee) {
+  --simple-marquee-breadcrumbs-h: 44px;
 }
 
 .simple-marquee-background {
