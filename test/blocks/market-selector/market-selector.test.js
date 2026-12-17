@@ -1453,7 +1453,8 @@ describe('Market selector block — baby locale sites', () => {
       pathname: '/at/',
       locales: {
         '': { ietf: 'en-US' },
-        de: { ietf: 'de-DE', base: 'de' },
+        de: { ietf: 'de-DE' },
+        ca: { ietf: 'en-CA', base: '' },
         at: { ietf: 'de-AT', base: 'de' },
       },
       marketsConfig: {
@@ -1495,6 +1496,43 @@ describe('Market selector block — baby locale sites', () => {
     const [url] = window.open.firstCall.args;
     expect(url).to.match(/\/de(\?|$)/);
     expect(url).to.include('country=de');
+  });
+
+  it('goes to the root English site from an English baby site', async () => {
+    setConfig({ ...getConfig(), pathname: '/ca/' });
+    document.body.innerHTML = await readFile({ path: './mocks/market-selector.html' });
+    sessionStorage.setItem('akamai', 'us');
+    await init(document.querySelector('.market-selector'));
+    await new Promise((r) => { setTimeout(r, 0); });
+    window.fetch.resetHistory();
+    await selectMarket('United States');
+    const [url] = window.open.firstCall.args;
+    // page existence is only checked when the selection changes the site prefix
+    expect(window.fetch.getCalls().some((c) => c.args[1]?.method === 'HEAD')).to.be.true;
+    expect(url).to.include('country=us');
+  });
+
+  async function reinit(pathname, locales) {
+    setConfig({ ...getConfig(), pathname, locales });
+    document.body.innerHTML = await readFile({ path: './mocks/market-selector.html' });
+    await init(document.querySelector('.market-selector'));
+    await new Promise((r) => { setTimeout(r, 0); });
+  }
+
+  it('redirects from a parent site to a baby site sharing its language', async () => {
+    await reinit('/de/', { '': { ietf: 'en-US' }, de: { ietf: 'de-DE' }, uk: { ietf: 'en-GB', base: 'de' } });
+    await selectMarket('United Kingdom');
+    const [url] = window.open.firstCall.args;
+    expect(url).to.match(/\/uk(\?|$)/);
+    expect(url).to.include('country=gb');
+  });
+
+  it('redirects from the root site to an English baby site', async () => {
+    await reinit('/', { '': { ietf: 'en-US' }, uk: { ietf: 'en-GB', base: '' } });
+    await selectMarket('United Kingdom');
+    const [url] = window.open.firstCall.args;
+    expect(url).to.match(/\/uk(\?|$)/);
+    expect(url).to.include('country=gb');
   });
 
   it('stays on the page when no locale shares the base language', async () => {

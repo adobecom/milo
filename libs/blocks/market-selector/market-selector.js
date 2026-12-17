@@ -192,14 +192,26 @@ function handleMarketSelect(marketItem, config, currentLang, currentPrefix, opts
     marketPrefix = regionalPrefix;
   }
 
-  // Baby sites: resolve market to the locale sharing the page's base language
+  // 1. Find the page's base language (its own prefix, or `base` for baby sites).
+  // 2. Redirect to the site for the picked market that shares that base (/de -> /at).
+  // 3. On a baby site, picking the base's own market goes back to the parent (/at -> /de).
   const { locale: pageLocale } = getConfig();
-  if (marketPrefix === undefined && locales && pageLocale?.base !== undefined) {
-    const pageBase = pageLocale.base;
+  if (marketPrefix === undefined && locales && pageLocale) {
+    const pageBase = pageLocale.base ?? currentPrefix.replace('/', '');
     const market = marketItem.value === 'gb' ? 'uk' : marketItem.value;
     marketPrefix = Object.keys(locales).find((key) => (
       key && locales[key].base === pageBase && key.split('_')[0] === market
     ));
+    const baseLang = config.languages.find((lang) => (lang.prefix || '') === pageBase);
+    const baseExists = pageBase === '' || locales[pageBase];
+    if (
+      marketPrefix === undefined
+      && pageLocale.base !== undefined
+      && baseExists
+      && baseLang?.defaultMarket === marketItem.value
+    ) {
+      marketPrefix = pageBase;
+    }
   }
 
   setMarket(marketItem.value);
@@ -868,7 +880,8 @@ export default async function init(block, {
   const currentPrefix = locale?.prefix || '';
   const currentLang = marketsLangForLocale(config, locale) || config.languages[0];
 
-  let currentMarketCode = await getValidatedMarket();
+  const visitorMarketCode = await getValidatedMarket();
+  let currentMarketCode = visitorMarketCode;
   const commerceService = document.head.querySelector('mas-commerce-service');
 
   // Baby sites with geo detection off: MAS prices from the page locale; keep the selector in sync.
@@ -882,7 +895,7 @@ export default async function init(block, {
   const currentMarket = getCurrentMarket(markets, currentMarketCode, currentLang);
 
   const onLanguageSelect = (langOption, opts) => (
-    handleLanguageSelect(langOption, config, currentMarketCode, opts)
+    handleLanguageSelect(langOption, config, visitorMarketCode, opts)
   );
   const onMarketSelect = (marketItem, opts) => (
     handleMarketSelect(marketItem, config, currentLang, currentPrefix, opts)
