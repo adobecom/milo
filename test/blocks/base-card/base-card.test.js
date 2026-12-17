@@ -125,7 +125,7 @@ describe('Base Card', () => {
     expect(block.querySelector('.media')).to.be.null;
   });
 
-  it('excludes con-button CTAs from standalone-link classes and preserves body-color-solid', async () => {
+  it('excludes con-button CTAs from standalone-link classes and preserves content-solid', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/buttons.html' });
     const block = document.querySelector('.base-card');
     await init(block);
@@ -145,7 +145,7 @@ describe('Base Card', () => {
 
     expect(standalone.classList.contains('standalone-link')).to.be.true;
     expect(standalone.classList.contains('label')).to.be.true;
-    expect(block.classList.contains('body-color-solid')).to.be.true;
+    expect(block.classList.contains('content-solid')).to.be.true;
   });
 
   it('decorates a hex color background row as a .background child', async () => {

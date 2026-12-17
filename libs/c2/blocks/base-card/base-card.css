@@ -45,7 +45,7 @@
     color: var(--s2a-color-content-subtle);
   }
 
-  &.body-color-solid p:not(.eyebrow) {
+  &.content-solid p:not(.eyebrow) {
     color: var(--s2a-color-content-default);
   }
 
