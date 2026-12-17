@@ -47,8 +47,8 @@ The composition supports both inline list images and AEM's paragraph-wrapped
 image/text structure. Export the complete media artwork for the video poster,
 not one of its decomposed background image fills.
 
-To set the aside foreground image or video's focal point, add a separate
-paragraph directly beneath the image/poster in the same media cell:
+To set an aside foreground or Explore Card media focal point, add a separate
+paragraph directly beneath the image/video poster in the same media cell:
 
 ```html
 <picture><img src="./poster.png" alt="Poster description"></picture>
@@ -59,9 +59,9 @@ This reuses the C1/C2 focal-point convention: horizontal position first, then
 vertical position, separated by a comma. Keywords such as `right, bottom` and
 percentages such as `25%, 75%` are supported. For video, keep the native MP4
 image-alt authoring below and put the position paragraph beneath its poster.
-The position paragraph is consumed; ordinary captions are preserved. Omit it
-to retain the default crop. Native viewport-specific media cells may each
-specify their own position.
+The valid position paragraph is consumed; other foreground text is preserved.
+Omit it to retain the default media treatment. Native viewport-specific media
+cells may each specify their own position.
 
 This controls the crop where the layout uses `object-fit: cover`, not the
 placement or size of the media column.
@@ -74,6 +74,13 @@ Emphasis retains the native button treatment; a plain link uses an outline
 button. Do not author additional links or buttons inside this card.
 Use the existing `body-color-solid` variant so copy keeps adequate contrast
 where it overlaps the artwork in narrower desktop cards.
+
+Explore Card focal points work in either the first row's background cell or
+the second row's foreground cell. Positions are consumed before background
+viewport assignment, so a coordinate paragraph is not a second background.
+Explicitly positioned media fills its frame. In this composition, a positioned
+foreground uses `cover` instead of the default Figma stretch so cropping can
+respond to the focal point. Unconfigured artwork keeps its existing treatment.
 
 The tested DA/AEM round trip strips block-level `lang` and list `role` attributes.
 Verify rendered language and list semantics instead of relying on source annotations.

@@ -180,7 +180,7 @@ export function normalizeMasFieldText(cell, bodySize, fieldSelector = 'mas-field
 }
 
 export function handleFocalpoint(pic, child, removeChild) {
-  const media = pic.querySelector('img, video');
+  const media = pic.querySelector('img, video') ?? (pic.matches?.('img, video') ? pic : null);
   if (!child || !media) return false;
   let text = '';
   if (child.childElementCount === 2) {
@@ -198,7 +198,16 @@ export function handleFocalpoint(pic, child, removeChild) {
   const objectPosition = `${x} ${y}`.trim();
   if (!CSS.supports('object-position', objectPosition)) return false;
   media.style.objectPosition = objectPosition;
+  media.classList.add('has-focalpoint');
   return true;
+}
+
+export function decorateMediaFocalpoints(container) {
+  container?.querySelectorAll(':scope > p').forEach((position) => {
+    const media = position.previousElementSibling;
+    if (media && !position.querySelector('picture, img, video, a, button')
+      && handleFocalpoint(media, position)) position.remove();
+  });
 }
 
 // Used in DA focal point feature
@@ -215,6 +224,8 @@ export function setBackgroundFocus(pic) {
 }
 
 export async function decorateBlockBg(block, node, { useHandleFocalpoint = false, className = 'background' } = {}) {
+  [...node.children].forEach((child) => setBackgroundFocus(child.querySelector('picture')));
+  if (useHandleFocalpoint) decorateMediaFocalpoints(node);
   const childCount = node.childElementCount;
   if (node.querySelector('img, video, a[href*=".mp4"]') || childCount > 1) {
     node.classList.add(className);
@@ -224,7 +235,6 @@ export async function decorateBlockBg(block, node, { useHandleFocalpoint = false
     [...node.children].forEach((child, i) => {
       if (childCount > 1 && i < viewports.length) child.classList.add(...viewports[i]);
       const pic = child.querySelector('picture');
-      setBackgroundFocus(pic); // Used in DA focal point feature
       if (useHandleFocalpoint && pic
         && (child.childElementCount === 2 || child.textContent?.trim())) {
         handleFocalpoint(pic, child, true);

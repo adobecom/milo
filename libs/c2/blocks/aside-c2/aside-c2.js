@@ -1,4 +1,4 @@
-import { decorateBlockText, decorateViewportContent, handleFocalpoint } from '../../../utils/decorate.js';
+import { decorateBlockText, decorateViewportContent, decorateMediaFocalpoints } from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const TEXT_CONFIG = { heading: '4', body: 'md' };
@@ -74,10 +74,7 @@ function decorate(block, el) {
     decorateStandaloneLink(foreground);
   }
   media?.classList.add('media');
-  const focalpoint = media?.lastElementChild;
-  if (focalpoint?.matches('p')
-    && !focalpoint.querySelector('picture, img, video, a, button')
-    && handleFocalpoint(media, focalpoint)) focalpoint.remove();
+  decorateMediaFocalpoints(media);
   const background = createBackground(backgroundCell);
 
   const inner = createTag('div', { class: 'inner' });

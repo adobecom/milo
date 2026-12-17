@@ -1,5 +1,5 @@
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
-import { decorateBlockText, decorateViewportContent, decorateBlockBg } from '../../../utils/decorate.js';
+import { decorateBlockText, decorateViewportContent, decorateBlockBg, decorateMediaFocalpoints } from '../../../utils/decorate.js';
 
 function hasContent(node) {
   return node.textContent?.trim() !== '' || node.querySelector('img, picture, svg, a[href]');
@@ -8,7 +8,10 @@ function hasContent(node) {
 function getForegroundContent(foregroundRow, contentDiv, blockName) {
   if (foregroundRow) {
     if (hasContent(foregroundRow)) {
-      [...foregroundRow.children].forEach((child) => child.classList.add(`${blockName}-foreground`));
+      [...foregroundRow.children].forEach((child) => {
+        decorateMediaFocalpoints(child);
+        child.classList.add(`${blockName}-foreground`);
+      });
       contentDiv?.append(...foregroundRow.childNodes);
     }
     foregroundRow.remove();

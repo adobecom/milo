@@ -919,6 +919,10 @@ body:has(header.local-nav) .section.bento.stack-mobile {
       object-position: left top;
     }
 
+    .explore-card-foreground :is(img, video).has-focalpoint {
+      object-fit: cover;
+    }
+
     /* Preserve the Figma scrim's measured angle and transition stops. */
     .explore-card-content::after {
       content: '';

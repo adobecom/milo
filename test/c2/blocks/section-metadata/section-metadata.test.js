@@ -184,6 +184,30 @@ describe('C2 product marquee composition', () => {
     });
   });
 
+  ['background', 'foreground'].forEach((placement) => {
+    it(`bounds an authored ${placement} focal point to the Explore Card media frame`, async () => {
+      await setViewport({ width: 1920, height: 1000 });
+      const source = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400"/>')}`;
+      const media = `<p><picture><img alt="" src="${source}"></picture></p><p>75%, 25%</p>`;
+      const card = document.createElement('div');
+      card.className = 'explore-card dark';
+      card.innerHTML = `<div><div><h2>Heading</h2></div>
+        <div>${placement === 'background' ? media : '#131313'}</div></div>
+        ${placement === 'foreground' ? `<div><div>${media}</div></div>` : ''}`;
+      section.querySelector('.explore-card').replaceWith(card);
+      initExplore(card);
+      const frame = card.querySelector(`.explore-card-${placement}`);
+      const image = frame.querySelector('img');
+      await image.decode();
+      const style = getComputedStyle(image);
+      expect(style.objectPosition).to.equal('75% 25%');
+      expect(style.objectFit).to.equal('cover');
+      expect(frame.getBoundingClientRect().height).to.be.greaterThan(100);
+      expect(Math.abs(image.getBoundingClientRect().height - frame.getBoundingClientRect().height))
+        .to.be.lessThan(1);
+    });
+  });
+
   it('grows for longer copy and does not overflow a 320px viewport', async () => {
     await setViewport({ width: 320, height: 1000 });
     await delay(50);

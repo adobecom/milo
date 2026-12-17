@@ -46,6 +46,49 @@ describe('Explore Card', () => {
     expect(block.querySelectorAll(':scope > div').length).to.equal(1);
   });
 
+  [
+    ['75%, 25%'],
+    ['0%, 0%', '100%, 100%'],
+  ].forEach((positions) => {
+    it(`consumes background focal points before counting ${positions.length} viewport assets`, () => {
+      document.body.innerHTML = `<div class="explore-card"><div>
+        <div><h3>Heading</h3></div><div>${positions.map((position) => `
+          <p><picture><img alt="" data-title="data-focal:10,90"></picture></p><p>${position}</p>`).join('')}
+        </div></div></div>`;
+      const block = document.querySelector('.explore-card');
+      init(block);
+      const background = block.querySelector('.explore-card-background');
+      expect(background.children).to.have.lengthOf(positions.length);
+      expect(background.querySelector('.expand-background')).to.be.null;
+      [...background.querySelectorAll('img')].forEach((image, index) => {
+        expect(image.style.objectPosition).to.equal(positions[index].replace(', ', ' '));
+        expect(image.dataset.title).to.be.undefined;
+      });
+      if (positions.length === 1) {
+        expect(background.querySelector('.mobile-only, .desktop-only')).to.be.null;
+      } else {
+        expect(background.firstElementChild.classList.contains('mobile-only')).to.be.true;
+        expect(background.lastElementChild.classList.contains('desktop-only')).to.be.true;
+      }
+    });
+  });
+
+  [
+    '<p><picture><img alt=""></picture></p>',
+    '<video muted playsinline></video>',
+  ].forEach((media) => {
+    it(`consumes a foreground focal point beneath ${media.startsWith('<p>') ? 'an image' : 'a video'}`, () => {
+      document.body.innerHTML = `<div class="explore-card"><div>
+        <div><h3>Heading</h3></div><div>#131313</div></div>
+        <div><div>${media}<p>75%, 25%</p></div></div></div>`;
+      const block = document.querySelector('.explore-card');
+      init(block);
+      const foreground = block.querySelector('.explore-card-foreground');
+      expect(foreground.querySelector('img, video').style.objectPosition).to.equal('75% 25%');
+      expect(foreground.textContent.trim()).to.equal('');
+    });
+  });
+
   it('wraps the content in a tracking link when a link is present', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/default.html' });
     const block = document.querySelector('.explore-card');
