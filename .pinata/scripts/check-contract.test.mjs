@@ -37,6 +37,20 @@ test('a gate without a template fails', () => {
   assert.match(lint({ gates: { lint: {} } })[0], /needs a template/);
 });
 
+test('the sandbox file is read with the other contract files', () => {
+  assert.ok(docs.sandbox.egress.length);
+});
+
+test('a sandbox file with the wrong shape fails', () => {
+  const lintSandbox = (sandbox) => lintDocs({ manifest, sandbox });
+  assert.deepEqual(lintSandbox({ setup: 'npm ci', egress: [{ host: 'a.com' }] }), []);
+  assert.deepEqual(lintSandbox({}), []);
+  assert.match(lintSandbox({ setup: ['npm ci'] })[0], /setup must be a string/);
+  assert.match(lintSandbox({ egress: 'a.com' })[0], /egress must be a list/);
+  assert.match(lintSandbox({ egress: [{ host: 'a.com' }, { hots: 'b.com' }] })[0], /egress entry 2 needs a host/);
+  assert.match(lintSandbox({ egress: ['a.com'] })[0], /egress entry 1 needs a host/);
+});
+
 test('the owners file exists', () => {
   assert.ok(existsSync(join(REPO_ROOT, docs.manifest.owners_from)));
 });
