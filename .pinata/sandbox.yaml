@@ -2,10 +2,10 @@
 # to carry, and the only sites the sandbox may reach. The file does nothing until the engine is set to run
 # this product's steps in a sandbox.
 #
-# setup: Node 25 comes as a package (the image carries another version). The browser is the image's own Chromium:
-# the download is skipped and Playwright's browser folders are pointed at /usr/bin/chromium, so that
-# 'npx playwright install' inside 'npm run test:file' has nothing left to do.
-setup: 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci && npm install --no-save node@25 && npm exec -- node -e ''const fs = require("fs"); const path = require("path"); const { registry } = require("playwright-core/lib/server"); for (const exe of registry.defaultExecutables()) { if (!exe.directory) continue; fs.mkdirSync(exe.directory, { recursive: true }); fs.writeFileSync(path.join(exe.directory, "INSTALLATION_COMPLETE"), ""); const target = exe.executablePath(); if (target && exe.name.startsWith("chromium")) { fs.mkdirSync(path.dirname(target), { recursive: true }); if (!fs.existsSync(target)) fs.symlinkSync("/usr/bin/chromium", target); } console.log(exe.name, exe.directory); }'''
+# setup: Node 25 comes as a package (the image carries another version). Playwright's own browsers are installed
+# because some unit tests fail in the image's Chromium. All of them, because 'npm run test:file' runs the same
+# command first and would download any that are missing.
+setup: 'npm ci && npm install --no-save node@25 && npx playwright install'
 setup_timeout_s: 1800
 test_parallelism: 2
 tools:
@@ -18,6 +18,14 @@ egress:
 # install: packages, and the two dependencies that come from GitHub
 - host: registry.npmjs.org
 - host: codeload.github.com
+# install: headers to build dtrace-provider, an optional native package
+- host: nodejs.org
+# install: Playwright's browsers, and the second site it tries when the first one fails
+- host: cdn.playwright.dev
+- host: playwright.download.prss.microsoft.com
+# unit tests: the floodbox tools import code from da.live, and the walls-io block loads its script from walls.io
+- host: da.live
+- host: walls.io
 # the local preview's upstream, and the branch overlay_pattern renders on
 - host: main--milo--adobecom.aem.page
 - host: stage--milo--adobecom.aem.page
