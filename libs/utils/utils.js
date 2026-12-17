@@ -3014,7 +3014,7 @@ export function marketsLangForLocale(marketsConfig, locale) {
   const { languages } = marketsConfig;
   const pagePrefix = locale?.prefix?.replace(/^\//, '') || '';
   let languageEntry = languages.find((lang) => (lang.prefix || '') === pagePrefix);
-  if (!languageEntry && locale?.base) {
+  if (!languageEntry && locale?.base !== undefined) {
     languageEntry = languages.find((lang) => (lang.prefix || '') === locale.base);
   }
   return languageEntry || languages[0];

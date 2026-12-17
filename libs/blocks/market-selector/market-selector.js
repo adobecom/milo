@@ -192,6 +192,16 @@ function handleMarketSelect(marketItem, config, currentLang, currentPrefix, opts
     marketPrefix = regionalPrefix;
   }
 
+  // Baby sites: resolve market to the locale sharing the page's base language
+  const { locale: pageLocale } = getConfig();
+  if (marketPrefix === undefined && locales && pageLocale?.base !== undefined) {
+    const pageBase = pageLocale.base;
+    const market = marketItem.value === 'gb' ? 'uk' : marketItem.value;
+    marketPrefix = Object.keys(locales).find((key) => (
+      key && locales[key].base === pageBase && key.split('_')[0] === market
+    ));
+  }
+
   setMarket(marketItem.value);
   const commerceService = document.head.querySelector('mas-commerce-service');
   commerceService?.setAttribute('country', marketItem.value.toUpperCase());
@@ -858,8 +868,21 @@ export default async function init(block, {
   const currentPrefix = locale?.prefix || '';
   const currentLang = marketsLangForLocale(config, locale) || config.languages[0];
 
-  const currentMarketCode = await getValidatedMarket();
+  let currentMarketCode = await getValidatedMarket();
   const commerceService = document.head.querySelector('mas-commerce-service');
+
+  // Baby sites with geo detection off: keep MAS prices from the page and the selector in sync.
+  const params = new URLSearchParams(window.location.search);
+  const geoOn = ['on', 'true'].includes(
+    (params.get('mas-geo-detection') ?? getMetadata('mas-geo-detection'))?.toLowerCase(),
+  );
+  const regions = currentLang.supportedRegions?.split(',').map((r) => norm(r.trim())) || [];
+  if (commerceService && !geoOn && locale?.base !== undefined && !params.get('country')
+    && !regions.includes(norm(getCookie('country') || ''))) {
+    const { getMiloLocaleSettings } = await import('../merch/merch.js');
+    currentMarketCode = getMiloLocaleSettings(locale).country.toLowerCase();
+  }
+
   commerceService?.setAttribute('country', currentMarketCode.toUpperCase());
   const currentMarket = getCurrentMarket(markets, currentMarketCode, currentLang);
 
