@@ -97,7 +97,6 @@ function loadStyles() {
 
 (async function loadPage() {
   loadStyles();
-  if (getMetadata('template') === '404') window.SAMPLE_PAGEVIEWS_AT_RATE = 'high';
   performance.mark('loadpage');
   setConfig(config);
   loadLana({ clientId: 'milo' });

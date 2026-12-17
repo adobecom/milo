@@ -27,6 +27,8 @@ const init = async (el) => {
   const divsWithoutClass = contentSlot.querySelectorAll('div:not([class])');
   divsWithoutClass.forEach((div) => div.remove());
   el.replaceWith(whatsIncluded);
+  whatsIncluded.dataset.blockName = 'merch-whats-included';
+  whatsIncluded.dataset.blockStatus = 'loaded';
 };
 
 export default init;

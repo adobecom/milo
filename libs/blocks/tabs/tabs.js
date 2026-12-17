@@ -2,7 +2,14 @@
  * tabs - consonant v6
  * https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/Tab_Role
  */
-import { createTag, MILO_EVENTS, getConfig, localizeLinkAsync } from '../../utils/utils.js';
+import {
+  createTag,
+  MILO_EVENTS,
+  getConfig,
+  localizeLinkAsync,
+  buildTabRumAudience,
+  trackRumCheckpoint,
+} from '../../utils/utils.js';
 import { processTrackingLabels } from '../../martech/attributes.js';
 
 const PADDLE = '<svg aria-hidden="true" viewBox="0 0 8 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M1.50001 13.25C1.22022 13.25 0.939945 13.1431 0.726565 12.9292C0.299315 12.5019 0.299315 11.8096 0.726565 11.3823L5.10938 7L0.726565 2.61768C0.299315 2.19043 0.299315 1.49805 0.726565 1.0708C1.15333 0.643068 1.84669 0.643068 2.27345 1.0708L7.4297 6.22656C7.63478 6.43164 7.75001 6.70996 7.75001 7C7.75001 7.29004 7.63478 7.56836 7.4297 7.77344L2.27345 12.9292C2.06007 13.1431 1.7798 13.2495 1.50001 13.25Z" fill="currentColor"/></svg>';
@@ -87,8 +94,7 @@ function getContentElement(parent, traversalDepth) {
   return element.lastElementChild;
 }
 
-function changeTabs(e, config) {
-  const target = e.currentTarget;
+function activateTab(target, config) {
   const targetId = target.getAttribute('id');
   const redirectionUrl = getRedirectionUrl(linkedTabs, targetId);
   /* c8 ignore next 4 */
@@ -135,6 +141,10 @@ function changeTabs(e, config) {
   saveActiveTabInStorage(targetId, config);
 }
 
+function changeTabs(e, config) {
+  activateTab(e.currentTarget, config);
+}
+
 function getStringKeyName(str) {
   // The \p{L} and \p{N} Unicode props are used to match any letter or digit character in any lang.
   const regex = /[^\p{L}\p{N}_-]/gu;
@@ -153,7 +163,7 @@ function configTabs(config, rootElem) {
   if (deeplinkParam) {
     const tabBtn = rootElem.querySelector(`[data-deeplink="${deeplinkParam}"]`);
     if (tabBtn) {
-      tabBtn.click();
+      activateTab(tabBtn, config);
       if (config.remember === 'on') {
         const deeplinkUrl = new URL(window.location.href);
         deeplinkUrl.searchParams.delete(config.id);
@@ -170,7 +180,7 @@ function configTabs(config, rootElem) {
     if (tabsId === config.id) {
       const tabBtn = rootElem.querySelector(`#tab-${config.id}-${tabIdx}`);
       if (tabBtn) {
-        tabBtn.click();
+        activateTab(tabBtn, config);
         return;
       }
     }
@@ -180,10 +190,23 @@ function configTabs(config, rootElem) {
     const id = `#tab-${CSS.escape(config['tab-id'])}-${CSS.escape(getStringKeyName(config['active-tab']))}`;
     const sel = rootElem.querySelector(id);
     if (sel) {
-      sel.addEventListener('click', (e) => e.stopPropagation(), { once: true });
-      sel.click();
+      activateTab(sel, config);
     }
   }
+}
+
+export function getTabRumAudience(elm, config) {
+  const tabBtns = elm ? [...elm.querySelectorAll('[role="tab"], [role="radio"]')] : [];
+  const activeBtn = tabBtns.find(
+    (b) => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-checked') === 'true',
+  );
+  return buildTabRumAudience(elm, tabBtns, activeBtn, config);
+}
+
+function trackInitialTabRumAudience(elm, config) {
+  const audience = getTabRumAudience(elm, config);
+  if (!audience) return;
+  trackRumCheckpoint('audience', audience);
 }
 
 function initTabs(elm, config, rootElem) {
@@ -216,7 +239,10 @@ function initTabs(elm, config, rootElem) {
       tab.addEventListener('focus', () => scrollTabIntoView(tab));
     }
   });
-  if (config) configTabs(config, rootElem);
+  if (config) {
+    configTabs(config, rootElem);
+    trackInitialTabRumAudience(elm, config);
+  }
 }
 
 function previousTab(current, i, arr) {
@@ -466,7 +492,9 @@ const init = async (block) => {
     let id = tabId;
     let val = getStringKeyName(metaSettings.tab);
     const assotiatedTabButton = rootElem.querySelector(`#tab-${val}`);
-    assotiatedTabButton?.setAttribute('data-deeplink', metaSettings.deeplink);
+    if (assotiatedTabButton && metaSettings.deeplink) {
+      assotiatedTabButton.setAttribute('data-deeplink', metaSettings.deeplink);
+    }
     let assocTabItem = rootElem.querySelector(`#tab-panel-${id}-${val}`);
     if (config.id) {
       const values = metaSettings.tab.split(',');

@@ -8,7 +8,12 @@ const MOBILE_WIDTH = 375;
 const HEIGHT = 1500;
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
-const { default: init, getRedirectionUrl, assignLinkedTabs } = await import('../../../libs/blocks/tabs/tabs.js');
+const {
+  default: init,
+  getRedirectionUrl,
+  assignLinkedTabs,
+  getTabRumAudience,
+} = await import('../../../libs/blocks/tabs/tabs.js');
 loadStyle('../../../libs/blocks/tabs/tabs.css');
 
 describe('tabs', () => {
@@ -323,6 +328,178 @@ describe('tabs', () => {
 
       expect(buttons[2].getAttribute('aria-selected')).to.equal('true');
       expect(buttons[0].getAttribute('aria-selected')).to.equal('false');
+    });
+  });
+
+  describe('Deep-linked tab initialization without synthetic click', () => {
+    const originalUrl = window.location.href;
+    let fragment;
+
+    const buildDeepLinkFixture = (extraConfig = '') => {
+      fragment = document.createElement('div');
+      fragment.className = 'fragment';
+      fragment.innerHTML = `
+        <div class="section">
+          <div class="tabs">
+            <div><div><ol><li>Individuals</li><li>Business</li></ol></div></div>
+            <div><div>id</div><div>dl</div></div>
+            ${extraConfig}
+          </div>
+        </div>
+        <div class="section">
+          <p>Tab 1 content</p>
+          <div class="section-metadata">
+            <div><div>tab</div><div>dl, 1</div></div>
+            <div><div>deeplink</div><div>ind</div></div>
+          </div>
+        </div>
+        <div class="section">
+          <p>Tab 2 content</p>
+          <div class="section-metadata">
+            <div><div>tab</div><div>dl, 2</div></div>
+            <div><div>deeplink</div><div>biz</div></div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(fragment);
+      return fragment.querySelector('.tabs');
+    };
+
+    afterEach(() => {
+      fragment?.remove();
+      fragment = null;
+      delete window.hlx;
+      window.history.replaceState({}, '', originalUrl);
+    });
+
+    it('emits initial tab audience checkpoint once on load and skips hidden tabs or later clicks', async () => {
+      const rumCalls = [];
+      window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+      window.history.replaceState({}, '', `${window.location.pathname}?tab=dl-2`);
+      const tabsEl = buildDeepLinkFixture();
+
+      await init(tabsEl);
+
+      expect(rumCalls).to.have.lengthOf(1);
+      expect(rumCalls[0]).to.deep.equal([
+        'audience',
+        { source: 'tab-dl-biz', target: 'tab-dl:tab-dl-ind:tab-dl-biz' },
+      ]);
+      expect(rumCalls[0][1].source).to.match(/^[\w-]+$/);
+      expect(rumCalls[0][1].target).to.match(/^[\w-:]+$/);
+      expect(rumCalls[0][1].target.split(':')).to.include(rumCalls[0][1].source);
+
+      // User click does not emit a second audience beacon
+      fragment.querySelector('#tab-dl-1').click();
+      expect(rumCalls).to.have.lengthOf(1);
+
+      // Hidden tab container does not emit audience
+      fragment.setAttribute('hidden', '');
+      expect(getTabRumAudience(tabsEl, { 'tab-id': 'dl' })).to.be.null;
+    });
+
+    it('falls back to 1-based tab position for non-Latin tab labels without authored id', async () => {
+      const rumCalls = [];
+      window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+      fragment = document.createElement('div');
+      fragment.className = 'fragment';
+      fragment.innerHTML = `
+        <div class="section">
+          <div class="tabs">
+            <div><div><ol><li>個人向け</li><li>法人向け</li></ol></div></div>
+          </div>
+        </div>
+        <div class="section"><p>Tab 1</p><div class="section-metadata"><div><div>tab</div><div>1, 1</div></div></div></div>
+        <div class="section"><p>Tab 2</p><div class="section-metadata"><div><div>tab</div><div>1, 2</div></div></div></div>
+      `;
+      document.body.appendChild(fragment);
+      const tabsEl = fragment.querySelector('.tabs');
+      await init(tabsEl);
+      expect(rumCalls).to.have.lengthOf(1);
+      const { source, target } = rumCalls[0][1];
+      const parts = target.split(':');
+      expect(parts).to.have.lengthOf(3);
+      expect(parts[1]).to.not.equal(parts[2]);
+      expect(parts.slice(1)).to.include(source);
+    });
+
+    it('uses tab index slugs without bogus undefined when id is authored without deeplink rows', async () => {
+      const rumCalls = [];
+      window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+      fragment = document.createElement('div');
+      fragment.className = 'fragment';
+      fragment.innerHTML = `
+        <div class="section">
+          <div class="tabs">
+            <div><div><ol><li>Individuals</li><li>Business</li></ol></div></div>
+            <div><div>id</div><div>plans</div></div>
+          </div>
+        </div>
+        <div class="section"><p>Tab 1</p><div class="section-metadata"><div><div>tab</div><div>plans, 1</div></div></div></div>
+        <div class="section"><p>Tab 2</p><div class="section-metadata"><div><div>tab</div><div>plans, 2</div></div></div></div>
+      `;
+      document.body.appendChild(fragment);
+      const tabsEl = fragment.querySelector('.tabs');
+      await init(tabsEl);
+      expect(fragment.querySelector('#tab-plans-1').hasAttribute('data-deeplink')).to.be.false;
+      expect(rumCalls).to.deep.equal([[
+        'audience',
+        { source: 'tab-plans-1', target: 'tab-plans:tab-plans-1:tab-plans-2' },
+      ]]);
+    });
+
+    it('activates ?tab= deep link without dispatching a synthetic DOM click event', async () => {
+      window.history.replaceState({}, '', `${window.location.pathname}?tab=dl-2`);
+      const tabsEl = buildDeepLinkFixture();
+      let docClicks = 0;
+      let tabChanged = 0;
+      const onClick = () => { docClicks += 1; };
+      const onChange = () => { tabChanged += 1; };
+      document.addEventListener('click', onClick);
+      window.addEventListener('milo:tab:changed', onChange);
+      try {
+        await init(tabsEl);
+        expect(fragment.querySelector('#tab-dl-2').getAttribute('aria-selected')).to.equal('true');
+        expect(fragment.querySelector('#tab-dl-1').getAttribute('aria-selected')).to.equal('false');
+        expect(fragment.querySelector('#tab-panel-dl-2').hasAttribute('hidden')).to.be.false;
+        expect(fragment.querySelector('#tab-panel-dl-1').hasAttribute('hidden')).to.be.true;
+        expect(tabChanged).to.equal(1);
+        expect(docClicks).to.equal(0);
+      } finally {
+        document.removeEventListener('click', onClick);
+        window.removeEventListener('milo:tab:changed', onChange);
+      }
+    });
+
+    it('activates custom ?<id>= deep link without dispatching a synthetic DOM click event', async () => {
+      window.history.replaceState({}, '', `${window.location.pathname}?dl=biz`);
+      const tabsEl = buildDeepLinkFixture();
+      let docClicks = 0;
+      const onClick = () => { docClicks += 1; };
+      document.addEventListener('click', onClick);
+      try {
+        await init(tabsEl);
+        expect(fragment.querySelector('#tab-dl-2').getAttribute('aria-selected')).to.equal('true');
+        expect(fragment.querySelector('#tab-panel-dl-2').hasAttribute('hidden')).to.be.false;
+        expect(docClicks).to.equal(0);
+      } finally {
+        document.removeEventListener('click', onClick);
+      }
+    });
+
+    it('activates configured active-tab without dispatching a synthetic DOM click event', async () => {
+      const tabsEl = buildDeepLinkFixture('<div><div>active-tab</div><div>2</div></div>');
+      let docClicks = 0;
+      const onClick = () => { docClicks += 1; };
+      document.addEventListener('click', onClick);
+      try {
+        await init(tabsEl);
+        expect(fragment.querySelector('#tab-dl-2').getAttribute('aria-selected')).to.equal('true');
+        expect(fragment.querySelector('#tab-panel-dl-2').hasAttribute('hidden')).to.be.false;
+        expect(docClicks).to.equal(0);
+      } finally {
+        document.removeEventListener('click', onClick);
+      }
     });
   });
 });

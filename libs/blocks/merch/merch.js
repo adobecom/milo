@@ -2,6 +2,7 @@ import {
   createTag, getConfig, loadArea, loadScript, loadStyle, localizeLinkAsync, getMetadata,
   shouldAllowKrTrial, getCountry, getValidatedMasLibsUrl, isAupEnabled,
   getAupSelectValue, whenTargetReady, getValidatedMarket, isSupportedMarket,
+  toRumSlug, trackRumCheckpoint,
 } from '../../utils/utils.js';
 import { replaceKey, getGeoIpPlaceholders } from '../../features/placeholders.js';
 import { decorateButtons, getBlockSize, getCdtScope, loadCDT } from '../../utils/decorate.js';
@@ -1355,6 +1356,24 @@ function applyAupSelect(service) {
   });
 }
 
+export function getMasRumAudience(language, country, pageCountry) {
+  const lang = toRumSlug(language);
+  const ctry = toRumSlug(country);
+  if (!lang || !ctry) return null;
+  const source = toRumSlug(`mas-${lang}-${ctry}`);
+  if (!source) return null;
+  const pageCtry = toRumSlug(pageCountry);
+  const pageSlug = pageCtry && pageCtry !== ctry ? toRumSlug(`mas-${lang}-${pageCtry}`) : '';
+  const target = pageSlug ? `${pageSlug}:${source}` : source;
+  return { source, target };
+}
+
+export function trackMasRumAudience(language, country, pageCountry) {
+  const audience = getMasRumAudience(language, country, pageCountry);
+  if (!audience) return;
+  trackRumCheckpoint('audience', audience, 'audience:mas');
+}
+
 /**
  * Activates commerce service and returns a promise resolving to its ready-to-use instance.
  */
@@ -1466,6 +1485,12 @@ export async function initService(force = false, attributes = {}) {
       if (isAnnualPriceEnabled()) {
         loadStyle(`${getConfig().base}/blocks/merch/au-merch.css`);
       }
+      const { country: pageCountry } = getMiloLocaleSettings(miloLocale);
+      trackMasRumAudience(
+        language || service.settings?.language,
+        service.settings?.country || countryFromMarket || country,
+        pageCountry,
+      );
       return service;
     });
   return initService.promise;

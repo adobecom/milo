@@ -2744,6 +2744,150 @@ function importFonts(locale = getConfig().locale) {
   return fontsPromise;
 }
 
+const RUM_RATE_ALIASES = {
+  high: 'high',
+  10: 'high',
+  default: '20',
+  20: '20',
+  medium: 'medium',
+  100: 'medium',
+  low: 'low',
+  1000: 'low',
+  off: 'off',
+  0: 'off',
+};
+
+export function resolveRumRate(raw) {
+  const normalized = raw?.trim().toLowerCase();
+  if (!normalized) return null;
+  return RUM_RATE_ALIASES[normalized] || null;
+}
+
+export function configureRumRate(doc = document) {
+  if (!window.SAMPLE_PAGEVIEWS_AT_RATE) {
+    const rumRate = resolveRumRate(getMetadata('rum-rate', doc))
+      || resolveRumRate(getMetadata('pageperf-rate', doc));
+    if (rumRate) {
+      window.SAMPLE_PAGEVIEWS_AT_RATE = rumRate;
+    } else if (getMetadata('template', doc) === '404') {
+      window.SAMPLE_PAGEVIEWS_AT_RATE = 'high';
+    }
+  }
+  window.hlx = window.hlx || {};
+  if (window.hlx.RUM_MANUAL_ENHANCE === undefined) {
+    window.hlx.RUM_MANUAL_ENHANCE = true;
+  }
+}
+
+export function observeCustomElementBlocksForRUM() {
+  if (!window.hlx?.rum?.isSelected || window.hlx.rumCustomBlocksObserved) return;
+  window.hlx.rumCustomBlocksObserved = true;
+  const notify = () => {
+    document.querySelectorAll('[data-block-status="loaded"]:not(div)').forEach((el) => {
+      el.setAttribute('data-block-status', 'loaded');
+    });
+  };
+  if (window.hlx.rum.collector?.name === 'trackCheckpoint') {
+    notify();
+    return;
+  }
+  const script = document.querySelector('script[src*="rum-enhancer"]');
+  if (script) {
+    script.addEventListener('load', notify, { once: true });
+  }
+}
+
+const RUM_SLUG_MAX_LEN = 64;
+const TAB_RUM_MAX_OPTIONS = 15;
+const TAB_RUM_TARGET_MAX_LEN = 256;
+
+export function toRumSlug(value, maxLen = RUM_SLUG_MAX_LEN) {
+  if (typeof value !== 'string') return '';
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/-+$/g, '');
+}
+
+export function trackRumCheckpoint(
+  checkpoint,
+  data,
+  dedupeKey = `${checkpoint}:${data?.source}:${data?.target}`,
+) {
+  if (!checkpoint || !data) return;
+  const emit = (sampleRUMFn) => {
+    if (typeof sampleRUMFn !== 'function' || !window.hlx?.rum?.isSelected) return;
+    if (!window.hlx.rumTrackedCheckpoints) window.hlx.rumTrackedCheckpoints = new Set();
+    if (window.hlx.rumTrackedCheckpoints.has(dedupeKey)) return;
+    window.hlx.rumTrackedCheckpoints.add(dedupeKey);
+    sampleRUMFn(checkpoint, data);
+  };
+  if (window.hlx?.rum) {
+    emit(window.hlx.rum.sampleRUM);
+  } else if (window.hlx?.rumInit) {
+    window.hlx.rumInit.then(emit);
+  }
+}
+
+export function buildTabRumAudience(elm, tabBtns, activeBtn, config) {
+  if (!elm || !config || elm.closest('[hidden]') || tabBtns.length < 2 || !activeBtn) return null;
+  const tabId = String(config['tab-id'] ?? '');
+  const groupSlug = toRumSlug(`tab-${tabId}`);
+  if (!groupSlug) return null;
+
+  const prefix = `tab-${tabId}-`;
+  const rawSlugs = tabBtns.map((btn) => {
+    const { deeplink } = btn.dataset;
+    const key = (deeplink && deeplink !== 'undefined' ? deeplink : '')
+      || (btn.id?.startsWith(prefix) ? btn.id.slice(prefix.length) : btn.id);
+    return toRumSlug(`${groupSlug}-${key}`);
+  });
+  const slugCounts = rawSlugs.reduce((acc, s) => {
+    if (s) acc.set(s, (acc.get(s) || 0) + 1);
+    return acc;
+  }, new Map());
+  const resolvedSlugs = rawSlugs.map((slug, idx) => (
+    slug && slug !== groupSlug && slugCounts.get(slug) === 1
+      ? slug
+      : toRumSlug(`${groupSlug}-${idx + 1}`)
+  ));
+
+  const source = resolvedSlugs[tabBtns.indexOf(activeBtn)];
+  if (!source) return null;
+
+  const allSlugs = [...new Set(resolvedSlugs.filter(Boolean))];
+  if (!allSlugs.includes(source)) allSlugs.push(source);
+  const fullTarget = [groupSlug, ...allSlugs].join(':');
+  const fitsLimit = allSlugs.length <= TAB_RUM_MAX_OPTIONS
+    && fullTarget.length <= TAB_RUM_TARGET_MAX_LEN;
+  return { source, target: fitsLimit ? fullTarget : `${groupSlug}:${source}` };
+}
+
+export function enhanceRum() {
+  if (!window.hlx?.rumInit) return null;
+  return window.hlx.rumInit.then((sampleRUM) => {
+    if (!sampleRUM) return;
+    sampleRUM.enhance?.();
+    observeCustomElementBlocksForRUM();
+  });
+}
+
+export function initRum(doc = document) {
+  configureRumRate(doc);
+  window.hlx.rumInit = import('./samplerum.js').then(({ sampleRUM }) => {
+    sampleRUM();
+    return sampleRUM;
+  }).catch((err) => {
+    window.lana?.log(`OpTel init failed: ${err?.message || err}`, { severity: 'w', tags: 'optel' });
+    return null;
+  });
+  return window.hlx.rumInit;
+}
+
 async function loadPostLCP(config) {
   import('./favicon.js').then(({ default: loadFavIcon }) => loadFavIcon(createTag, getConfig(), getMetadata));
 
@@ -2795,6 +2939,7 @@ async function loadPostLCP(config) {
     import('../features/personalization/personalization.js')
       .then(({ addMepAnalytics }) => addMepAnalytics(config, header));
   }
+  enhanceRum();
   if (getMetadata('foundation') === 'c2') {
     if (!shouldSkipLenis()) {
       await Promise.all([
@@ -2900,6 +3045,33 @@ export async function scrollToHashedElement(hash, area = document, behavior = 's
   });
 }
 
+const PAGEPERF_NAMED_RATES = {
+  high: 10,
+  default: 5,
+  medium: 1,
+  low: 0.1,
+  off: 0,
+};
+
+const RUM_RATE_TO_PAGEPERF = {
+  high: 10,
+  20: 5,
+  medium: 1,
+  low: 0.1,
+  off: 0,
+};
+
+export function parsePageperfRate(raw, rumRateFallback) {
+  const normalized = raw?.trim().toLowerCase();
+  if (normalized) {
+    if (normalized in PAGEPERF_NAMED_RATES) return PAGEPERF_NAMED_RATES[normalized];
+    const parsed = parseInt(normalized, 10);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  const resolvedRum = resolveRumRate(rumRateFallback);
+  return resolvedRum ? RUM_RATE_TO_PAGEPERF[resolvedRum] : undefined;
+}
+
 export async function loadDeferred(area, blocks, config) {
   area.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
 
@@ -2925,7 +3097,7 @@ export async function loadDeferred(area, blocks, config) {
     import('./logWebVitals.js')
       .then((mod) => mod.default(getConfig().mep, {
         delay: getMetadata('pageperf-delay'),
-        sampleRate: parseInt(getMetadata('pageperf-rate'), 10),
+        sampleRate: parsePageperfRate(getMetadata('pageperf-rate'), getMetadata('rum-rate')),
       }));
   }
   if (config.mep?.preview) {
@@ -3254,6 +3426,7 @@ async function documentPostSectionLoading(config) {
     config.experiment.selectedVariant.scripts.forEach((script) => loadScript(script));
   }
   initSidekick();
+  enhanceRum();
 
   const { default: delayed } = await import('../scripts/delayed.js');
   delayed([getConfig, getMetadata, loadScript, loadStyle, loadIms]);
@@ -3422,6 +3595,7 @@ export async function loadArea(area = document) {
   };
   if (isDoc) {
     if (document.getElementById('page-load-ok-milo')) return;
+    initRum();
     if (getMetadata('foundation') === 'c2') {
       warmTypekit();
       importFonts();

@@ -7,6 +7,7 @@ import {
   handleFragmentCommand, applyPers, cleanAndSortManifestList, normalizePath,
   init, matchGlob, createContent, combineMepSources, buildVariantInfo, addSectionAnchors,
   fetchData, DATA_TYPE, categorizeActions, replaceInner, deleteMarkedEls, handleTwpButtons,
+  toRumExperimentSlug, getRumExperimentData,
 } from '../../../libs/features/personalization/personalization.js';
 import mepSettings from './mepSettings.js';
 import mepSettingsPreview from './mepPreviewSettings.js';
@@ -1293,5 +1294,261 @@ describe('categorizeActions ordering (parallelization-safe)', () => {
     const result = await categorizeActions(experiment, config);
     expect(result).to.deep.equal({ experiment });
     expect(config.mep.replacepage).to.be.undefined;
+  });
+});
+
+describe('OpTel RUM experiment checkpoints', () => {
+  afterEach(() => {
+    delete window.hlx;
+  });
+
+  it('normalizes slugs to collector-valid /^[\\w-]+$/ and rejects PII/opaque IDs', () => {
+    expect(toRumExperimentSlug('  ACOM Plans Hero: Test 2  ')).to.equal('acom-plans-hero-test-2');
+    expect(toRumExperimentSlug('q4_promo_banner')).to.equal('q4-promo-banner');
+    expect(toRumExperimentSlug('user@example.com')).to.equal('');
+    expect(toRumExperimentSlug('AT:eyJjb250ZXh0Ijp7fX0=')).to.equal('');
+    expect(toRumExperimentSlug('12345678-1234-1234-1234-123456789abc')).to.equal('');
+    expect(toRumExperimentSlug('target-12345678-1234-1234-1234-123456789abc')).to.equal('');
+    expect(toRumExperimentSlug('a'.repeat(80))).to.have.lengthOf(64);
+  });
+
+  it('builds sanitized experiment and audience payloads with unified engine prefixes', () => {
+    // Active Adobe Target activity -> experiment with tgt- prefix and stripped target- variant
+    expect(getRumExperimentData({
+      name: 'CC Plans Hero Test',
+      manifestPath: '/cc-shared/manifests/plans-hero.json',
+      selectedVariantName: 'target-Experience B',
+      selectedVariant: { commands: [] },
+      source: ['target'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'tgt-cc-plans-hero-test', target: 'experience-b' },
+    });
+
+    // Target control arm is included (distinct from default)
+    expect(getRumExperimentData({
+      name: 'CC Plans Hero Test',
+      manifestPath: '/cc-shared/manifests/plans-hero.json',
+      selectedVariantName: 'target-control',
+      selectedVariant: { commands: [] },
+      source: ['target'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'tgt-cc-plans-hero-test', target: 'control' },
+    });
+
+    // AJO offer -> experiment with ajo- prefix
+    expect(getRumExperimentData({
+      name: 'Acrobat Banner',
+      manifestPath: '/dc-shared/manifests/banner.json',
+      selectedVariantName: 'var-a',
+      selectedVariant: { commands: [] },
+      source: ['ajo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'ajo-acrobat-banner', target: 'var-a' },
+    });
+
+    // Opaque AT: fallback ID falls back to manifest parent folder for manifest.json
+    expect(getRumExperimentData({
+      name: 'AT:eyJjb250ZXh0Ijp7fX0=',
+      manifestPath: '/promos/black-friday-2026/manifest.json',
+      selectedVariantName: 'bf-nick: loggedout, param-user=secret123',
+      selectedVariant: { commands: [] },
+      source: ['promo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'promo-black-friday-2026', target: 'bf-nick' },
+    });
+
+    // Query param values stripped from non-nickname variant
+    expect(getRumExperimentData({
+      event: { name: 'Q4 Promo' },
+      manifestPath: '/promos/manifest.json',
+      selectedVariantName: 'param-campaign=secret_value',
+      selectedVariant: { commands: [] },
+      source: ['promo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'promo-q4-promo', target: 'param-campaign' },
+    });
+
+    // MEP Personalization (PZN) -> audience checkpoint with shared manifest cohort target
+    const pznActive = getRumExperimentData({
+      manifestPath: '/creativecloud/plans-pzn.json',
+      manifestType: 'personalization',
+      variantNames: ['phone', 'desktop'],
+      selectedVariantName: 'phone',
+      selectedVariant: { commands: [] },
+      source: ['pzn'],
+    });
+    expect(pznActive).to.deep.equal({
+      checkpoint: 'audience',
+      data: { source: 'mep-phone', target: 'mep-plans-pzn:mep-phone:mep-desktop' },
+    });
+    expect(pznActive.data.target.split(':')).to.include(pznActive.data.source);
+
+    // MEP PZN falling back to default still emits audience default for baseline comparison
+    expect(getRumExperimentData({
+      manifestPath: '/creativecloud/plans-pzn.json',
+      manifestType: 'personalization',
+      variantNames: ['phone', 'desktop'],
+      selectedVariantName: 'default',
+      selectedVariant: 'default',
+      source: ['pzn'],
+    })).to.deep.equal({
+      checkpoint: 'audience',
+      data: { source: 'default', target: 'mep-plans-pzn:mep-phone:mep-desktop' },
+    });
+
+    // AJO activity with target-prefixed variant still uses ajo- prefix
+    expect(getRumExperimentData({
+      name: 'AJO Plans Banner',
+      manifestPath: '/dc-shared/ajo.json',
+      selectedVariantName: 'target-exp-a',
+      selectedVariant: { commands: [] },
+      source: ['ajo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'ajo-plans-banner', target: 'exp-a' },
+    });
+
+    // Page-listed Test manifest with pzn source does not leak fake PZN audience on default
+    expect(getRumExperimentData({
+      manifestPath: '/dc-shared/target-test.json',
+      manifestType: 'test',
+      variantNames: ['target-var-a', 'target-var-b'],
+      selectedVariantName: 'default',
+      selectedVariant: 'default',
+      source: ['pzn'],
+    })).to.be.null;
+
+    // Capitalized default manifestType 'Promo' on a page-listed (pzn) manifest classifies as promo
+    expect(getRumExperimentData({
+      manifestPath: '/cc-shared/manifests/no-info-promo.json',
+      manifestType: 'Promo',
+      selectedVariantName: 'promo-b',
+      selectedVariant: { commands: [] },
+      source: ['pzn'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'promo-no-info-promo', target: 'promo-b' },
+    });
+
+    // Default promo/test and disabled entries are skipped
+    expect(getRumExperimentData({
+      manifestPath: '/m.json',
+      manifestType: 'promo',
+      selectedVariantName: 'default',
+      selectedVariant: 'default',
+      source: ['promo'],
+    })).to.be.null;
+    expect(getRumExperimentData({
+      manifestPath: '/m.json',
+      manifestType: 'test',
+      selectedVariantName: 'Default',
+      selectedVariant: { commands: [] },
+      source: ['non-pzn-offer'],
+    })).to.be.null;
+    expect(getRumExperimentData({
+      manifestPath: '/m.json',
+      disabled: true,
+      selectedVariantName: 'variant-a',
+      selectedVariant: { commands: [] },
+      source: ['pzn'],
+    })).to.be.null;
+  });
+
+  it('emits deduped experiment and audience checkpoints across pre-LCP and post-LCP applyPers calls', async () => {
+    const sampleRUMStub = stub();
+    window.hlx = { rum: { isSelected: true, sampleRUM: sampleRUMStub } };
+    const config = getConfig();
+    config.mep = {
+      ...(config.mep || {}),
+      experiments: [],
+      consentState: { performance: true, advertising: true },
+    };
+
+    const initialManifest = {
+      manifestPath: '/cc-shared/manifests/plans-promo.json',
+      manifestData: [{ action: 'append', selector: 'main', 'promo-a': 'hello' }],
+      manifestInfo: [
+        { key: 'manifest-type', value: 'Promo' },
+        { key: 'manifest-consent-type', value: 'promo or no offer changes' },
+      ],
+      variantLabel: 'promo-a',
+      source: ['promo'],
+    };
+    await applyPers({ manifests: [initialManifest] });
+
+    expect(sampleRUMStub.calledOnce).to.be.true;
+    expect(sampleRUMStub.getCall(0).args).to.deep.equal([
+      'experiment',
+      { source: 'promo-plans-promo', target: 'promo-a' },
+    ]);
+
+    // Simulate post-LCP Target offer arriving via martechReturned:
+    // cleanAndSortManifestList merges prior config.mep.experiments, so plans-promo must not re-emit
+    const postLcpTargetManifest = {
+      name: 'Acrobat Plans Target Test',
+      manifestPath: '/dc-shared/manifests/acrobat-target.json',
+      manifestData: [{ action: 'append', selector: 'main', 'target-exp-b': 'hello' }],
+      manifestInfo: [
+        { key: 'manifest-type', value: 'Test' },
+        { key: 'manifest-consent-type', value: 'promo or no offer changes' },
+      ],
+      variantLabel: 'target-exp-b',
+      source: ['target'],
+    };
+    await applyPers({ manifests: [postLcpTargetManifest] });
+
+    expect(sampleRUMStub.calledTwice).to.be.true;
+    expect(sampleRUMStub.getCall(1).args).to.deep.equal([
+      'experiment',
+      { source: 'tgt-acrobat-plans-target-test', target: 'exp-b' },
+    ]);
+    sampleRUMStub.getCalls().forEach(({ args: [, payload] }) => {
+      expect(payload.source).to.match(/^[\w-]+$/);
+      expect(payload.target).to.match(/^[\w-]+$/);
+    });
+  });
+
+  it('skips emitting when RUM is not selected and supports deferred rumInit promise', async () => {
+    const sampleRUMStub = stub();
+    window.hlx = { rum: { isSelected: false, sampleRUM: sampleRUMStub } };
+    const config = getConfig();
+    config.mep = {
+      ...(config.mep || {}),
+      experiments: [],
+      consentState: { performance: true, advertising: true },
+    };
+
+    const manifest = {
+      manifestPath: '/cc-shared/manifests/unselected-test.json',
+      manifestData: [{ action: 'append', selector: 'main', 'var-a': 'hello' }],
+      manifestInfo: [{ key: 'manifest-consent-type', value: 'promo or no offer changes' }],
+      variantLabel: 'var-a',
+      source: ['promo'],
+    };
+    await applyPers({ manifests: [manifest] });
+    expect(sampleRUMStub.called).to.be.false;
+
+    // Deferred rumInit resolves after applyPers starts
+    let resolveInit;
+    window.hlx = { rumInit: new Promise((resolve) => { resolveInit = resolve; }) };
+    config.mep.experiments = [];
+
+    await applyPers({ manifests: [manifest] });
+    expect(sampleRUMStub.called).to.be.false;
+
+    window.hlx.rum = { isSelected: true, sampleRUM: sampleRUMStub };
+    resolveInit(sampleRUMStub);
+    await window.hlx.rumInit;
+
+    expect(sampleRUMStub.calledOnce).to.be.true;
+    expect(sampleRUMStub.getCall(0).args).to.deep.equal([
+      'experiment',
+      { source: 'promo-unselected-test', target: 'var-a' },
+    ]);
   });
 });
