@@ -255,10 +255,10 @@ function createTabDropdown(tabListContainer, tabId, labelEl, ariaLabel) {
   return dropdown;
 }
 
-function changeTabs(e, config) {
-  const { target } = e;
+function activateTab(target, config) {
   const isRadio = target.matches('input[type="radio"]');
   if (!isRadio && target.getAttribute('aria-selected') === 'true') return;
+  if (isRadio) target.checked = true;
   const targetId = target.getAttribute('id');
   const redirectionUrl = getRedirectionUrl(linkedTabs, targetId);
   /* c8 ignore next 4 */
@@ -306,6 +306,10 @@ function changeTabs(e, config) {
   saveActiveTabInStorage(targetId, config);
 }
 
+function changeTabs(e, config) {
+  activateTab(e.target, config);
+}
+
 function getStringKeyName(str) {
   // The \p{L} and \p{N} Unicode props are used to match any letter or digit character in any lang.
   const regex = /[^\p{L}\p{N}_-]/gu;
@@ -324,7 +328,7 @@ function configTabs(config, rootElem) {
   if (deeplinkParam) {
     const tabBtn = rootElem.querySelector(`[data-deeplink="${deeplinkParam}"]`);
     if (tabBtn) {
-      tabBtn.click();
+      activateTab(tabBtn, config);
       if (config.remember === 'on') {
         const deeplinkUrl = new URL(window.location.href);
         deeplinkUrl.searchParams.delete(config.id);
@@ -341,7 +345,7 @@ function configTabs(config, rootElem) {
     if (tabsId === config.id) {
       const tabBtn = rootElem.querySelector(`#tab-${config.id}-${tabIdx}`);
       if (tabBtn) {
-        tabBtn.click();
+        activateTab(tabBtn, config);
         return;
       }
     }
@@ -351,8 +355,75 @@ function configTabs(config, rootElem) {
   const id = `#tab-${CSS.escape(config['tab-id'])}-${CSS.escape(getStringKeyName(config['active-tab']))}`;
   const sel = rootElem.querySelector(id);
   if (!sel) return;
-  sel.addEventListener('click', (e) => e.stopPropagation(), { once: true });
-  sel.click();
+  activateTab(sel, config);
+}
+
+const TAB_RUM_SLUG_MAX_LEN = 64;
+const TAB_RUM_TARGET_MAX_LEN = 256;
+const TAB_RUM_MAX_OPTIONS = 15;
+const TAB_RUM_SLUG_RE = /^[\w-]+$/;
+
+function toTabRumSlug(value) {
+  if (typeof value !== 'string') return '';
+  const slug = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, TAB_RUM_SLUG_MAX_LEN)
+    .replace(/-+$/g, '');
+  return TAB_RUM_SLUG_RE.test(slug) ? slug : '';
+}
+
+export function getTabRumAudience(elm, config) {
+  if (!elm || !config || elm.closest('[hidden]')) return null;
+  const tabBtns = [...elm.querySelectorAll(':scope > .tabs-wrapper [role="tab"], :scope > .tabs-wrapper input[type="radio"]')];
+  if (tabBtns.length < 2) return null;
+  const activeBtn = tabBtns.find(
+    (b) => b.getAttribute('aria-selected') === 'true' || b.checked === true,
+  );
+  if (!activeBtn) return null;
+
+  const tabId = String(config['tab-id'] ?? '');
+  const groupSlug = toTabRumSlug(`tab-${tabId}`);
+  if (!groupSlug) return null;
+
+  const prefix = `tab-${tabId}-`;
+  const btnSlug = (btn) => {
+    const key = btn.dataset.deeplink
+      || (btn.id?.startsWith(prefix) ? btn.id.slice(prefix.length) : btn.id);
+    return toTabRumSlug(`${groupSlug}-${key}`);
+  };
+
+  const source = btnSlug(activeBtn);
+  if (!source) return null;
+
+  const allSlugs = [...new Set(tabBtns.map(btnSlug).filter(Boolean))];
+  if (!allSlugs.includes(source)) allSlugs.push(source);
+  const fullTarget = [groupSlug, ...allSlugs].join(':');
+  const fitsLimit = allSlugs.length <= TAB_RUM_MAX_OPTIONS
+    && fullTarget.length <= TAB_RUM_TARGET_MAX_LEN;
+  const target = fitsLimit ? fullTarget : `${groupSlug}:${source}`;
+  return { source, target };
+}
+
+function trackInitialTabRumAudience(elm, config) {
+  const audience = getTabRumAudience(elm, config);
+  if (!audience) return;
+  const emit = (sampleRUMFn) => {
+    if (!window.hlx?.rum?.isSelected) return;
+    if (!window.hlx.rumTrackedTabs) window.hlx.rumTrackedTabs = new Set();
+    const key = `${audience.source}:${audience.target}`;
+    if (window.hlx.rumTrackedTabs.has(key)) return;
+    window.hlx.rumTrackedTabs.add(key);
+    sampleRUMFn('audience', audience);
+  };
+  if (window.hlx?.rum) {
+    emit(window.hlx.rum.sampleRUM);
+  } else if (window.hlx?.rumInit) {
+    window.hlx.rumInit.then((sampleRUMFn) => emit(sampleRUMFn));
+  }
 }
 
 function initTabs(elm, config, rootElem) {
@@ -388,6 +459,7 @@ function initTabs(elm, config, rootElem) {
     tab.addEventListener('focus', () => scrollTabIntoView(tab));
   });
   configTabs(config, rootElem);
+  trackInitialTabRumAudience(elm, config);
 }
 
 const handleDeferredImages = (block) => {

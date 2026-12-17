@@ -1311,14 +1311,18 @@ describe('OpTel RUM experiment checkpoints', () => {
     expect(toRumExperimentSlug('a'.repeat(80))).to.have.lengthOf(64);
   });
 
-  it('builds sanitized experiment payloads and excludes default/disabled entries', () => {
-    // Active Adobe Target activity
+  it('builds sanitized experiment and audience payloads with unified engine prefixes', () => {
+    // Active Adobe Target activity -> experiment with tgt- prefix and stripped target- variant
     expect(getRumExperimentData({
       name: 'CC Plans Hero Test',
       manifestPath: '/cc-shared/manifests/plans-hero.json',
       selectedVariantName: 'target-Experience B',
       selectedVariant: { commands: [] },
-    })).to.deep.equal({ source: 'cc-plans-hero-test', target: 'target-experience-b' });
+      source: ['target'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'tgt-cc-plans-hero-test', target: 'experience-b' },
+    });
 
     // Target control arm is included (distinct from default)
     expect(getRumExperimentData({
@@ -1326,15 +1330,35 @@ describe('OpTel RUM experiment checkpoints', () => {
       manifestPath: '/cc-shared/manifests/plans-hero.json',
       selectedVariantName: 'target-control',
       selectedVariant: { commands: [] },
-    })).to.deep.equal({ source: 'cc-plans-hero-test', target: 'target-control' });
+      source: ['target'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'tgt-cc-plans-hero-test', target: 'control' },
+    });
 
-    // Target opaque AT: fallback ID falls back to manifest filename
+    // AJO offer -> experiment with ajo- prefix
+    expect(getRumExperimentData({
+      name: 'Acrobat Banner',
+      manifestPath: '/dc-shared/manifests/banner.json',
+      selectedVariantName: 'var-a',
+      selectedVariant: { commands: [] },
+      source: ['ajo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'ajo-acrobat-banner', target: 'var-a' },
+    });
+
+    // Opaque AT: fallback ID falls back to manifest parent folder for manifest.json
     expect(getRumExperimentData({
       name: 'AT:eyJjb250ZXh0Ijp7fX0=',
       manifestPath: '/promos/black-friday-2026/manifest.json',
       selectedVariantName: 'bf-nick: loggedout, param-user=secret123',
       selectedVariant: { commands: [] },
-    })).to.deep.equal({ source: 'black-friday-2026', target: 'bf-nick' });
+      source: ['promo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'promo-black-friday-2026', target: 'bf-nick' },
+    });
 
     // Query param values stripped from non-nickname variant
     expect(getRumExperimentData({
@@ -1342,28 +1366,65 @@ describe('OpTel RUM experiment checkpoints', () => {
       manifestPath: '/promos/manifest.json',
       selectedVariantName: 'param-campaign=secret_value',
       selectedVariant: { commands: [] },
-    })).to.deep.equal({ source: 'q4-promo', target: 'param-campaign' });
+      source: ['promo'],
+    })).to.deep.equal({
+      checkpoint: 'experiment',
+      data: { source: 'promo-q4-promo', target: 'param-campaign' },
+    });
 
-    // Default and disabled entries are skipped
+    // MEP Personalization (PZN) -> audience checkpoint with shared manifest cohort target
+    const pznActive = getRumExperimentData({
+      manifestPath: '/creativecloud/plans-pzn.json',
+      manifestType: 'personalization',
+      variantNames: ['phone', 'desktop'],
+      selectedVariantName: 'phone',
+      selectedVariant: { commands: [] },
+      source: ['pzn'],
+    });
+    expect(pznActive).to.deep.equal({
+      checkpoint: 'audience',
+      data: { source: 'mep-phone', target: 'mep-plans-pzn:mep-phone:mep-desktop' },
+    });
+    expect(pznActive.data.target.split(':')).to.include(pznActive.data.source);
+
+    // MEP PZN falling back to default still emits audience default for baseline comparison
     expect(getRumExperimentData({
-      manifestPath: '/m.json',
+      manifestPath: '/creativecloud/plans-pzn.json',
+      manifestType: 'personalization',
+      variantNames: ['phone', 'desktop'],
       selectedVariantName: 'default',
       selectedVariant: 'default',
+      source: ['pzn'],
+    })).to.deep.equal({
+      checkpoint: 'audience',
+      data: { source: 'default', target: 'mep-plans-pzn:mep-phone:mep-desktop' },
+    });
+
+    // Default promo/test and disabled entries are skipped
+    expect(getRumExperimentData({
+      manifestPath: '/m.json',
+      manifestType: 'promo',
+      selectedVariantName: 'default',
+      selectedVariant: 'default',
+      source: ['promo'],
     })).to.be.null;
     expect(getRumExperimentData({
       manifestPath: '/m.json',
+      manifestType: 'test',
       selectedVariantName: 'Default',
       selectedVariant: { commands: [] },
+      source: ['non-pzn-offer'],
     })).to.be.null;
     expect(getRumExperimentData({
       manifestPath: '/m.json',
       disabled: true,
       selectedVariantName: 'variant-a',
       selectedVariant: { commands: [] },
+      source: ['pzn'],
     })).to.be.null;
   });
 
-  it('emits deduped experiment checkpoints across pre-LCP and post-LCP applyPers calls', async () => {
+  it('emits deduped experiment and audience checkpoints across pre-LCP and post-LCP applyPers calls', async () => {
     const sampleRUMStub = stub();
     window.hlx = { rum: { isSelected: true, sampleRUM: sampleRUMStub } };
     const config = getConfig();
@@ -1389,7 +1450,7 @@ describe('OpTel RUM experiment checkpoints', () => {
     expect(sampleRUMStub.calledOnce).to.be.true;
     expect(sampleRUMStub.getCall(0).args).to.deep.equal([
       'experiment',
-      { source: 'plans-promo', target: 'promo-a' },
+      { source: 'promo-plans-promo', target: 'promo-a' },
     ]);
 
     // Simulate post-LCP Target offer arriving via martechReturned:
@@ -1410,7 +1471,7 @@ describe('OpTel RUM experiment checkpoints', () => {
     expect(sampleRUMStub.calledTwice).to.be.true;
     expect(sampleRUMStub.getCall(1).args).to.deep.equal([
       'experiment',
-      { source: 'acrobat-plans-target-test', target: 'target-exp-b' },
+      { source: 'tgt-acrobat-plans-target-test', target: 'exp-b' },
     ]);
     sampleRUMStub.getCalls().forEach(({ args: [, payload] }) => {
       expect(payload.source).to.match(/^[\w-]+$/);
@@ -1455,7 +1516,7 @@ describe('OpTel RUM experiment checkpoints', () => {
     expect(sampleRUMStub.calledOnce).to.be.true;
     expect(sampleRUMStub.getCall(0).args).to.deep.equal([
       'experiment',
-      { source: 'unselected-test', target: 'var-a' },
+      { source: 'promo-unselected-test', target: 'var-a' },
     ]);
 
     // emitRumExperiments ignores invalid inputs safely

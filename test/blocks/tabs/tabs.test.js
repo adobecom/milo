@@ -8,7 +8,12 @@ const MOBILE_WIDTH = 375;
 const HEIGHT = 1500;
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
-const { default: init, getRedirectionUrl, assignLinkedTabs } = await import('../../../libs/blocks/tabs/tabs.js');
+const {
+  default: init,
+  getRedirectionUrl,
+  assignLinkedTabs,
+  getTabRumAudience,
+} = await import('../../../libs/blocks/tabs/tabs.js');
 loadStyle('../../../libs/blocks/tabs/tabs.css');
 
 describe('tabs', () => {
@@ -363,7 +368,34 @@ describe('tabs', () => {
     afterEach(() => {
       fragment?.remove();
       fragment = null;
+      delete window.hlx;
       window.history.replaceState({}, '', originalUrl);
+    });
+
+    it('emits initial tab audience checkpoint once on load and skips hidden tabs or later clicks', async () => {
+      const rumCalls = [];
+      window.hlx = { rum: { isSelected: true, sampleRUM: (...args) => rumCalls.push(args) } };
+      window.history.replaceState({}, '', `${window.location.pathname}?tab=dl-2`);
+      const tabsEl = buildDeepLinkFixture();
+
+      await init(tabsEl);
+
+      expect(rumCalls).to.have.lengthOf(1);
+      expect(rumCalls[0]).to.deep.equal([
+        'audience',
+        { source: 'tab-dl-biz', target: 'tab-dl:tab-dl-ind:tab-dl-biz' },
+      ]);
+      expect(rumCalls[0][1].source).to.match(/^[\w-]+$/);
+      expect(rumCalls[0][1].target).to.match(/^[\w-:]+$/);
+      expect(rumCalls[0][1].target.split(':')).to.include(rumCalls[0][1].source);
+
+      // User click does not emit a second audience beacon
+      fragment.querySelector('#tab-dl-1').click();
+      expect(rumCalls).to.have.lengthOf(1);
+
+      // Hidden tab container does not emit audience
+      fragment.setAttribute('hidden', '');
+      expect(getTabRumAudience(tabsEl, { 'tab-id': 'dl' })).to.be.null;
     });
 
     it('activates ?tab= deep link without dispatching a synthetic DOM click event', async () => {

@@ -62,33 +62,23 @@ All design decisions below respect the verified behavior of upstream OpTel servi
   - **100% (`on` / `1`) is blocked in page metadata** and allowed only via URL overrides (`?rum=on` or `?optel=on`).
   - Existing Lana `pageperf` (`logWebVitals.js` in `loadDeferred()`) keeps numeric percentage support (e.g. `pageperf-rate="20"` stays `20%` for Lana while resolving to weight `20` = 5% for OpTel) and converts named rates (`high`: 10, `default`: 5, `medium`: 1, `low`: 0.1, `off`: 0) safely instead of `NaN`.
 
-### 4. Checkpoint Split and Future-Proof Naming Taxonomy (`experiment` vs `audience`)
+### 4. Checkpoint Split and Unified Naming Taxonomy (`experiment` vs `audience`)
 - **Decision:** Separate treatments from persistent context/state using lowercase kebab-case (`[a-z0-9-]`), max 64 chars, zero PII/UUIDs/query values, and fixed domain prefixes:
   - **`experiment`** = treatments and tests that change over time (Adobe Target/AJO tests, timed promos, MEP split tests).
   - **`audience`** = persistent context and page state (M@S commerce market, MEP visitor segments, initial/deep-linked tab state).
 
-#### Implemented in PR #7377
 | System | File | Checkpoint | `source` | `target` |
 |---|---|---|---|---|
-| MEP / Target / Promo | `libs/features/personalization/personalization.js` (`applyPers`) | `experiment` | Normalized manifest override / promo event / Target activity / manifest filename | Normalized variant (nickname before `:`, `param-*=...` stripped) |
-| M@S Commerce Market | `libs/blocks/merch/merch.js` (`initService`) | `audience` | `mas-<lang>-<country>` (e.g. `mas-en-ch`) | Native: `mas-<lang>-<country>`<br>Geo override: `mas-<lang>-<pageCountry>:mas-<lang>-<country>` (e.g. `mas-en-us:mas-en-ch`) |
+| **M@S Commerce Market** | `libs/blocks/merch/merch.js` (`initService`) | `audience` | `mas-<lang>-<country>` (e.g. `mas-en-ch`) | Native: `mas-<lang>-<country>`<br>Geo override: `mas-<lang>-<pageCountry>:mas-<lang>-<country>` (e.g. `mas-en-us:mas-en-ch`) |
+| **Adobe Target / AJO** | `libs/features/personalization/personalization.js` (`applyPers`) | `experiment` | `tgt-<activity>` / `ajo-<activity>` | `<variant>` (e.g. `control`, `experience-b`; leading `target-` stripped) |
+| **MEP Promos & Tests** | `libs/features/personalization/personalization.js` (`applyPers`) | `experiment` | `promo-<name>` / `mep-<name>` | `<variant>` (nickname before `:`, `param-*=...` stripped) |
+| **MEP Personalization (PZN Segments)** | `libs/features/personalization/personalization.js` (`applyPers`) | `audience` | `mep-<segment>` or `default` | `mep-<manifest>:<seg1>:<seg2>...` (shared across segments of that manifest; falls back to `<manifestSlug>:<source>` if >15 segments or >256 chars) |
+| **Initial / Deep-Linked Tabs** | `libs/blocks/tabs/tabs.js`, `libs/c2/blocks/tabs/tabs.js` (`initTabs`) | `audience` | `tab-<tabsId>-<tabKey>` (uses `data-deeplink` when authored, else tab key) | `tab-<tabsId>:<tab1>:<tab2>...` (emitted once on initial render for visible tab blocks only, never on user clicks) |
 
-- Both helpers deduplicate per pageview (critical for post-LCP `martechReturned` `applyPers()` calls where `cleanAndSortManifestList()` merges prior manifests back in), skip unselected pageviews, handle `window.hlx.rumInit` promises cleanly, exclude `default`/disabled experiment entries, and strip emails, UUIDs, and opaque `AT:` Target IDs.
+- All emitters deduplicate per pageview (critical for post-LCP `martechReturned` `applyPers()` calls where `cleanAndSortManifestList()` merges prior manifests back in), skip unselected pageviews, handle `window.hlx.rumInit` promises cleanly, exclude `default`/disabled experiment entries, and strip emails, UUIDs, and opaque `AT:` Target IDs.
+- Sharing a single `audience.target` per tab group or MEP PZN manifest lets OpTel Explorer filter to that dimension in one click and compare every tab or segment side-by-side in `audience.source` with p75 CWV and statistical significance highlights.
 
-#### Target Future-Proof Taxonomy (Phase 2 Extension)
-To scale cleanly across M@S, Target, MEP, Tabs, and future dimensions without Explorer facet collisions:
-
-| System | Checkpoint | `source` | `target` |
-|---|---|---|---|
-| **M@S Commerce Market** | `audience` | `mas-<lang>-<country>` | `<source>` (native) or `<pageSlug>:<source>` (geo override) |
-| **Adobe Target / AJO** | `experiment` | `tgt-<activity>` / `ajo-<activity>` | `<variant>` (e.g. `control`, `exp-b`) |
-| **MEP Promos & Tests** | `experiment` | `promo-<name>` / `mep-<name>` | `<variant>` |
-| **MEP PZN Segments** | `audience` | `mep-<segment>` (or `default`) | `mep-<manifest>:<seg1>:<seg2>...` (shared across segments of that manifest) |
-| **Initial / Deep-Linked Tabs** | `audience` | `tab-<tabsId>-<tabKey>` | `tab-<tabsId>:<tab1>:<tab2>...` (emitted once on initial render, never on user click) |
-
-Sharing a single `audience.target` per tab group or MEP PZN manifest lets OpTel Explorer filter to that dimension in one click and compare every tab or segment side-by-side in `audience.source` with p75 CWV and statistical significance highlights. Keep `audience.target` well below 1,024 chars (if a manifest exceeds ~15 segments, fall back to `<manifestSlug>:<source>`).
-
-### 5. Deep-Linked Tab Isolation (`libs/blocks/tabs/tabs.js`)
+### 5. Deep-Linked Tab Isolation (`libs/blocks/tabs/tabs.js` & `libs/c2/blocks/tabs/tabs.js`)
 - **Decision:** Extract `activateTab(target, config)` from `changeTabs(e, config)` and call `activateTab()` directly in `configTabs()` for `?tab=`, custom `?<id>=`, and `active-tab` / `sessionStorage` initialization instead of `tabBtn.click()` / `sel.click()`.
 - **Rationale:** Programmatic `.click()` bubbles an untrusted `MouseEvent` (`isTrusted: false`) to `document`, causing `helix-rum-enhancer` to emit `checkpoint: "click"` tagged with `+http://event.untrusted` (`bot:untrusted`), corrupting both bot filtering and `viewblock` + `checkpoint!=click` deep-link queries. Direct `activateTab()` preserves all ARIA attributes, panel visibility, `milo:tab:changed`, storage, and redirect behavior with zero synthetic clicks.
 
@@ -131,8 +121,6 @@ Sharing a single `audience.target` per tab group or MEP PZN manifest lets OpTel 
    - If commerce API durations (`/mas/io/fragment`, `/web_commerce_artifact`) are needed in OpTel later, coordinate upstream inclusion in `helix-rum-enhancer` and narrow Milo's `loadresource` guard to allowlist only those endpoints.
 2. **Granular LCP/CLS element attribution (`data-rum-source`):**
    - Tracked in **MWPW-219991** (due diligence). Because `sourceSelector()` checks `data-rum-source` only on the exact leaf element and stops `srcContext` at custom elements like `<merch-card>`, leaf slot elements currently collapse to `"merch-card"`.
-3. **Unified taxonomy phase 2:**
-   - Adopt engine prefixes on `experiment.source` (`tgt-`, `ajo-`, `promo-`, `mep-`), MEP PZN `audience`, and initial-tab `audience` after `#optel-explorers` aligns on `mas-<lang>-<country>` `audience` usage.
 
 ---
 

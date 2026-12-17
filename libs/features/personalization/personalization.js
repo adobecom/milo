@@ -1533,6 +1533,8 @@ export function parseNestedPlaceholders({ placeholders }) {
 }
 
 const RUM_SLUG_MAX_LEN = 64;
+const RUM_TARGET_MAX_LEN = 256;
+const RUM_MAX_AUDIENCE_SEGMENTS = 15;
 const RUM_SLUG_REGEX = /^[\w-]+$/;
 const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -1552,6 +1554,26 @@ export function toRumExperimentSlug(value, maxLen = RUM_SLUG_MAX_LEN) {
   return RUM_SLUG_REGEX.test(slug) ? slug : '';
 }
 
+function prefixRumSlug(prefix, slug) {
+  if (!slug) return '';
+  if (slug === prefix || slug.startsWith(`${prefix}-`)) return slug;
+  return toRumExperimentSlug(`${prefix}-${slug}`);
+}
+
+function normalizeVariantSlug(rawVariant, stripTargetPrefix = false) {
+  if (typeof rawVariant !== 'string') return '';
+  const trimmed = rawVariant.trim();
+  const beforeColon = trimmed.includes(':') && !trimmed.startsWith(':')
+    ? trimmed.split(':', 2)[0]
+    : trimmed;
+  // Strip query param values (e.g. "param-foo=bar" -> "param-foo") so URL values are never emitted
+  const withoutParamValues = beforeColon.replace(/=[^,\s]*/g, '');
+  const stripped = stripTargetPrefix
+    ? withoutParamValues.replace(/^target-/i, '')
+    : withoutParamValues;
+  return toRumExperimentSlug(stripped || withoutParamValues);
+}
+
 function getManifestPathSlug(manifestPath) {
   if (typeof manifestPath !== 'string' || !manifestPath) return '';
   const cleaned = manifestPath.split(/[?#]/)[0].replace(/\.json$/i, '');
@@ -1564,39 +1586,83 @@ function getManifestPathSlug(manifestPath) {
   return toRumExperimentSlug(candidate);
 }
 
-export function getRumExperimentData(experiment) {
-  if (!experiment || experiment.disabled) return null;
+function getExperimentBaseSlug(experiment) {
   const {
-    selectedVariantName,
-    selectedVariant,
     manifestOverrideName,
     event,
     name,
     manifestPath,
   } = experiment;
-  if (!selectedVariantName
-    || selectedVariantName.toLowerCase() === 'default'
-    || !selectedVariant
-    || selectedVariant === 'default') {
-    return null;
-  }
-
-  const rawVariant = selectedVariantName.trim();
-  const variantBeforeColon = rawVariant.includes(':') && !rawVariant.startsWith(':')
-    ? rawVariant.split(':', 2)[0]
-    : rawVariant;
-  // Strip query param values (e.g. "param-foo=bar" -> "param-foo") so URL values are never emitted
-  const sanitizedVariant = variantBeforeColon.replace(/=[^,\s]*/g, '');
-  const target = toRumExperimentSlug(sanitizedVariant);
-  if (!target || target === 'default') return null;
-
-  const source = toRumExperimentSlug(manifestOverrideName)
+  return toRumExperimentSlug(manifestOverrideName)
     || toRumExperimentSlug(event?.name)
     || toRumExperimentSlug(name)
     || getManifestPathSlug(manifestPath);
+}
+
+export function getRumExperimentData(experiment) {
+  if (!experiment || experiment.disabled) return null;
+  const {
+    selectedVariantName,
+    selectedVariant,
+    manifestType,
+    variantNames = [],
+    source: expSources = [],
+  } = experiment;
+  const baseSlug = getExperimentBaseSlug(experiment);
+  if (!baseSlug) return null;
+
+  const sources = (Array.isArray(expSources) ? expSources : [expSources])
+    .filter((s) => typeof s === 'string')
+    .map((s) => s.toLowerCase());
+  const isTarget = sources.includes('target')
+    || (typeof selectedVariantName === 'string' && selectedVariantName.toLowerCase().startsWith(TARGET_EXP_PREFIX));
+  const isAjo = !isTarget && sources.includes('ajo');
+  const isPromo = !isTarget && !isAjo && (manifestType === 'promo' || sources.includes('promo'));
+  const isPzn = !isTarget && !isAjo && !isPromo
+    && (manifestType === TRACKED_MANIFEST_TYPE || sources.includes('pzn') || sources.includes('pzn-roc'));
+
+  const isDefault = !selectedVariantName
+    || selectedVariantName.toLowerCase() === 'default'
+    || !selectedVariant
+    || selectedVariant === 'default';
+
+  if (isPzn) {
+    const manifestSlug = prefixRumSlug('mep', baseSlug);
+    const segmentSlugs = [...new Set(
+      variantNames
+        .map((vn) => normalizeVariantSlug(vn))
+        .filter((s) => s && s !== 'default')
+        .map((s) => prefixRumSlug('mep', s))
+        .filter(Boolean),
+    )];
+    const segSlug = isDefault ? '' : prefixRumSlug('mep', normalizeVariantSlug(selectedVariantName));
+    if (!isDefault && !segSlug) return null;
+    if (isDefault && !segmentSlugs.length) return null;
+    const rumSource = isDefault ? 'default' : segSlug;
+    if (segSlug && !segmentSlugs.includes(segSlug)) segmentSlugs.push(segSlug);
+    const fullTarget = [manifestSlug, ...segmentSlugs].join(':');
+    const fallbackTarget = rumSource === 'default' ? manifestSlug : `${manifestSlug}:${rumSource}`;
+    const rumTarget = segmentSlugs.length <= RUM_MAX_AUDIENCE_SEGMENTS
+      && fullTarget.length <= RUM_TARGET_MAX_LEN
+      ? fullTarget
+      : fallbackTarget;
+    return { checkpoint: 'audience', data: { source: rumSource, target: rumTarget } };
+  }
+
+  if (isDefault) return null;
+
+  const target = normalizeVariantSlug(selectedVariantName, isTarget || isAjo);
+  if (!target || target === 'default') return null;
+
+  let prefix = 'mep';
+  if (isTarget) prefix = 'tgt';
+  else if (isAjo) prefix = 'ajo';
+  else if (isPromo) prefix = 'promo';
+
+  const source = prefixRumSlug(prefix, baseSlug);
   if (!source) return null;
 
-  return { source, target };
+  return { checkpoint: 'experiment', data: { source, target } };
 }
 
 export function emitRumExperiments(experiments, config, sampleRUMFn) {
@@ -1605,12 +1671,13 @@ export function emitRumExperiments(experiments, config, sampleRUMFn) {
   if (mep && !mep.rumTrackedExperiments) mep.rumTrackedExperiments = new Set();
   const tracked = mep?.rumTrackedExperiments || new Set();
   experiments.forEach((exp) => {
-    const rumData = getRumExperimentData(exp);
-    if (!rumData) return;
-    const key = `${rumData.source}:${rumData.target}`;
+    const rumPayload = getRumExperimentData(exp);
+    if (!rumPayload) return;
+    const { checkpoint, data } = rumPayload;
+    const key = `${checkpoint}:${data.source}:${data.target}`;
     if (tracked.has(key)) return;
     tracked.add(key);
-    sampleRUMFn('experiment', rumData);
+    sampleRUMFn(checkpoint, data);
   });
 }
 
