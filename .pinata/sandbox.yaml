@@ -1,0 +1,67 @@
+# What a Piñata sandbox needs to work on this repository: how to prepare the checkout, which preview tool
+# to carry, and the only sites the sandbox may reach. The file does nothing until the engine is set to run
+# this product's steps in a sandbox.
+#
+# setup: Node 25 comes as a package (the image carries another version). Playwright's own browsers are installed
+# because some unit tests fail in the image's Chromium. All of them, because 'npm run test:file' runs the same
+# command first and would download any that are missing.
+setup: 'npm ci && npm install --no-save node@25 && npx playwright install'
+setup_timeout_s: 1800
+test_parallelism: 2
+tools:
+- '@adobe/aem-cli@16.20.5'
+
+# Exact host names, port 443. A host missing here does not fail loudly: the page is photographed without what it would
+# have loaded. Measured on 16 December 2026, without sign-in: what the pages of preview.yaml load, and whether the picture
+# changes without it. Hosts that make no useful difference are left out, and so are ads and analytics.
+egress:
+# install: packages, and the two dependencies that come from GitHub
+- host: registry.npmjs.org
+- host: codeload.github.com
+# install: headers to build dtrace-provider, an optional native package that the mas dependency brings in
+- host: nodejs.org
+# install: Playwright's browsers. The first site only redirects: to Google's storage for Chromium on x86 Linux, and to
+# Microsoft's for the other browsers
+- host: cdn.playwright.dev
+- host: storage.googleapis.com
+- host: playwright.download.prss.microsoft.com
+# unit tests: the floodbox tools import code from da.live, and the walls-io block loads its script from walls.io
+- host: da.live
+- host: walls.io
+# the local preview's upstream
+- host: main--milo--adobecom.aem.page
+# consumer pages of preview.yaml
+- host: main--homepage--adobecom.aem.live
+- host: main--cc--adobecom.aem.live
+- host: main--dc--adobecom.aem.live
+- host: main--upp--adobecom.aem.live
+- host: main--da-dc--adobecom.aem.live
+- host: main--da-bacom--adobecom.aem.live
+- host: main--da-blog--adobecom.aem.live
+- host: main--da-express-milo--adobecom.aem.live
+- host: www.stage.adobe.com
+- host: milo.adobe.com
+- host: blog.adobe.com
+# capture_hosts of preview.yaml: no page listed there uses them, but links pasted in a ticket are photographed there.
+# They open with a site token that the engine sends (da-dc-token, da-bacom-token), not with the ims sign-in. If a
+# capture host ever uses 'auth: ims', add ims-na1.adobelogin.com here.
+- host: main--da-dc--adobecom.aem.page
+- host: main--da-bacom--adobecom.aem.page
+# what those pages load: the shared header and footer, cards and prices, images, the visitor's country, fonts
+- host: main--federal--adobecom.aem.page
+- host: main--federal--adobecom.aem.live
+- host: main--mas--adobecom.aem.live
+- host: mas.adobe.com
+- host: www.adobe.com
+# not reachable from the sandbox yet, until it is fixed on the Piñata side: offers loaded from here stay missing
+- host: odinpreview.corp.adobe.com
+- host: commerce.adobe.com
+- host: stage.adobeccstatic.com
+- host: design-assets.adobeprojectm.com
+- host: geo2.adobe.com
+- host: use.typekit.net
+# the sign-in library: without the adobeid hosts the header loses its app switcher or Sign in button, and without
+# auth.services the bulk publisher page never finishes checking for a user
+- host: auth.services.adobe.com
+- host: adobeid-na1.services.adobe.com
+- host: adobeid-na1-stg1.services.adobe.com
