@@ -57,6 +57,16 @@ describe('Simple Marquee', () => {
     expect(actions.classList.contains('action-area')).to.be.true;
   });
 
+  it('keeps unresolved OST/MAS price lines', async () => {
+    const block = buildBlock('<h1>Title</h1>', `<p><span is="inline-price" data-wcs-osi="osi-1"></span></p>
+      <p><mas-field field="prices"></mas-field></p>${CTAS}`);
+    await init(block);
+
+    const [inline, mas] = block.querySelector('.simple-marquee-widget').children;
+    expect(inline.matches('p.simple-marquee-price')).to.be.true;
+    expect(mas.matches('p.simple-marquee-price')).to.be.true;
+  });
+
   it('keeps plain-text lines as details when no OST/MAS price is authored', async () => {
     const block = buildBlock('<h1>Title</h1>', `<p>US$19.99/mo</p><p>Annual</p>${CTAS}`);
     await init(block);

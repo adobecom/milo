@@ -38,10 +38,6 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:f
   position: absolute;
   z-index: -1;
 
-  > div {
-    block-size: 100%;
-  }
-
   picture,
   .video-container {
     block-size: 100%;
@@ -55,11 +51,6 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:f
     block-size: 100%;
     inline-size: 100%;
     object-fit: cover;
-  }
-
-  .tablet-only,
-  .desktop-only {
-    display: none;
   }
 }
 
@@ -137,18 +128,4 @@ body:has(header.has-breadcrumbs) main > .section:first-child > .simple-marquee:f
   letter-spacing: var(--s2a-typography-letter-spacing-body-md);
   line-height: var(--s2a-typography-line-height-body-md);
   max-inline-size: 400px; /* Figma "Body Copy 2" width; no grid token */
-}
-
-@media (width >= 768px) {
-  .simple-marquee-background {
-    .mobile-only { display: none; }
-    .tablet-only { display: block; }
-  }
-}
-
-@media (width >= 1280px) {
-  .simple-marquee-background {
-    .tablet-only:not(.desktop-only) { display: none; }
-    .desktop-only { display: block; }
-  }
 }
