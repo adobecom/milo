@@ -288,12 +288,73 @@ describe('Utils', () => {
       document.body.innerHTML = '<main><div><div class="merch-card-collection-autoblock"></div></div></main>';
 
       await utils.loadArea();
-      ['merch-card.js', 'merch-quantity-select.js', 'merch-card-collection.js'].forEach((dep) => {
+      ['lit-all.min.js', 'merch-card.js', 'merch-quantity-select.js', 'merch-card-collection.js'].forEach((dep) => {
         const link = document.head.querySelector(`link[rel="modulepreload"][href$="/${dep}"]`);
         expect(link, dep).to.exist;
         expect(link.hasAttribute('as')).to.be.false;
         expect(link.crossOrigin).to.equal('anonymous');
       });
+    });
+
+    it('preloads merch-card template bundles with modulepreload next to merch-card.js', async () => {
+      const originalHref = window.location.href;
+      try {
+        document.head.innerHTML = head;
+        document.body.innerHTML = '<main><div><div class="merch-card-autoblock"></div></div></main>';
+
+        await utils.loadArea();
+        utils.MERCH_CARD_TEMPLATE_BUNDLES.forEach((bundle) => {
+          const link = document.head.querySelector(`link[rel="modulepreload"][href="https://main--mas--adobecom.aem.live/web-components/dist/templates/${bundle}.js"]`);
+          expect(link, bundle).to.exist;
+          expect(link.hasAttribute('as')).to.be.false;
+          expect(link.crossOrigin).to.equal('anonymous');
+        });
+
+        window.history.pushState({}, '', '/products/catalog.html');
+        document.head.innerHTML = head;
+        document.body.innerHTML = '<main><div><div class="merch-card-collection-autoblock"></div></div></main>';
+
+        await utils.loadArea();
+        const catalogLink = document.head.querySelector('link[rel="modulepreload"][href="https://main--mas--adobecom.aem.live/web-components/dist/templates/catalog.js"]');
+        expect(catalogLink).to.exist;
+        expect(catalogLink.hasAttribute('as')).to.be.false;
+        expect(catalogLink.crossOrigin).to.equal('anonymous');
+        expect(document.head.querySelector('link[rel="modulepreload"][href$="/templates/dc.js"]')).to.not.exist;
+      } finally {
+        window.history.pushState({}, '', originalHref);
+      }
+    });
+  });
+
+  describe('getMerchCardTemplateUrls', () => {
+    const originalHref = window.location.href;
+    const NON_PROD = 'https://main--mas--adobecom.aem.live/web-components/dist';
+
+    afterEach(() => {
+      window.history.pushState({}, '', originalHref);
+    });
+
+    it('returns the bundle of the matching rule', () => {
+      expect(utils.getMerchCardTemplateUrls('/acrobat/plans.html', '')).to.deep.equal([`${NON_PROD}/templates/dc.js`]);
+      expect(utils.getMerchCardTemplateUrls('/products/catalog.html', '')).to.deep.equal([`${NON_PROD}/templates/catalog.js`]);
+      expect(utils.getMerchCardTemplateUrls('/products/photoshop.html', '')).to.deep.equal([`${NON_PROD}/templates/cc.js`]);
+    });
+
+    it('strips the Milo locale prefix', () => {
+      expect(utils.getMerchCardTemplateUrls('/fr/acrobat/plans.html', '/fr')).to.deep.equal([`${NON_PROD}/templates/dc.js`]);
+    });
+
+    it('returns every web bundle when no rule matches', () => {
+      expect(utils.getMerchCardTemplateUrls('/no/rule.html', '')).to.deep.equal(
+        ['dc', 'catalog', 'cc', 'firefly', 'express'].map((bundle) => `${NON_PROD}/templates/${bundle}.js`),
+      );
+    });
+
+    it('uses the maslibs base', () => {
+      window.history.pushState({}, '', `${window.location.pathname}?maslibs=feature`);
+      expect(utils.getMerchCardTemplateUrls('/express/pricing', '')).to.deep.equal(
+        ['https://feature--mas--adobecom.aem.live/web-components/dist/templates/express.js'],
+      );
     });
   });
 
