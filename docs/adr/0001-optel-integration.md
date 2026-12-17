@@ -78,6 +78,16 @@ All design decisions below respect the verified behavior of upstream OpTel servi
 - All emitters deduplicate per pageview (critical for post-LCP `martechReturned` `applyPers()` calls where `cleanAndSortManifestList()` merges prior manifests back in), skip unselected pageviews, handle `window.hlx.rumInit` promises cleanly, exclude `default`/disabled experiment entries, and strip emails, UUIDs, and opaque `AT:` Target IDs.
 - Sharing a single `audience.target` per tab group or MEP PZN manifest lets OpTel Explorer filter to that dimension in one click and compare every tab or segment side-by-side in `audience.source` with p75 CWV and statistical significance highlights.
 
+#### Example Unlocked Diagnostic Workflow
+Because `mep-*`, `tab-*`, and `mas-*` are distinct prefixed dimensions emitted on the same page view, we can isolate slowness introduced by a specific MEP manifest inside a specific tab for a non-US M@S commerce country visiting a US page:
+- **In OpTel Explorer UI** (cross-facet filters use AND):
+  - `url`: `https://www.adobe.com/creativecloud/plans.html`
+  - `experiment.source`: `promo-<name>` / `tgt-<activity>` / `mep-<test>` (promo or test manifest)
+  - `audience.source`: `tab-plan-team` (specific tab)
+  - `audience.target`: `mas-en-us:mas-en-ch` (Switzerland commerce geo-override on the US page)
+- **In `@adobe/rum-distiller` scripts/reports** (supports full AND across any number of `audience.source` values via the `'every'` combinator or per-prefix facets):
+  - Intersect `url` + `mep-<segment>` + `tab-<tabsId>-<tabKey>` + `mas-en-ch` simultaneously (using a multi-day/weekly window so each slice has `n >= 10` samples for p75, made feasible by the 5% default rate and ~83% `loadresource` reduction).
+
 ### 5. Deep-Linked Tab Isolation (`libs/blocks/tabs/tabs.js` & `libs/c2/blocks/tabs/tabs.js`)
 - **Decision:** Extract `activateTab(target, config)` from `changeTabs(e, config)` and call `activateTab()` directly in `configTabs()` for `?tab=`, custom `?<id>=`, and `active-tab` / `sessionStorage` initialization instead of `tabBtn.click()` / `sel.click()`.
 - **Rationale:** Programmatic `.click()` bubbles an untrusted `MouseEvent` (`isTrusted: false`) to `document`, causing `helix-rum-enhancer` to emit `checkpoint: "click"` tagged with `+http://event.untrusted` (`bot:untrusted`), corrupting both bot filtering and `viewblock` + `checkpoint!=click` deep-link queries. Direct `activateTab()` preserves all ARIA attributes, panel visibility, `milo:tab:changed`, storage, and redirect behavior with zero synthetic clicks.
