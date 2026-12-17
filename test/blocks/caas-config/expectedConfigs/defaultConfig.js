@@ -1,4 +1,6 @@
 const defaultConfig = {
+  style: '',
+  c2CardBackground: 'default',
   collection: {
     mode: 'lightest',
     partialLoadWithBackgroundFetch: {
@@ -134,6 +136,7 @@ const defaultConfig = {
     i18n: {
       leftPanel: {
         header: 'Refine Your Results',
+        c2header: 'Results',
         clearAllFiltersText: 'Clear All',
         clearAllFiltersAriaLabel: 'Clear all filters',
         mobile: {

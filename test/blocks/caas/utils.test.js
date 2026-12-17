@@ -215,6 +215,8 @@ describe('getConfig', () => {
   it('should return a caas config object', async () => {
     const config = await getConfig(state, strings);
     expect(config).to.be.eql({
+      style: '',
+      c2CardBackground: 'default',
       collection: {
         mode: 'lightest',
         partialLoadWithBackgroundFetch: {
@@ -384,6 +386,7 @@ describe('getConfig', () => {
         i18n: {
           leftPanel: {
             header: 'Refine Your Results',
+            c2header: 'Results',
             clearAllFiltersText: 'Clear All',
             clearAllFiltersAriaLabel: 'Clear all filters',
             mobile: {
@@ -509,6 +512,8 @@ describe('getConfig', () => {
     myState.country = 'be';
     const config = await getConfig(myState, strings);
     expect(config).to.be.eql({
+      style: '',
+      c2CardBackground: 'default',
       collection: {
         mode: 'lightest',
         partialLoadWithBackgroundFetch: {
@@ -678,6 +683,7 @@ describe('getConfig', () => {
         i18n: {
           leftPanel: {
             header: 'Refine Your Results',
+            c2header: 'Results',
             clearAllFiltersText: 'Clear All',
             clearAllFiltersAriaLabel: 'Clear all filters',
             mobile: {
@@ -1272,6 +1278,8 @@ describe('getFloodgateCaasConfig', () => {
   it('should return a floodgate enabled caas config object', async () => {
     const caasFgConfig = await getConfig(caasFgState, strings);
     expect(caasFgConfig).to.be.eql({
+      style: '',
+      c2CardBackground: 'default',
       collection: {
         mode: 'lightest',
         partialLoadWithBackgroundFetch: {
@@ -1441,6 +1449,7 @@ describe('getFloodgateCaasConfig', () => {
         i18n: {
           leftPanel: {
             header: 'Refine Your Results',
+            c2header: 'Results',
             clearAllFiltersText: 'Clear All',
             clearAllFiltersAriaLabel: 'Clear all filters',
             mobile: {
