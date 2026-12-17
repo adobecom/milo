@@ -1444,6 +1444,67 @@ describe('Market selector language helpers', () => {
   });
 });
 
+describe('Market selector block — baby locale sites', () => {
+  beforeEach(async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/market-selector.html' });
+    sessionStorage.setItem('akamai', 'gb');
+    setConfig({
+      origin: window.location.origin,
+      pathname: '/at/',
+      locales: {
+        '': { ietf: 'en-US' },
+        de: { ietf: 'de-DE', base: 'de' },
+        at: { ietf: 'de-AT', base: 'de' },
+      },
+      marketsConfig: {
+        languages: {
+          data: [
+            { prefix: '', nativeName: 'English', langName: 'English', supportedRegions: 'us,gb', defaultMarket: 'us' },
+            { prefix: 'de', nativeName: 'Deutsch', langName: 'German', supportedRegions: 'de,gb,us', defaultMarket: 'de' },
+          ],
+        },
+      },
+    });
+    setupFetchStub();
+    sinon.stub(window, 'open').returns(null);
+    await init(document.querySelector('.market-selector'));
+    await new Promise((r) => { setTimeout(r, 0); });
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    setConfig({});
+    document.body.innerHTML = '';
+    document.cookie = 'country=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = 'international=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    sessionStorage.removeItem('akamai');
+    sessionStorage.removeItem('market');
+  });
+
+  async function selectMarket(label) {
+    document.querySelectorAll('.market-selector-button')[1].click();
+    await new Promise((r) => { setTimeout(r, 0); });
+    const links = document.querySelectorAll('.market-selector-dropdown')[1].querySelectorAll('.market-selector-link');
+    [...links].find((l) => l.textContent.includes(label)).click();
+    await new Promise((r) => { setTimeout(r, 50); });
+  }
+
+  it('redirects to the locale sharing the page base language', async () => {
+    await selectMarket('Germany');
+    expect(window.open.calledOnce).to.be.true;
+    const [url] = window.open.firstCall.args;
+    expect(url).to.match(/\/de(\?|$)/);
+    expect(url).to.include('country=de');
+  });
+
+  it('stays on the page when no locale shares the base language', async () => {
+    await selectMarket('United States');
+    const [url] = window.open.firstCall.args;
+    expect(url).to.not.include('/de');
+    expect(url).to.include('country=us');
+  });
+});
+
 describe('Market selector block – analytics', () => {
   let track;
   let oldSatellite;
