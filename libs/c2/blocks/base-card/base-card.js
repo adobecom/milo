@@ -1,5 +1,9 @@
-import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { getFederatedUrl } from '../../../utils/utils.js';
+import {
+  decorateBlockBg,
+  decorateBlockText,
+  decorateViewportContent,
+} from '../../../utils/decorate.js';
+import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 function markStandaloneLinks(foreground) {
   foreground.querySelectorAll('a').forEach((a) => {
@@ -13,6 +17,33 @@ function markStandaloneLinks(foreground) {
 }
 
 const isSvgUrl = (url) => /\.svg(\?.*)?$/i.test(url || '');
+
+function hasContent(node) {
+  return !!node
+    && (!!node.textContent.trim() || !!node.querySelector('img, picture, video, a[href*=".mp4"]'));
+}
+
+function decorateBackground(block, bgRow) {
+  if (!bgRow) return;
+  if (!hasContent(bgRow)) {
+    bgRow.remove();
+    return;
+  }
+
+  decorateBlockBg(block, bgRow, { useHandleFocalpoint: true });
+  if (bgRow.classList.contains('background')) {
+    block.prepend(bgRow);
+    return;
+  }
+  if (!block.style.background) return;
+
+  const colorBg = createTag('div', {
+    class: 'background',
+    style: `background: ${block.style.background}`,
+  });
+  block.style.removeProperty('background');
+  block.prepend(colorBg);
+}
 
 function decorateIconPicture(cell, className) {
   if (cell?.childElementCount !== 1 || cell?.firstElementChild?.tagName !== 'PICTURE') {
@@ -29,11 +60,12 @@ function decorateIconPicture(cell, className) {
 }
 
 function decorateCard(block, root) {
-  const row = block.children[0];
+  const [row, bgRow] = block.children;
   const foreground = row?.children[0];
   const media = row?.children[1];
   if (!foreground) return;
 
+  decorateBackground(block, bgRow);
   foreground.classList.add('foreground');
   decorateBlockText(foreground, { heading: '5' });
   foreground.querySelectorAll('.con-button.blue').forEach((btn) => btn.classList.replace('blue', 'fill'));

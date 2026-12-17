@@ -148,6 +148,47 @@ describe('Base Card', () => {
     expect(block.classList.contains('body-color-solid')).to.be.true;
   });
 
+  it('decorates a hex color background row as a .background child', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/background.html' });
+    const block = document.querySelector('.base-card');
+    await init(block);
+
+    const bg = block.querySelector(':scope > .background');
+    expect(bg).to.exist;
+    expect(block.firstElementChild).to.equal(bg);
+    expect(bg.style.background).to.include('rgb(248, 248, 248)');
+    expect(block.style.background).to.equal('');
+    expect(block.querySelector('.foreground')).to.exist;
+    expect(block.querySelector('.media')).to.exist;
+  });
+
+  it('decorates a multi-viewport background row via decorateBlockBg', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/background.html' });
+    const block = document.querySelector('.base-card');
+    block.children[1].innerHTML = '<div>#F8F8F8</div><div><picture><img src="" alt="bg" /></picture></div>';
+    await init(block);
+
+    const bg = block.querySelector(':scope > .background');
+    expect(bg).to.exist;
+    expect(block.firstElementChild).to.equal(bg);
+    expect(bg.children[0].classList.contains('mobile-only')).to.be.true;
+    expect(bg.children[0].classList.contains('expand-background')).to.be.true;
+    expect(bg.children[0].style.background).to.include('rgb(248, 248, 248)');
+    expect(bg.children[1].classList.contains('tablet-only')).to.be.true;
+    expect(bg.children[1].classList.contains('desktop-only')).to.be.true;
+    expect(bg.children[1].querySelector('picture')).to.exist;
+  });
+
+  it('removes an empty background row without adding .background', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/background.html' });
+    const block = document.querySelector('.base-card');
+    block.children[1].innerHTML = '<div>   </div>';
+    await init(block);
+
+    expect(block.querySelector(':scope > .background')).to.be.null;
+    expect(block.children.length).to.equal(1);
+  });
+
   it('does not throw when the block has no foreground cell', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/empty.html' });
     const block = document.querySelector('.base-card');
