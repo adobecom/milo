@@ -441,6 +441,15 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 }
 
+/* Clear next section rc overlap */
+.section:has(+ .rounded-corners, + .rounded-corners-top) > button.play-pause-button {
+  translate: 0 calc(-1 * var(--s2a-border-radius-22));
+}
+
+:root:has(meta[name="foundation"][content="c2"]) .section > button.play-pause-button {
+  z-index: 2;
+}
+
 /* Play/pause control relocated out of `.section-background` into the
    `background-controls` block. */
 :root:has(meta[name="foundation"][content="c2"]) .background-controls {
@@ -461,6 +470,10 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   > .desktop-only {
     display: none;
   }
+}
+
+:root:has(meta[name="foundation"][content="c2"]) .section > button.play-pause-button:is(.mobile-only, .tablet-only, .desktop-only) {
+  display: none;
 }
 
 .section.scrim .section-background {
@@ -604,7 +617,7 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 
   .section-background .mobile-only,
-  .background-controls > .mobile-only {
+  :root:has(meta[name="foundation"][content="c2"]) :is(.section, .background-controls) > button.play-pause-button.mobile-only {
     display: block;
   }
 
@@ -659,14 +672,14 @@ body:has(header.local-nav) .section.bento.stack-mobile {
 
 @media (768px <= width < 1280px) {
   .section-background .tablet-only,
-  .background-controls > .tablet-only {
+  :root:has(meta[name="foundation"][content="c2"]) :is(.section, .background-controls) > button.play-pause-button.tablet-only {
     display: block;
   }
 }
 
 @media (width >= 1280px) {
   .section-background .desktop-only,
-  .background-controls > .desktop-only {
+  :root:has(meta[name="foundation"][content="c2"]) :is(.section, .background-controls) > button.play-pause-button.desktop-only {
     display: block;
   }
 
@@ -710,6 +723,10 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     &.rounded-corners-bottom + .section::before {
       content: '';
       height: var(--s2a-border-radius-xl);
+    }
+
+    &:has(+ .rounded-corners, + .rounded-corners-top) > button.play-pause-button {
+      translate: 0 calc(-1 * var(--s2a-border-radius-xl));
     }
 
     &.rounded-corners-bottom {
