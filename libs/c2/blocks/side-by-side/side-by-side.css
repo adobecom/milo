@@ -56,6 +56,12 @@
     .video-container {
       border-radius: inherit;
       width: 100%;
+      height: 100%;
+    }
+
+    > p:has(.video-container) {
+      display: contents;
+      border-radius: inherit;
     }
 
     video, img {
@@ -193,6 +199,19 @@
   .section.container .side-by-side {
     margin-inline: calc(8px - var(--grid-margin-width));
   }
+
+  .side-by-side:not(.content-below) .card-overlay :is(button.play-pause-button, a.transcript-button) {
+    inset-block-start: var(--play-pause-button-inset);
+  }
+
+  .side-by-side.media-height-auto:not(.content-below) .card-overlay .foreground {
+    align-self: end;
+  }
+
+  /* Keep the copy clear of the top-pinned video controls (inset + 24px button + inset). */
+  .side-by-side.media-height-auto:not(.content-below) .card-overlay:has(.play-pause-button, .transcript-button) .foreground {
+    padding-block-start: calc(2 * var(--play-pause-button-inset) + 24px);
+  }
 }
 
 @media (width >= 768px) {
@@ -282,16 +301,6 @@
       inset-block-start: var(--s2a-spacing-xl);
       inset-inline-start: var(--s2a-spacing-xl);
     }
-  }
-}
-
-@media (width < 768px) {
-  .side-by-side:not(.content-below) .card-overlay button.play-pause-button {
-    inset-block-start: var(--play-pause-button-inset);
-  }
-
-  .side-by-side.media-height-auto:not(.content-below) .card-overlay .foreground {
-    align-self: end;
   }
 }
 

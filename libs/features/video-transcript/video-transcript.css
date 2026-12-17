@@ -1,7 +1,7 @@
 :root:has(meta[name="foundation"][content="c2"]) {
   .video-container a.transcript-button {
     --transcript-spacing-play: var(--s2a-spacing-xs);
-    --transcript-inset: var(--s2a-spacing-md);
+    --transcript-inset: var(--play-pause-button-inset, var(--play-pause-button-default-inset));
 
     box-sizing: border-box;
     height: var(--play-pause-button-size);
@@ -36,16 +36,9 @@
     }
   }
 
-  @media (width >= 768px) {
-    .video-container a.transcript-button {
-      --transcript-inset: var(--s2a-spacing-lg);
-    }
-  }
-
   @media (width >= 1280px) {
     .video-container a.transcript-button {
       --transcript-spacing-play: var(--s2a-spacing-2xs);
-      --transcript-inset: var(--s2a-spacing-xl);
     }
   }
 

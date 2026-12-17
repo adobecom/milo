@@ -174,6 +174,7 @@ video {
   .video-button {
     --play-pause-button-size: 24px;
     --play-pause-button-hit-area: 48px;
+    --play-pause-button-default-inset: var(--s2a-spacing-md);
   }
 
   button.play-pause-button {
@@ -189,8 +190,8 @@ video {
     justify-content: center;
     position: absolute;
     z-index: 1;
-    inset-inline-end: var(--play-pause-button-inset, var(--s2a-spacing-md));
-    inset-block-end: var(--play-pause-button-inset, var(--s2a-spacing-md));
+    inset-inline-end: var(--play-pause-button-inset, var(--play-pause-button-default-inset));
+    inset-block-end: var(--play-pause-button-inset, var(--play-pause-button-default-inset));
 
     svg path {
       fill: var(--s2a-color-gray-25);
@@ -236,20 +237,15 @@ video {
   }
 
   @media (width >= 768px) {
-    button.play-pause-button {
-      inset-inline-end: var(--play-pause-button-inset, var(--s2a-spacing-lg));
-      inset-block-end: var(--play-pause-button-inset, var(--s2a-spacing-lg));
+    .video-button {
+      --play-pause-button-default-inset: var(--s2a-spacing-lg);
     }
   }
 
   @media (width >= 1280px) {
     .video-button {
       --play-pause-button-size: 32px;
-    }
-
-    button.play-pause-button {
-      inset-inline-end: var(--play-pause-button-inset, var(--s2a-spacing-xl));
-      inset-block-end: var(--play-pause-button-inset, var(--s2a-spacing-xl));
+      --play-pause-button-default-inset: var(--s2a-spacing-xl);
     }
   }
 }
