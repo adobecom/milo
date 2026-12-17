@@ -13,6 +13,7 @@ import merch, {
   buildCta,
   getCheckoutContext,
   initService,
+  loadMasComponent,
   polyfills,
   fetchCheckoutLinkConfigs,
   getCheckoutLinkConfig,
@@ -273,6 +274,49 @@ describe('Merch Block', () => {
     } finally {
       releasePolyfills();
       await servicePromise;
+      polyfills.promise = originalPolyfills;
+    }
+  });
+
+  it('waits for the custom-elements polyfill before loading MAS components', async () => {
+    const originalPolyfills = polyfills.promise;
+    let releasePolyfills;
+    polyfills.promise = new Promise((resolve) => { releasePolyfills = resolve; });
+    const getElement = sinon.spy(customElements, 'get');
+    const loaded = loadMasComponent('mas-commerce-service');
+
+    try {
+      await delay(0);
+      expect(getElement.calledWith('mas-commerce-service')).to.be.false;
+      releasePolyfills();
+      await loaded;
+      expect(getElement.calledWith('mas-commerce-service')).to.be.true;
+    } finally {
+      releasePolyfills();
+      await loaded;
+      getElement.restore();
+      polyfills.promise = originalPolyfills;
+    }
+  });
+
+  it('shares the pending custom-elements polyfill across concurrent callers', async () => {
+    const originalPolyfills = polyfills.promise;
+    const createElement = document.createElement.bind(document);
+    const createElementStub = sinon.stub(document, 'createElement').callsFake((tag, options) => (
+      tag === 'div' && options ? createElement(tag) : createElement(tag, options)
+    ));
+    const append = sinon.stub(document.head, 'append');
+    polyfills.promise = undefined;
+
+    try {
+      const first = polyfills();
+      const second = polyfills();
+      expect(append.calledOnce).to.be.true;
+      append.firstCall.args[0].dispatchEvent(new Event('load'));
+      await Promise.all([first, second]);
+    } finally {
+      append.restore();
+      createElementStub.restore();
       polyfills.promise = originalPolyfills;
     }
   });
@@ -1046,6 +1090,31 @@ describe('Merch Block', () => {
           geoDetectionMeta.remove();
           sessionStorage.removeItem('akamai');
           delete getConfig().marketsConfig;
+        }
+      });
+    });
+
+    [
+      { prefix: 'br', ietf: 'pt-BR', market: 'PT', expectedLocale: 'pt_PT', expectedCountry: null },
+      { prefix: 'br', ietf: 'pt-BR', market: 'BR', expectedLocale: 'pt_BR', expectedCountry: 'BR' },
+      { prefix: 'pt', ietf: 'pt-PT', market: 'PT', expectedLocale: 'pt_PT', expectedCountry: 'PT' },
+    ].forEach(({ prefix, ietf, market, expectedLocale, expectedCountry }) => {
+      it(`uses ${expectedLocale} with country ${expectedCountry} for the /${prefix} page and validated market ${market}`, async () => {
+        setConfig({ ...config, pathname: `/${prefix}/test.html`, locales: { [prefix]: { ietf } } });
+        const geoDetectionMeta = createTag('meta', { name: 'mas-geo-detection', content: 'on' });
+        document.head.append(geoDetectionMeta);
+        sessionStorage.setItem('akamai', market);
+        getConfig().marketsConfig = { data: [{ prefix, defaultMarket: prefix, supportedRegions: 'br,pt' }] };
+        try {
+          const service = await initService(true);
+          expect(service.settings.language).to.equal('pt');
+          expect(service.settings.locale).to.equal(expectedLocale);
+          expect(service.getAttribute('country')).to.equal(expectedCountry);
+        } finally {
+          geoDetectionMeta.remove();
+          sessionStorage.removeItem('akamai');
+          delete getConfig().marketsConfig;
+          setConfig(config);
         }
       });
     });

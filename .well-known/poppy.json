@@ -1,0 +1,27 @@
+{
+  "protocol_version": "1.0",
+  "organization": {
+    "name": "www.adobe.com",
+    "domain": "www.adobe.com"
+  },
+  "agent": {
+    "protocols": [
+      {
+        "type": "poppy",
+        "endpoint": "https://personal-agent-gateway.adobe.io/h/www.adobe.com/poppy/agent",
+        "description": "www.adobe.com's guide for personal agents: tell it what the user wants to do or know on www.adobe.com and it answers with where to go on the site. It can't sign in, buy or book. Forms on this site can be filled in with fill_form on its MCP server."
+      }
+    ]
+  },
+  "web": {},
+  "apis": [
+    {
+      "type": "mcp",
+      "url": "https://personal-agent-gateway.adobe.io/h/www.adobe.com/poppy/mcp",
+      "description": "www.adobe.com's website for personal agents, as an MCP server: ask search_site what the user wants to do or know on www.adobe.com and it answers with where to go on the site. It can also fill in a form on www.adobe.com with the user (fill_form), and submits only once the user confirms. It can't sign in, buy or book."
+    }
+  ],
+  "tasks": {
+    "endpoint": "https://personal-agent-gateway.adobe.io/h/www.adobe.com/poppy/tasks.json"
+  }
+}

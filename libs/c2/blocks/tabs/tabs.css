@@ -501,7 +501,7 @@
 }
 
 .tabs.staggered-intro-merch-cards .tab-content-container .tabpanel.tab-entering .section merch-card {
-  animation: tab-content-in 0.5s ease both;
+  animation: tab-content-in 0.5s ease backwards;
 
   &:nth-child(2) { animation-delay: 0.1s; }
   &:nth-child(3) { animation-delay: 0.2s; }
