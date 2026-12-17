@@ -85,6 +85,46 @@
             expect(switchUrl.searchParams.get('version')).to.equal('v2');
           });
 
+          it('configures C2 horizontal variants and limits 1up to that card style', async () => {
+            await mount();
+            const cardStyle = findByLabel('Card Style', root);
+            cardStyle.value = 'c2-horizontal-card';
+            cardStyle.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.cardStyle === 'c2-horizontal-card');
+            expect(config.collection.c2HorizontalCard).to.deep.equal({ variant: 'related', background: 'default' });
+
+            const variant = findByLabel('Horizontal Variant', root);
+            variant.value = 'blog';
+            variant.dispatchEvent(new Event('change'));
+            const background = findByLabel('Card Background (Consonant2 only)', root);
+            background.value = 'subtle';
+            background.dispatchEvent(new Event('change'));
+            const layout = findByLabel('Layout Type', root);
+            layout.value = '1up';
+            layout.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.c2HorizontalCard.variant === 'blog'
+              && config.collection.c2HorizontalCard.background === 'subtle'
+              && config.collection.layout.type === '1up');
+
+            cardStyle.value = 'c2-small-card';
+            cardStyle.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.cardStyle === 'c2-small-card');
+            expect(config.collection.layout.type).to.equal('4up');
+            expect(config.collection).to.not.have.property('c2HorizontalCard');
+            expect(findByLabel('Layout Type', root).querySelector('option[value="1up"]')).to.be.null;
+
+            const smallBackground = findByLabel('Card Background (Consonant2 only)', root);
+            smallBackground.value = 'transparent';
+            smallBackground.dispatchEvent(new Event('change'));
+            await waitFor(() => config.c2CardBackground === 'transparent');
+            cardStyle.value = 'c2-horizontal-card';
+            cardStyle.dispatchEvent(new Event('change'));
+            await waitFor(() => config.collection.cardStyle === 'c2-horizontal-card');
+            expect(config.collection.c2HorizontalCard.background).to.equal('default');
+            expect(findByLabel('Card Background (Consonant2 only)', root)
+              .querySelector('option[value="transparent"]')).to.be.null;
+          });
+
           it('restores Modern UI and the selected theme without query parameters', async () => {
             setQuery('?version=v2');
             await mount();

@@ -71,6 +71,7 @@ const defaultOptions = {
   cardStyle: {
     'c2-base-card': 'Consonant 2: Base Card',
     'c2-small-card': 'Consonant 2: Small Card...',
+    'c2-horizontal-card': 'Consonant 2: Horizontal Card...',
     '1:2': '1/2 Card',
     'half-height': '1/2 Height Card',
     '3:4': '3/4 Card',
@@ -87,6 +88,10 @@ const defaultOptions = {
     'news-card': 'News Card',
     product: 'Product Card',
     'text-card': 'Text Card',
+  },
+  c2HorizontalVariant: {
+    related: 'Related',
+    blog: 'Blog',
   },
   flexCardImageOptions: {
     default: 'Default',
@@ -176,6 +181,10 @@ const defaultOptions = {
     default: 'Default',
     subtle: 'Suttle',
     transparent: 'Transparent',
+  },
+  c2HorizontalBackground: {
+    default: 'Default',
+    subtle: 'Subtle',
   },
   layoutType: {
     '2up': '2up',
@@ -470,8 +479,14 @@ const UiPanel = () => {
        <${Input} label="Hide Footer" prop="c2SmallHideCTAs" type="checkbox" />
     </div>
   `;
+  const c2HorizontalCardOptions = html`
+    <div class="nested">
+      <${Select} label="Horizontal Variant" prop="c2HorizontalVariant" options=${defaultOptions.c2HorizontalVariant} />
+    </div>
+  `;
   const c2CardBackgroundSelect = html`
-    <${Select} label="Card Background (Consonant2 only)" prop="c2CardBackground" options=${defaultOptions.c2CardBackground} />
+    <${Select} label="Card Background (Consonant2 only)" prop="c2CardBackground" options=${state.cardStyle === 'c2-horizontal-card'
+  ? defaultOptions.c2HorizontalBackground : defaultOptions.c2CardBackground} />
   `;
 
   return html`
@@ -493,11 +508,13 @@ const UiPanel = () => {
       ${state.cardStyle === 'flex-card' && flexCardOptions}
       ${state.cardStyle === 'custom-card' && customCardOptions}
       ${state.cardStyle === 'c2-small-card' && c2SmallCardOptions}
+      ${state.cardStyle === 'c2-horizontal-card' && c2HorizontalCardOptions}
     ${state.cardStyle.startsWith('c2-') && c2CardBackgroundSelect}
     <${Select} options=${defaultOptions.cardTitleAccessibilityLevel} prop="cardTitleAccessibilityLevel" label="Card Accessibility Title Level" />
     <${Select} label="Layout" prop="container" options=${defaultOptions.container} />
       ${state.container === 'carousel' && carouselOptions}
-    <${Select} label="Layout Type" prop="layoutType" options=${defaultOptions.layoutType} />
+    <${Select} label="Layout Type" prop="layoutType" options=${state.cardStyle === 'c2-horizontal-card'
+  ? { '1up': '1up', ...defaultOptions.layoutType } : defaultOptions.layoutType} />
     <${Select} label="Grid Gap (Gutter)" prop="gutter" options=${defaultOptions.gutter} />
     <${Select} label="Theme" prop="theme" options=${defaultOptions.theme} />
     <${Select} label="Details Text (Eyebrow)" prop="detailsTextOption" options=${defaultOptions.detailsTextOption} />
@@ -876,6 +893,17 @@ const AdvancedPanel = () => {
 const reducer = (state, action) => {
   switch (action.type) {
     case 'SELECT_CHANGE':
+      if (action.prop === 'cardStyle') {
+        return {
+          ...state,
+          cardStyle: action.value,
+          ...(action.value !== 'c2-horizontal-card' && state.layoutType === '1up'
+            && { layoutType: defaultState.layoutType }),
+          ...(action.value === 'c2-horizontal-card' && state.c2CardBackground === 'transparent'
+            && { c2CardBackground: 'default' }),
+        };
+      }
+      return { ...state, [action.prop]: action.value };
     case 'INPUT_CHANGE':
     case 'MULTI_SELECT_CHANGE':
       return { ...state, [action.prop]: action.value };

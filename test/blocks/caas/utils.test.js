@@ -1044,6 +1044,25 @@ describe('getCountryAndLang', () => {
     expect(config.collection.editorialOpenVariant).to.be.true;
   });
 
+  it('passes horizontal card variant and surface options to the collection', async () => {
+    const state = {
+      ...defaultState,
+      cardStyle: 'c2-horizontal-card',
+      c2HorizontalVariant: 'blog',
+      c2CardBackground: 'subtle',
+    };
+    const config = await getConfig(state, strings);
+    expect(config.style).to.equal('consonant-2');
+    expect(config.collection.c2HorizontalCard).to.deep.equal({ variant: 'blog', background: 'subtle' });
+  });
+
+  it('defaults the horizontal card and does not apply its options to other card styles', async () => {
+    const horizontal = await getConfig({ ...defaultState, cardStyle: 'c2-horizontal-card' }, strings);
+    expect(horizontal.collection.c2HorizontalCard).to.deep.equal({ variant: 'related', background: 'default' });
+    const other = await getConfig({ ...defaultState, cardStyle: 'c2-small-card', c2HorizontalVariant: 'blog' }, strings);
+    expect(other.collection).to.not.have.property('c2HorizontalCard');
+  });
+
   it('should NOT include editorialOpenVariant when cardStyle is editorial-card but variant is disabled', async () => {
     const state = {
       ...defaultState,

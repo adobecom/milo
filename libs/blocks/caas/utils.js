@@ -1435,6 +1435,12 @@ export const getConfig = async (originalState, strs = {}) => {
           },
         }
       ),
+      ...(state.cardStyle === 'c2-horizontal-card' && {
+        c2HorizontalCard: {
+          variant: state.c2HorizontalVariant,
+          background: state.c2CardBackground === 'subtle' ? 'subtle' : 'default',
+        },
+      }),
       // Include c2SmallCardOptions when configured
       ...((state.cardStyle === 'c2-small-card'
         && (state.c2SmallHideImage
@@ -1623,6 +1629,7 @@ export const defaultState = {
   bookmarkIconSelect: '',
   bookmarkIconUnselect: '',
   cardStyle: 'half-height',
+  c2HorizontalVariant: 'related',
   cardTitleAccessibilityLevel: 6,
   collectionBtnStyle: 'primary',
   collectionName: '',
