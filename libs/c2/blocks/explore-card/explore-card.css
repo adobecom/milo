@@ -184,6 +184,117 @@
   }
 }
 
+.explore-card.foreground-right:has(.explore-card-copy) {
+  display: grid;
+
+  .explore-card-container {
+    height: auto;
+    align-items: stretch;
+  }
+
+  .explore-card-link-container {
+    display: grid;
+    height: auto;
+  }
+}
+
+.explore-card.foreground-right .explore-card-container .explore-card-content:has(> .explore-card-copy) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--grid-gutter, var(--s2a-spacing-lg));
+  align-items: start;
+  align-content: start;
+  padding: var(--s2a-spacing-lg);
+  height: auto;
+
+  .explore-card-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin-top: 0;
+    text-align: inherit;
+
+    [class*='heading-'],
+    [class*='body-'] {
+      margin-top: 0;
+      padding-inline: 0;
+      max-width: none;
+    }
+
+    .icon {
+      position: static;
+      inset: auto;
+    }
+  }
+
+  .content-aux {
+    display: block;
+    position: relative;
+    aspect-ratio: auto;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    order: 0;
+
+    &:has(video) {
+      z-index: 2;
+    }
+  }
+
+  .explore-card-foreground {
+    position: relative;
+    inset: auto;
+    aspect-ratio: auto;
+    height: auto;
+    overflow: clip;
+    border-radius: calc(var(--s2a-border-radius-16) / 2);
+
+    :is(picture, img, video, .video-container, .video-holder) {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: calc(var(--s2a-border-radius-16) / 2);
+    }
+
+    :is(p, a):has(picture, video, .video-container) {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin: 0;
+      padding: 0;
+      max-width: none;
+    }
+
+    :is(img, video) {
+      object-fit: cover;
+      object-position: center;
+    }
+  }
+}
+
+@media (width >= 768px) {
+  .explore-card.foreground-right .explore-card-container .explore-card-content:has(> .explore-card-copy) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: stretch;
+    align-content: stretch;
+
+    .explore-card-copy {
+      align-self: start;
+    }
+
+    .explore-card-foreground {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+
+      :is(picture, img, video, .video-container, .video-holder),
+      :is(p, a):has(picture, video, .video-container) {
+        height: 100%;
+      }
+    }
+  }
+}
+
 @media (width >= 1440px) {
   :root:has(meta[name="foundation"][content="c2"]) {
     .explore-card .explore-card-background .video-container button.play-pause-button {
@@ -194,6 +305,10 @@
 
   .explore-card-content {
     min-height: 300px;
+  }
+
+  .explore-card.foreground-right .explore-card-container .explore-card-content:has(> .explore-card-copy) {
+    padding: var(--s2a-spacing-xl);
   }
 }
 

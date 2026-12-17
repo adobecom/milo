@@ -15,6 +15,18 @@ function getForegroundContent(foregroundRow, contentDiv, blockName) {
   }
 }
 
+function decorateForegroundRight(block) {
+  const content = block.querySelector('.explore-card-content');
+  const foreground = [...(content?.querySelectorAll(':scope > .explore-card-foreground') ?? [])];
+  if (!foreground.length) return;
+
+  const media = content.querySelector(':scope > .content-aux');
+  const copy = createTag('div', { class: 'explore-card-copy' });
+  media.append(...foreground);
+  copy.append(...[...content.childNodes].filter((node) => node !== media));
+  content.prepend(copy);
+}
+
 function decorate(block, root, el) {
   const blockName = root.classList[0].toLowerCase();
   const rows = block.querySelectorAll(':scope > div');
@@ -76,5 +88,13 @@ function decorate(block, root, el) {
 }
 
 export default function init(el) {
-  decorateViewportContent(el, (block, root) => decorate(block, root, el));
+  const foregroundRight = el.classList.contains('foreground-right');
+  const viewports = decorateViewportContent(el, (block, root) => decorate(block, root, el));
+  if (el.classList.contains('foreground-right')) decorateForegroundRight(el);
+  if (viewports.hasViewportVariations) {
+    const baseVariant = foregroundRight && !viewports.allVariants.includes('foreground-right');
+    Object.values(viewports.content).forEach(({ container, variants }) => {
+      if (baseVariant || variants.includes('foreground-right')) decorateForegroundRight(container);
+    });
+  }
 }
