@@ -757,6 +757,11 @@ const setAriaHiddenAndTabIndex = (slides) => {
   });
 };
 
+// Rewriting an unchanged custom property still invalidates style for the whole subtree.
+const setStyleVar = (el, name, value) => {
+  if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
+};
+
 const updateControlsLayout = (el) => {
   const activeSlides = el.querySelectorAll('.rm-slide.is-active');
   const activeSlide = [...activeSlides].find((s) => s.offsetParent !== null);
@@ -781,8 +786,8 @@ const updateControlsLayout = (el) => {
   controls.classList.toggle('rm-cards-clipped', cardWidth + resetWidth
     > availableWidth + parseFloat(styles.paddingInlineEnd) + 1);
   // Overflowing cards bleed through the inline padding to the viewport edges.
-  controls.style.setProperty('--rm-controls-pad-start', styles.paddingInlineStart);
-  controls.style.setProperty('--rm-controls-pad-end', styles.paddingInlineEnd);
+  setStyleVar(controls, '--rm-controls-pad-start', styles.paddingInlineStart);
+  setStyleVar(controls, '--rm-controls-pad-end', styles.paddingInlineEnd);
 };
 
 const getDocumentTop = (el) => {
@@ -810,18 +815,28 @@ const getDocumentTop = (el) => {
   return top;
 };
 
+const parallaxKeys = new WeakMap();
+
 const updateRouterParallax = (el) => {
   // Only the @supports (animation-timeline) styles read these vars; scroll-animations.js
   // handles browsers without it.
   if (!CSS.supports('animation-timeline: view()')) return;
   const section = el.closest('.section.parallax-move-up-fast');
   if (!section) return;
-  const viewportHeight = document.documentElement.clientHeight;
+  const { clientHeight: viewportHeight, clientWidth } = document.documentElement;
   const sectionHeight = section.offsetHeight;
+  // getDocumentTop un-sticks the section to measure it, forcing two layouts. The body
+  // ResizeObserver also fires for growth below the section, so only re-measure when the
+  // viewport, the section, or the content above it (previous sibling's bottom) changed.
+  const prev = section.previousElementSibling;
+  const anchor = prev ? prev.offsetTop + prev.offsetHeight : section.parentElement?.offsetTop;
+  const key = `${viewportHeight}|${clientWidth}|${sectionHeight}|${anchor}`;
+  if (parallaxKeys.get(section) === key) return;
+  parallaxKeys.set(section, key);
   const start = Math.max(0, getDocumentTop(section) + sectionHeight - viewportHeight);
-  section.style.setProperty('--parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);
-  section.style.setProperty('--parallax-scroll-start', `${start}px`);
-  section.style.setProperty('--parallax-scroll-end', `${start + viewportHeight * 0.8}px`);
+  setStyleVar(section, '--parallax-sticky-top', `${Math.min(0, viewportHeight - sectionHeight)}px`);
+  setStyleVar(section, '--parallax-scroll-start', `${start}px`);
+  setStyleVar(section, '--parallax-scroll-end', `${start + viewportHeight * 0.8}px`);
 };
 
 const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true) => {

@@ -1,5 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
 import { setViewport } from '@web/test-runner-commands';
 import {
   setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons,
@@ -501,6 +502,57 @@ describe('decorateTextOverrides (C2)', () => {
 
     expect(el.className).to.equal('block');
     expect(el.querySelector('p').className).to.equal('body-xl');
+  });
+});
+
+describe('decorateAnchorVideo off-screen pause (C2)', () => {
+  let foundation;
+  let decorateAnchorVideo;
+  let USER_PAUSED_ATTR;
+  const wait = () => new Promise((resolve) => { setTimeout(resolve, 100); });
+
+  before(async () => {
+    foundation = createTag('meta', { name: 'foundation', content: 'c2' });
+    document.head.append(foundation);
+    ({ decorateAnchorVideo, USER_PAUSED_ATTR } = await import('../../libs/utils/decorate.js?c2-video')); // eslint-disable-line import/no-unresolved
+  });
+
+  after(() => foundation.remove());
+
+  const setup = async () => {
+    const wrap = createTag('div', { style: 'position: absolute; top: 5000px; width: 100px; height: 100px;' });
+    const anchor = createTag('a', { href: 'https://example.com/media_1.mp4#autoplay#_hide-controls' });
+    wrap.append(anchor);
+    document.body.append(wrap);
+    decorateAnchorVideo({ src: anchor.href, anchorTag: anchor });
+    const video = wrap.querySelector('video');
+    const pause = sinon.stub(video, 'pause');
+    const play = sinon.stub(video, 'play').resolves();
+    await wait();
+    return { wrap, video, pause, play };
+  };
+
+  it('pauses autoplay that starts off-screen and resumes it in view', async () => {
+    const { wrap, video, pause, play } = await setup();
+    video.dispatchEvent(new Event('play'));
+    expect(pause.calledOnce).to.be.true;
+    expect(video.hasAttribute('data-offscreen-paused')).to.be.true;
+
+    wrap.style.top = '0';
+    await wait();
+    expect(play.calledOnce).to.be.true;
+    expect(video.hasAttribute('data-offscreen-paused')).to.be.false;
+    wrap.remove();
+  });
+
+  it('does not resume a video the user paused', async () => {
+    const { wrap, video, play } = await setup();
+    video.dispatchEvent(new Event('play'));
+    video.setAttribute(USER_PAUSED_ATTR, '');
+    wrap.style.top = '0';
+    await wait();
+    expect(play.called).to.be.false;
+    wrap.remove();
   });
 });
 

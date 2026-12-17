@@ -516,6 +516,39 @@ function applyInViewPortPlay(video) {
   }
 }
 
+const OFFSCREEN_PAUSED_ATTR = 'data-offscreen-paused';
+const offscreenVideos = new WeakSet();
+let offscreenPauseObs;
+
+// Off-screen autoplay loops keep decoding frames and compositing for nothing.
+// Only resumes videos this observer paused, so block- or user-driven pauses stay put.
+function applyC2OffscreenPause(video) {
+  if (!isC2 || !video.hasAttribute('autoplay') || video.controls
+    || video.hasAttribute('data-play-viewport')) return;
+  offscreenPauseObs ??= new IntersectionObserver((entries) => {
+    entries.forEach(({ isIntersecting, target }) => {
+      if (!isIntersecting) {
+        offscreenVideos.add(target);
+        if (!target.paused) {
+          target.pause();
+          target.setAttribute(OFFSCREEN_PAUSED_ATTR, '');
+        }
+        return;
+      }
+      offscreenVideos.delete(target);
+      if (!target.hasAttribute(OFFSCREEN_PAUSED_ATTR)) return;
+      target.removeAttribute(OFFSCREEN_PAUSED_ATTR);
+      if (!target.hasAttribute(USER_PAUSED_ATTR)) target.play()?.catch(() => {});
+    });
+  });
+  video.addEventListener('play', () => {
+    if (!offscreenVideos.has(video)) return;
+    video.pause();
+    video.setAttribute(OFFSCREEN_PAUSED_ATTR, '');
+  });
+  offscreenPauseObs.observe(video);
+}
+
 export function decorateMultiViewport(el) {
   const foreground = el.querySelector('.foreground');
   const cols = foreground.childElementCount;
@@ -650,6 +683,7 @@ export function decorateAnchorVideo({ src = '', anchorTag }) {
   }
   applyHoverPlay(videoEl);
   applyInViewPortPlay(videoEl);
+  applyC2OffscreenPause(videoEl);
   if (anchorTag.closest('div')?.querySelector('a.video-transcript-source')) {
     import('../features/video-transcript/video-transcript.js')
       .then(({ default: decorateVideoTranscript }) => decorateVideoTranscript(videoEl));

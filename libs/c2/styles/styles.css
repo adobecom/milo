@@ -1243,7 +1243,7 @@ span.hang-opening-quote {
     animation-range: var(--parallax-range-start) var(--parallax-range-end);
 
     /* Performance optimization */
-    will-change: opacity, transform, filter;
+    will-change: opacity, transform;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1275,8 +1275,12 @@ span.hang-opening-quote {
     --parallax-scale: 1.1;
   }
 
+  /* Only blur variants animate filter; a permanent filter layer on every parallax element is costly */
   .parallax-blur {
     --parallax-blur: 10px;
+
+    animation-name: enable-parallax-blur;
+    will-change: opacity, transform, filter;
   }
 
   .parallax-opacity {
@@ -1284,6 +1288,19 @@ span.hang-opening-quote {
   }
 
   @keyframes enable-parallax {
+    from {
+      opacity: var(--parallax-opacity-from);
+      transform: translate3d(var(--parallax-translate-x), var(--parallax-translate-y), 0)
+        scale(var(--parallax-scale));
+    }
+
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes enable-parallax-blur {
     from {
       opacity: var(--parallax-opacity-from);
       transform: translate3d(var(--parallax-translate-x), var(--parallax-translate-y), 0)

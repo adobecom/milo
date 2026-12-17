@@ -3031,6 +3031,31 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
+  it('skips parallax re-measurement when only content below the section grows', async () => {
+    const { section, block } = responsiveBlock(document, 2);
+    section.classList.add('parallax-move-up-fast');
+    const following = document.createElement('div');
+    following.className = 'section';
+    following.style.height = '500px';
+    document.body.append(following);
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: window.innerHeight });
+    try {
+      init(block);
+      await new Promise((resolve) => { setTimeout(resolve, 80); });
+      expect(section.style.getPropertyValue('--parallax-scroll-start')).to.not.equal('');
+      const setProperty = sinon.spy(section.style, 'setProperty');
+      following.style.height = '1500px';
+      await new Promise((resolve) => { setTimeout(resolve, 80); });
+      expect(setProperty.called).to.be.false;
+      setProperty.restore();
+    } finally {
+      delete document.documentElement.clientHeight;
+      section.querySelector('.rm-pause-play[aria-label="Pause"]')?.click();
+      section.remove();
+      following.remove();
+    }
+  });
+
   it('leaves the parallax range to scroll-animations.js without animation-timeline support', async () => {
     const { supports } = CSS;
     const stub = sinon.stub(CSS, 'supports')
