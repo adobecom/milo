@@ -1,5 +1,6 @@
-import { setViewport } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import initExploreCard from '../../../libs/c2/blocks/explore-card/explore-card.js';
 
 describe('C2 Section Metadata styles', () => {
   const styles = [];
@@ -15,6 +16,7 @@ describe('C2 Section Metadata styles', () => {
   before(async () => {
     await Promise.all([
       loadStyle('../../../libs/c2/styles/styles.css'),
+      loadStyle('../../../libs/c2/blocks/explore-card/explore-card.css'),
       loadStyle('../../../libs/c2/blocks/section-metadata/section-metadata.css'),
     ]);
   });
@@ -34,6 +36,25 @@ describe('C2 Section Metadata styles', () => {
         card.className = `grid-span-${span}`;
         expect(getComputedStyle(card).gridColumnStart)
           .to.equal(`span ${width < 768 ? 6 : span}`);
+      }
+    }
+  });
+
+  it('limits the new list styling to bento-hero sections with or without foreground-right', async () => {
+    await setViewport({ width: 1024, height: 800 });
+    for (const variant of [false, true]) {
+      document.body.innerHTML = await readFile({ path: '../explore-card/mocks/default.html' });
+      const block = document.querySelector('.explore-card');
+      block.classList.toggle('foreground-right', variant);
+      block.querySelector('h3').insertAdjacentHTML('afterend', '<ul><li>Card feature</li></ul>');
+      const section = block.closest('.section');
+      section.classList.add('bento');
+      initExploreCard(block);
+      for (const hero of [false, true, false]) {
+        section.classList.toggle('bento-hero', hero);
+        const style = getComputedStyle(block.querySelector('li'));
+        expect(style.display).to.equal(hero ? 'flex' : 'list-item');
+        expect(style.listStyleType).to.equal(hero ? 'none' : 'disc');
       }
     }
   });
