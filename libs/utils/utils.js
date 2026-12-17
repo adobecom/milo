@@ -2744,6 +2744,76 @@ function importFonts(locale = getConfig().locale) {
   return fontsPromise;
 }
 
+const RUM_RATE_ALIASES = {
+  high: 'high',
+  10: 'high',
+  default: '20',
+  20: '20',
+  medium: 'medium',
+  100: 'medium',
+  low: 'low',
+  1000: 'low',
+  off: 'off',
+  0: 'off',
+};
+
+export function resolveRumRate(raw) {
+  const normalized = raw?.trim().toLowerCase();
+  if (!normalized) return null;
+  return RUM_RATE_ALIASES[normalized] || null;
+}
+
+export function configureRumRate(doc = document) {
+  if (!window.SAMPLE_PAGEVIEWS_AT_RATE) {
+    const rumRate = resolveRumRate(getMetadata('rum-rate', doc))
+      || resolveRumRate(getMetadata('pageperf-rate', doc));
+    if (rumRate) {
+      window.SAMPLE_PAGEVIEWS_AT_RATE = rumRate;
+    } else if (getMetadata('template', doc) === '404') {
+      window.SAMPLE_PAGEVIEWS_AT_RATE = 'high';
+    }
+  }
+  window.hlx = window.hlx || {};
+  if (window.hlx.RUM_MANUAL_ENHANCE === undefined) {
+    window.hlx.RUM_MANUAL_ENHANCE = true;
+  }
+}
+
+export function observeCustomElementBlocksForRUM() {
+  if (!window.hlx?.rum?.isSelected || window.hlx.rumCustomBlocksObserved) return;
+  window.hlx.rumCustomBlocksObserved = true;
+  const notify = () => {
+    document.querySelectorAll('[data-block-status="loaded"]:not(div)').forEach((el) => {
+      el.setAttribute('data-block-status', 'loaded');
+    });
+  };
+  if (window.hlx.rum.collector?.name === 'trackCheckpoint') {
+    notify();
+    return;
+  }
+  const script = document.querySelector('script[src*="rum-enhancer"]');
+  if (script) {
+    script.addEventListener('load', notify, { once: true });
+  }
+}
+
+export function enhanceRum() {
+  if (!window.hlx?.rumInit) return null;
+  return window.hlx.rumInit.then((sampleRUM) => {
+    sampleRUM.enhance();
+    observeCustomElementBlocksForRUM();
+  });
+}
+
+export function initRum(doc = document) {
+  configureRumRate(doc);
+  window.hlx.rumInit = import('./samplerum.js').then(({ sampleRUM }) => {
+    sampleRUM();
+    return sampleRUM;
+  });
+  return window.hlx.rumInit;
+}
+
 async function loadPostLCP(config) {
   import('./favicon.js').then(({ default: loadFavIcon }) => loadFavIcon(createTag, getConfig(), getMetadata));
 
@@ -2795,6 +2865,7 @@ async function loadPostLCP(config) {
     import('../features/personalization/personalization.js')
       .then(({ addMepAnalytics }) => addMepAnalytics(config, header));
   }
+  enhanceRum();
   if (getMetadata('foundation') === 'c2') {
     if (!shouldSkipLenis()) {
       await Promise.all([
@@ -3270,6 +3341,7 @@ async function documentPostSectionLoading(config) {
     config.experiment.selectedVariant.scripts.forEach((script) => loadScript(script));
   }
   initSidekick();
+  enhanceRum();
 
   const { default: delayed } = await import('../scripts/delayed.js');
   delayed([getConfig, getMetadata, loadScript, loadStyle, loadIms]);
@@ -3418,50 +3490,6 @@ function loadLingoIndexes(area = document) {
 function warmTypekit() {
   ['https://use.typekit.net', 'https://p.typekit.net']
     .forEach((href) => loadLink(href, { rel: 'preconnect', crossorigin: 'anonymous' }));
-}
-
-const RUM_RATE_ALIASES = {
-  high: 'high',
-  10: 'high',
-  default: '20',
-  20: '20',
-  medium: 'medium',
-  100: 'medium',
-  low: 'low',
-  1000: 'low',
-  off: 'off',
-  0: 'off',
-};
-
-export function resolveRumRate(raw) {
-  const normalized = raw?.trim().toLowerCase();
-  if (!normalized) return null;
-  return RUM_RATE_ALIASES[normalized] || null;
-}
-
-export function configureRumRate(doc = document) {
-  if (!window.SAMPLE_PAGEVIEWS_AT_RATE) {
-    const rumRate = resolveRumRate(getMetadata('rum-rate', doc))
-      || resolveRumRate(getMetadata('pageperf-rate', doc));
-    if (rumRate) {
-      window.SAMPLE_PAGEVIEWS_AT_RATE = rumRate;
-    } else if (getMetadata('template', doc) === '404') {
-      window.SAMPLE_PAGEVIEWS_AT_RATE = 'high';
-    }
-  }
-  window.hlx = window.hlx || {};
-  if (window.hlx.RUM_MANUAL_ENHANCE === undefined) {
-    window.hlx.RUM_MANUAL_ENHANCE = true;
-  }
-}
-
-export function initRum(doc = document) {
-  configureRumRate(doc);
-  window.hlx.rumInit = import('./samplerum.js').then(({ sampleRUM }) => {
-    sampleRUM();
-    return sampleRUM;
-  });
-  return window.hlx.rumInit;
 }
 
 export async function loadArea(area = document) {

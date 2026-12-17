@@ -9,8 +9,8 @@ export function sampleRUM(checkpoint, data) {
       sampleRUM.enhance = () => {};
       const params = new URLSearchParams(window.location.search);
       const { currentScript } = document;
-      const rate = params.get('rum') || window.SAMPLE_PAGEVIEWS_AT_RATE
-        || params.get('optel') || (currentScript && currentScript.dataset.rate);
+      const rate = params.get('rum') || params.get('optel')
+        || window.SAMPLE_PAGEVIEWS_AT_RATE || (currentScript && currentScript.dataset.rate);
       const rateValue = {
         on: 1,
         off: 0,

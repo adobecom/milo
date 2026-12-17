@@ -3,7 +3,13 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { sampleRUM } from '../../libs/utils/samplerum.js';
-import { configureRumRate, initRum, resolveRumRate } from '../../libs/utils/utils.js';
+import {
+  configureRumRate,
+  enhanceRum,
+  initRum,
+  observeCustomElementBlocksForRUM,
+  resolveRumRate,
+} from '../../libs/utils/utils.js';
 
 describe('SampleRUM', () => {
   const originalUrl = window.location.href;
@@ -124,9 +130,9 @@ describe('SampleRUM', () => {
     sampleRUM();
     expect(window.hlx.rum.weight).to.equal(20);
 
-    // ?optel=on selects at weight 1 when ?rum and SAMPLE_PAGEVIEWS_AT_RATE are unset
+    // ?optel=on overrides SAMPLE_PAGEVIEWS_AT_RATE just like ?rum=on
     delete window.hlx;
-    delete window.SAMPLE_PAGEVIEWS_AT_RATE;
+    window.SAMPLE_PAGEVIEWS_AT_RATE = '20';
     window.hlx = { RUM_MANUAL_ENHANCE: true };
     setSearch('?optel=on');
     sampleRUM();
@@ -370,6 +376,54 @@ describe('SampleRUM', () => {
       await initRum();
       expect(window.SAMPLE_PAGEVIEWS_AT_RATE).to.equal('high');
       expect(window.hlx.rum.weight).to.equal(1);
+    });
+
+    it('enhanceRum injects enhancer once and re-notifies loaded custom-element blocks', async () => {
+      const card = document.createElement('merch-card');
+      card.dataset.blockName = 'merch-card';
+      card.dataset.blockStatus = 'loaded';
+      document.body.appendChild(card);
+
+      const appended = [];
+      const appendStub = sinon.stub(document.head, 'appendChild').callsFake((node) => {
+        if (node.tagName === 'SCRIPT' && node.src?.includes('rum-enhancer')) {
+          appended.push(node);
+          node.type = 'text/plain';
+          document.body.appendChild(node);
+          return node;
+        }
+        return appendStub.wrappedMethod.call(document.head, node);
+      });
+
+      const mutated = [];
+      const mo = new MutationObserver((records) => {
+        records.forEach((r) => mutated.push(r.target));
+      });
+      mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-block-status'] });
+
+      try {
+        delete window.hlx;
+        setSearch('?optel=on');
+        await initRum();
+        expect(appended).to.have.lengthOf(0);
+
+        await enhanceRum();
+        await enhanceRum();
+        expect(appended).to.have.lengthOf(1);
+        expect(mutated).to.have.lengthOf(0);
+
+        appended[0].dispatchEvent(new Event('load'));
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        expect(mutated).to.include(card);
+
+        // Idempotent guard prevents re-notifying twice
+        observeCustomElementBlocksForRUM();
+      } finally {
+        mo.disconnect();
+        appendStub.restore();
+        card.remove();
+        appended.forEach((el) => el.remove());
+      }
     });
   });
 });

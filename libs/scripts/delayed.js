@@ -10,8 +10,6 @@
  * governing permissions and limitations under the License.
  */
 
-import { isAcomAssistantEnabled } from '../utils/utils.js';
-
 export const loadJarvisChat = async (getConfig, getMetadata, loadScript, loadStyle) => {
   const config = getConfig();
   const jarvis = getMetadata('jarvis-chat')?.toLowerCase();
@@ -21,14 +19,6 @@ export const loadJarvisChat = async (getConfig, getMetadata, loadScript, loadSty
   const desktopViewport = window.matchMedia('(min-width: 900px)').matches;
   if (jarvis === 'mobile' && desktopViewport) return;
   if (jarvis === 'desktop' && !desktopViewport) return;
-
-  const hasBrandConcierge = getMetadata('gnav-brand-concierge')?.toLowerCase() === 'on'
-    || !!document.querySelector('.brand-concierge');
-  if (isAcomAssistantEnabled() && hasBrandConcierge) {
-    const { default: initChatLinks } = await import('../features/acom-assistant-gnav-link.js');
-    await initChatLinks(config, loadScript, loadStyle, getMetadata);
-    return;
-  }
 
   const { initJarvisChat } = await import('../features/jarvis-chat.js');
   initJarvisChat(config, loadScript, loadStyle, getMetadata);
@@ -47,7 +37,7 @@ export const loadBlockNotifications = async (getConfig, loadStyle) => {
 };
 
 export const loadPrivacy = async (getConfig, loadScript) => {
-  const { privacyId, env, holdPrivacyBanner, locale } = getConfig();
+  const { privacyId, env, holdPrivacyBanner } = getConfig();
   const acom = '7a5eb705-95ed-4cc4-a11d-0cc5760e93db';
   const ids = {
     'hlx.page': 'f5b9e81a-54b5-40cb-afc3-84ca26e7dbaf-test',
@@ -61,7 +51,7 @@ export const loadPrivacy = async (getConfig, loadScript) => {
     .find((domainId) => window.location.host.includes(domainId))]
       ?? privacyId ?? acom;
   window.fedsConfig = {
-    privacy: { otDomainId, locale: locale?.prefix ?? '' },
+    privacy: { otDomainId },
     documentLanguage: true,
   };
   if (holdPrivacyBanner === true) {
@@ -105,23 +95,6 @@ export const loadAriaAutomation = async () => {
   addAriaLabels();
 };
 
-export const observeCustomElementBlocksForRUM = () => {
-  if (!window.hlx?.rum?.isSelected) return;
-  const notify = () => {
-    document.querySelectorAll('[data-block-status="loaded"]:not(div)').forEach((el) => {
-      el.setAttribute('data-block-status', 'loaded');
-    });
-  };
-  if (window.hlx.rum.collector?.name === 'trackCheckpoint') {
-    notify();
-    return;
-  }
-  const script = document.querySelector('script[src*="rum-enhancer"]');
-  if (script) {
-    script.addEventListener('load', notify, { once: true });
-  }
-};
-
 export const addRUMCampaignTrackingParameters = ({ sampleRUM }) => {
   const usp = new URLSearchParams(window.location.search);
   [
@@ -135,60 +108,17 @@ export const addRUMCampaignTrackingParameters = ({ sampleRUM }) => {
   });
 };
 
-const isLocalHost = (hostname) => hostname === 'localhost' || hostname === '127.0.0.1';
-
-const hasDaPreviewParam = (params) => ['dapreview', 'quick-edit'].some((name) => params.get(name));
-
-export const isDaPreview = ({ hostname, search }) => {
-  const isDaHost = isLocalHost(hostname) || hostname.endsWith('.aem.page')
-    || /\.(stage-)?preview\.da\.live$/.test(hostname);
-  return isDaHost && hasDaPreviewParam(new URLSearchParams(search));
-};
-
-export const shouldAutoHighlight = ({ isLocal, isPreview, params }) => {
-  const mode = params.get('autoHighlight');
-  return !hasDaPreviewParam(params) && ((isPreview && mode !== 'off') || (isLocal && mode === 'on'));
-};
-
-export const isPreflightAutoDisabled = (getMetadata, getConfig) => (
-  getMetadata('preflight')?.toLowerCase() === 'off'
-  || String(getConfig().preflight || '').toLowerCase() === 'off'
-);
-
-export const loadPreflightResults = async (getConfig, getMetadata) => {
-  if (isDaPreview(window.location)) {
-    const { default: showDraftStatus } = await import('../features/preflight/draft-status.js');
-    showDraftStatus();
-    return;
-  }
-  if (isPreflightAutoDisabled(getMetadata, getConfig)) return;
-  const { hostname, search } = window.location;
-  const isLocal = isLocalHost(hostname);
-  const isPreview = hostname.endsWith('.aem.page');
-  if (!isLocal && !isPreview) return;
-  const params = new URLSearchParams(search);
+export const loadPreflightResults = async () => {
+  const { hostname } = window.location;
+  if (!hostname.endsWith('.aem.page') && !hostname.endsWith('.aem.live')) return;
 
   const run = async () => {
-    const tasks = [];
-    if (shouldAutoHighlight({ isLocal, isPreview, params })) {
-      tasks.push(
-        import('../blocks/preflight/checks/diff/autoHighlight.js')
-          .then(({ default: autoHighlightUnpublished }) => (
-            autoHighlightUnpublished(params.get('autoHighlight') === 'on')
-          )),
-      );
-    }
-    if (isPreview) {
-      tasks.push(
-        import('../utils/preflight-notification.js')
-          .then(({ default: showPreflightNotification }) => showPreflightNotification()),
-      );
-    }
-    await Promise.allSettled(tasks);
+    const { default: showPreflightNotification } = await import('../utils/preflight-notification.js');
+    await showPreflightNotification();
   };
 
   const sk = document.querySelector('aem-sidekick, helix-sidekick');
-  if (sk || isLocal) {
+  if (sk) {
     await run();
   } else {
     document.addEventListener('sidekick-ready', run, { once: true });
@@ -219,12 +149,10 @@ const loadDelayed = ([
     } else {
       resolve(null);
     }
-    loadPreflightResults(getConfig, getMetadata);
+    loadPreflightResults();
     import('../utils/samplerum.js').then(({ sampleRUM }) => {
       sampleRUM();
       addRUMCampaignTrackingParameters({ sampleRUM });
-      sampleRUM.enhance();
-      observeCustomElementBlocksForRUM();
     });
   }, DELAY);
 });
