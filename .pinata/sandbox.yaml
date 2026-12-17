@@ -20,8 +20,10 @@ egress:
 - host: codeload.github.com
 # install: headers to build dtrace-provider, an optional native package that the mas dependency brings in
 - host: nodejs.org
-# install: Playwright's browsers, and the second site it tries when the first one fails
+# install: Playwright's browsers. The first site only redirects: to Google's storage for Chromium on x86 Linux, and to
+# Microsoft's for the other browsers
 - host: cdn.playwright.dev
+- host: storage.googleapis.com
 - host: playwright.download.prss.microsoft.com
 # unit tests: the floodbox tools import code from da.live, and the walls-io block loads its script from walls.io
 - host: da.live
