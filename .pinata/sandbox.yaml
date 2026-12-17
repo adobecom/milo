@@ -42,7 +42,9 @@ egress:
 - host: www.stage.adobe.com
 - host: milo.adobe.com
 - host: blog.adobe.com
-# capture_hosts of preview.yaml: no page listed there uses them, but links pasted in a ticket are photographed there
+# capture_hosts of preview.yaml: no page listed there uses them, but links pasted in a ticket are photographed there.
+# They open with a site token that the engine sends (da-dc-token, da-bacom-token), not with the ims sign-in. If a
+# capture host ever uses 'auth: ims', add ims-na1.adobelogin.com here.
 - host: main--da-dc--adobecom.aem.page
 - host: main--da-bacom--adobecom.aem.page
 # what those pages load: the shared header and footer, cards and prices, images, the visitor's country, fonts
@@ -51,6 +53,7 @@ egress:
 - host: main--mas--adobecom.aem.live
 - host: mas.adobe.com
 - host: www.adobe.com
+# not reachable from the sandbox yet, until it is fixed on the Piñata side: offers loaded from here stay missing
 - host: odinpreview.corp.adobe.com
 - host: commerce.adobe.com
 - host: stage.adobeccstatic.com
