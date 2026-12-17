@@ -134,7 +134,7 @@ export function sampleRUM(checkpoint, data) {
         }
       }
     }
-    if (window.hlx.rum && window.hlx.rum.isSelected && checkpoint) {
+    if (window.hlx.rum && window.hlx.rum.isSelected && checkpoint && checkpoint !== 'loadresource') {
       window.hlx.rum.collector(checkpoint, data, timeShift());
     }
     document.dispatchEvent(new CustomEvent('rum', { detail: { checkpoint, data } }));

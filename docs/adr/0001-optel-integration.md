@@ -34,7 +34,7 @@ All design decisions below respect the verified behavior of upstream OpTel servi
 ## Decisions
 
 ### 1. Keep `libs/utils/samplerum.js` Embedded and Synced to `adobe/helix-rum-js@2.17.0`
-- **Decision:** Sync `libs/utils/samplerum.js` to `adobe/helix-rum-js@2.17.0` (`src/index.js`) with two small Milo-specific adjustments: default weight `20` (5%) and `?optel=` URL precedence placed alongside `?rum=` ahead of `window.SAMPLE_PAGEVIEWS_AT_RATE`.
+- **Decision:** Sync `libs/utils/samplerum.js` to `adobe/helix-rum-js@2.17.0` (`src/index.js`) with three small Milo-specific adjustments: default weight `20` (5%), `?optel=` URL precedence placed alongside `?rum=` ahead of `window.SAMPLE_PAGEVIEWS_AT_RATE`, and suppressing `checkpoint === 'loadresource'` before forwarding to `window.hlx.rum.collector`.
 - **Why not `rum-standalone.js` (copied or remote):**
   - `src/standalone.js` sets `window.RUM_BASE` from `document.currentScript.src`'s origin. Copied into Milo on `www.adobe.com`, it would route beacons to `https://www.adobe.com/.rum/*`, which currently returns `403` from Akamai.
   - Loading `rum-standalone.js` remotely adds a cross-origin script fetch for 100% of visitors (including unselected visitors) and lacks ES module exports for Milo callers (`utils.js`, `404.js`, `delayed.js`).
@@ -101,28 +101,34 @@ Sharing a single `audience.target` per tab group or MEP PZN manifest lets OpTel 
 - **Custom-element observer hook:** Because `helix-rum-enhancer`'s initial scan queries only `div[data-block-status="loaded"]` while `blocksMO` accepts any element whose `data-block-status` mutates to `"loaded"`, `observeCustomElementBlocksForRUM()` re-notifies `[data-block-status="loaded"]:not(div)` once when the enhancer script finishes loading.
 - **Granularity:** Collections emit **1** `viewblock` beacon (e.g. `#tab-panel-plan-1 .merch-card-collection`) rather than 30+ per-card beacons.
 
-### 7. User Timings vs Buffered OpTel Timings
+### 7. Suppress Noisy `loadresource` Checkpoints Without Forking `helix-rum-enhancer`
+- **Decision:** Drop `checkpoint === 'loadresource'` inside `libs/utils/samplerum.js` before calling `window.hlx.rum.collector(...)`, while preserving `missingresource` (4xx/5xx failures) and all other checkpoints.
+- **Rationale:**
+  - Live captures on `/creativecloud/plans.html` showed `loadresource` generating **35-39 out of ~49-53 POST beacons per pageview (~75-86% of events and ~85% of bytes)**, mostly for below-the-fold `.plain.html` fragments and inactive promo JSONs, inflating hourly `www.adobe.com` bundles toward the 30 MB / 300k downsampling threshold.
+  - Because `helix-rum-enhancer` (`modules/index.js:19,244`) calls `window.hlx.rum.sampleRUM('loadresource', ...)` rather than `trackCheckpoint()` directly, filtering inside `libs/utils/samplerum.js` suppresses transmission before `trackCheckpoint()`, `maxEvents`, or `navigator.sendBeacon()` run, with zero custom enhancer fork to maintain.
+  - If specific commerce endpoints (`/mas/io/fragment`, `/web_commerce_artifact`) are later added upstream, this guard can be narrowed to an explicit path allowlist.
+
+### 8. User Timings vs Buffered OpTel Timings
 - **Decision:** Do not attempt to emit browser User Timing entries (`performance.mark` / `performance.measure`) as custom OpTel checkpoints; collector silently drops them.
 - **Guidance:**
   - Use `cwv-lcp` (buffered `largest-contentful-paint`) for render timing.
-  - Use `loadresource` (buffered `PerformanceResourceTiming`) for network durations.
+  - Use `loadresource` (buffered `PerformanceResourceTiming`, allowlisted if re-enabled later for commerce APIs) for network durations.
   - Treat `viewblock` as visibility/ready presence (driven by `IntersectionObserver`), not a substitute for buffered load timing on above-the-fold blocks that finish before `enhanceRum()`.
 
 ---
 
 ## Consequences & Trade-Offs
 
-- **Hourly bundle volume:** Raising default sampling from 1% to 5% increases `www.adobe.com` event volume ~5x and may trigger automatic hourly downsampling above 30 MB / 300k events unless noisy `loadresource` traffic is trimmed upstream.
-- **Minor upstream divergence in `samplerum.js`:** Keeping `weight = 20` default and `?optel=` precedence requires preserving two lines when future `helix-rum-js` releases are synced.
+- **Hourly bundle volume:** Suppressing `loadresource` cuts per-pageview OpTel volume by ~75-85% (from ~50 beacons down to ~10-13 on plans pages), offsetting much of the 5x increase from moving default sampling from 1% to 5% and delaying hourly downsampling above 30 MB / 300k events.
+- **Minor upstream divergence in `samplerum.js`:** Keeping `weight = 20` default, `?optel=` precedence, and the `loadresource` filter requires preserving three lines when future `helix-rum-js` releases are synced.
 - **Sampled `loadPostLCP` overlap:** On the 5% sampled visits of heavy M@S plans pages where cards hydrate after `loadPostLCP()`, fetching the 6 small enhancer scripts overlaps with card hydration; 95% of visits pay zero cost.
 
 ---
 
 ## Follow-Ups (Tracked Outside PR #7377)
 
-1. **Upstream `adobe/helix-rum-enhancer` (`loadresource` filter & commerce APIs):**
-   - Live captures on `/creativecloud/plans.html` show `loadresource` generates 35-39 of ~49-53 POSTs (~75-86% of beacons and ~85% of bytes), mostly for below-the-fold `.plain.html` fragments and inactive promo JSONs, while excluding the two same-origin M@S commerce endpoints (`https://www.adobe.com/mas/io/fragment` and `https://www.adobe.com/web_commerce_artifact`).
-   - Propose an upstream `helix-rum-enhancer` change to add `/mas/io/fragment` and `/web_commerce_artifact` and allow sites to opt out of or filter noisy default `loadresource` entries (cutting `www.adobe.com` OpTel volume by ~70%).
+1. **Upstream `adobe/helix-rum-enhancer` (commerce APIs in `loadresource`):**
+   - If commerce API durations (`/mas/io/fragment`, `/web_commerce_artifact`) are needed in OpTel later, coordinate upstream inclusion in `helix-rum-enhancer` and narrow Milo's `loadresource` guard to allowlist only those endpoints.
 2. **Granular LCP/CLS element attribution (`data-rum-source`):**
    - Tracked in **MWPW-219991** (due diligence). Because `sourceSelector()` checks `data-rum-source` only on the exact leaf element and stops `srcContext` at custom elements like `<merch-card>`, leaf slot elements currently collapse to `"merch-card"`.
 3. **Unified taxonomy phase 2:**

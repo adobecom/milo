@@ -86,6 +86,14 @@ describe('SampleRUM', () => {
     window.hlx.rum.collector.resetHistory();
     sampleRUM('error', { foo: 'bar' });
     expect(window.hlx.rum.collector.calledOnce).to.be.true;
+
+    // loadresource is suppressed to avoid bundle bloat while missingresource is preserved
+    window.hlx.rum.collector.resetHistory();
+    sampleRUM('loadresource', { source: 'https://www.adobe.com/foo.json', target: 120 });
+    expect(window.hlx.rum.collector.called).to.be.false;
+
+    sampleRUM('missingresource', { source: 'https://www.adobe.com/missing.json', target: 404 });
+    expect(window.hlx.rum.collector.calledOnce).to.be.true;
   });
 
   it('omits webdriver ua marker when navigator.webdriver is false', async () => {
