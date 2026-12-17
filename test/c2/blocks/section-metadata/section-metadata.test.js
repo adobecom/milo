@@ -147,23 +147,76 @@ describe('C2 section option row-gap-xl (cards)', () => {
   });
 });
 
-describe('C2 section option nav-offset', () => {
-  let stylesheet;
+describe('C2 section offsets and text reveal', () => {
+  const stylesheet = document.createElement('style');
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  let section;
+
   before(async () => {
-    stylesheet = document.createElement('style');
-    stylesheet.textContent = `:root { --global-height-nav: 80px; }
-      ${await readFile({ path: '../../../../libs/c2/blocks/section-metadata/section-metadata.css' })}`;
+    await setViewport({ width: 1440, height: 900 });
+    stylesheet.textContent = `${await readFile({ path: '../../../../libs/c2/styles/styles.css' })}
+      ${await readFile({ path: '../../../../libs/c2/blocks/section-metadata/section-metadata.css' })}
+      ${await readFile({ path: '../../../../libs/c2/blocks/base-card/base-card.css' })}`;
     document.head.append(stylesheet);
   });
-  after(() => stylesheet.remove());
 
-  it('puts the nav height above the section content; other sections are unchanged', () => {
-    const plain = Object.assign(document.createElement('div'), { className: 'section', innerHTML: '<p>Text</p>' });
-    const offset = Object.assign(document.createElement('div'), { className: 'section nav-offset', innerHTML: '<p>Text</p>' });
-    document.body.append(plain, offset);
-    expect(getComputedStyle(offset, '::before').height).to.equal('80px');
-    expect(getComputedStyle(plain, '::before').content).to.equal('none');
-    plain.remove();
-    offset.remove();
+  after(async () => {
+    stylesheet.remove();
+    await setViewport(viewport);
+  });
+
+  beforeEach(() => {
+    section = document.createElement('div');
+    document.body.append(section);
+  });
+
+  afterEach(() => section.remove());
+
+  ['', 'two-up', 'product-grid two-up', 'base-card-section two-up row-gap-xl'].forEach((layout) => {
+    it(`adds only the nav height to existing spacing in a ${layout || 'plain'} section`, () => {
+      section.className = `section spacing-sm-static ${layout}`;
+      section.innerHTML = '<div style="height:300px">A</div><div>B</div>';
+      const top = () => section.firstElementChild.getBoundingClientRect().top;
+      const original = top();
+      section.classList.add('nav-offset');
+      expect(top() - original).to.equal(80);
+      section.style.setProperty('--global-height-nav', '64px');
+      expect(top() - original).to.equal(64);
+    });
+  });
+
+  const nextPaint = () => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+
+  const renderReveal = async (before, after) => {
+    section.className = 'section parallax-text-reveal';
+    section.style.paddingBlock = `${before}px ${after}px`;
+    section.innerHTML = `<div class="rich-content"><div class="foreground"><div class="content">
+      <h2>Join us</h2><p>Get the latest news.</p><p><a href="/register">Register</a></p>
+    </div></div></div>`;
+    window.scrollTo(0, 0);
+    await nextPaint();
+    return section.querySelector('.content > p:last-child');
+  };
+
+  it('fully reveals the final CTA at the scroll limit', async () => {
+    const cta = await renderReveal(1800, 0);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await nextPaint();
+    expect(getComputedStyle(cta).opacity).to.equal('1');
+  });
+
+  it('keeps content visible when there is no scrolling distance', async () => {
+    const cta = await renderReveal(710, 0);
+    expect(document.documentElement.scrollHeight).to.equal(window.innerHeight);
+    expect(getComputedStyle(cta).opacity).to.equal('1');
+  });
+
+  it('reveals a focused CTA immediately during the scroll animation', async () => {
+    const cta = await renderReveal(770, 1200);
+    if (cta.getAnimations().length) expect(Number(getComputedStyle(cta).opacity)).to.be.below(1);
+    cta.querySelector('a').focus({ preventScroll: true });
+    expect(getComputedStyle(cta).opacity).to.equal('1');
   });
 });

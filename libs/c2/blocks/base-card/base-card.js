@@ -13,7 +13,7 @@ function markStandaloneLinks(foreground) {
 
 const isSvgUrl = (url) => /\.svg(\?.*)?$/i.test(url || '');
 
-function decorateCard(block, root) {
+function decorateCard(block) {
   const row = block.children[0];
   const foreground = row?.children[0];
   const media = row?.children[1];
@@ -26,10 +26,6 @@ function decorateCard(block, root) {
   if (!media) return;
 
   media.classList.add('media');
-  if (root.classList.contains('featured')) media.classList.add('parallax-featured-card-media');
-  if (!root.classList.contains('featured-stacked')) media.querySelector('picture')?.classList.add('parallax-scale-down');
-
-  // Move icon from foreground to media overlay
   const firstCell = foreground.children[0];
   if (firstCell?.childElementCount !== 1 || firstCell?.firstElementChild?.tagName !== 'PICTURE') return;
 
@@ -43,16 +39,37 @@ function decorateCard(block, root) {
   firstCell.remove();
 }
 
+function syncCard(el) {
+  const media = el.querySelector('.media');
+  media?.classList.toggle('parallax-featured-card-media', el.classList.contains('featured'));
+  media?.querySelector('picture:not(.icon)')?.classList.toggle('parallax-scale-down', !el.classList.contains('featured-stacked'));
+
+  if (!el.classList.contains('photo-tile') || el.querySelector('a[href], button')) return undefined;
+
+  el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
+  if (heading) {
+    heading.id ||= `photo-tile-${crypto.randomUUID()}`;
+    el.setAttribute('aria-labelledby', heading.id);
+  }
+
+  return () => {
+    el.removeAttribute('tabindex');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-labelledby');
+  };
+}
+
 export default function init(el) {
   el.closest('.section').classList.add('base-card-section');
-  decorateViewportContent(el, decorateCard);
-  if (el.classList.contains('photo-tile') && !el.querySelector('a[href], button')) {
-    const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
-    el.setAttribute('tabindex', '0');
-    el.setAttribute('role', 'group');
-    if (heading) {
-      if (!heading.id) heading.id = `photo-tile-${heading.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-      el.setAttribute('aria-labelledby', heading.id);
-    }
+  const { hasViewportVariations } = decorateViewportContent(el, decorateCard);
+  let clearTileFocus = syncCard(el);
+  if (hasViewportVariations) {
+    const observer = new MutationObserver(() => {
+      clearTileFocus?.();
+      clearTileFocus = syncCard(el);
+    });
+    observer.observe(el, { childList: true });
   }
 }

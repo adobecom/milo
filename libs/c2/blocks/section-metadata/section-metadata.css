@@ -410,14 +410,6 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   gap: var(--grid-gutter);
 }
 
-/* styles.css pulls main up under the global nav (body:has(.global-navigation) main) */
-.section.nav-offset::before {
-  content: '';
-  display: block;
-  grid-column: 1 / -1;
-  height: var(--global-height-nav, 80px);
-}
-
 .section-background {
   z-index: 0;
 
@@ -446,6 +438,14 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   .tablet-only,
   .desktop-only {
     display: none;
+  }
+}
+
+.section.nav-offset {
+  border-block-start: var(--global-height-nav, 80px) solid transparent;
+
+  > .section-background {
+    top: calc(-1px - var(--global-height-nav, 80px));
   }
 }
 
@@ -757,25 +757,54 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 }
 
-/* stylelint-disable property-no-unknown, function-no-unknown -- scroll-driven animations */
-@supports (animation-timeline: view()) {
-  .section.parallax-text-reveal .rich-content .foreground {
-    view-timeline-name: --text-reveal-vt;
-    view-timeline-axis: block;
+@property --text-reveal-floor {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+@keyframes finish-text-reveal {
+  from { --text-reveal-floor: 0; }
+  to { --text-reveal-floor: 1; }
+}
+
+@keyframes reveal-text-item {
+  from {
+    opacity: var(--text-reveal-floor);
+    translate: 0 calc((1 - var(--text-reveal-floor)) * var(--gd-item-order) * 10px);
   }
 
-  .section.parallax-text-reveal .rich-content .foreground .content > * {
-    --gd-item-order: 0;
-
-    animation: garage-door-text-reveal linear both;
-    animation-timeline: --text-reveal-vt;
-    animation-range: cover calc(7.35% + (var(--gd-item-order) * 4.41%)) cover 49%;
+  to {
+    opacity: 1;
+    translate: 0 0;
   }
 }
 
-@supports (animation-timeline: view()) and (order: sibling-index()) {
-  .section.parallax-text-reveal .rich-content .foreground .content > * {
+@supports (animation-timeline: view()) and (animation-timeline: scroll(root)) {
+  .section.parallax-text-reveal .rich-content .foreground {
+    animation: finish-text-reveal linear both;
+
+    /* stylelint-disable property-no-unknown -- Stylelint 14.6 does not recognize scroll timelines */
+    animation-timeline: scroll(root);
+    animation-range: calc(100% - 40vh) 100%;
+    view-timeline-name: --text-reveal-vt;
+    view-timeline-axis: block;
+    /* stylelint-enable property-no-unknown */
+  }
+
+  .section.parallax-text-reveal .rich-content .foreground .content > :not(:focus-within) {
+    --gd-item-order: 0;
+
+    animation: reveal-text-item linear both;
+    /* stylelint-disable property-no-unknown -- Stylelint 14.6 does not recognize scroll timelines */
+    animation-timeline: --text-reveal-vt;
+    animation-range: cover calc(7.35% + (var(--gd-item-order) * 4.41%)) cover 49%;
+    /* stylelint-enable property-no-unknown */
+  }
+}
+
+@supports (order: sibling-index()) {
+  .section.parallax-text-reveal .rich-content .foreground .content > :not(:focus-within) {
     --gd-item-order: calc(sibling-index() - 1);
   }
 }
-/* stylelint-enable property-no-unknown, function-no-unknown */

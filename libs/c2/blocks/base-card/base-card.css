@@ -49,10 +49,6 @@
     }
   }
 
-  html:not(.lenis-scrolling) &:has(a):hover .media picture:not(.icon) img {
-    transform: scale(1.03);
-  }
-
   .foreground {
     padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
 
@@ -183,13 +179,11 @@
   }
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
 .base-card.media-natural .media picture:not(.icon) img {
   aspect-ratio: auto 4 / 3;
   height: auto;
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
 .base-card.media-portrait .media picture:not(.icon) img {
   aspect-ratio: 309 / 377;
 }
@@ -197,24 +191,32 @@
 .base-card.photo-tile {
   --photo-tile-duration: 0.85s;
 
-  position: relative;
   overflow: hidden;
   border-radius: var(--s2a-border-radius-16);
-  color: var(--s2a-color-content-inverse);
+  color: var(--s2a-color-content-knockout);
 }
 
 .base-card.photo-tile > div {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
 }
 
-/* stylelint-disable-next-line no-descending-specificity -- sets aspect-ratio; the earlier hover rule only sets transform */
+.base-card.photo-tile .media {
+  grid-area: 1 / 1;
+}
+
 .base-card.photo-tile .media picture:not(.icon) img {
   aspect-ratio: 400 / 582;
 }
 
+html:not(.lenis-scrolling) .base-card:has(a):hover .media picture:not(.icon) img {
+  transform: scale(1.03);
+}
+
 .base-card.photo-tile .foreground {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
+  position: relative;
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -237,9 +239,9 @@
   padding: var(--s2a-spacing-2xs);
   border-radius: var(--s2a-border-radius-6);
   background: var(--s2a-color-transparent-black-64);
-  color: var(--s2a-color-content-inverse);
+  color: var(--s2a-color-content-knockout);
   font-size: var(--s2a-font-size-12);
-  font-weight: 700;
+  font-weight: var(--s2a-font-weight-eyebrow);
   line-height: 1;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -247,7 +249,7 @@
 
 .base-card.photo-tile .foreground :is(h1, h2, h3, h4, h5, h6) {
   margin: var(--s2a-spacing-2xs) 0;
-  color: var(--s2a-color-content-inverse);
+  color: var(--s2a-color-content-knockout);
   font-size: var(--s2a-font-size-32);
   line-height: 0.98;
   letter-spacing: -0.02em;
@@ -263,9 +265,9 @@
 
 .base-card.photo-tile .foreground li {
   padding-bottom: 6px;
-  color: var(--s2a-color-content-inverse);
+  color: var(--s2a-color-content-knockout);
   font-size: var(--s2a-font-size-14);
-  font-weight: 500;
+  font-weight: var(--s2a-font-weight-adobe-clean-medium);
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
@@ -297,7 +299,7 @@
 
   .base-card.photo-tile .foreground :is(h1, h2, h3, h4, h5, h6) {
     margin: var(--s2a-spacing-xs) 0;
-    font-size: var(--s2a-font-size-42, 42px);
+    font-size: var(--s2a-font-size-42, 2.625rem);
   }
 
   .base-card.photo-tile .foreground li {
@@ -322,7 +324,7 @@
 }
 
 .base-card.featured.featured-stacked .foreground p:has(> a) a {
-  margin-top: var(--s2a-spacing-sm, 16px);
+  margin-top: var(--s2a-spacing-sm);
 }
 
 .base-card:has(.standalone-link) .foreground p a:not(.standalone-link, .con-button) {
