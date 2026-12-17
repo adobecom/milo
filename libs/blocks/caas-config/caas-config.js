@@ -172,6 +172,11 @@ const defaultOptions = {
     AND: 'AND',
     OR: 'OR',
   },
+  c2CardBackground: {
+    default: 'Default',
+    subtle: 'Suttle',
+    transparent: 'Transparent',
+  },
   layoutType: {
     '2up': '2up',
     '3up': '3up',
@@ -465,6 +470,9 @@ const UiPanel = () => {
        <${Input} label="Hide Footer" prop="c2SmallHideCTAs" type="checkbox" />
     </div>
   `;
+  const c2CardBackgroundSelect = html`
+    <${Select} label="Card Background (Consonant2 only)" prop="c2CardBackground" options=${defaultOptions.c2CardBackground} />
+  `;
 
   return html`
     <${Input} label="Show Total Count" prop="showTotalResults" type="checkbox" />
@@ -485,6 +493,7 @@ const UiPanel = () => {
       ${state.cardStyle === 'flex-card' && flexCardOptions}
       ${state.cardStyle === 'custom-card' && customCardOptions}
       ${state.cardStyle === 'c2-small-card' && c2SmallCardOptions}
+    ${state.cardStyle.startsWith('c2-') && c2CardBackgroundSelect}
     <${Select} options=${defaultOptions.cardTitleAccessibilityLevel} prop="cardTitleAccessibilityLevel" label="Card Accessibility Title Level" />
     <${Select} label="Layout" prop="container" options=${defaultOptions.container} />
       ${state.container === 'carousel' && carouselOptions}

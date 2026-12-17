@@ -1455,6 +1455,7 @@ export const getConfig = async (originalState, strs = {}) => {
         }
       ),
     },
+    c2CardBackground: state.c2CardBackground || 'default',
     hideCtaIds: hideCtaIds.split(URL_ENCODED_COMMA),
     hideCtaTags,
     featuredCards: featuredCards.split(URL_ENCODED_COMMA),
@@ -1582,7 +1583,6 @@ export const getConfig = async (originalState, strs = {}) => {
     headers: caasRequestHeaders,
     products,
   };
-  console.log(config);
   return config;
 };
 
