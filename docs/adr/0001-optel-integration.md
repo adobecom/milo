@@ -1,6 +1,6 @@
 # ADR-0001: Operational Telemetry (OpTel) Integration in Milo
 
-- **Status:** Accepted
+- **Status:** Draft
 - **Date:** 2026-12-17
 - **Jira:** [MWPW-220701](https://jira.corp.adobe.com/browse/MWPW-220701)
 - **Related:** [MWPW-219991](https://jira.corp.adobe.com/browse/MWPW-219991) (`data-rum-source` due diligence), PR [#7377](https://github.com/adobecom/milo/pull/7377)
