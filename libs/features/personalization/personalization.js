@@ -4,6 +4,7 @@
 
 import {
   createTag,
+  createTextSafeTag,
   getConfig,
   getMetadata,
   loadLink,
@@ -262,10 +263,10 @@ const createFrag = async (el, action, content, manifestId, targetManifestId) => 
     || containerType === 'cell';
   let frag = a;
 
-  if (!noParagraphWrap) frag = createTag('p', undefined, frag);
+  if (!noParagraphWrap) frag = createTextSafeTag('p', undefined, frag);
   const hideTarget = frag; // inner p/anchor survives loadArea's top-level section-class reset
-  if (containerType === 'row' || containerType === 'section') frag = createTag('div', undefined, frag);
-  if (containerType === 'row' || containerType === 'cell') frag = createTag('div', { 'data-mep-replace-type': containerType }, frag);
+  if (containerType === 'row' || containerType === 'section') frag = createTextSafeTag('div', undefined, frag);
+  if (containerType === 'row' || containerType === 'cell') frag = createTextSafeTag('div', { 'data-mep-replace-type': containerType }, frag);
   const isDelayedModalAnchor = /#.*delay=/.test(href);
   if (isDelayedModalAnchor) hideTarget.classList.add('hide-block');
   if (isInLcpSection(el)) {
@@ -296,7 +297,7 @@ export const createContent = async (
       return el;
     }
 
-    const container = createTag('div', {}, newContent);
+    const container = createTextSafeTag('div', {}, newContent);
     addIds(container, manifestId, targetManifestId);
     return container;
   }
