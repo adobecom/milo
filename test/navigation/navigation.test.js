@@ -2,7 +2,7 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { stub, restore } from 'sinon';
-import loadBlock from '../../libs/navigation/navigation.js';
+import loadBlock, { gnavRendered } from '../../libs/navigation/navigation.js';
 import miloLocales from '../../libs/utils/locales.js';
 import { setConfig } from '../../libs/utils/utils.js';
 import { mockRes } from '../blocks/global-navigation/test-utilities.js';
@@ -51,6 +51,12 @@ describe('Navigation component', async () => {
     const el = document.getElementsByTagName('header');
     expect(el).to.exist;
     expect(onReady.called).to.be.true;
+  });
+
+  it('Resolves gnavRendered once the C1 header is rendered', async () => {
+    await loadBlock(withTestLocales({ authoringPath: '/federal/dev', header: { imsClientId: 'fedsmilo' }, env: 'prod' }), 'http://localhost:2000');
+    await gnavRendered;
+    expect(document.querySelector('header.global-navigation nav')).to.exist;
   });
 
   it('Renders the mini GNAV', async () => {

@@ -23,7 +23,7 @@
     import { expect } from '@esm-bundle/chai';
     import sinon from 'sinon';
     import { setConfig, getConfig } from '../../../../libs/utils/utils.js';
-    import { calls, setNavigation } from './mocks/federal-main.js';
+    import { calls, setNavigation, setMainImplementation } from './mocks/federal-main.js';
     import init, { shouldBlockGnavLink } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
 
     const gnavSheet = '/test/features/placeholders/placeholders-geo-ip-gnav.json';
@@ -179,6 +179,68 @@
           const args = await runInit();
           const map = await args.placeholders;
           expect(map.get('phone-number-geo-ip')).to.equal('800 555 1234');
+        });
+
+        describe('render readiness', () => {
+          let originalIms;
+
+          beforeEach(() => {
+            originalIms = window.adobeIMS;
+            window.adobeIMS = { initialized: true, isSignedInUser: () => false };
+            disableLingo();
+          });
+
+          afterEach(() => {
+            if (originalIms === undefined) delete window.adobeIMS;
+            else window.adobeIMS = originalIms;
+            setMainImplementation(undefined);
+            delete getConfig().onGnavRendered;
+          });
+
+          it('returns immediately and signals onGnavRendered once Federal renders', async () => {
+            let finishInitialization;
+            const navigation = new Promise((resolve) => { finishInitialization = resolve; });
+            const onGnavRendered = sinon.spy();
+            getConfig().onGnavRendered = onGnavRendered;
+            setMainImplementation(() => navigation);
+            const header = document.createElement('header');
+            await init(header);
+            const fullInitialization = getConfig().federal.fedsGlobalNavigation;
+            const onFullyInitialized = sinon.spy();
+            fullInitialization.then(onFullyInitialized);
+            try {
+              await new Promise((resolve) => { setTimeout(resolve, 0); });
+              expect(onGnavRendered.called).to.equal(false);
+              header.innerHTML = '<nav><a href="#commerce-buy-now">Buy now</a></nav>';
+              calls.at(-1).onRendered();
+              await new Promise((resolve) => { setTimeout(resolve, 0); });
+              expect(onGnavRendered.calledOnce).to.equal(true);
+              expect(onFullyInitialized.called).to.equal(false);
+            } finally {
+              finishInitialization({});
+              await fullInitialization;
+            }
+          });
+
+          it('signals onGnavRendered if Federal fails before rendering', async () => {
+            const onGnavRendered = sinon.spy();
+            getConfig().onGnavRendered = onGnavRendered;
+            setMainImplementation(() => Promise.reject(new Error('render failed')));
+            await init(document.createElement('header'));
+            expect(await getConfig().federal.fedsGlobalNavigation).to.deep.equal({});
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            expect(onGnavRendered.calledOnce).to.equal(true);
+          });
+
+          it('signals onGnavRendered after full initialization for Federal builds without the callback', async () => {
+            const onGnavRendered = sinon.spy();
+            getConfig().onGnavRendered = onGnavRendered;
+            setMainImplementation(() => Promise.resolve({}));
+            await init(document.createElement('header'));
+            await getConfig().federal.fedsGlobalNavigation;
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            expect(onGnavRendered.calledOnce).to.equal(true);
+          });
         });
 
         describe('legacy host-auth refresh adapter', () => {
