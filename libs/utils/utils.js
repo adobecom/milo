@@ -169,6 +169,7 @@ const C2_BLOCKS = [
   'router-marquee',
   'section-metadata',
   'side-by-side',
+  'simple-marquee',
   'social-proof',
   'split-aside-grid',
   'split-hero',
