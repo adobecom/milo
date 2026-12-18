@@ -50,9 +50,6 @@ export function getButtonType(buttonParent) {
   return buttonTypeMap[nodeName] || 'outline';
 }
 
-const hasBareText = (el) => [...el.childNodes]
-  .some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
-
 export function decorateButtons(el, size) {
   const buttons = el.querySelectorAll('em a, strong a, p > a strong');
   if (buttons.length === 0) return;
@@ -61,8 +58,6 @@ export function decorateButtons(el, size) {
     if ((button.classList.contains('merch-card-autoblock') || button.classList.contains('merch'))
       && button.classList.contains('link-block')) return;
     const parent = button.parentElement;
-    // Links inside a sentence stay links
-    if (hasBareText(button.closest('a').parentElement)) return;
     if (shouldBlockFreeTrialLinks(button)) return;
     let target = button;
     const buttonType = getButtonType(parent);

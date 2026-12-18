@@ -186,51 +186,6 @@ describe('hangOpeningQuote', () => {
   });
 });
 
-describe('decorateButtons with inline links', () => {
-  const decorate = (html) => {
-    const el = createTag('div');
-    el.innerHTML = html;
-    decorateButtons(el);
-    return el;
-  };
-
-  it('keeps links inside an em sentence', () => {
-    const el = decorate('<p><em>Text <a href="/a">A</a> more.</em></p>');
-    expect(el.querySelector('.con-button, .action-area')).to.be.null;
-    expect(el.textContent).to.equal('Text A more.');
-  });
-
-  it('keeps links inside a strong sentence', () => {
-    const el = decorate('<p><strong>Ana Lee, <a href="/a">Co</a></strong></p>');
-    expect(el.querySelector('strong > a:not(.con-button)')).to.exist;
-  });
-
-  it('keeps a bold link inside a sentence', () => {
-    const el = decorate('<p>Lead at <a href="/a"><strong>Example</strong></a></p>');
-    expect(el.querySelector('.con-button, .action-area')).to.be.null;
-  });
-
-  [
-    '<p><strong><a href="/a">Buy</a></strong></p>',
-    '<p><em><a href="/a">Read</a></em></p>',
-    '<p><em><strong><a href="/a">Both</a></strong></em></p>',
-    '<p>Text <strong><a href="/a">Buy</a></strong></p>',
-  ].forEach((html) => {
-    it(`decorates a single CTA: ${html}`, () => {
-      expect(decorate(html).querySelectorAll('.con-button').length).to.equal(1);
-    });
-  });
-
-  [
-    '<p><strong><a href="/a">A</a></strong> <em><a href="/b">B</a></em></p>',
-    '<p><a href="/a"><strong>A</strong></a> <a href="/b"><strong>B</strong></a></p>',
-  ].forEach((html) => {
-    it(`decorates two CTAs: ${html}`, () => {
-      expect(decorate(html).querySelectorAll('.con-button').length).to.equal(2);
-    });
-  });
-});
-
 describe('decorateBlockText — elContainsText with custom elements', () => {
   if (!customElements.get('mas-field')) {
     customElements.define('mas-field', class extends HTMLElement {});

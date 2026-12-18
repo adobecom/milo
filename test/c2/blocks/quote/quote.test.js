@@ -131,15 +131,21 @@ describe('C2 quote', () => {
 
     it('keeps the quote, role and CTA apart when they contain links', () => {
       const el = render('condensed', `
-        <h2><em>“Text <a href="https://www.adobe.com/">link</a>.”</em></h2>
+        <h2><em>“Text <strong><a href="https://www.adobe.com/">link</a></strong>.”</em></h2>
         <p>Ana</p>
-        <p>Lead at <a href="https://www.adobe.com/"><strong>Example</strong></a></p>
+        <p>Lead at <a href="https://www.adobe.com/">Example</a></p>
         <p><strong><a href="https://www.adobe.com/">Read</a></strong></p>`);
       expect(el.querySelector('.quote-copy em > .hang-opening-quote')).to.exist;
-      expect(el.querySelector('.quote-copy em a:not(.con-button)')).to.exist;
+      expect(el.querySelector('.quote-copy em strong > a:not(.con-button)')).to.exist;
       expect(el.querySelector('.quote-name').textContent).to.equal('Ana');
       expect(el.querySelector('.quote-role a:not(.con-button)').textContent).to.equal('Example');
       expect(el.querySelector('.quote-cta .con-button').textContent).to.equal('Read');
+    });
+
+    it('applies the authored heading size to a quote with links', () => {
+      const el = render('heading-3', '<h2>“Text <strong><a href="https://www.adobe.com/">link</a></strong>.”</h2><p>Ana</p>');
+      expect(el.querySelector('.quote-copy h2').className).to.equal('heading-3');
+      expect(el.querySelector('.quote-copy a.con-button')).to.be.null;
     });
   });
 });

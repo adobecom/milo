@@ -3,10 +3,14 @@ import { createTag } from '../../../utils/utils.js';
 
 function decorateQuote(block, root) {
   const cell = block.querySelector(':scope > div > div');
-  if (!cell) return;
-  decorateBlockText(cell, { heading: '1' });
-  const [quote, name, role] = [...cell.querySelectorAll(':scope > :is(h1, h2, h3, h4, h5, h6, p):not(.action-area, :has(picture))')];
+  const quote = cell?.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)');
   if (!quote) return;
+  // Emptied during decoration, so its inline links don't become buttons
+  const quoteContent = [...quote.childNodes];
+  quote.replaceChildren();
+  decorateBlockText(cell, { heading: '1' });
+  quote.append(...quoteContent);
+  const [name, role] = [...cell.querySelectorAll(':scope > p:not(.action-area, :has(picture))')];
   const isCondensed = root.classList.contains('condensed');
   const logo = isCondensed ? cell.querySelector(':scope > p:has(picture)') : null;
   const cta = isCondensed ? cell.querySelector(':scope > .action-area') : null;
