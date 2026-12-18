@@ -53,6 +53,7 @@
     padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
 
     p:has(> .logo) {
+      display: flex;
       margin-block-end: var(--s2a-spacing-md);
     }
 
@@ -86,7 +87,6 @@
       text-decoration: none;
       display: inline-block;
       margin-top: var(--s2a-spacing-md);
-      margin-inline-end: var(--s2a-spacing-sm);
       margin-bottom: var(--s2a-spacing-2xs);
     }
 
@@ -154,17 +154,46 @@
     border-radius: var(--s2a-border-radius-md);
     overflow: clip;
 
+    > div:not(.background) {
+      height: 100%;
+    }
+
     .foreground {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
       padding: var(--s2a-spacing-lg);
+
+      > :is(.action-area, p:has(> .standalone-link)) {
+        margin-block-start: auto;
+        padding-block-start: var(--s2a-spacing-md);
+      }
+
+      .standalone-link {
+        margin-top: 0;
+      }
     }
   }
 
   &.bordered {
     background-color: var(--s2a-color-background-default);
-    border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+      border-radius: var(--s2a-border-radius-md);
+      z-index: 1;
+      pointer-events: none;
+    }
   }
 
   &.featured {
+    &:is(.bordered, :has(> .background)) .foreground {
+      padding: var(--s2a-spacing-md);
+    }
+
     &:not(.bordered, :has(> .background)) .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
     }
@@ -173,6 +202,11 @@
       animation-name: grow-featured-card-radius;
     }
   }
+}
+
+:root:has(meta[name="foundation"][content="c2"]) .base-card .media button.play-pause-button {
+  inset-inline-end: var(--s2a-spacing-md);
+  inset-block-end: var(--s2a-spacing-md);
 }
 
 @keyframes grow-featured-card-radius {
@@ -230,10 +264,12 @@
 
     .foreground > :is(.action-area, p:has(> .standalone-link)) {
       grid-column: 6 / -1;
+      grid-row: 1 / span 4;
       align-self: center;
       display: flex;
       justify-content: flex-end;
       margin-block-start: 0;
+      padding-block-start: 0;
     }
 
     .foreground p:has(> .standalone-link) a {
