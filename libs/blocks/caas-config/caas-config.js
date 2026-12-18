@@ -70,6 +70,7 @@ const defaultOptions = {
   },
   cardStyle: {
     'c2-base-card': 'Consonant 2: Base Card',
+    'c2-horizontal-card': 'Consonant 2: Horizontal Card...',
     'c2-small-card': 'Consonant 2: Small Card...',
     '1:2': '1/2 Card',
     'half-height': '1/2 Height Card',
@@ -470,6 +471,13 @@ const UiPanel = () => {
        <${Input} label="Hide Footer" prop="c2SmallHideCTAs" type="checkbox" />
     </div>
   `;
+
+  const c2HorizontalCardOptions = html`
+    <div class="nested">
+       <${Input} label="Hide Description Text" prop="c2HorizontallHideDescription" type="checkbox" />
+    </div>
+  `;
+
   const c2CardBackgroundSelect = html`
     <${Select} label="Card Background (Consonant2 only)" prop="c2CardBackground" options=${defaultOptions.c2CardBackground} />
   `;
@@ -493,6 +501,7 @@ const UiPanel = () => {
       ${state.cardStyle === 'flex-card' && flexCardOptions}
       ${state.cardStyle === 'custom-card' && customCardOptions}
       ${state.cardStyle === 'c2-small-card' && c2SmallCardOptions}
+      ${state.cardStyle === 'c2-horizontal-card' && c2HorizontalCardOptions}
     ${state.cardStyle.startsWith('c2-') && c2CardBackgroundSelect}
     <${Select} options=${defaultOptions.cardTitleAccessibilityLevel} prop="cardTitleAccessibilityLevel" label="Card Accessibility Title Level" />
     <${Select} label="Layout" prop="container" options=${defaultOptions.container} />

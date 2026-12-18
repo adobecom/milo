@@ -1454,8 +1454,16 @@ export const getConfig = async (originalState, strs = {}) => {
           },
         }
       ),
+      // Include c2HorizontalCardOptions when configured
+      ...((state.cardStyle === 'c2-horizontal-card'
+        && (state.c2HorizontallHideDescription))
+        && {
+          c2HorizontalCard:
+          { hideDescription: !!state.c2HorizontallHideDescription },
+        }
+      ),
+      c2CardBackground: state.c2CardBackground || 'default',
     },
-    c2CardBackground: state.c2CardBackground || 'default',
     hideCtaIds: hideCtaIds.split(URL_ENCODED_COMMA),
     hideCtaTags,
     featuredCards: featuredCards.split(URL_ENCODED_COMMA),
