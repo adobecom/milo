@@ -33,15 +33,15 @@ describe('c2 explore-card CTA', () => {
     expect(container.querySelector('span.con-button')).to.be.null;
   });
 
-  it('forwards card clicks to the CTA once and does not double-fire on a direct CTA click', () => {
+  it('only triggers a mas-field CTA from the button, not from the card body', () => {
     const el = buildCard(MAS_CTA);
     const cta = el.querySelector('a.con-button');
     const onClick = sinon.spy((e) => e.preventDefault());
     cta.addEventListener('click', onClick);
     el.querySelector('h2').click();
-    expect(onClick.callCount).to.equal(1);
+    expect(onClick.callCount).to.equal(0);
     cta.click();
-    expect(onClick.callCount).to.equal(2);
+    expect(onClick.callCount).to.equal(1);
   });
 
   it('keeps the anchor container and span pill for a plain link', () => {
