@@ -6,10 +6,10 @@ const PRICING = `<p><span is="inline-price" data-wcs-osi="osi-1">US$19.99/mo</sp
   <p>Both annual, billed monthly plans.</p>
   <p>Fee applies up to half your remaining annual commitment.</p>`;
 
-const buildBlock = (content, widget, bg) => {
-  const bgCell = bg === undefined ? '' : `<div>${bg}</div>`;
+const buildBlock = (content, widget, extra) => {
+  const extraCell = extra === undefined ? '' : `<div>${extra}</div>`;
   const widgetRow = widget === undefined ? '' : `<div><div>${widget}</div></div>`;
-  document.body.innerHTML = `<main><div class="section"><div class="simple-marquee"><div><div>${content}</div>${bgCell}</div>${widgetRow}</div></div></main>`;
+  document.body.innerHTML = `<main><div class="section"><div class="simple-marquee"><div><div>${content}</div>${extraCell}</div>${widgetRow}</div></div></main>`;
   return document.querySelector('.simple-marquee');
 };
 
@@ -109,30 +109,12 @@ describe('Simple Marquee', () => {
     expect(block.querySelector('.simple-marquee-body').textContent).to.equal('Body copy');
   });
 
-  it('renders a color in the right column as a full-bleed background layer', async () => {
-    const block = buildBlock('<h1>Title</h1>', CTAS, 'linear-gradient(180deg, #ede4ff 0%, #ffffff 100%)');
-    await init(block);
-
-    const bg = block.querySelector(':scope > .simple-marquee-background');
-    expect(bg.style.background).to.contain('linear-gradient');
-    expect(block.style.background).to.equal('');
-    expect(block.firstElementChild).to.equal(bg);
-  });
-
-  it('renders an image in the right column as the background', async () => {
+  it('ignores extra cells in the copy row', async () => {
     const block = buildBlock('<h1>Title</h1>', CTAS, '<picture><img src="/test/blocks/split-hero/mocks/wide-media.svg" alt=""></picture>');
     await init(block);
 
-    expect(block.querySelector(':scope > .simple-marquee-background picture img')).to.exist;
-    expect(block.querySelector('.simple-marquee-foreground picture')).to.not.exist;
-  });
-
-  it('ignores an empty background cell', async () => {
-    const block = buildBlock('<h1>Title</h1>', CTAS, '');
-    await init(block);
-
-    expect(block.querySelector('.simple-marquee-background')).to.not.exist;
     expect(block.children).to.have.length(1);
+    expect(block.querySelector('picture')).to.not.exist;
     expect(block.querySelector('.simple-marquee-copy h1')).to.exist;
     expect(block.querySelector('.simple-marquee-widget .action-area')).to.exist;
   });

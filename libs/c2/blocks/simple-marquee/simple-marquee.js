@@ -1,5 +1,5 @@
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
-import { decorateBlockBg, decorateBlockText, decorateButtons, decorateViewportContent } from '../../../utils/decorate.js';
+import { decorateBlockText, decorateButtons, decorateViewportContent } from '../../../utils/decorate.js';
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const PRICE = '[is="inline-price"], mas-field[field="prices"]';
@@ -56,29 +56,17 @@ function decorateCopy(copy) {
     .forEach((child) => child.classList.add('simple-marquee-body'));
 }
 
-function decorateBackground(block, bg) {
-  if (!hasContent(bg)) return null;
-  decorateBlockBg(block, bg, { className: 'simple-marquee-background' });
-  if (bg.classList.contains('simple-marquee-background')) return bg;
-  if (!block.style.background) return null;
-  const colorBg = createTag('div', { class: 'simple-marquee-background', style: `background: ${block.style.background}` });
-  block.style.removeProperty('background');
-  return colorBg;
-}
-
-// Rows: [copy | background], [widget]
+// Rows: [copy], [widget]. Backgrounds are authored in section-metadata.
 function decorate(block) {
   const [copyRow, widgetRow] = block.children;
-  const [copy, bgCell] = copyRow?.children ?? [];
+  const copy = copyRow?.children[0];
   if (!copy) return;
   const widgetCell = widgetRow?.children[0];
 
   decorateCopy(copy);
   const widget = widgetCell ? decorateWidget(widgetCell) : null;
   const foreground = createTag('div', { class: 'simple-marquee-foreground container' }, [copy, widget].filter(Boolean));
-  const background = decorateBackground(block, bgCell);
-  block.replaceChildren(...[background, foreground].filter(Boolean));
-  block.querySelectorAll('video:not([controls])').forEach((video) => video.setAttribute('tabindex', '-1'));
+  block.replaceChildren(foreground);
 }
 
 export default function init(el) {

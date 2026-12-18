@@ -2,8 +2,7 @@
   --simple-marquee-heading-length: 24ch;
   --simple-marquee-body-length: 56ch;
 
-  isolation: isolate;
-  position: relative;
+  position: relative; /* paints above the section-metadata background */
   padding-block: calc(var(--simple-marquee-header-h) + var(--s2a-section-spacing-xl)) var(--s2a-section-spacing-4xl);
   text-align: center;
 
@@ -22,27 +21,6 @@
 
 body:has(header.has-breadcrumbs) .section:has(> .simple-marquee) {
   --simple-marquee-breadcrumbs-h: 44px;
-}
-
-.simple-marquee-background {
-  inset: 0;
-  position: absolute;
-  z-index: -1;
-
-  picture,
-  .video-container {
-    block-size: 100%;
-    display: block;
-    inline-size: 100%;
-    margin: 0;
-  }
-
-  img,
-  video {
-    block-size: 100%;
-    inline-size: 100%;
-    object-fit: cover;
-  }
 }
 
 /* Spec container: no max width at any size; only the side margins (24px sm, 8.333% md+) apply. */
