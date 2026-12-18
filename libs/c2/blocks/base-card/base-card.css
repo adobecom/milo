@@ -190,12 +190,12 @@
   }
 
   &.featured {
+    &:not(.bordered, :has(> .background)) .foreground {
+        padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
+      }
+
     &:is(.bordered, :has(> .background)) .foreground {
       padding: var(--s2a-spacing-md);
-    }
-
-    &:not(.bordered, :has(> .background)) .foreground {
-      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
     }
 
     .parallax-featured-card-media {
