@@ -303,6 +303,43 @@ describe('side-by-side (c2)', () => {
       expect(media.querySelector('video')).to.exist;
       expect(block.querySelectorAll(':scope > .card').length).to.equal(2);
     });
+
+    const POSTER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='500'/%3E";
+    const posterLoaded = () => new Promise((resolve) => {
+      const img = new Image();
+      img.addEventListener('load', resolve, { once: true });
+      img.src = POSTER;
+    });
+
+    it('does not size videos when media-height-auto is not used', async () => {
+      document.body.innerHTML = await readFile({ path: './mocks/video.html' });
+      const block = document.querySelector('.side-by-side');
+      const video = block.querySelector('video');
+      video.setAttribute('poster', POSTER);
+      init(block);
+      await posterLoaded();
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+      expect(video.style.getPropertyValue('--video-aspect-ratio')).to.equal('');
+    });
+
+    it('only sizes videos in the viewport rows that set media-height-auto', async () => {
+      const videoRows = (label) => `
+        <div><div>${label}</div></div>
+        <div>
+          <div><video muted playsinline poster="${POSTER}"></video></div>
+          <div><picture><img src="/media/stacked.png" alt="" width="800" height="600" /></picture></div>
+        </div>
+        <div><div><h3>Overlay</h3></div><div><h3>Stacked</h3></div></div>`;
+      document.body.innerHTML = `<main><div class="section"><div class="side-by-side">
+        ${videoRows('mobile')}${videoRows('desktop (media-height-auto)')}
+      </div></div></main>`;
+      const block = document.querySelector('.side-by-side');
+      const [mobileVideo, desktopVideo] = block.querySelectorAll('video');
+      init(block);
+      await waitFor(() => desktopVideo.style.getPropertyValue('--video-aspect-ratio'));
+      expect(desktopVideo.style.getPropertyValue('--video-aspect-ratio')).to.equal('400 / 500');
+      expect(mobileVideo.style.getPropertyValue('--video-aspect-ratio')).to.equal('');
+    });
   });
 
   describe('no-op branches', () => {

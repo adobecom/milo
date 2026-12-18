@@ -3,6 +3,7 @@ import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const DEFAULT_TEXT_CONFIG = { heading: '6', body: 'md' };
 const CONTENT_BELOW = 'content-below';
+const MEDIA_HEIGHT_AUTO = 'media-height-auto';
 let videoObserver = null;
 
 function isSvgUrl(url) { return /\.svg(\?.*)?$/i.test(url || ''); }
@@ -53,7 +54,6 @@ function replaceVideoIntersectionObserver(medias) {
   medias.forEach((media) => {
     const videoEl = media.querySelector('video');
     if (!videoEl) return;
-    setVideoAspectRatio(videoEl);
     const oldObserver = window?.videoIntersectionObs;
     if (oldObserver) oldObserver.unobserve(videoEl);
 
@@ -153,6 +153,22 @@ function decorateViewportContentBelow(el, viewports) {
   });
 }
 
+function decorateMediaHeightAutoVideos(el, viewports) {
+  const isBlockMediaHeightAuto = el.classList.contains(MEDIA_HEIGHT_AUTO)
+    && !viewports?.allVariants?.includes(MEDIA_HEIGHT_AUTO);
+
+  if (!viewports?.hasViewportVariations) {
+    if (isBlockMediaHeightAuto) el.querySelectorAll('video').forEach(setVideoAspectRatio);
+    return;
+  }
+
+  Object.values(viewports.content).forEach(({ container, variants }) => {
+    if (!isBlockMediaHeightAuto && !variants.includes(MEDIA_HEIGHT_AUTO)) return;
+    const containerEl = container.children.length ? container : el;
+    containerEl.querySelectorAll('video').forEach(setVideoAspectRatio);
+  });
+}
+
 const CARD_INDEX = { first: 0, second: 1 };
 const CARD_CUSTOMIZATION_REGEX = /^(first|second)-card-(.+)$/;
 
@@ -207,5 +223,6 @@ function decorateCardCustomization(el, viewports) {
 export default function init(el) {
   const viewports = decorateViewportContent(el, decorate);
   decorateViewportContentBelow(el, viewports);
+  decorateMediaHeightAutoVideos(el, viewports);
   decorateCardCustomization(el, viewports);
 }
