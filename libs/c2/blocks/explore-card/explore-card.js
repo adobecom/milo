@@ -82,7 +82,6 @@ function decorate(block, root, el) {
 
   if (!link) return;
   const showButton = el.classList.contains('show-button');
-  // A mas-field CTA stays a real anchor: replacing it would drop its checkout/modal behavior.
   const keepCta = showButton && isMasCta(link);
   const linkContainer = keepCta
     ? createCtaContainer(blockName, heading)
