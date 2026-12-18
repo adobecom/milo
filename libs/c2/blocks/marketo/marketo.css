@@ -1,0 +1,583 @@
+/* stylelint-disable selector-class-pattern -- Marketo supplies the mkto* class names. */
+.section:not(.masonry-layout):has(> .marketo),
+.section.masonry-layout:has(> .rich-content + .marketo) {
+  padding-inline: 0;
+}
+
+.section.masonry-layout:has(> .rich-content + .marketo) {
+  row-gap: var(--s2a-spacing-md);
+
+  > .rich-content {
+    padding-inline: var(--s2a-spacing-lg);
+  }
+}
+
+.marketo {
+  --marketo-surface: var(--s2a-color-gray-25);
+  --marketo-field-border: var(--s2a-color-gray-600);
+  --marketo-control-height: var(--s2a-spacing-2xl);
+  --marketo-error: var(--s2a-color-content-utility-error);
+  --marketo-error-focus: var(--s2a-color-red-1000);
+  --marketo-error-hover: var(--s2a-color-red-1100);
+
+  position: relative;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding: var(--s2a-spacing-xl) var(--s2a-spacing-lg);
+  border-radius: var(--s2a-border-radius-md);
+  background: var(--marketo-surface);
+  color: var(--s2a-color-content-default);
+  color-scheme: light;
+}
+
+.marketo.success {
+  min-block-size: var(--marketo-success-height, 0);
+}
+
+.marketo .marketo-form-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-2xs);
+  margin-block-end: var(--s2a-spacing-xl);
+  overflow-wrap: anywhere;
+}
+
+.marketo .marketo-form-header > .heading-6 {
+  line-height: 1;
+}
+
+.marketo .marketo-required {
+  color: var(--s2a-color-content-body-subtle);
+}
+
+.marketo.success > .marketo-form-header {
+  display: none;
+}
+
+/* Reserve field rows and Submit; legacy may reveal descendants before preferences settle. */
+.marketo > form[aria-busy="true"],
+.marketo > form.mktoForm[aria-busy="true"] {
+  --marketo-field-rows: var(--mkto-rows-1col, var(--marketo-rows-1col, 0));
+  --marketo-reserved-size: calc(var(--marketo-field-rows) * (var(--s2a-typography-line-height-eyebrow) + var(--s2a-spacing-xs) + var(--marketo-control-height) + var(--s2a-spacing-md)) + var(--s2a-spacing-md) + var(--s2a-spacing-2xl));
+
+  min-block-size: var(--marketo-reserved-size);
+  margin: 0;
+  block-size: var(--marketo-reserved-size);
+  max-block-size: var(--marketo-reserved-size);
+  overflow: clip;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.dark .marketo,
+.marketo.dark {
+  --marketo-surface: var(--s2a-color-gray-1000);
+  --marketo-field-border: var(--s2a-color-gray-500);
+
+  /* Figma's form-specific dark error colors have no shared S2A equivalents. */
+  --marketo-error: #fc432e;
+  --marketo-error-focus: #ff8678;
+  --marketo-error-hover: #ff6756;
+
+  color-scheme: dark;
+}
+
+.section:not(.masonry-layout) > .rich-content + .marketo {
+  margin-block-start: var(--s2a-spacing-lg);
+}
+
+.marketo :is(.mktoOffset, .mktoGutter, .mktoClear, .mktoInstruction:empty) {
+  display: none;
+}
+
+.marketo .mktoFormRow:has(> .mktoPlaceholder:empty):not(:has(.mktoFormCol)) {
+  display: none;
+}
+
+.marketo .mktoForm :is(.mktoButtonRow, .mktoFormRowTop:is(.name, .comments, .demo, .mktoHtmlText)) {
+  grid-column: 1 / -1;
+}
+
+/* Marketo writes fixed dimensions and spacing inline. */
+.marketo .mktoForm {
+  display: grid;
+  gap: var(--s2a-spacing-md) var(--s2a-spacing-xl);
+  inline-size: 100% !important;
+  margin: 0;
+  padding: 0;
+  color: inherit !important;
+  font-family: inherit;
+  font-size: var(--s2a-typography-font-size-body-md) !important;
+  line-height: var(--s2a-typography-line-height-body-md);
+}
+
+/* Legacy cleaning adds its fade-in rules after the block stylesheet. */
+.marketo form.mktoForm.mktoVisible,
+.marketo .mktoForm fieldset.mktoFormCol.mktoVisible {
+  display: grid;
+}
+
+.marketo .mktoForm :is(.mktoFormRow, .mktoFormCol, .mktoFieldWrap, fieldset) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+}
+
+.marketo .mktoForm :is(.mktoFormRow, fieldset) {
+  display: grid;
+  gap: var(--s2a-spacing-md) var(--s2a-spacing-xl);
+}
+
+.marketo .mktoForm .mktoFormRow.msg-error,
+.marketo .mktoForm .mktoFormRowTop:has(> fieldset:not(.mktoVisible)),
+.marketo .mktoForm .mktoFormRowTop:has(> fieldset):not(:has(.mktoFieldWrap)) {
+  display: none;
+}
+
+.marketo .mktoForm :is(.mktoFormCol, fieldset) {
+  float: none;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0;
+}
+
+.marketo .mktoForm :is(.mktoFormRow, .mktoFormCol, .mktoFieldWrap, .mktoLabel) {
+  inline-size: 100% !important;
+}
+
+.marketo .mktoFieldWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-xs);
+}
+
+.marketo .mktoDateFieldWrap {
+  position: relative;
+}
+
+.marketo .mktoDatePlaceholder {
+  display: none;
+  position: absolute;
+  inset-inline-start: var(--s2a-spacing-xs);
+  inset-block-end: calc(var(--marketo-control-height) / 2);
+  transform: translateY(50%);
+  color: var(--s2a-color-content-default);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 1199px) {
+  .marketo .mktoDateFieldEmpty:not(:focus-within) .mktoDatePlaceholder {
+    display: block;
+  }
+
+  .marketo .mktoDateFieldEmpty:not(:focus-within) input[type="date"] {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+.marketo .mktoForm .mktoLabel {
+  float: none;
+  padding: 0;
+  color: var(--s2a-color-content-label);
+  font-size: var(--s2a-typography-font-size-eyebrow);
+  font-weight: var(--s2a-font-weight-eyebrow);
+  line-height: var(--s2a-typography-line-height-eyebrow);
+  letter-spacing: var(--s2a-typography-letter-spacing-eyebrow);
+  overflow-wrap: anywhere;
+}
+
+.marketo .mktoForm .mktoLabel .mktoAsterix {
+  display: none;
+}
+
+.marketo .mktoFieldWrap > .mktoLabel {
+  grid-area: 1 / 1;
+}
+
+.marketo .mktoFieldWrap > input,
+.marketo .mktoFieldWrap > select,
+.marketo .mktoFieldWrap > textarea {
+  grid-area: 2 / 1;
+}
+
+.marketo .mktoForm :is(input:not([type="hidden"], [type="checkbox"], [type="radio"]), select, textarea) {
+  --marketo-border-width: var(--s2a-border-width-sm);
+  --marketo-end-padding: var(--s2a-spacing-md);
+
+  box-sizing: border-box;
+  inline-size: 100% !important;
+  min-inline-size: 0;
+  block-size: var(--marketo-control-height);
+  margin: 0;
+  padding-inline: calc(var(--s2a-spacing-md) - var(--marketo-border-width)) calc(var(--marketo-end-padding) - var(--marketo-border-width));
+  border: var(--marketo-border-width) solid var(--marketo-field-border);
+  border-radius: var(--s2a-border-radius-xs);
+  background-color: var(--s2a-color-background-default);
+  color: var(--s2a-color-content-default);
+  font: inherit;
+}
+
+.marketo .mktoForm select:not([multiple]) {
+  --marketo-end-padding: var(--s2a-spacing-3xl);
+
+  appearance: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketo .mktoFieldWrap::before {
+  grid-area: 2 / 1;
+  align-self: center;
+  justify-self: end;
+  inline-size: 20px;
+  block-size: 20px;
+  margin-inline-end: var(--s2a-spacing-md);
+  background-color: var(--marketo-error);
+  mask: url('./icons/error.svg') center / 20px 20px no-repeat;
+  pointer-events: none;
+}
+
+.marketo .mktoFieldWrap:has(> textarea)::before {
+  align-self: start;
+  margin-block-start: var(--s2a-spacing-sm);
+}
+
+.marketo :where(.mktoForm[data-mkto-validation="valid"], .mktoForm[data-mkto-validation="invalid"]) .mktoFieldWrap:has(> :is(input:not([type="hidden"], [type="checkbox"], [type="radio"]), select:not([multiple]), textarea):is(.mktoInvalid, [aria-invalid="true"]))::before {
+  content: '';
+}
+
+.marketo .mktoFieldWrap:has(> select:not([multiple])) {
+  &::before {
+    margin-inline-end: var(--s2a-spacing-3xl);
+  }
+
+  &::after {
+    content: '';
+    grid-area: 2 / 1;
+    align-self: center;
+    justify-self: end;
+    inline-size: var(--s2a-spacing-xl);
+    block-size: var(--s2a-spacing-xl);
+    margin-inline-end: var(--s2a-spacing-xs);
+    background-color: var(--s2a-color-content-default);
+    mask: var(--icon-chevron) center / 14px 14px no-repeat;
+    pointer-events: none;
+  }
+
+  &:has(> select:disabled)::after {
+    opacity: var(--s2a-opacity-disabled);
+  }
+}
+
+.marketo .mktoFieldWrap:has(> :is(input:not([type="hidden"], [type="checkbox"], [type="radio"]), select:not([multiple]), textarea)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.marketo .mktoForm textarea {
+  min-block-size: calc(2 * var(--marketo-control-height));
+  padding-block: calc(var(--s2a-spacing-sm) - var(--marketo-border-width));
+  resize: vertical;
+}
+
+.marketo .mktoForm input[type="tel"],
+.marketo .mktoForm input[type="date"] {
+  direction: inherit;
+}
+
+.marketo .mktoForm:dir(rtl) input[type="date"]::-webkit-calendar-picker-indicator {
+  order: -1;
+  margin-inline: var(--s2a-spacing-xs) 0;
+}
+
+.marketo .mktoForm:dir(rtl) input[type="date"]::-webkit-datetime-edit {
+  text-align: start;
+}
+
+.marketo .mktoForm :is(input, textarea)::placeholder {
+  color: var(--s2a-color-content-subtle);
+  opacity: 1;
+}
+
+.marketo .mktoForm :is(input:not([type="hidden"]), select, textarea) {
+  &:where(:hover):not(:disabled) {
+    --marketo-border-width: var(--s2a-border-width-md);
+    --marketo-field-border: var(--s2a-color-border-default);
+  }
+
+  &:focus-visible {
+    --marketo-border-width: var(--s2a-border-width-md);
+    --marketo-field-border: var(--s2a-color-focus-ring-default);
+
+    outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+    outline-offset: var(--s2a-border-width-md);
+
+    &:not([type="checkbox"], [type="radio"]) {
+      outline: none;
+    }
+  }
+
+  &:disabled {
+    opacity: var(--s2a-opacity-disabled);
+    cursor: not-allowed;
+  }
+}
+
+.marketo .mktoForm:where([data-mkto-validation="valid"], [data-mkto-validation="invalid"]) :is(input:not([type="hidden"]), select, textarea):is(.mktoInvalid, [aria-invalid="true"]) {
+  --marketo-border-width: var(--s2a-border-width-md);
+  --marketo-field-border: var(--marketo-error);
+
+  &:not([type="checkbox"], [type="radio"], select[multiple]) {
+    padding-inline-end: calc(var(--marketo-end-padding) + 20px + var(--s2a-spacing-xs) - var(--marketo-border-width));
+  }
+
+  &:focus {
+    --marketo-field-border: var(--marketo-error-focus);
+  }
+
+  &:focus:hover {
+    --marketo-field-border: var(--marketo-error-hover);
+  }
+}
+
+.marketo .mktoForm :is(input[type="checkbox"], input[type="radio"]) {
+  inline-size: var(--s2a-spacing-md) !important;
+  block-size: var(--s2a-spacing-md);
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--s2a-color-focus-ring-default);
+}
+
+.marketo .mktoForm :is(.mktoCheckboxList, .mktoRadioList) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2a-spacing-xs);
+  inline-size: 100% !important;
+  padding: 0;
+}
+
+.marketo .mktoForm :is(.mktoCheckboxList, .mktoRadioList) label {
+  margin: 0;
+  color: var(--s2a-color-content-default);
+  overflow-wrap: anywhere;
+}
+
+.marketo .mktoForm :is(.mktoHtmlText, .mktoInstruction) {
+  inline-size: auto !important;
+  color: var(--s2a-color-content-subtle);
+  font-size: var(--s2a-typography-font-size-body-sm);
+  line-height: var(--s2a-typography-line-height-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.marketo .mktoForm a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.marketo .mktoForm .mktoError {
+  position: static !important;
+  color: var(--marketo-error);
+  font-size: var(--s2a-typography-font-size-body-md);
+  line-height: var(--s2a-typography-line-height-body-md);
+  overflow-wrap: anywhere;
+}
+
+.marketo .mktoForm:not(:where([data-mkto-validation="valid"], [data-mkto-validation="invalid"])) .mktoError {
+  display: none !important;
+}
+
+.marketo .mktoForm:where([data-mkto-validation="valid"], [data-mkto-validation="invalid"]) .mktoError:is([style*="display: block"], .mktoVisible:not([style*="display: none"])) {
+  display: block !important;
+}
+
+.marketo .mktoForm .mktoError .mktoErrorArrowWrap {
+  display: none;
+}
+
+.marketo .mktoForm .mktoError .mktoErrorMsg {
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: none;
+}
+
+.marketo .mktoButtonRow {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--s2a-spacing-md);
+}
+
+.marketo .marketo-form-error {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-column: 1 / -1;
+  gap: var(--s2a-spacing-xs);
+  margin-block-start: var(--s2a-spacing-md);
+  color: var(--marketo-error);
+  font-size: var(--s2a-typography-font-size-body-md);
+  line-height: var(--s2a-typography-line-height-body-md);
+
+  &::before {
+    content: '';
+    inline-size: 20px;
+    block-size: 20px;
+    background-color: currentcolor;
+    mask: url('./icons/error.svg') center / 20px 20px no-repeat;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.marketo .marketo-form-error-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.marketo .marketo-form-error-retry {
+  grid-column: 2;
+  justify-self: start;
+  min-block-size: var(--s2a-spacing-lg);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+    outline-offset: var(--s2a-border-width-md);
+  }
+}
+
+.marketo .mktoForm .mktoButtonWrap {
+  margin: 0 !important;
+}
+
+/* Outrank Forms2 themes, including their interaction-state selectors. */
+.marketo .mktoForm .mktoButtonRow .mktoButtonWrap button.mktoButton {
+  box-sizing: border-box;
+  min-block-size: var(--s2a-spacing-2xl);
+  padding: var(--s2a-spacing-xs) var(--s2a-spacing-lg);
+  border: var(--s2a-border-width-md) solid transparent;
+  border-radius: var(--s2a-border-radius-round);
+  background: var(--s2a-color-blue-900);
+  color: var(--s2a-color-gray-25);
+  font: inherit;
+  font-size: var(--s2a-typography-font-size-label);
+  font-weight: var(--s2a-font-weight-label);
+  line-height: var(--s2a-typography-line-height-label);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: var(--s2a-border-width-md) solid var(--s2a-color-focus-ring-default);
+    outline-offset: var(--s2a-border-width-md);
+  }
+
+  &:disabled {
+    opacity: var(--s2a-opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--s2a-color-blue-1000);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--s2a-color-blue-1100);
+  }
+}
+
+@media (width >= 768px) {
+  .section:not(.masonry-layout):has(> .marketo),
+  .section.masonry-layout:has(> .rich-content + .marketo) {
+    padding-inline: var(--s2a-spacing-lg);
+  }
+
+  .section.masonry-layout:has(> .rich-content + .marketo) > .rich-content {
+    padding-inline: var(--s2a-spacing-md);
+  }
+
+  .marketo {
+    --marketo-control-height: var(--s2a-spacing-3xl);
+
+    padding: var(--s2a-spacing-2xl);
+  }
+
+  .marketo .marketo-form-header {
+    margin-block-end: var(--s2a-spacing-2xl);
+  }
+
+  .marketo > form[aria-busy="true"],
+  .marketo > form.mktoForm[aria-busy="true"] {
+    --marketo-field-rows: var(--mkto-rows-2col, var(--marketo-rows-2col, 0));
+  }
+
+  .marketo .mktoForm,
+  .marketo .mktoForm .mktoFormRowTop.name > fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1280px) {
+  .section.masonry-layout:has(> .rich-content.grid-span-5 + .marketo.grid-span-6) {
+    --grid-max-width: 1440px;
+    --grid-margin-width: var(--s2a-layout-lg);
+
+    column-gap: 0;
+    grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+    padding-inline: var(--grid-padding);
+
+    > .rich-content {
+      min-inline-size: 0;
+      padding-inline: 0;
+    }
+
+    > .marketo {
+      grid-column: 7 / span 6;
+    }
+  }
+}
+
+@media (width >= 1440px) {
+  .section:not(.masonry-layout):has(> .marketo) {
+    padding-inline: var(--grid-padding, var(--s2a-spacing-lg));
+  }
+
+  .section:not(.masonry-layout) > .marketo {
+    max-inline-size: 780px;
+  }
+
+  .section:not(.masonry-layout) > .rich-content + .marketo {
+    margin-block-start: var(--s2a-spacing-xl);
+  }
+}
+
+@media (forced-colors: active) {
+  .marketo .mktoFieldWrap::before {
+    background-color: canvastext;
+    forced-color-adjust: none;
+  }
+
+  .marketo .mktoForm select:not([multiple]) {
+    appearance: auto;
+  }
+
+  .marketo .mktoFieldWrap:has(> select:not([multiple]))::after {
+    display: none;
+  }
+}
