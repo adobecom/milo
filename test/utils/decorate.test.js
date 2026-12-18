@@ -2,7 +2,7 @@
 import { expect } from '@esm-bundle/chai';
 import { setViewport } from '@web/test-runner-commands';
 import {
-  setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons,
+  setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons, hangOpeningQuote,
   decoratePictures, decorateViewportContent, normalizeMasFieldText,
 } from '../../libs/utils/decorate.js';
 import { createTag } from '../../libs/utils/utils.js';
@@ -155,6 +155,34 @@ describe('Get button type', () => {
     cta.innerHTML = '<strong>CTA</strong>';
     const type = getButtonType(cta);
     expect(type).to.equal('blue');
+  });
+});
+
+describe('hangOpeningQuote', () => {
+  const hang = (html) => {
+    const el = createTag('p');
+    el.innerHTML = html;
+    hangOpeningQuote(el);
+    return el;
+  };
+
+  it('keeps inline markup', () => {
+    const el = hang('“We use <a href="/x">AEM</a> <strong>daily</strong>.”');
+    expect(el.querySelector('.hang-opening-quote').textContent).to.equal('“');
+    expect(el.querySelector('a').textContent).to.equal('AEM');
+    expect(el.querySelector('strong')).to.exist;
+    expect(el.textContent).to.equal('“We use AEM daily.”');
+  });
+
+  it('hangs the mark inside a leading em', () => {
+    const el = hang('<em>“Italic <a href="/x">link</a>.”</em>');
+    expect(el.querySelector('em > .hang-opening-quote')).to.exist;
+    expect(el.querySelector('em a')).to.exist;
+  });
+
+  it('leaves text without an opening quote untouched', () => {
+    const html = 'No <a href="/x">quote</a> here.';
+    expect(hang(html).innerHTML).to.equal(html);
   });
 });
 
