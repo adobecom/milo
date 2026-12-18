@@ -109,9 +109,8 @@
       pointer-events: auto;
     }
 
-    > picture {
-      height: 100%;
-      display: flex;
+    > picture:not(.icon) {
+      display: block;
     }
 
     .icon {
@@ -126,8 +125,7 @@
       width: var(--s2a-spacing-lg);
     }
 
-    > div,
-    > picture {
+    > div {
       height: 100%;
     }
 
