@@ -60,6 +60,10 @@
     color: var(--s2a-color-gray-25);
   }
 
+  &:is(div) {
+    cursor: pointer;
+  }
+
   &:focus-visible {
     outline: 2px solid var(--color-accent-focus-ring);
     outline-offset: -2px;
