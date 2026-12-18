@@ -9,11 +9,6 @@ const TOP_PROMO_SELECTOR = [
   'main > .section:first-child > .rich-content.promo-placeholder',
   'main > .section:first-child > div > .fragment > .section > .rich-content.promo-placeholder',
 ].join(', ');
-const RESOLVED_TOP_PROMO_SELECTOR = [
-  '.feds-promo-aside-wrapper',
-  'main > .section:first-child > .rich-content.promo-placeholder.promo-resolved',
-  'main > .section:first-child > div > .fragment > .section > .rich-content.promo-placeholder.promo-resolved',
-].join(', ');
 
 function isValidCssColor(value) {
   if (!value || /[\n;{}]/.test(value)) return false;
@@ -236,12 +231,17 @@ function decoratePromoMaximizedRelease(foreground, content) {
   }
 }
 
-function mountPromoCountdown(el, rangeStr) {
-  const range = rangeStr || el.dataset.promoCountdown || getMetadata('gnav-promo-countdown');
-  if (!range || el.querySelector('.promo-cdt')) return;
+function mountPromoCountdown(el, stopRef) {
+  const range = el.dataset.promoCountdown || getMetadata('gnav-promo-countdown');
+  if (!range || el.querySelector('.promo-cdt') || stopRef.pending) return;
+  stopRef.pending = true;
   import('./promo-countdown.js')
-    .then(({ default: initPromoCountdown }) => initPromoCountdown(el, range))
-    .catch(() => {});
+    .then(({ default: initPromoCountdown }) => {
+      stopRef.pending = false;
+      if (!el.isConnected || !el.classList.contains('promo-resolved')) return;
+      stopRef.stop = initPromoCountdown(el, range);
+    })
+    .catch(() => { stopRef.pending = false; });
 }
 
 // Keeps --feds-promo-bar-height, custom --rc-promo-bg, landmark semantics,
@@ -251,6 +251,7 @@ function syncPromoBarHeight(el) {
   if (!el.matches(TOP_PROMO_SELECTOR)) return;
   const root = document.documentElement;
   const section = getTopPromoSection(el);
+  const cdtState = { stop: null, pending: false };
   let scrollRafId = null;
 
   const getHeader = () => document.querySelector('header.global-navigation');
@@ -302,7 +303,7 @@ function syncPromoBarHeight(el) {
     const height = Math.round(el.getBoundingClientRect().height);
     if (height > 0) root.style.setProperty(PROMO_BAR_HEIGHT_PROP, `${height}px`);
     syncHeaderScrolled();
-    mountPromoCountdown(el);
+    mountPromoCountdown(el, cdtState);
   };
 
   const onScroll = () => {
@@ -328,8 +329,12 @@ function syncPromoBarHeight(el) {
       update();
     });
   };
-  const onCountdownEvent = ({ detail }) => {
-    mountPromoCountdown(el, detail?.range);
+  const reconcileCountdown = () => {
+    cdtState.stop?.();
+    cdtState.stop = null;
+    if (el.isConnected && el.classList.contains('promo-resolved')) {
+      mountPromoCountdown(el, cdtState);
+    }
   };
 
   const io = new IntersectionObserver(([entry]) => {
@@ -338,20 +343,23 @@ function syncPromoBarHeight(el) {
   let ro = null;
   let headerObserver = null;
   let disconnectObserver = null;
+  let viewportObserver = null;
 
   const cleanup = () => {
+    cdtState.stop?.();
+    cdtState.stop = null;
     root.style.removeProperty(PROMO_BAR_HEIGHT_PROP);
     el.style.removeProperty(PROMO_BG_PROP);
     section?.style.removeProperty(PROMO_BG_PROP);
     setPromoShowing(false);
     window.removeEventListener('scroll', onScroll);
     el.removeEventListener('mas:ready', onMasReady);
-    el.removeEventListener('milo:promo-countdown', onCountdownEvent);
     if (scrollRafId !== null) cancelAnimationFrame(scrollRafId);
     ro?.disconnect();
     io.disconnect();
     headerObserver?.disconnect();
     disconnectObserver?.disconnect();
+    viewportObserver?.disconnect();
   };
 
   ro = new ResizeObserver(() => {
@@ -373,10 +381,15 @@ function syncPromoBarHeight(el) {
     });
     disconnectObserver.observe(section ?? el.parentElement, { childList: true, subtree: true });
   }
+  viewportObserver = new MutationObserver((mutations) => {
+    const swapped = mutations.some((m) => [...m.addedNodes, ...m.removedNodes]
+      .some((n) => n.nodeType === 1 && n.classList.contains('foreground')));
+    if (swapped) reconcileCountdown();
+  });
+  viewportObserver.observe(el, { childList: true });
 
   window.addEventListener('scroll', onScroll, { passive: true });
   el.addEventListener('mas:ready', onMasReady);
-  el.addEventListener('milo:promo-countdown', onCountdownEvent);
   update();
   ro.observe(el);
   io.observe(el);
@@ -400,9 +413,6 @@ async function initNavHeight(el) {
     }
   });
   observer.observe(header);
-  // getGnavHeight() also counts the promo, which sits outside the header.
-  const promo = document.querySelector(RESOLVED_TOP_PROMO_SELECTOR);
-  if (promo) observer.observe(promo);
 }
 
 function hangOpeningQuote(header) {

@@ -1,5 +1,8 @@
 import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
+import { setConfig } from '../../../../libs/utils/utils.js';
+import { waitFor } from '../../../helpers/waitfor.js';
 import init from '../../../../libs/c2/blocks/rich-content/rich-content.js';
 import initPromoCountdown, {
   formatCountdownTime,
@@ -468,13 +471,86 @@ describe('C2 rich-content promo-placeholder slot', () => {
     // but promo is still visible (height > 20px), so syncHeaderScrolled suppresses it.
     window.scrollTo(0, 30);
     header.classList.add('feds-header-scrolled');
-    await new Promise((r) => { setTimeout(r, 20); });
+    await waitFor(() => !header.classList.contains('feds-header-scrolled'));
     expect(header.classList.contains('feds-header-scrolled')).to.equal(false);
 
     // Detach cleanup: removing promo clears CSS var immediately (Safari-safe).
     promo.remove();
-    await new Promise((r) => { setTimeout(r, 20); });
+    await waitFor(() => document.documentElement.style.getPropertyValue('--feds-promo-bar-height') === '');
     expect(document.documentElement.style.getPropertyValue('--feds-promo-bar-height')).to.equal('');
+  });
+
+  it('parses date-only ranges, schedules pre-start countdown mounts, localizes SR text via CDT keys, and reconciles on viewport detach', async () => {
+    const dateRange = parseCountdownRange('2026-10-01,2026-12-30');
+    expect(dateRange).to.not.equal(null);
+    expect(dateRange.start).to.be.lessThan(dateRange.end);
+
+    setConfig({
+      env: { name: 'prod' },
+      placeholders: {
+        'cdt-ends-in': 'Endet in',
+        'cdt-days': 'Tagen',
+        'cdt-hours': 'Stunden',
+        'cdt-mins': 'Minuten',
+        'cdt-secs': 'Sekunden',
+      },
+    });
+
+    const clock = sinon.useFakeTimers({
+      now: Date.parse('2026-11-01T00:00:00Z'),
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    try {
+      await setViewport({ width: 1280, height: 720 });
+      document.body.innerHTML = `
+        <main>
+          <div class="section">
+            <div class="rich-content promo-placeholder maximized promo-resolved">
+              <div>
+                <div>
+                  <p><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></picture></p>
+                  <h5>Creative Cloud</h5>
+                  <h2>Future promo</h2>
+                  <p>Starts soon.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>`;
+
+      const promo = document.querySelector('.rich-content');
+      init(promo);
+
+      // Loaded 5 seconds before start: should not mount yet, then auto-mount at start.
+      const stop = initPromoCountdown(promo, '2026-11-01T00:00:05Z,2026-11-03T00:00:05Z');
+      expect(promo.querySelector('.promo-cdt')).to.equal(null);
+
+      await clock.tickAsync(5000);
+      expect(promo.querySelector('.promo-cdt')).to.exist;
+      expect(promo.querySelector('.promo-cdt-visual').textContent).to.equal('02:00:00:00');
+      expect(promo.querySelector('.promo-cdt-sr').textContent).to.equal('Endet in 2 Tagen');
+
+      // Detaching the foreground (simulating viewport variant swap) cleans up the pill
+      // and restores the icon + product name instead of leaving a frozen timer behind.
+      const fg = promo.querySelector('.foreground');
+      fg.remove();
+      await clock.tickAsync(1000);
+      expect(fg.querySelector('.promo-cdt')).to.equal(null);
+      expect(fg.querySelector('.promo-bar-product').hidden).to.equal(false);
+
+      // Reattaching the foreground and remounting produces a live ticking timer.
+      promo.append(fg);
+      const stop2 = initPromoCountdown(promo, '2026-11-01T00:00:05Z,2026-11-03T00:00:05Z');
+      const beforeTick = promo.querySelector('.promo-cdt-visual').textContent;
+      await clock.tickAsync(1000);
+      expect(promo.querySelector('.promo-cdt-visual').textContent).to.not.equal(beforeTick);
+
+      stop?.();
+      stop2?.();
+    } finally {
+      clock.restore();
+      setConfig({});
+    }
   });
 
   it('defers mas-mnemonic hoisting until after document-level mas:ready listeners run', async () => {
