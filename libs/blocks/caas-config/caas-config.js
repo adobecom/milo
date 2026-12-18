@@ -175,7 +175,7 @@ const defaultOptions = {
   },
   c2CardBackground: {
     default: 'Default',
-    subtle: 'Suttle',
+    subtle: 'Subtle',
     transparent: 'Transparent',
   },
   layoutType: {
@@ -474,7 +474,7 @@ const UiPanel = () => {
 
   const c2HorizontalCardOptions = html`
     <div class="nested">
-       <${Input} label="Hide Description Text" prop="c2HorizontallHideDescription" type="checkbox" />
+       <${Input} label="Hide Description Text" prop="c2HorizontalHideDescription" type="checkbox" />
     </div>
   `;
 

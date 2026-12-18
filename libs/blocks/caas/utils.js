@@ -1456,10 +1456,10 @@ export const getConfig = async (originalState, strs = {}) => {
       ),
       // Include c2HorizontalCardOptions when configured
       ...((state.cardStyle === 'c2-horizontal-card'
-        && (state.c2HorizontallHideDescription))
+        && state.c2HorizontalHideDescription)
         && {
           c2HorizontalCard:
-          { hideDescription: !!state.c2HorizontallHideDescription },
+          { hideDescription: !!state.c2HorizontalHideDescription },
         }
       ),
       c2CardBackground: state.c2CardBackground || 'default',
