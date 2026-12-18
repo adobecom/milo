@@ -70,7 +70,7 @@ const defaultOptions = {
   },
   cardStyle: {
     'c2-base-card': 'Consonant 2: Base Card',
-    'c2-horizontal-card': 'Consonant 2: Horizontal Card...',
+    'c2-horizontal-card': 'Consonant 2: Horizontal Card (InProgress)',
     'c2-small-card': 'Consonant 2: Small Card...',
     '1:2': '1/2 Card',
     'half-height': '1/2 Height Card',
