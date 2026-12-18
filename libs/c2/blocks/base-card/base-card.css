@@ -133,6 +133,7 @@
       display: block;
       width: 100%;
       height: auto;
+      min-height: 1px; /* keep non-zero box so lazy images without width/height attrs load */
       object-fit: cover;
       transition: transform 0.75s ease;
     }
