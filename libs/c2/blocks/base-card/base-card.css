@@ -132,9 +132,10 @@
     }
 
     picture:not(.icon) img {
+      display: block;
       width: 100%;
+      height: auto;
       object-fit: cover;
-      aspect-ratio: 4/3;
       transition: transform 0.75s ease;
     }
 
@@ -144,11 +145,6 @@
       height: auto;
       object-fit: cover;
     }
-  }
-
-  &.aspect-auto .media picture:not(.icon) img {
-    aspect-ratio: auto;
-    height: auto;
   }
 
   html:not(.lenis-scrolling) &:has(a):hover .media picture:not(.icon) img {
@@ -218,10 +214,6 @@
 }
 
 @media (width >= 1024px) {
-  .base-card:not(.aspect-auto) .media picture:not(.icon) img {
-    aspect-ratio: 4/3;
-  }
-
   .base-card .foreground :is(h1, h2, h3, h4, h5, h6) {
     margin-bottom: var(--s2a-spacing-2xs);
   }
@@ -247,10 +239,6 @@
 
     .foreground p:has(> .standalone-link) a {
       margin-block-start: 0;
-    }
-
-    &:not(.aspect-auto) .media picture:not(.icon) img {
-      aspect-ratio: 2.2/1;
     }
   }
 }
