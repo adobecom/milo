@@ -882,11 +882,6 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     inset: 0;
     block-size: 100%;
   }
-
-  .rich-content .body-lg:not(.action-area) {
-    inline-size: 100%;
-    max-inline-size: calc(var(--grid-max-width-default) / 2);
-  }
 }
 
 :root:has(meta[name="foundation"][content="c2"]) .section.product-marquee + .section > .content {
