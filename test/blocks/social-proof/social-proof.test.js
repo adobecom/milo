@@ -173,4 +173,16 @@ describe('Social Proof', () => {
 
     expect(block.querySelector('.foreground .action-area .con-button')).to.exist;
   });
+
+  it('keeps the link around a linked logo', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/cta-logo.html' });
+    const block = document.querySelector('.social-proof');
+    const logoPic = block.children[2].querySelector('picture');
+    const link = Object.assign(document.createElement('a'), { href: 'https://www.adobe.com/acme' });
+    logoPic.replaceWith(link);
+    link.append(logoPic);
+    init(block);
+
+    expect(block.querySelector('.media > .logo > a > picture img').alt).to.equal('Acme');
+  });
 });

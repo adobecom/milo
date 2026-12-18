@@ -61,9 +61,15 @@ function decorateBlockQuote(blockQuote, actions) {
 }
 
 function decorateLogo(logoRow, mediaCell) {
-  const logoPic = logoRow?.querySelector('picture');
-  if (!logoPic) return;
-  mediaCell.append(createTag('div', { class: 'logo' }, logoPic));
+  if (!logoRow) return;
+  const logoPic = logoRow.querySelector('picture');
+  if (!logoPic) {
+    window.lana?.log('social-proof: logo row has no image and was ignored', { tags: 'social-proof', severity: 'info' });
+    return;
+  }
+  const logoLink = logoPic.closest('a');
+  const logo = logoLink && logoRow.contains(logoLink) ? logoLink : logoPic;
+  mediaCell.append(createTag('div', { class: 'logo' }, logo));
   const img = logoPic.querySelector('img');
   if (img && isSvgUrl(img.src)) img.src = getFederatedUrl(img.src);
 }
