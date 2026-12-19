@@ -910,7 +910,7 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     }
 
     .explore-card-foreground img {
-      object-fit: fill;
+      object-fit: contain;
       object-position: left top;
     }
 
