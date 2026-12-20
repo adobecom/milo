@@ -25,13 +25,20 @@ const ERROR_MESSAGES = {
   validation: ['marketo-validation-error', 'Please complete or correct the required fields.'],
 };
 
-async function createFormHeader(el) {
+async function createFormHeader(el, configLink) {
   const header = createTag('div', { class: 'marketo-form-header' });
+  configLink?.remove();
   const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
   if (heading?.textContent.trim()) {
     heading.classList.add('heading-6');
     header.append(heading);
   }
+  el.firstElementChild?.firstElementChild?.querySelectorAll(':scope > p, :scope > ul, :scope > ol')
+    .forEach((body) => {
+      if (!body.textContent.trim()) return;
+      if (!body.classList.length) body.classList.add('body-md');
+      header.append(body);
+    });
   const key = 'marketo-all-fields-required';
   const [text] = await replaceKeyArray([key], getConfig()).catch(() => []);
   const notice = createTag('p', { class: 'marketo-required body-md' });
@@ -140,9 +147,21 @@ function readyForm(el, form, config) {
   const formEl = form.getFormElem()[0];
   const errors = createInlineError(el);
   let submittedHeight = 0;
-  const onSubmit = () => {
+  let submitTimer;
+  const clearSubmission = () => {
+    clearTimeout(submitTimer);
     errors.clear();
+  };
+  const onSubmit = () => {
+    clearSubmission();
     submittedHeight = el.getBoundingClientRect().height;
+    const testRecord = window.mkto_isTestRecord?.();
+    // The dedicated SDK C2 UI owns its submission watchdog.
+    if (formEl.hasAttribute('data-mkto-submit-state') || (testRecord && testRecord !== 'not_test')) return;
+    submitTimer = setTimeout(() => {
+      errors.show('submit');
+      window.lana?.log('Marketo form submission failed after 10000ms', { tags: 'marketo', severity: 'e' });
+    }, 10000);
   };
   form.onValidate?.((valid) => {
     formEl.dataset.mktoValidation = valid === false ? 'invalid' : 'valid';
@@ -151,10 +170,21 @@ function readyForm(el, form, config) {
   });
   form.onSubmit?.(onSubmit);
   formEl.addEventListener('mkto:submit-error', (event) => {
-    if (event.target === formEl) errors.show('submit');
+    if (event.target !== formEl) return;
+    clearTimeout(submitTimer);
+    errors.show('submit');
   });
-  formEl.addEventListener('mkto:submit', onSubmit);
-  formEl.addEventListener('mkto:success', errors.clear);
+  formEl.addEventListener('mkto:submit', (event) => {
+    if (event.target === formEl) onSubmit();
+  });
+  formEl.addEventListener('mkto:success', (event) => {
+    if (event.target !== formEl) return;
+    clearSubmission();
+    if (event.detail?.auto || event.detail?.emulated) return;
+    if (['ims', 'section'].includes(config['form.success.type'])
+      || (config['form.success.type'] === 'redirect' && config['form.success.content'])
+      || el.closest('.dialog-modal')) event.preventDefault();
+  });
   configureDateFields(formEl);
   const observer = new MutationObserver(() => {
     configureDateFields(formEl);
@@ -169,10 +199,10 @@ function readyForm(el, form, config) {
     const position = target.getBoundingClientRect().top + window.scrollY - pageTop;
     window.scrollTo(0, position - window.innerHeight / 2);
   }, true);
-  form.onSuccess(() => {
+  form.onSuccess((values) => {
     const height = submittedHeight || el.getBoundingClientRect().height;
     if (height > 0) el.style.setProperty('--marketo-success-height', `${height}px`);
-    errors.clear();
+    clearSubmission();
     el.classList.add('success');
     window.dispatchEvent(new Event('mktoSubmit'));
     window.mktoSubmitted = true;
@@ -180,7 +210,7 @@ function readyForm(el, form, config) {
     if (config['form.success.type'] === 'ims') {
       const redirect = getMetadata('marketo-ims-redirect');
       const param = getMetadata('marketo-ims');
-      const email = formEl.querySelector('input[name="Email"]')?.value;
+      const email = values?.Email ?? formEl.querySelector('input[name="Email"]')?.value;
       if (redirect?.startsWith('https://') && param && email) {
         window.location.href = `${redirect}?${param}=${encodeURIComponent(email)}`;
       } else {
@@ -221,30 +251,9 @@ const RENDER_TIMEOUT = 10000;
 const DONE_STATES = ['ready', 'success'];
 const ERROR_STATES = ['error', 'load-error'];
 
-function reserveFormRows(el, config) {
-  const visible = (name, fallback = 'hidden') => ['visible', 'show', 'all', 'required']
-    .includes(String(config[`field_visibility.${name}`] ?? fallback).toLowerCase());
-  const count = (names) => names.filter((name) => visible(name)).length;
-  const nameRows = visible('name', 'visible') ? 2 : 0;
-  const filters = ['job_role', 'industry', 'functional_area', 'products'].filter((name) => {
-    const value = config[`field_filters.${name}`];
-    return value && String(value).toLowerCase() !== 'hidden';
-  }).length;
-  // Email and Country are always present; State appears only after Country is chosen.
-  const fields = 2 + filters + count(['phone', 'company', 'company_size', 'website', 'postcode']);
-  const fullWidth = count(['comments', 'demo']);
-  const trailing = count(['date_of_incorporation', 'total_funding_raised']);
-  const rows = fullWidth
-    ? Math.ceil(fields / 2) + fullWidth + Math.ceil(trailing / 2)
-    : Math.ceil((fields + trailing) / 2);
-  // Keep the fallback on the block: legacy cleanup removes the form's inline styles.
-  el.style.setProperty('--marketo-rows-1col', nameRows + fields + fullWidth + trailing);
-  el.style.setProperty('--marketo-rows-2col', (nameRows ? 1 : 0) + rows);
-}
-
 // Prefer SDK signals; older loaders settle after field preferences and the legacy reveal.
 function watchFormState(el, form, onError) {
-  const signals = !!form.style.getPropertyValue('--mkto-rows-1col');
+  const signals = form.hasAttribute('data-mkto-state');
   let timedOut = false;
   let preferencesApplied = false;
   let preferencesTimer;
@@ -255,7 +264,7 @@ function watchFormState(el, form, onError) {
   const timer = setTimeout(() => {
     timedOut = true;
     release();
-    onError(new Error(`Marketo form not ready after ${RENDER_TIMEOUT}ms`));
+    onError(new Error(`Marketo form not ready after ${RENDER_TIMEOUT}ms (state: ${form.dataset.mktoState ?? 'none'})`));
   }, RENDER_TIMEOUT);
   const check = () => {
     const state = form.dataset.mktoState;
@@ -300,7 +309,9 @@ function watchFormState(el, form, onError) {
 }
 
 export default async function init(el) {
-  const hash = el.firstElementChild?.querySelector('a')?.hash.slice(1);
+  const configLink = el.firstElementChild?.querySelector('a[href*="/tools/marketo#"]')
+    || el.firstElementChild?.querySelector('a');
+  const hash = configLink?.hash.slice(1);
   const config = hash ? parseEncodedConfig(hash) : null;
   if (config) {
     Object.entries(config).forEach(([key, value]) => {
@@ -348,7 +359,6 @@ export default async function init(el) {
   }
   config['form.status'] = 'decorated';
   setDataLayerObj(config);
-  reserveFormRows(el, config);
   const blockBase = getMarketoLibsBase();
   let failed = false;
   const showLoadError = (error) => {
@@ -371,11 +381,15 @@ export default async function init(el) {
   try {
     const newForm = searchParams.get('new') === '1';
     const { default: loadMkto } = await import(`${blockBase}${newForm ? '/c2' : ''}/mkto.js`);
-    const form = createTag('form', { id: `mktoForm_${formID}`, 'data-mkto-state': 'loading', 'aria-busy': 'true', inert: '' });
-    const header = await createFormHeader(el);
+    const form = createTag('form', { id: `mktoForm_${formID}`, 'aria-busy': 'true', inert: '' });
+    const header = await createFormHeader(el, configLink);
     el.replaceChildren(header, form);
-    // Let Milo reveal the reserved panel without waiting for the SDK.
-    loadMkto(baseURL, munchkinID, formID).then(() => {
+    if (getConfig().env?.name !== 'prod') {
+      import('./status.js').then(({ default: status }) => status(el, config, blockBase))
+        .catch((error) => window.lana?.log(`Marketo status widget failed to load: ${error.message}`, { tags: 'marketo', severity: 'w' }));
+    }
+    // Keep page loading independent of the SDK; reveal fields once their layout settles.
+    loadMkto(newForm ? url.origin : baseURL, munchkinID, formID).then(() => {
       watchFormState(el, form, showLoadError);
       window.MktoForms2.whenReady((loadedForm) => {
         if (loadedForm.getFormElem()[0] !== form) return;

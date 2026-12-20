@@ -41,47 +41,45 @@ describe('C2 Marketo presentation', () => {
     }
   });
 
-  it('reserves loading space from responsive row counts before SDK markup exists', async () => {
+  it('reserves SDK-provided responsive row counts, updates them, and releases the height when ready', async () => {
     originalViewport = { width: window.innerWidth, height: window.innerHeight };
     form.replaceChildren();
     form.className = '';
     form.dataset.mktoState = 'loading';
     form.setAttribute('aria-busy', 'true');
-    form.style.setProperty('--mkto-rows-1col', '6');
-    form.style.setProperty('--mkto-rows-2col', '3');
-    await setViewport({ width: 375, height: 800 });
-    const mobile = form.getBoundingClientRect().height;
-    expect(mobile).to.be.greaterThan(0);
-    form.style.setProperty('--mkto-rows-1col', '7');
-    expect(form.getBoundingClientRect().height).to.be.greaterThan(mobile);
-    await setViewport({ width: 768, height: 800 });
-    expect(form.getBoundingClientRect().height).to.be.lessThan(mobile);
+    for (const width of [375, 768, 1440]) {
+      await setViewport({ width, height: 800 });
+      form.style.setProperty('--mkto-rows-1col', '6');
+      form.style.setProperty('--mkto-rows-2col', '3');
+      expect(form.getBoundingClientRect().height).to.equal(width < 768 ? 560 : 340);
+      form.style.setProperty('--mkto-rows-1col', '7');
+      form.style.setProperty('--mkto-rows-2col', '4');
+      expect(form.getBoundingClientRect().height).to.equal(width < 768 ? 644 : 432);
+      form.style.setProperty('--mkto-rows-1col', '2');
+      form.style.setProperty('--mkto-rows-2col', '1');
+      expect(form.getBoundingClientRect().height).to.equal(width < 768 ? 224 : 156);
+    }
     form.dataset.mktoState = 'ready';
     form.setAttribute('aria-busy', 'false');
     expect(form.getBoundingClientRect().height).to.equal(0);
   });
 
-  it('contains and hides intermediate legacy markup using fallback rows until ready', async () => {
+  it('contains intermediate legacy markup in the minimum space until ready, then allows its natural height', async () => {
     originalViewport = { width: window.innerWidth, height: window.innerHeight };
-    block.style.setProperty('--marketo-rows-1col', '10');
-    block.style.setProperty('--marketo-rows-2col', '5');
     form.replaceChildren();
     form.setAttribute('aria-busy', 'true');
     const legacy = document.createElement('style');
     legacy.textContent = `form.mktoForm.mktoVisible { opacity: 1; visibility: visible; }
       .mktoVisible fieldset { visibility: visible; }`;
     block.append(legacy);
-    let mobile;
     for (const width of [375, 768, 1440]) {
       await setViewport({ width, height: 1000 });
       form.replaceChildren();
-      const reserved = form.getBoundingClientRect().height;
-      if (width === 375) mobile = reserved;
-      else expect(reserved).to.be.lessThan(mobile);
+      expect(form.getBoundingClientRect().height).to.equal(width < 768 ? 140 : 156);
       form.classList.add('mktoVisible');
       form.innerHTML = '<fieldset style="height: 4000px"><input></fieldset>';
       form.style.height = '4000px';
-      expect(form.getBoundingClientRect().height).to.equal(reserved);
+      expect(form.getBoundingClientRect().height).to.equal(width < 768 ? 140 : 156);
       expect(getComputedStyle(form).opacity).to.equal('0');
     }
     form.removeAttribute('style');
@@ -165,6 +163,7 @@ describe('C2 Marketo presentation', () => {
         .mktoHidden, .mktoFormRow legend { display: none !important; }
       </style>`;
     form.querySelector('.conditional fieldset').classList.remove('mktoVisible');
+    form.querySelector('.msg-error').style.display = 'contents';
     const rect = (name) => form.querySelector(`[name="${name}"]`).getBoundingClientRect();
     for (const width of [375, 768, 1440]) {
       await setViewport({ width, height: 1000 });
@@ -172,6 +171,7 @@ describe('C2 Marketo presentation', () => {
       for (const selector of ['.msg-error', '.state', '.conditional', '.company', '.privacy-template']) {
         expect(form.querySelector(selector).getBoundingClientRect().height).to.equal(0);
       }
+      expect(form.querySelector('.msg-error .mktoFieldWrap').checkVisibility()).to.be.false;
       const formWidth = form.getBoundingClientRect().width;
       expect(form.querySelector('.adobe-privacy').getBoundingClientRect().width)
         .to.be.closeTo(formWidth, 1);
@@ -216,6 +216,36 @@ describe('C2 Marketo presentation', () => {
       expect(style.borderTopColor).to.equal('rgba(0, 0, 0, 0)');
       expect(style.fontFamily).to.equal(getComputedStyle(form).fontFamily);
     });
+  });
+
+  it('separates fields, consent, and actions without exposing empty checkbox labels', async () => {
+    originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    form.innerHTML = `<div class="mktoFormRow mktoFormRowTop comments">
+      <div class="mktoFieldWrap"><label class="mktoLabel">Comments</label><textarea></textarea></div>
+      </div>
+      <div class="mktoFormRow mktoFormRowTop mktoHtmlText adobe-privacy">Privacy notice</div>
+      <div class="mktoFormRow mktoFormRowTop adobe-privacy consent">
+        <fieldset class="mktoFormCol mktoVisible"><div class="mktoFormRow"><div class="mktoFormCol">
+          <div class="mktoFieldWrap"><label class="mktoLabel"></label>
+            <div class="mktoCheckboxList"><input type="checkbox" id="consent">
+              <label for="consent">Contact me</label></div>
+          </div>
+        </div></div></fieldset>
+      </div>
+      <div class="mktoButtonRow"><button>Submit</button></div>
+      <style>.mktoForm .mktoFormCol { min-height: 32px; }</style>`;
+    const rect = (selector) => form.querySelector(selector).getBoundingClientRect();
+    for (const width of [375, 768, 1440]) {
+      await setViewport({ width, height: 1000 });
+      expect(rect('textarea').height).to.equal(89);
+      expect(rect('.mktoHtmlText').top - rect('.comments').bottom).to.equal(32);
+      expect(rect('.consent').top - rect('.mktoHtmlText').bottom).to.equal(32);
+      expect(rect('.mktoButtonRow').top - rect('.consent').bottom)
+        .to.equal(width < 768 ? 32 : 40);
+      expect(form.querySelector('.consent .mktoLabel').checkVisibility()).to.be.false;
+      expect(rect('.consent').width).to.equal(form.getBoundingClientRect().width);
+      expect(rect('.consent').height).to.equal(20);
+    }
   });
 
   it('hides field errors before validation, even with SDK invalid flags and inline messages', () => {

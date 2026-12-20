@@ -5,6 +5,7 @@ import { getConfig, loadBlock, loadStyle, setConfig, utf8ToB64 } from '../../../
 import { fetchPlaceholders } from '../../../../libs/features/placeholders.js';
 import init, { getMarketoLibsBase } from '../../../../libs/c2/blocks/marketo/marketo.js';
 import loadMkto from './mocks/mkto.js';
+import initStatus from '../../../../libs/c2/blocks/marketo/status.js';
 
 const formConfig = {
   'marketo host': 'engage.adobe.com',
@@ -61,11 +62,17 @@ describe('C2 marketo', () => {
   let originalViewport;
   let originalSDK;
   let originalDataLayer;
+  let originalLana;
 
   before(() => {
     importMap = document.createElement('script');
     importMap.type = 'importmap';
-    importMap.textContent = JSON.stringify({ imports: { 'https://main--da-marketo--adobecom.aem.live/mkto/mkto.js': '/test/c2/blocks/marketo/mocks/mkto.js' } });
+    importMap.textContent = JSON.stringify({
+      imports: {
+        'https://main--da-marketo--adobecom.aem.live/mkto/mkto.js': '/test/c2/blocks/marketo/mocks/mkto.js',
+        'https://main--da-marketo--adobecom.aem.live/mkto/c2/mkto.js': '/test/c2/blocks/marketo/mocks/mkto.js',
+      },
+    });
     document.head.append(importMap);
   });
 
@@ -75,6 +82,8 @@ describe('C2 marketo', () => {
     originalURL = window.location.href;
     originalSDK = window.MktoForms2;
     originalDataLayer = window.mcz_marketoForm_pref;
+    originalLana = window.lana;
+    window.lana = { log: sinon.spy() };
     window.MktoForms2 = { whenReady: sinon.stub() };
     window.mcz_marketoForm_pref = {};
     setConfig({ codeRoot: '/libs' });
@@ -108,6 +117,7 @@ describe('C2 marketo', () => {
     delete window.mktoSubmitted;
     window.MktoForms2 = originalSDK;
     window.mcz_marketoForm_pref = originalDataLayer;
+    window.lana = originalLana;
     foundation.remove();
     document.body.innerHTML = '';
     document.querySelector('link[href$="/libs/c2/blocks/marketo/marketo.css"]')?.remove();
@@ -138,7 +148,85 @@ describe('C2 marketo', () => {
       .startsWith('/libs/blocks/marketo/'))).to.be.false;
   });
 
-  it('finishes block loading with reserved space before the SDK is ready, then wires integration', async () => {
+  it('passes a normalized origin to the dedicated SDK instead of the legacy bare host', async () => {
+    const location = new URL(window.location.href);
+    location.searchParams.set('new', '1');
+    window.history.replaceState({}, '', location);
+    for (const [host, expected] of [
+      ['engage.adobe.com', 'https://engage.adobe.com'],
+      ['http://localhost:8585/forms', 'http://localhost:8585'],
+    ]) {
+      await init(makeBlock({ ...formConfig, 'marketo host': host }));
+      expect(loadMkto.lastCall.args).to.deep.equal([expected, '360-KCI-804', '1723']);
+    }
+  });
+
+  it('adds a non-production status widget with current form details and open/close controls', async () => {
+    setConfig({ codeRoot: '/libs', env: { name: 'stage' } });
+    mockRenderedForm();
+    const block = makeBlock();
+    await init(block);
+    if (!block.querySelector('.marketo-info-widget')) {
+      await new Promise((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!block.querySelector('.marketo-info-widget')) return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(block, { childList: true });
+      });
+    }
+    const widget = block.querySelector('.marketo-info-widget');
+    const badge = widget.querySelector('.miw-badge');
+    const details = widget.querySelector('.miw-details');
+    expect(badge.tagName).to.equal('BUTTON');
+    expect(badge.getAttribute('aria-expanded')).to.equal('false');
+    window.mcz_marketoForm_pref.form.template = 'flex';
+    badge.click();
+    expect(badge.getAttribute('aria-expanded')).to.equal('true');
+    expect(details.textContent).to.include('Form ID: 1723');
+    expect(details.textContent).to.include('Template: flex');
+    expect(details.textContent).to.include('Marketo libs: main');
+    badge.click();
+    expect(details.classList.contains('hidden')).to.be.true;
+    window.mcz_marketoForm_pref.form.success = { content: 'https://example.com/thankyou' };
+    badge.click();
+    expect(details.querySelector('a').href).to.equal('https://example.com/thankyou');
+    expect(details.querySelector('a').target).to.equal('_blank');
+    badge.click();
+    window.mcz_marketoForm_pref.form.template = 'essential';
+    window.mcz_marketoForm_pref.form.success = { content: '<img src=x onerror=alert(1)>' };
+    badge.click();
+    expect(details.textContent).to.include('Template: essential');
+    expect(details.textContent).to.include('<img src=x onerror=alert(1)>');
+    expect(details.querySelector('img')).to.be.null;
+    details.querySelector('.miw-close').click();
+    expect(block.querySelector('.marketo-info-widget')).to.be.null;
+  });
+
+  it('does not add the status widget in production', async () => {
+    setConfig({ codeRoot: '/libs', env: { name: 'prod' } });
+    mockRenderedForm();
+    const block = makeBlock();
+    await init(block);
+    await new Promise((resolve) => { setTimeout(resolve); });
+    expect(block.querySelector('.marketo-info-widget')).to.be.null;
+  });
+
+  it('identifies local and branch libraries in the status widget without requiring SDK data', () => {
+    delete window.mcz_marketoForm_pref;
+    for (const [base, branch] of [
+      ['http://localhost:6586/mkto', 'local'],
+      ['https://c2--da-marketo--adobecom.aem.live/mkto', 'c2'],
+    ]) {
+      const block = makeBlock();
+      initStatus(block, formConfig, base);
+      block.querySelector('.miw-badge').click();
+      expect(block.querySelector('.miw-details').textContent).to.include(`Marketo libs: ${branch}`);
+    }
+  });
+
+  it('finishes block loading with the minimum form height before the SDK is ready, then wires integration', async () => {
     await new Promise((resolve) => { loadStyle('/libs/c2/styles/styles.css', resolve); });
     let finish;
     const pending = new Promise((resolve) => { finish = resolve; });
@@ -152,14 +240,14 @@ describe('C2 marketo', () => {
     expect(heading.textContent).to.equal('Form heading - please fill out the form.');
     expect(heading.nextElementSibling.textContent).to.equal('All fields are required.');
     const root = block.querySelector('form');
-    expect(root.dataset.mktoState).to.equal('loading');
+    expect(root.dataset.mktoState).to.be.undefined;
     expect(root.getBoundingClientRect().height).to.be.greaterThan(0);
     const registered = new Promise((resolve) => {
       window.MktoForms2.whenReady.callsFake((callback) => resolve(callback));
     });
     finish();
     const onReady = await registered;
-    expect(root.dataset.mktoState).to.equal('loading');
+    expect(root.dataset.mktoState).to.be.undefined;
     const onSuccess = sinon.spy();
     onReady({ getFormElem: () => [document.createElement('form')], onSuccess });
     expect(onSuccess.called).to.be.false;
@@ -167,52 +255,63 @@ describe('C2 marketo', () => {
       onReady({ getFormElem: () => [root], onSuccess: resolve });
     });
     expect(await integrated).to.be.a('function');
-    expect(root.dataset.mktoState).to.equal('loading');
+    expect(root.dataset.mktoState).to.be.undefined;
     expect(root.getAttribute('aria-busy')).to.equal('true');
     root.dataset.mktoState = 'ready';
     await new Promise((resolve) => { setTimeout(resolve); });
     expect(root.getAttribute('aria-busy')).to.equal('false');
   });
 
-  it('keeps a legacy form reserved until preferences settle, without SDK signals or counts', async () => {
+  it('reveals a small legacy form at its natural height after preferences settle, without signals or counts', async () => {
     await new Promise((resolve) => { loadStyle('/libs/c2/styles/styles.css', resolve); });
     const block = makeBlock({
       ...formConfig,
-      'field_visibility.name': 'required',
-      'field_visibility.phone': 'required',
-      'field_visibility.company': 'required',
-      'field_visibility.postcode': 'required',
-      'field_visibility.state': 'required',
-      'field_filters.job_role': 'Combined',
-      'field_filters.functional_area': 'Functional Area-Combined',
-      'field_filters.products': 'POI-Combined',
+      'field_visibility.name': 'hidden',
+      'field_visibility.company': 'hidden',
+      'field_filters.job_role': 'hidden',
+      'field_filters.functional_area': 'hidden',
+      'field_filters.industry': 'hidden',
+      'field_filters.products': 'hidden',
     });
     await loadBlock(block);
     const root = block.querySelector('form');
     originalViewport = { width: window.innerWidth, height: window.innerHeight };
     for (const width of [375, 768, 1440]) {
       await setViewport({ width, height: 1000 });
-      expect(root.getBoundingClientRect().height).to.equal(width < 768 ? 896 : 516);
+      expect(root.getBoundingClientRect().height).to.equal(width < 768 ? 140 : 156);
     }
     root.className = 'mktoForm mktoVisible';
-    root.innerHTML = '<input name="__mktoFieldPreferences" type="hidden">';
+    root.innerHTML = `<input name="__mktoFieldPreferences" type="hidden">
+      <div class="mktoFormRow"><div class="mktoFieldWrap">
+        <label class="mktoLabel">Business email</label><input class="mktoField" name="Email">
+      </div></div>
+      <div class="mktoFormRow"><div class="mktoFieldWrap">
+        <label class="mktoLabel">Country</label><select class="mktoField" name="Country"></select>
+      </div></div>
+      <div class="mktoButtonRow"><span class="mktoButtonWrap">
+        <button class="mktoButton" type="submit">Submit</button>
+      </span></div>`;
     root.removeAttribute('style');
     await new Promise((resolve) => { setTimeout(resolve); });
     expect(root.getAttribute('aria-busy')).to.equal('true');
     expect(root.inert).to.be.true;
+    expect(root.getBoundingClientRect().height).to.equal(156);
     root.firstElementChild.dispatchEvent(new Event('change', { bubbles: true }));
     expect(root.getAttribute('aria-busy')).to.equal('true');
     await new Promise((resolve) => { setTimeout(resolve); });
     expect(root.getAttribute('aria-busy')).to.equal('false');
     expect(root.inert).to.be.false;
     expect(block.querySelector('.marketo-form-error')).to.be.null;
+    for (const width of [375, 768, 1440]) {
+      await setViewport({ width, height: 1000 });
+      expect(root.getBoundingClientRect().height).to.equal(width < 768 ? 224 : 156);
+    }
   });
 
-  it('waits for SDK readiness when signals are available, even after legacy reveals fields', async () => {
+  it('waits for SDK readiness without row counts, even after legacy reveals fields', async () => {
     loadMkto.callsFake(async () => {
       const root = document.querySelector('form');
-      root.style.setProperty('--mkto-rows-1col', '10');
-      root.style.setProperty('--mkto-rows-2col', '5');
+      root.dataset.mktoState = 'loaded';
     });
     const block = makeBlock();
     await init(block);
@@ -224,6 +323,22 @@ describe('C2 marketo', () => {
     expect(root.getAttribute('aria-busy')).to.equal('true');
     root.dataset.mktoState = 'ready';
     await new Promise((resolve) => { setTimeout(resolve); });
+    expect(root.getAttribute('aria-busy')).to.equal('false');
+    expect(root.inert).to.be.false;
+  });
+
+  it('uses legacy readiness when row counts exist without lifecycle signals', async () => {
+    loadMkto.callsFake(async () => {
+      document.querySelector('form').style.setProperty('--mkto-rows-1col', '2');
+    });
+    const block = makeBlock();
+    await init(block);
+    const root = block.querySelector('form');
+    root.className = 'mktoForm mktoVisible';
+    root.innerHTML = '<input name="__mktoFieldPreferences" type="hidden">';
+    root.firstElementChild.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => { setTimeout(resolve); });
+    expect(root.dataset.mktoState).to.be.undefined;
     expect(root.getAttribute('aria-busy')).to.equal('false');
     expect(root.inert).to.be.false;
   });
@@ -235,6 +350,8 @@ describe('C2 marketo', () => {
     const root = block.querySelector('form');
     await clock.tickAsync(10000);
     const alert = block.querySelector('.marketo-form-error');
+    expect(root.dataset.mktoState).to.be.undefined;
+    expect(window.lana.log.calledWithMatch('Marketo form not ready after 10000ms (state: none)')).to.be.true;
     expect(alert.hidden).to.be.false;
     expect(root.getAttribute('aria-busy')).to.equal('false');
     expect(root.inert).to.be.false;
@@ -245,6 +362,68 @@ describe('C2 marketo', () => {
     root.classList.add('mktoVisible');
     await clock.tickAsync(0);
     expect(alert.hidden).to.be.true;
+  });
+
+  it('logs the SDK state on timeout without changing it and recovers on readiness', async () => {
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    loadMkto.callsFake(async () => {
+      document.querySelector('form').dataset.mktoState = 'loaded';
+    });
+    const block = makeBlock();
+    await init(block);
+    const root = block.querySelector('form');
+    await clock.tickAsync(10000);
+    expect(root.dataset.mktoState).to.equal('loaded');
+    expect(window.lana.log.calledWithMatch('Marketo form not ready after 10000ms (state: loaded)')).to.be.true;
+    expect(root.getAttribute('aria-busy')).to.equal('false');
+    expect(root.inert).to.be.false;
+    const alert = block.querySelector('.marketo-form-error');
+    expect(alert.hidden).to.be.false;
+    root.dataset.mktoState = 'ready';
+    await clock.tickAsync(0);
+    expect(root.dataset.mktoState).to.equal('ready');
+    expect(alert.hidden).to.be.true;
+  });
+
+  it('preserves authored descriptions and inline formatting without treating body links as configuration', async () => {
+    const form = mockRenderedForm();
+    const block = makeBlock();
+    const cell = block.firstElementChild.firstElementChild;
+    const configLink = cell.querySelector('a').outerHTML;
+    cell.innerHTML = `<h3>Contact us</h3>
+      <p>Read <strong><a href="https://example.com/guide#overview">our guide</a> carefully</strong> and <em><a href="https://example.com/help">tell us</a> what you need</em>.</p>
+      <p>We will help you find the right solution.</p>
+      <p> </p><p><strong>${configLink}</strong></p>`;
+    const description = cell.querySelector('p');
+    block.insertAdjacentHTML('beforeend', '<div><div>cta-override</div><div>Contact sales</div></div>');
+    await init(block);
+    const header = block.querySelector('.marketo-form-header');
+    expect(header.querySelector('h3').nextElementSibling).to.equal(description);
+    expect(description.classList.contains('body-md')).to.be.true;
+    expect(description.querySelector('a').href).to.equal('https://example.com/guide#overview');
+    expect(description.textContent).to.equal('Read our guide carefully and tell us what you need.');
+    expect(description.querySelector('strong').textContent).to.equal('our guide carefully');
+    expect(description.querySelector('em').textContent).to.equal('tell us what you need');
+    expect(description.querySelector('.con-button')).to.be.null;
+    expect(header.querySelectorAll('p')).to.have.length(3);
+    expect(header.lastElementChild.classList.contains('marketo-required')).to.be.true;
+    expect(header.textContent).not.to.include('Marketo Configurator');
+    expect(window.mcz_marketoForm_pref.form.cta.override).to.equal('Contact sales');
+    expect(form.getFormElem()[0].querySelector('input').value).to.equal('test@example.com');
+  });
+
+  it('supports a description without a title and skips empty or configuration-only paragraphs', async () => {
+    mockRenderedForm();
+    const block = makeBlock();
+    const cell = block.firstElementChild.firstElementChild;
+    cell.innerHTML = `<p></p><p>Get help from our team.</p><p>${cell.querySelector('a').outerHTML}</p>`;
+    await init(block);
+    const header = block.querySelector('.marketo-form-header');
+    expect(header.querySelector('h1, h2, h3, h4, h5, h6')).to.be.null;
+    expect(header.children).to.have.length(2);
+    expect(header.firstElementChild.textContent).to.equal('Get help from our team.');
+    expect(header.firstElementChild.classList.contains('body-md')).to.be.true;
+    expect(header.lastElementChild.classList.contains('marketo-required')).to.be.true;
   });
 
   it('localizes the automatic required-fields notice separately from authored content', async () => {
@@ -371,6 +550,7 @@ describe('C2 marketo', () => {
     document.body.insertAdjacentHTML('beforeend', '<div class="section download hide-block"></div>');
     const block = makeBlock({ ...formConfig, 'form.success.type': 'section', 'form.success.section': 'download' });
     await init(block);
+    expect(block.querySelector('form').dispatchEvent(new CustomEvent('mkto:success', { cancelable: true }))).to.be.false;
     expect(onSuccess.firstCall.args[0]()).to.be.false;
     expect(submitted.calledOnce).to.be.true;
     expect(window.mktoSubmitted).to.be.true;
@@ -389,6 +569,7 @@ describe('C2 marketo', () => {
     const close = sinon.spy();
     modal.querySelector('button').addEventListener('click', close);
     await init(modal.querySelector('.marketo'));
+    expect(modal.querySelector('form').dispatchEvent(new CustomEvent('mkto:success', { cancelable: true }))).to.be.false;
     expect(onSuccess.firstCall.args[0]()).to.be.false;
     expect(close.calledOnce).to.be.true;
   });
@@ -396,7 +577,7 @@ describe('C2 marketo', () => {
   it('preserves the latest submitted panel height when inline confirmation replaces fields', async () => {
     const form = mockRenderedForm();
     const block = makeBlock();
-    block.firstElementChild.firstElementChild.insertAdjacentHTML('afterbegin', '<h2>Form heading - please fill out the form.</h2>');
+    block.firstElementChild.firstElementChild.insertAdjacentHTML('afterbegin', '<h2>Form heading - please fill out the form.</h2><p>Our team will contact you.</p>');
     block.style.cssText = 'box-sizing: border-box; padding: 24px; width: 320px;';
     await loadBlock(block);
     const root = form.getFormElem()[0];
@@ -406,11 +587,13 @@ describe('C2 marketo', () => {
     root.dispatchEvent(new CustomEvent('mkto:submit', { bubbles: true }));
     const submittedHeight = block.getBoundingClientRect().height;
     root.style.blockSize = '';
+    expect(root.dispatchEvent(new CustomEvent('mkto:success', { cancelable: true }))).to.be.true;
     root.innerHTML = '<h2>Thank you for your interest in Adobe.</h2><p>We will contact you shortly.</p>';
     expect(block.getBoundingClientRect().height).to.be.lessThan(submittedHeight);
     expect(form.onSuccess.firstCall.args[0]()).to.be.true;
     expect(block.getBoundingClientRect().height).to.equal(submittedHeight);
     expect(getComputedStyle(block.querySelector('.marketo-form-header')).display).to.equal('none');
+    expect(block.querySelector('.marketo-form-header p').textContent).to.equal('Our team will contact you.');
     expect(root.querySelector('input')).to.be.null;
   });
 
@@ -418,7 +601,9 @@ describe('C2 marketo', () => {
     const onSuccess = sinon.spy();
     loadMkto.callsFake(async () => readySDK({ getFormElem: () => [document.querySelector('form')], onSuccess }));
     const destination = `${window.location.href.split('#')[0]}#thank-you`;
-    await init(makeBlock({ ...formConfig, 'form.success.type': 'redirect', 'form.success.content': destination }));
+    const block = makeBlock({ ...formConfig, 'form.success.type': 'redirect', 'form.success.content': destination });
+    await init(block);
+    expect(block.querySelector('form').dispatchEvent(new CustomEvent('mkto:success', { cancelable: true }))).to.be.false;
     expect(onSuccess.firstCall.args[0]()).to.be.false;
     expect(window.location.hash).to.equal('#thank-you');
   });
@@ -426,8 +611,20 @@ describe('C2 marketo', () => {
   it('does not follow the SDK destination when IMS redirect metadata is incomplete', async () => {
     const onSuccess = sinon.spy();
     loadMkto.callsFake(async () => readySDK({ getFormElem: () => [document.querySelector('form')], onSuccess }));
-    await init(makeBlock({ ...formConfig, 'form.success.type': 'ims' }));
+    const block = makeBlock({ ...formConfig, 'form.success.type': 'ims' });
+    await init(block);
+    expect(block.querySelector('form').dispatchEvent(new CustomEvent('mkto:success', { cancelable: true }))).to.be.false;
     expect(onSuccess.firstCall.args[0]()).to.be.false;
+  });
+
+  it('leaves SDK-only automatic and emulated success follow-ups active', async () => {
+    mockRenderedForm();
+    const block = makeBlock({ ...formConfig, 'form.success.type': 'section' });
+    await init(block);
+    const root = block.querySelector('form');
+    for (const detail of [{ auto: true }, { emulated: true }]) {
+      expect(root.dispatchEvent(new CustomEvent('mkto:success', { cancelable: true, detail }))).to.be.true;
+    }
   });
 
   it('shows a localized validation summary above Submit without changing fields or SDK errors', async () => {
@@ -471,6 +668,85 @@ describe('C2 marketo', () => {
     root.dispatchEvent(new CustomEvent('mkto:success', { bubbles: true }));
     expect(alert.hidden).to.be.true;
     expect(root.querySelectorAll('[role="alert"]')).to.have.length(1);
+  });
+
+  it('reports stalled legacy submissions, preserves values, and restarts the timeout on retry', async () => {
+    const form = mockRenderedForm();
+    const block = makeBlock();
+    await init(block);
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const root = form.getFormElem()[0];
+    const submit = form.onSubmit.firstCall.args[0];
+    submit();
+    clock.tick(9999);
+    expect(root.querySelector('[role="alert"]:not([hidden])')).to.be.null;
+    clock.tick(1);
+    await waitForError(block, 'Your submission failed. Please try again.');
+    const alert = root.querySelector('[role="alert"]');
+    expect(alert.hidden).to.be.false;
+    expect(root.querySelector('input').value).to.equal('test@example.com');
+    expect(root.querySelector('button[type="submit"]').disabled).to.be.false;
+    expect(root.inert).to.be.false;
+    submit();
+    expect(alert.hidden).to.be.true;
+    clock.tick(5000);
+    submit();
+    clock.tick(5000);
+    expect(alert.hidden).to.be.true;
+    clock.tick(5000);
+    expect(alert.hidden).to.be.false;
+  });
+
+  it('cancels legacy timeouts on native success and SDK failure or success events', async () => {
+    const form = mockRenderedForm();
+    const block = makeBlock();
+    await init(block);
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const root = form.getFormElem()[0];
+    const submit = form.onSubmit.firstCall.args[0];
+    submit();
+    root.dispatchEvent(new CustomEvent('mkto:submit-error'));
+    clock.tick(10000);
+    expect(window.lana.log.called).to.be.false;
+    expect(root.querySelector('[role="alert"]').hidden).to.be.false;
+    submit();
+    root.dispatchEvent(new CustomEvent('mkto:success'));
+    clock.tick(10000);
+    expect(root.querySelector('[role="alert"]').hidden).to.be.true;
+    submit();
+    form.onSuccess.firstCall.args[0]();
+    clock.tick(10000);
+    expect(root.querySelector('[role="alert"]').hidden).to.be.true;
+  });
+
+  it('leaves SDK-protected submissions and legacy test records without a Milo watchdog', async () => {
+    const form = mockRenderedForm();
+    const block = makeBlock();
+    await init(block);
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const root = form.getFormElem()[0];
+    root.dataset.mktoSubmitState = 'idle';
+    form.onSubmit.firstCall.args[0]();
+    clock.tick(10000);
+    expect(root.querySelector('[role="alert"]:not([hidden])')).to.be.null;
+    root.dispatchEvent(new CustomEvent('mkto:submit-error'));
+    expect(root.querySelector('[role="alert"]').hidden).to.be.false;
+    root.removeAttribute('data-mkto-submit-state');
+    const originalTestRecord = window.mkto_isTestRecord;
+    try {
+      window.mkto_isTestRecord = () => 'test_no_submit';
+      form.onSubmit.firstCall.args[0]();
+      clock.tick(10000);
+      expect(root.querySelector('[role="alert"]').hidden).to.be.true;
+      expect(window.lana.log.called).to.be.false;
+      window.mkto_isTestRecord = () => 'not_test';
+      form.onSubmit.firstCall.args[0]();
+      clock.tick(10000);
+      expect(root.querySelector('[role="alert"]').hidden).to.be.false;
+      form.onSuccess.firstCall.args[0]();
+    } finally {
+      window.mkto_isTestRecord = originalTestRecord;
+    }
   });
 
   it('keeps the validation summary above Submit after the SDK re-renders the form', async () => {
