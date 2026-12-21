@@ -68,7 +68,6 @@ function decorateCard(block, root) {
   decorateBackground(block, bgRow);
   foreground.classList.add('foreground');
   decorateBlockText(foreground, { heading: '6' });
-  foreground.querySelectorAll('.con-button.blue').forEach((btn) => btn.classList.replace('blue', 'fill'));
   markStandaloneLinks(foreground);
 
   const [firstCell, logoCell] = foreground.children;
