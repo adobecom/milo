@@ -176,7 +176,7 @@ const defaultOptions = {
   c2CardBackground: {
     default: 'Default',
     subtle: 'Subtle',
-    transparent: 'Transparent',
+    stroke: 'Stroke',
   },
   layoutType: {
     '2up': '2up',
