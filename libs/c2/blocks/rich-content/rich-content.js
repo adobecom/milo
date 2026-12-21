@@ -231,9 +231,34 @@ function decoratePromoMaximizedRelease(foreground, content) {
   }
 }
 
+function isCountdownRangeActiveOrUpcoming(raw) {
+  const parts = raw?.split(',');
+  if (parts?.length !== 2) return false;
+  const endTrim = parts[1].trim();
+  const normalizedEnd = endTrim.length === 10 ? `${endTrim}T00:00:00` : endTrim;
+  const endMs = Date.parse(normalizedEnd);
+  return !Number.isNaN(endMs) && Date.now() <= endMs;
+}
+
+function reservePromoCountdownSlot(el, range) {
+  if (!isCountdownRangeActiveOrUpcoming(range)) return;
+  el.classList.add('has-promo-cdt');
+  const isMaximized = el.classList.contains('maximized') || el.classList.contains('maximized-release');
+  if (isMaximized) return;
+  const content = el.querySelector('.foreground .content');
+  if (!content || content.querySelector(':scope > .promo-cdt-slot, :scope > .promo-icon-cdt')) return;
+  const hasIcon = !!content.querySelector(
+    ':scope > .promo-bar-icon, :scope > .promo-bar-icons, :scope > mas-mnemonic, :scope > p:is(.eyebrow, :has(> picture:only-child, > img:only-child))',
+  );
+  if (hasIcon) return;
+  const slot = createTag('div', { class: 'promo-cdt-slot', 'aria-hidden': 'true' });
+  content.prepend(slot);
+}
+
 function mountPromoCountdown(el, stopRef) {
   const range = el.dataset.promoCountdown || getMetadata('gnav-promo-countdown');
   if (!range || el.querySelector('.promo-cdt') || stopRef.pending) return;
+  reservePromoCountdownSlot(el, range);
   stopRef.pending = true;
   import('./promo-countdown.js')
     .then(({ default: initPromoCountdown }) => {
@@ -300,10 +325,10 @@ function syncPromoBarHeight(el) {
       setPromoShowing(false);
       return;
     }
+    mountPromoCountdown(el, cdtState);
     const height = Math.round(el.getBoundingClientRect().height);
     if (height > 0) root.style.setProperty(PROMO_BAR_HEIGHT_PROP, `${height}px`);
     syncHeaderScrolled();
-    mountPromoCountdown(el, cdtState);
   };
 
   const onScroll = () => {

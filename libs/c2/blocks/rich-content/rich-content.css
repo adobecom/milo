@@ -1031,6 +1031,7 @@ main > .section:first-child .rich-content.promo-placeholder.promo-resolved {
   --rc-promo-max-width: 1312px;
   --rc-promo-wide-max-width: calc(1920px - var(--s2a-spacing-xs) * 2);
   --rc-promo-icon-size: 24px;
+  --rc-promo-cdt-height: calc(var(--rc-promo-icon-size) + var(--s2a-spacing-2xs) * 2);
   --rc-promo-cta-padding-y: 9px;
 
   position: relative;
@@ -1127,14 +1128,30 @@ main > .section:first-child .rich-content.promo-placeholder.promo-resolved {
   }
 
   /* Compact DD:HH:MM:SS countdown pill (mirrors federal CountdownTimer/cdt.css) */
+  .promo-cdt-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--rc-promo-cdt-height);
+    flex-shrink: 0;
+  }
+
+  &.has-promo-cdt :is(.promo-product-row, .content > .promo-bar-icon, .content > .promo-bar-icons, .content > p.eyebrow, .content > p:has(> picture:only-child, > img:only-child)) {
+    min-height: var(--rc-promo-cdt-height);
+    display: inline-flex;
+    align-items: center;
+  }
+
   .promo-icon-cdt {
     display: flex;
     align-items: center;
     gap: var(--s2a-spacing-xs);
+    min-height: var(--rc-promo-cdt-height);
     padding-inline: var(--s2a-spacing-2xs) var(--s2a-spacing-xs);
     padding-block: var(--s2a-spacing-2xs);
     background-color: var(--s2a-color-background-subtle);
     border-radius: var(--s2a-border-radius-sm);
+    box-sizing: border-box;
     flex-shrink: 0;
   }
 

@@ -16,10 +16,13 @@ const DEFAULT_LABELS = {
   ended: 'has ended',
 };
 
+// Normalize date-only strings to local midnight so both offset-less forms share one timezone;
+// values with an explicit Z or ±HH:MM offset keep their exact UTC instant.
 function parseDateTime(value) {
   const trimmed = value?.trim() ?? '';
   if (!ISO_DATE_OR_DATETIME_RE.test(trimmed)) return null;
-  const ms = Date.parse(trimmed);
+  const normalized = trimmed.length === 10 ? `${trimmed}T00:00:00` : trimmed;
+  const ms = Date.parse(normalized);
   return Number.isNaN(ms) ? null : ms;
 }
 
@@ -112,8 +115,10 @@ function mountActiveCountdown(el, range, now) {
   const slotContainer = productRow ?? el.querySelector('.foreground .content');
   if (!slotContainer) return null;
 
+  el.classList.add('has-promo-cdt');
+  const existingSlot = slotContainer.querySelector(':scope > .promo-cdt-slot');
   const insertBeforeEl = productName
-    ?? slotContainer.querySelector(':scope > :not(.promo-bar-icon, .promo-bar-icons, .action-area, mas-mnemonic, p:has(> picture:only-child, > img:only-child))');
+    ?? slotContainer.querySelector(':scope > :not(.promo-cdt-slot, .promo-bar-icon, .promo-bar-icons, .action-area, mas-mnemonic, p:has(> picture:only-child, > img:only-child))');
 
   const visualEl = createTag('span', { class: 'promo-cdt-visual', 'aria-hidden': 'true' });
   const srEl = createTag('span', { class: 'promo-cdt-sr' });
@@ -125,8 +130,14 @@ function mountActiveCountdown(el, range, now) {
   if (iconEl) wrapper.append(iconEl);
   wrapper.append(cdtEl);
 
-  if (insertBeforeEl) insertBeforeEl.before(wrapper);
-  else slotContainer.prepend(wrapper);
+  if (existingSlot) {
+    existingSlot.removeAttribute('aria-hidden');
+    existingSlot.replaceChildren(wrapper);
+  } else if (insertBeforeEl) {
+    insertBeforeEl.before(wrapper);
+  } else {
+    slotContainer.prepend(wrapper);
+  }
 
   if (productName) productName.hidden = true;
 
@@ -160,6 +171,10 @@ function mountActiveCountdown(el, range, now) {
     else liveEl.remove();
     if (iconEl && wrapper.parentNode) wrapper.before(iconEl);
     wrapper.remove();
+    if (existingSlot) {
+      if (announceEnd) existingSlot.setAttribute('aria-hidden', 'true');
+      else existingSlot.remove();
+    }
     if (productName) productName.hidden = false;
   };
 

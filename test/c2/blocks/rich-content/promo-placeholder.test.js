@@ -480,10 +480,12 @@ describe('C2 rich-content promo-placeholder slot', () => {
     expect(document.documentElement.style.getPropertyValue('--feds-promo-bar-height')).to.equal('');
   });
 
-  it('parses date-only ranges, schedules pre-start countdown mounts, localizes SR text via CDT keys, and reconciles on viewport detach', async () => {
+  it('parses date-only ranges in the same local zone as offset-less datetimes, schedules pre-start countdown mounts, localizes SR text via CDT keys, and reconciles on viewport detach', async () => {
     const dateRange = parseCountdownRange('2026-10-01,2026-12-30');
+    const localDtRange = parseCountdownRange('2026-10-01T00:00:00,2026-12-30T00:00:00');
     expect(dateRange).to.not.equal(null);
-    expect(dateRange.start).to.be.lessThan(dateRange.end);
+    expect(dateRange.start).to.equal(localDtRange.start);
+    expect(dateRange.end).to.equal(localDtRange.end);
 
     setConfig({
       env: { name: 'prod' },
@@ -580,5 +582,58 @@ describe('C2 rich-content promo-placeholder slot', () => {
     expect(seenInsideMasField).to.equal(true);
     await Promise.resolve();
     expect(promo.querySelector('.content > mas-mnemonic.promo-bar-icon')).to.exist;
+  });
+
+  it('causes 0px height and hero shift when minimized promo countdown mounts and expires at 375px and 1440px', async () => {
+    const clock = sinon.useFakeTimers({
+      now: Date.parse('2026-11-01T00:00:00Z'),
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    try {
+      for (const width of [375, 1440]) {
+        for (const withIcon of [true, false]) {
+          const now = Date.now();
+          const range = `${new Date(now - 1000).toISOString()},${new Date(now + 6000).toISOString()}`;
+          await setViewport({ width, height: 812 });
+          document.body.innerHTML = `
+            <main>
+              <div class="section">
+                <div class="rich-content promo-placeholder promo-resolved" data-promo-countdown="${range}">
+                  <div>
+                    <div>
+                      ${withIcon ? '<p><picture><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></picture></p>' : ''}
+                      <p><strong>Flash sale ends soon.</strong></p>
+                    </div>
+                  </div>
+                </div>
+                <div class="router-marquee"><h1>Hero heading</h1></div>
+              </div>
+            </main>`;
+
+          const promo = document.querySelector('.rich-content');
+          const hero = document.querySelector('h1');
+          init(promo);
+
+          // Pre-mount reserved geometry (before dynamic import / mount completes)
+          const initialBarH = Math.round(promo.getBoundingClientRect().height);
+          const initialHeroTop = Math.round(hero.getBoundingClientRect().top);
+
+          const stop = initPromoCountdown(promo, range);
+          expect(promo.querySelector('.promo-cdt')).to.exist;
+          expect(Math.round(promo.getBoundingClientRect().height)).to.equal(initialBarH);
+          expect(Math.round(hero.getBoundingClientRect().top)).to.equal(initialHeroTop);
+
+          // Advance past expiry (6s): pill is removed, bar height & hero top stay identical
+          await clock.tickAsync(7000);
+          expect(promo.querySelector('.promo-cdt')).to.equal(null);
+          expect(Math.round(promo.getBoundingClientRect().height)).to.equal(initialBarH);
+          expect(Math.round(hero.getBoundingClientRect().top)).to.equal(initialHeroTop);
+
+          stop?.();
+        }
+      }
+    } finally {
+      clock.restore();
+    }
   });
 });
