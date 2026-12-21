@@ -902,10 +902,7 @@ body:has(header.local-nav) .section.bento.stack-mobile {
 
       /* Measured placement of the existing artwork in the updated Figma card. */
       inset-block: 35.85% auto;
-      inset-inline: 8.03% auto;
-      inline-size: 92%;
       aspect-ratio: auto;
-      block-size: 103.21%;
       pointer-events: none;
     }
 
