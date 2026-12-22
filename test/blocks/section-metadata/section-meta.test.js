@@ -1,6 +1,6 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { delay } from '../../helpers/waitfor.js';
+import { delay, waitFor } from '../../helpers/waitfor.js';
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
 const { default: init, getMetadata } = await import('../../../libs/blocks/section-metadata/section-metadata.js');
@@ -185,6 +185,30 @@ describe('Section Metdata', () => {
 
     await delay(700);
     expect(sec.style.top).to.be.eql('77px');
+  });
+
+  it('pins sticky-top sections below the C2 nav and follows its height changes', async () => {
+    const root = document.documentElement;
+    const meta = Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' });
+    const header = Object.assign(document.createElement('header'), { className: 'global-navigation c2-gnav-c1-host' });
+    const sec = document.createElement('div');
+    sec.className = 'section sticky-top';
+    sec.innerHTML = '<div class="section-metadata"><div><div>style</div><div>sticky top</div></div></div>';
+    document.head.append(meta);
+    document.body.prepend(header);
+    document.querySelector('main').append(sec);
+    root.style.setProperty('--c2-global-height-nav', '124px');
+    try {
+      await init(sec.querySelector('.section-metadata'));
+      expect(sec.style.top).to.equal('124px');
+      root.style.setProperty('--c2-global-height-nav', '196px');
+      header.classList.add('promo-pinned');
+      await waitFor(() => sec.style.top === '196px');
+    } finally {
+      meta.remove();
+      header.remove();
+      root.style.removeProperty('--c2-global-height-nav');
+    }
   });
 
   it('adds an anchor', async () => {

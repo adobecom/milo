@@ -3,7 +3,7 @@ import { createTag, getConfig, MILO_EVENTS } from '../../utils/utils.js';
 import { decorateButtons } from '../../utils/decorate.js';
 import { debounce } from '../../utils/action.js';
 import { replaceKeyArray } from '../../features/placeholders.js';
-import { getGnavHeight } from '../global-navigation/utilities/utilities.js';
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 
 const DESKTOP_SIZE = 900;
 const MOBILE_SIZE = 768;
@@ -449,8 +449,10 @@ function handleHovering(table) {
   }
 }
 
-async function handleScrollEffect(table) {
-  const gnavHeight = getGnavHeight();
+const stickyObservers = new WeakMap();
+const navHeightSubscribers = new WeakSet();
+
+function applyStickyOffsets(table, gnavHeight) {
   const highlightRow = table.querySelector('.row-highlight');
   const headingRow = table.querySelector('.row-heading');
 
@@ -466,10 +468,20 @@ async function handleScrollEffect(table) {
   intercept.setAttribute('data-observer-intercept', '');
   headingRow.insertAdjacentElement('beforebegin', intercept);
 
+  stickyObservers.get(table)?.disconnect();
   const observer = new IntersectionObserver(([entry]) => {
     headingRow.classList.toggle('active', !entry.isIntersecting);
   }, { rootMargin: `-${topOffset}px` });
   observer.observe(intercept);
+  stickyObservers.set(table, observer);
+}
+
+async function handleScrollEffect(table) {
+  const { getGnavHeight, onGnavHeightChange } = await loadNavHeight();
+  applyStickyOffsets(table, getGnavHeight());
+  if (navHeightSubscribers.has(table)) return;
+  navHeightSubscribers.add(table);
+  onGnavHeightChange((height) => applyStickyOffsets(table, height));
 }
 
 function applyStylesBasedOnScreenSize(table, originTable) {
