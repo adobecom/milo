@@ -10,6 +10,7 @@ describe('AcomAssistant shared client lifecycle', () => {
   let clock;
   let originalClient;
   let originalLana;
+  let originalUrl;
 
   beforeEach(async () => {
     assistant = await import(`../../../libs/features/acom-assistant.js?test=${crypto.randomUUID()}`);
@@ -17,6 +18,7 @@ describe('AcomAssistant shared client lifecycle', () => {
     setConfig({ env: { name: 'stage' }, locale: { ietf: 'en-US' } });
     originalClient = window.AdobeMessagingExperienceClient;
     originalLana = window.lana;
+    originalUrl = window.location.href;
     window.lana = { log: sinon.spy() };
     client = {
       initialize: sinon.spy((config) => { callbacks = config.callbacks; }),
@@ -37,6 +39,7 @@ describe('AcomAssistant shared client lifecycle', () => {
     clock.restore();
     window.AdobeMessagingExperienceClient = originalClient;
     window.lana = originalLana;
+    window.history.replaceState(window.history.state, '', originalUrl);
     document.body.classList.remove('acom-assistant-open');
     sinon.restore();
   });
@@ -89,6 +92,16 @@ describe('AcomAssistant shared client lifecycle', () => {
     expect(deps.loadStyle.calledWith(
       'https://client.messaging.adobe.com/latest/AdobeMessagingClient.css',
     )).to.be.true;
+  });
+
+  it('loads the latest Jarvis PR client in dev mode alongside milolibs', async () => {
+    window.history.replaceState(window.history.state, '', '?milolibs=preview&jarvisClientPr=1234');
+    await start();
+
+    const asset = 'https://dev-client.messaging.adobe.com/pr/1234/AdobeMessagingClient';
+    expect(deps.loadScript.calledOnceWithExactly(`${asset}.js`)).to.be.true;
+    expect(deps.loadStyle.calledOnceWithExactly(`${asset}.css`)).to.be.true;
+    expect(client.initialize.firstCall.args[0].env).to.equal('dev');
   });
 
   function ready() {

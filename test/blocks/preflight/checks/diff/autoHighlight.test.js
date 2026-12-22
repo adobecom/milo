@@ -206,12 +206,12 @@ describe('preflight auto highlight', () => {
       });
       obs.observe(main, { childList: true, subtree: true });
     });
-    document.querySelector('.preflight-diff-control-hide').click();
+    document.querySelector('.preflight-diff-toggle-btn').click();
     releaseDependencyStatus();
     await run;
 
     expect(main.querySelectorAll('.preflight-diff-overlay').length).to.equal(0);
-    expect(document.querySelector('.preflight-diff-control-hide').textContent).to.equal('Show');
+    expect(document.querySelector('.preflight-diff-toggle-btn').textContent).to.equal('Show');
   });
 
   it('drops page highlights and skips the dependency paint when popstate fires while dependencies are pending', async () => {

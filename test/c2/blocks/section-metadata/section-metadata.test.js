@@ -1,5 +1,34 @@
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
 import { readFile, setViewport } from '@web/test-runner-commands';
+import { delay } from '../../../helpers/waitfor.js';
+import init from '../../../../libs/c2/blocks/section-metadata/section-metadata.js';
+
+describe('C2 section metadata sticky focus', () => {
+  it('resets to the page top unless focus is in a block that keeps it in view', async () => {
+    const section = document.createElement('div');
+    section.className = 'section';
+    section.innerHTML = `<div data-no-focus-scroll><button>Card</button></div><button>Other</button>
+      <div class="section-metadata"><div><div>style</div><div>parallax-move-up-fast</div></div></div>`;
+    document.body.append(section);
+    const scrollTo = sinon.stub(window, 'scrollTo');
+    const focus = async (element) => {
+      element.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await delay(5);
+    };
+    try {
+      await init(section.querySelector('.section-metadata'));
+      const [card, other] = section.querySelectorAll('button');
+      await focus(card);
+      expect(scrollTo.called).to.be.false;
+      await focus(other);
+      expect(scrollTo.calledOnceWith({ top: 0, behavior: 'smooth' })).to.be.true;
+    } finally {
+      scrollTo.restore();
+      section.remove();
+    }
+  });
+});
 
 describe('C2 section metadata bento styles', () => {
   let stylesheet;

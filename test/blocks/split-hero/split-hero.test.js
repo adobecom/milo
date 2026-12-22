@@ -363,8 +363,8 @@ describe('Split Hero', () => {
       return block;
     };
 
-    const fontSizeWith = (block, cls) => {
-      const description = block.querySelector('.mas-description');
+    const shortDescriptionFontSizeWith = (block, cls) => {
+      const description = block.querySelector('.mas-short-description');
       const without = parseFloat(getComputedStyle(description).fontSize);
       block.classList.add(cls);
       const withClass = parseFloat(getComputedStyle(description).fontSize);
@@ -441,21 +441,45 @@ describe('Split Hero', () => {
         .to.equal('column');
     });
 
-    it('enlarges the description with merch-md', async () => {
-      const { without, withClass } = fontSizeWith(await initVariant([]), 'merch-md');
-      expect(withClass).to.be.greaterThan(without);
+    it('inherits a 16px description size without a merch-md override', async () => {
+      const block = await initVariant([]);
+      const description = block.querySelector('.mas-description');
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
+
+      block.classList.add('merch-md');
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
     });
 
-    it('uses a small description on mobile and a larger one from 768px with legal', async () => {
-      await setViewport({ width: 390, height: 844 });
-      const block = await initVariant([]);
-      const mobile = fontSizeWith(block, 'legal');
-      expect(mobile.withClass).to.equal(mobile.without);
+    it('enlarges the short description from 14px to 16px with merch-md', async () => {
+      const block = await initVariant([], '<p><mas-field field="shortDescription">Short description.</mas-field></p>');
+      const { without, withClass } = shortDescriptionFontSizeWith(block, 'merch-md');
+      expect(without).to.equal(14);
+      expect(withClass).to.equal(16);
+    });
 
-      await setViewport({ width: 800, height: 900 });
+    it('inherits a 16px description size across the legal breakpoint', async () => {
+      await setViewport({ width: 767, height: 844 });
+      const block = await initVariant(['legal']);
+      const description = block.querySelector('.mas-description');
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
+
+      await setViewport({ width: 768, height: 900 });
       await nextFrame();
-      const tablet = fontSizeWith(block, 'legal');
-      expect(tablet.withClass).to.be.greaterThan(tablet.without);
+      expect(getComputedStyle(description).fontSize).to.equal('16px');
+    });
+
+    it('enlarges the short description only from 768px with legal', async () => {
+      await setViewport({ width: 767, height: 844 });
+      const block = await initVariant([], '<p><mas-field field="shortDescription">Short description.</mas-field></p>');
+      const mobile = shortDescriptionFontSizeWith(block, 'legal');
+      expect(mobile.without).to.equal(14);
+      expect(mobile.withClass).to.equal(14);
+
+      await setViewport({ width: 768, height: 900 });
+      await nextFrame();
+      const tablet = shortDescriptionFontSizeWith(block, 'legal');
+      expect(tablet.without).to.equal(14);
+      expect(tablet.withClass).to.equal(16);
     });
   });
 
