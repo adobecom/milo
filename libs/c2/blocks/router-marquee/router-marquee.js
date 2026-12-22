@@ -1295,6 +1295,9 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   const touchArrows = viewport !== 'desktop' && slides.length > 1
     && window.matchMedia('(hover: none)').matches;
   if (touchArrows) controls.classList.add('rm-controls-touch');
+  if (touchArrows && slides.filter((slide) => !isPromoPending(slide)).length < 2) {
+    controls.classList.add('rm-controls-single-card');
+  }
   const top = createTag('div', { class: 'rm-controls-top' }, buildPlayPause());
   if (touchArrows) top.append(buildArrow('prev', true));
   top.append(buildArrow('next', touchArrows));

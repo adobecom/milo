@@ -837,6 +837,7 @@ describe('router-marquee approved authoring options', () => {
           win.initRouterMarquee(block);
           const viewport = initializedViewport(block);
           const arrows = [...viewport.querySelectorAll('.rm-arrow')];
+          arrows.forEach((arrow) => expect(win.getComputedStyle(arrow).display).to.equal('none'));
           await new Promise((resolve) => {
             win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
           });
