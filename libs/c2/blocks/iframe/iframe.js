@@ -6,7 +6,7 @@ const PLAN_ORIGINS = ['https://stage.plan.adobe.com', 'https://plan.adobe.com'];
 function handleMessage({ origin, source, data }) {
   if (!PLAN_ORIGINS.includes(origin)) return;
   const iframe = [...document.querySelectorAll('.iframe iframe')]
-    .find((frame) => !frame.parentElement.hidden && frame.contentWindow === source
+    .find((frame) => frame.contentWindow === source
       && PLAN_ORIGINS.includes(new URL(frame.src, window.location.href).origin));
   if (!iframe) return;
 
@@ -31,7 +31,7 @@ function handleMessage({ origin, source, data }) {
 }
 
 function handleLoad({ target: iframe }) {
-  if (iframe.tagName !== 'IFRAME' || iframe.parentElement?.hidden) return;
+  if (iframe.tagName !== 'IFRAME') return;
   let title = iframe.dataset.authoredTitle || iframe.title;
   if (!iframe.dataset.authoredTitle) {
     try {

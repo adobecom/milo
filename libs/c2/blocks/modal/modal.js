@@ -363,7 +363,7 @@ export async function getModal(details, custom) {
   const initialized = new WeakSet();
   const initializeIframe = async (iframe) => {
     if (!iframe || !dialog.isConnected || dialog.dataset.closing
-      || iframe.parentElement.hidden || initialized.has(iframe)) return;
+      || initialized.has(iframe)) return;
     initialized.add(iframe);
     const title = custom?.title || details?.title;
     if (title) {
@@ -373,8 +373,7 @@ export async function getModal(details, custom) {
 
     const deriveTitle = !iframe.title;
     const onLoad = () => {
-      if (!dialog.isConnected || dialog.dataset.closing || !iframe.isConnected
-        || iframe.parentElement.hidden) return;
+      if (!dialog.isConnected || dialog.dataset.closing || !iframe.isConnected) return;
       try {
         let label = iframe.title;
         if (deriveTitle && isSameOrigin(iframe)) {
@@ -402,12 +401,14 @@ export async function getModal(details, custom) {
       iframe.style.height = '100%';
     }
   };
-  const iframeObserver = new MutationObserver(() => initializeIframe(dialog.querySelector('iframe')));
-  iframeObserver.observe(dialog, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-  dialog._iframeObserver = iframeObserver;
+  if (dialog.querySelector('.iframe')) {
+    const iframeObserver = new MutationObserver(() => initializeIframe(dialog.querySelector('.iframe iframe')));
+    iframeObserver.observe(dialog, { childList: true, subtree: true });
+    dialog._iframeObserver = iframeObserver;
+  }
   const iframe = dialog.querySelector('iframe');
   await initializeIframe(iframe);
-  if (!iframe || iframe.parentElement.hidden) {
+  if (!iframe) {
     const firstHeading = dialog.querySelector('h1, h2, h3, h4, h5, h6');
     if (firstHeading) dialog.setAttribute('aria-label', firstHeading.textContent.trim());
   }

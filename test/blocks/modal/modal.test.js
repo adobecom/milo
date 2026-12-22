@@ -105,7 +105,7 @@ describe('Modal (c2)', () => {
   describe('getModal (custom content)', () => {
     it('handles Close while showing fallback and initializes later iframe keyboard/title hooks', async () => {
       const closeCallback = sinon.spy();
-      const open = () => getModal(null, { id: 'c2-late-iframe', content: createTag('div', {}, '<h2>Fallback</h2>'), closeCallback });
+      const open = () => getModal(null, { id: 'c2-late-iframe', content: createTag('div', { class: 'iframe' }, '<h2>Fallback</h2>'), closeCallback });
       const fallback = await open();
       fallback.dispatchEvent(new Event('iframe:modal:closed'));
       await waitForRemoval('#c2-late-iframe');
@@ -113,7 +113,7 @@ describe('Modal (c2)', () => {
       const iframe = createTag('iframe');
       const loaded = new Promise((resolve) => { iframe.addEventListener('load', resolve); });
       iframe.srcdoc = '<!doctype html><h1>Late experience</h1><button>Explore</button>';
-      modal.append(createTag('div', { class: 'milo-iframe' }, iframe));
+      modal.querySelector('.iframe').replaceChildren(createTag('div', { class: 'milo-iframe' }, iframe));
       await loaded;
       await waitUntil(() => modal.getAttribute('aria-label') === 'Late experience');
       const navigated = new Promise((resolve) => {
@@ -142,13 +142,13 @@ describe('Modal (c2)', () => {
       const modal = await getModal(null, {
         id: 'checkout-link-modal',
         class: 'commerce-frame',
-        content: createTag('div', {}, '<h2>Fallback</h2>'),
+        content: createTag('div', { class: 'iframe' }, '<h2>Fallback</h2>'),
       });
       const iframe = createTag('iframe');
       const loaded = new Promise((resolve) => { iframe.addEventListener('load', resolve); });
       iframe.srcdoc = '<!doctype html><h1>Commerce</h1><script>parent.postMessage({contentHeight: 360}, "*")</script>';
       const embed = createTag('div', { class: 'milo-iframe' }, iframe);
-      modal.append(embed);
+      modal.querySelector('.iframe').replaceChildren(embed);
       await loaded;
       await waitUntil(() => modal.style.height === '360px');
       expect(iframe.style.height).to.equal('100%');
@@ -158,6 +158,78 @@ describe('Modal (c2)', () => {
       expect(modal.style.height).to.equal('360px');
       modal.dispatchEvent(new Event('iframe:modal:closed'));
       await waitForRemoval('#checkout-link-modal');
+    });
+
+    it('does not change accessible names for late embeds outside iframe blocks', async () => {
+      for (const [blockClass, title, iframeTitle] of [
+        ['', 'Custom modal', 'Video title'],
+        ['', '', 'Video title'],
+        ['', '', ''],
+        ['iframe', 'Custom modal', 'Video title'],
+        ['iframe', '', 'Video title'],
+        ['iframe', '', ''],
+      ]) {
+        const modal = await getModal(null, {
+          id: 'c2-late-video',
+          title,
+          content: createTag('div', { class: blockClass }, '<h2>Modal heading</h2>'),
+        });
+        const label = modal.getAttribute('aria-label');
+        const iframe = createTag('iframe', { title: iframeTitle });
+        iframe.srcdoc = '<!doctype html><h1>Embedded content heading</h1>';
+        const loaded = new Promise((resolve) => {
+          iframe.addEventListener('load', resolve, { once: true });
+        });
+        modal.append(createTag('div', { class: 'youtube' }, iframe));
+        await loaded;
+        expect(iframe.title).to.equal(iframeTitle);
+        expect(modal.getAttribute('aria-label')).to.equal(label);
+        modal.querySelector('.dialog-close').click();
+        await waitForRemoval('#c2-late-video');
+      }
+    });
+
+    it('accepts nested commerce messages only while their iframe remains connected', async () => {
+      const modal = await getModal(null, {
+        id: 'checkout-link-modal',
+        class: 'commerce-frame',
+        content: createTag('div', { class: 'iframe' }, '<h2>Fallback</h2>'),
+      });
+      const iframe = createTag('iframe');
+      iframe.srcdoc = '<!doctype html><h1>Commerce</h1>';
+      const loaded = new Promise((resolve) => {
+        iframe.addEventListener('load', resolve, { once: true });
+      });
+      modal.querySelector('.iframe').replaceChildren(createTag('div', { class: 'milo-iframe' }, iframe));
+      await loaded;
+      const nested = createTag('iframe', { sandbox: 'allow-scripts' });
+      const dimensions = sinon.spy();
+      const onMessage = ({ data }) => {
+        if (data?.receivedViewport) dimensions(data.receivedViewport);
+      };
+      window.addEventListener('message', onMessage);
+      try {
+        nested.srcdoc = `<!doctype html><script>
+          addEventListener('message', ({ data }) => {
+            if (data.viewportWidth) top.postMessage({ receivedViewport: data.viewportWidth }, '*');
+          });
+          top.postMessage('viewportWidth', '*');
+          top.postMessage({ contentHeight: 360 }, '*');
+        </script>`;
+        iframe.contentDocument.body.append(nested);
+        await waitUntil(() => modal.style.height === '360px' && dimensions.called);
+        expect(dimensions.lastCall.args[0]).to.equal(window.innerWidth);
+        const stale = new MessageEvent('message', { source: nested.contentWindow, data: { contentHeight: 600 } });
+        nested.remove();
+        window.dispatchEvent(stale);
+        expect(modal.style.height).to.equal('360px');
+        window.dispatchEvent(new MessageEvent('message', { source: window, data: { contentHeight: 600 } }));
+        expect(modal.style.height).to.equal('360px');
+      } finally {
+        window.removeEventListener('message', onMessage);
+        modal.querySelector('.dialog-close').click();
+        await waitForRemoval('#checkout-link-modal');
+      }
     });
 
     it('builds a dialog with close button, curtain and aria-label, disabling scroll', async () => {
