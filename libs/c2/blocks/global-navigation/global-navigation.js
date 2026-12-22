@@ -34,11 +34,15 @@ let federalGetGnavHeight = null;
 
 export function getGnavHeight() {
   if (federalGetGnavHeight) return federalGetGnavHeight();
-  const cssHeight = parseFloat(getComputedStyle(document.documentElement)
-    .getPropertyValue('--c2-global-height-nav'));
-  return Number.isNaN(cssHeight) ? DEFAULT_C2_GNAV_HEIGHT : cssHeight;
+  const styles = getComputedStyle(document.documentElement);
+  // --c2-gnav-offset adds the pinned promo; 0px is valid (no header).
+  const cssHeight = ['--c2-gnav-offset', '--c2-global-height-nav']
+    .map((prop) => parseFloat(styles.getPropertyValue(prop)))
+    .find((height) => !Number.isNaN(height));
+  return cssHeight ?? DEFAULT_C2_GNAV_HEIGHT;
 }
 
+// Fires only once something has subscribed via onGnavHeightChange (watching is lazy).
 export const GNAV_HEIGHT_CHANGE_EVENT = 'c2:gnav-height-change';
 
 const gnavHeightListeners = new Set();
@@ -52,7 +56,13 @@ function checkGnavHeight() {
   const height = getGnavHeight();
   if (height === lastGnavHeight) return;
   lastGnavHeight = height;
-  gnavHeightListeners.forEach((listener) => listener(height));
+  gnavHeightListeners.forEach((listener) => {
+    try {
+      listener(height);
+    } catch (e) {
+      lanaLog({ message: 'Failed to run gnav height listener', e, tags: 'global-navigation', errorType: 'e' });
+    }
+  });
   window.dispatchEvent(new CustomEvent(GNAV_HEIGHT_CHANGE_EVENT, { detail: { height } }));
 }
 

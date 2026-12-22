@@ -130,6 +130,12 @@
             expect(cssLength('--c2-gnav-offset')).to.equal('152px');
           });
 
+          it('includes the pinned promo in the height before Federal initializes', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            expect(getGnavHeight()).to.equal(152);
+          });
+
           it('ignores the promo below 1024px', async () => {
             await setViewport({ width: 1023, height: 900 });
             addPromo();
@@ -218,6 +224,32 @@
             header.classList.remove('is-compact');
             await delay(150);
             expect(heights).to.deep.equal([124]);
+          });
+
+          it('keeps notifying listeners after one of them throws', async () => {
+            await setViewport(DESKTOP);
+            const originalLana = window.lana;
+            window.lana = { log: sinon.spy() };
+            const heights = [];
+            const events = [];
+            const onEvent = (e) => events.push(e.detail.height);
+            window.addEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+            const unsubscribeThrowing = onGnavHeightChange(() => { throw new Error('boom'); });
+            const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+            try {
+              enableLocalnav();
+              header.classList.add('is-compact');
+              await waitFor(() => heights.length === 1);
+              expect(heights).to.deep.equal([124]);
+              expect(events).to.deep.equal([124]);
+              expect(window.lana.log.calledOnce).to.equal(true);
+              expect(window.lana.log.firstCall.args[0]).to.include('Failed to run gnav height listener');
+            } finally {
+              unsubscribeThrowing();
+              unsubscribe();
+              window.removeEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+              window.lana = originalLana;
+            }
           });
 
           it('re-reads the height when the promo wrapper is inserted', async () => {
