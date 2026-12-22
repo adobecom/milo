@@ -94,6 +94,15 @@
             enableLocalnav();
             expect(await measure(MOBILE)).to.equal(80);
           });
+
+          it('reports no height without a header (header: off)', async () => {
+            header.remove();
+            try {
+              expect(await measure(DESKTOP)).to.equal(0);
+            } finally {
+              document.body.prepend(header);
+            }
+          });
         });
 
         describe('sticky promo offset', () => {

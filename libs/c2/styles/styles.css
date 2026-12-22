@@ -535,6 +535,11 @@
   }
 }
 
+/* No header (e.g. `header: off`): nothing to clear. */
+:root:not(:has(header)) {
+  --c2-global-height-nav: 0px;
+}
+
 /* Sticky minimized promo (MWPW-218683). Mirrors Federal promo-bar.css and
    PostRendering/StickyPromo.ts: pinned on desktop once revealed, not while a
    menu is open. Keep in sync with Federal. --c2-gnav-offset is the viewport

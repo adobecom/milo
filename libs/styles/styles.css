@@ -223,6 +223,11 @@
   }
 }
 
+/* No header (e.g. `header: off`): nothing to clear. */
+:root:not(:has(header)) {
+  --c2-global-height-nav: 0px;
+}
+
 /* C1 hosts don't load c2/styles/styles.css; keep in sync with its sticky promo
    rules (MWPW-218683). Scoped to C2-nav hosts so C1-nav pages are unaffected. */
 @property --feds-sticky-promo-height {

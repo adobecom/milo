@@ -1,0 +1,49 @@
+<html>
+  <head>
+    <link rel="stylesheet" href="/libs/c2/styles/styles.css">
+  </head>
+  <body></body>
+  <script type="module">
+    import { runTests } from '@web/test-runner-mocha';
+    import { expect } from '@esm-bundle/chai';
+    import { setViewport } from '@web/test-runner-commands';
+
+    const cssLength = (name) => getComputedStyle(document.documentElement)
+      .getPropertyValue(name).trim();
+
+    runTests(() => {
+      describe('C2 stylesheet nav offsets', () => {
+        before(async () => {
+          const link = document.querySelector('link[rel="stylesheet"]');
+          if (!link.sheet) await new Promise((resolve) => { link.addEventListener('load', resolve, { once: true }); });
+          await setViewport({ width: 1440, height: 900 });
+        });
+
+        it('has nothing to clear without a header (header: off)', () => {
+          expect(document.querySelector('header')).to.equal(null);
+          expect(cssLength('--c2-global-height-nav')).to.equal('0px');
+          expect(cssLength('--c2-gnav-offset')).to.equal('0px');
+        });
+
+        it('adds a revealed minimized promo to the nav height at desktop widths', () => {
+          const header = document.createElement('header');
+          const promo = document.createElement('div');
+          promo.className = 'feds-promo-aside-wrapper feds-promo-bar--reveal';
+          promo.innerHTML = '<div class="feds-promo-bar feds-promo-bar--minimized"></div>';
+          document.body.append(header, promo);
+          document.documentElement.style.setProperty('--feds-promo-bar-height', '72px');
+          try {
+            expect(cssLength('--c2-global-height-nav')).to.equal('80px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('152px');
+            header.innerHTML = '<div class="breadcrumbs"></div>';
+            expect(cssLength('--c2-global-height-nav')).to.equal('124px');
+          } finally {
+            header.remove();
+            promo.remove();
+            document.documentElement.style.removeProperty('--feds-promo-bar-height');
+          }
+        });
+      });
+    });
+  </script>
+</html>
