@@ -1,6 +1,6 @@
 import { createTag, getConfig, loadStyle } from '../../../utils/utils.js';
 import { getMetadata as getSectionMetadata } from '../section-metadata/section-metadata.js';
-import { getGnavHeight } from '../../../blocks/global-navigation/utilities/utilities.js';
+import { getGnavHeight, onGnavHeightChange } from '../global-navigation/global-navigation.js';
 
 const COLUMN_TYPES = { PRIMARY: 'primary' };
 
@@ -556,8 +556,15 @@ function onHeaderResize() {
   topSyncs.forEach((applyTop) => applyTop(navHeight));
 }
 
+let navHeightSubscribed = false;
+
 function requestInitialSync(initTable) {
   pendingInits.push(initTable);
+  if (!navHeightSubscribed) {
+    navHeightSubscribed = true;
+    // Header resizes don't cover the sticky promo pinning or hiding.
+    onGnavHeightChange(() => onHeaderResize());
+  }
   const header = document.querySelector('header');
   if (!header) {
     requestAnimationFrame(onHeaderResize);
