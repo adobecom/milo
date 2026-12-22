@@ -134,16 +134,21 @@ describe('C2 iframe', () => {
 
     expect(shows('desktop')).to.be.true;
     expect(block.querySelector('iframe').getBoundingClientRect().height).to.equal(1500);
+    const desktop = block.querySelector('iframe');
     await resize(390, () => shows('mobile'), 844);
+    expect(desktop.isConnected).to.be.false;
+    expect(desktop.contentWindow).to.be.null;
+    const mobile = block.querySelector('iframe');
     const { width, height } = block.querySelector('iframe').getBoundingClientRect();
     expect(height).to.be.closeTo(width * (9 / 16), 1);
     await resize(844, () => shows('tablet'), 390);
+    expect(mobile.contentWindow).to.be.null;
     await resize(1440, () => shows('desktop'));
     expect(block.querySelector('iframe').getBoundingClientRect().height).to.equal(1500);
     expect(document.querySelectorAll('iframe')).to.have.lengthOf(1);
   });
 
-  it('loads on demand, reloads iframe views, and unloads the experience for fallback', async () => {
+  it('preserves identical sources across viewports and unloads the experience for fallback', async () => {
     await setViewport({ width: 375, height: 800 });
     const block = makeBlock(
       row('mobile-viewport (mobile-active)') + row('<p>View on desktop</p>')
@@ -156,27 +161,73 @@ describe('C2 iframe', () => {
     });
     await loadBlock(block);
     expect(block.querySelector('iframe')).to.be.null;
+    const ready = loaded();
+    await resize(1024, () => block.classList.contains('tablet-active'));
+    await ready;
+    const iframe = block.querySelector('iframe');
+    const frameDocument = iframe.contentDocument;
+    expect(iframe.title).to.equal('Interactive experience');
+    frameDocument.querySelector('button').textContent = 'Tour in progress';
+    const load = sinon.spy();
+    block.addEventListener('load', load, true);
     for (const [width, variant, title] of [
+      [1440, 'desktop-active', 'shared experience'],
       [1024, 'tablet-active', 'Interactive experience'],
       [1440, 'desktop-active', 'shared experience'],
     ]) {
-      const ready = loaded();
       await resize(width, () => block.classList.contains(variant));
-      await ready;
-      const iframe = block.querySelector('iframe');
+      expect(block.querySelector('iframe')).to.equal(iframe);
+      expect(iframe.contentDocument).to.equal(frameDocument);
       expect(iframe.title).to.equal(title);
-      expect(iframe.contentDocument.querySelector('button').textContent).to.equal('Explore');
-      iframe.contentDocument.querySelector('button').textContent = 'Tour in progress';
+      expect(frameDocument.querySelector('button').textContent).to.equal('Tour in progress');
+      expect(block.querySelectorAll('iframe')).to.have.lengthOf(1);
+      expect(load.called).to.be.false;
     }
-    const previous = block.querySelector('iframe');
     await resize(375, () => !!block.querySelector('.iframe-fallback'));
     expect(block.querySelector('iframe')).to.be.null;
-    expect(previous.contentWindow).to.be.null;
-    const ready = loaded();
+    expect(iframe.isConnected).to.be.false;
+    expect(iframe.contentWindow).to.be.null;
+    const reloaded = loaded();
     await resize(1440, () => !!block.querySelector('iframe'));
-    await ready;
+    await reloaded;
+    expect(load.calledOnce).to.be.true;
     expect(block.querySelector('iframe').contentDocument.querySelector('button').textContent)
       .to.equal('Explore');
+  });
+
+  it('keeps one live iframe for three identical sources while updating titles and variants', async () => {
+    const block = makeBlock(
+      row('mobile-viewport (mobile-active)') + row(source('shared'))
+      + row('tablet-viewport (tablet-active)') + row(source('shared'))
+      + row('desktop-viewport (desktop-active)') + row(source('shared')),
+    );
+    const dialog = block.parentElement;
+    dialog.className = 'dialog-modal';
+    const links = block.querySelectorAll('a');
+    links.forEach((link, index) => link.setAttribute('aria-label', `Viewport ${index}`));
+    const loaded = new Promise((resolve) => {
+      block.addEventListener('load', resolve, { capture: true, once: true });
+    });
+    init(block);
+    await loaded;
+    const iframe = block.querySelector('iframe');
+    const frameDocument = iframe.contentDocument;
+    const load = sinon.spy();
+    block.addEventListener('load', load, true);
+    for (const [width, variant, title] of [
+      [390, 'mobile-active', 'Viewport 0'],
+      [1024, 'tablet-active', 'Viewport 1'],
+      [1440, 'desktop-active', 'Viewport 2'],
+      [390, 'mobile-active', 'Viewport 0'],
+    ]) {
+      await resize(width, () => block.classList.contains(variant));
+      expect(block.querySelector('iframe')).to.equal(iframe);
+      expect(iframe.contentDocument).to.equal(frameDocument);
+      expect(iframe.title).to.equal(title);
+      expect(dialog.getAttribute('aria-label')).to.equal(title);
+      expect(block.querySelectorAll('iframe')).to.have.lengthOf(1);
+      expect(load.called).to.be.false;
+    }
   });
 
   it('pads and centers only the fallback while keeping the iframe full width', async () => {
@@ -260,8 +311,8 @@ describe('C2 iframe', () => {
     expect(block.getBoundingClientRect().height)
       .to.equal(block.querySelector('.iframe-fallback').getBoundingClientRect().height);
     await resize(1440, () => !!block.querySelector('iframe'));
-    expect(block.querySelector('iframe')).to.equal(iframe);
-    expect(iframe.getBoundingClientRect().height).to.equal(756);
+    expect(iframe.contentWindow).to.be.null;
+    expect(block.querySelector('iframe').getBoundingClientRect().height).to.equal(756);
   });
 
   it('preserves the default widescreen ratio and C2 commerce modal sizing', async () => {

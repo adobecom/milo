@@ -103,6 +103,24 @@ function decorate(block, root) {
   block.replaceChildren(createEmbed(source, root));
 }
 
+function updateViewportContent(root, children) {
+  const embed = children.length === 1 && children[0].matches('.milo-iframe')
+    ? children[0] : null;
+  const next = embed?.querySelector('iframe');
+  const current = root.querySelector(':scope > .milo-iframe > iframe');
+  if (next && current?.src === next.src) {
+    current.parentElement.className = embed.className;
+    if (next.dataset.authoredTitle) current.dataset.authoredTitle = next.dataset.authoredTitle;
+    else delete current.dataset.authoredTitle;
+    current.title = next.title;
+    handleLoad({ target: current });
+    return;
+  }
+
+  // Keep iframe templates unchanged so each viewport retains its authored title.
+  root.replaceChildren(...(embed ? [embed.cloneNode(true)] : children));
+}
+
 export default function init(el) {
   let root = el;
   if (el.matches('a')) {
@@ -111,7 +129,7 @@ export default function init(el) {
     root.append(createEmbed(el, root));
     el.replaceWith(root);
   } else {
-    decorateViewportContent(root, decorate);
+    decorateViewportContent(root, decorate, updateViewportContent);
   }
   root.addEventListener('load', handleLoad, true);
   window.addEventListener('message', handleMessage);
