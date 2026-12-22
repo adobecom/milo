@@ -1,6 +1,7 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import init from '../../../libs/c2/blocks/roller-carousel/roller-carousel.js';
+import { loadStyle } from '../../../libs/utils/utils.js';
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 const realMatchMedia = window.matchMedia.bind(window);
@@ -197,5 +198,17 @@ describe('C2 roller carousel', () => {
         expect(block.classList.contains('rcc-reduced-motion')).to.be.false;
       });
     });
+  });
+
+  it('pins the sticky stage below the nav and sticky promo offset', async () => {
+    await new Promise((resolve) => { loadStyle('/libs/c2/blocks/roller-carousel/roller-carousel.css', resolve); });
+    document.documentElement.style.setProperty('--c2-gnav-offset', '196px');
+    try {
+      const block = await loadBlock('default');
+      const sticky = block.querySelector('.rcc-sticky');
+      expect(getComputedStyle(sticky).top).to.equal('196px');
+    } finally {
+      document.documentElement.style.removeProperty('--c2-gnav-offset');
+    }
   });
 });

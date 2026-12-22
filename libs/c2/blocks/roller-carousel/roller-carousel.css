@@ -3,7 +3,7 @@
   color: var(--s2a-color-content-knockout);
   overflow-y: clip;
   --rcc-top-gap: 40px;
-  --rcc-sticky-top: var(--global-height-nav, 64px);
+  --rcc-sticky-top: var(--c2-gnav-offset, var(--global-height-nav, 64px));
   --rcc-rounded-corners-gap: 22px;
 
   .rcc-scroll-wrapper {
@@ -283,11 +283,11 @@
 }
 
 body:has(header.has-breadcrumbs) .roller-carousel {
-  --rcc-sticky-top: calc(var(--global-height-nav, 64px) + var(--feds-height-breadcrumbs, 33px));
+  --rcc-sticky-top: var(--c2-gnav-offset, calc(var(--global-height-nav, 64px) + var(--feds-height-breadcrumbs, 33px)));
 }
 
 body:has(header.local-nav) .roller-carousel {
-  --rcc-sticky-top: calc(var(--global-height-nav, 64px) + var(--feds-localnav-height, 40px));
+  --rcc-sticky-top: var(--c2-gnav-offset, calc(var(--global-height-nav, 64px) + var(--feds-localnav-height, 40px)));
 }
 
 @media (width >= 768px) {
