@@ -143,6 +143,37 @@
             expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
           });
 
+          it('drops the promo while a mega menu is active', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            header.innerHTML = '<div class="feds-menu-active"></div>';
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+          });
+
+          it('keeps block-level heading offsets above the C2-host heading rule', async () => {
+            const blogCss = document.createElement('link');
+            blogCss.rel = 'stylesheet';
+            blogCss.href = '/libs/blocks/blog-side-navigation/blog-side-navigation.css';
+            const loaded = new Promise((resolve) => { blogCss.addEventListener('load', resolve, { once: true }); });
+            document.head.append(blogCss);
+            await loaded;
+            await setViewport(MOBILE);
+            const content = document.createElement('div');
+            content.className = 'blog-article-content';
+            content.style.setProperty('--global-height-nav', '50px');
+            content.style.setProperty('--blog-side-navigation-height', '10px');
+            content.innerHTML = '<h2>T</h2>';
+            document.body.append(content);
+            try {
+              const margin = getComputedStyle(content.querySelector('h2')).scrollMarginTop;
+              expect(margin).to.equal('84px');
+              expect(margin).to.not.equal(cssLength('--c2-gnav-offset'));
+            } finally {
+              content.remove();
+              blogCss.remove();
+            }
+          });
+
           it('offsets C2-nav anchors and headings by the nav plus pinned promo', async () => {
             await setViewport(DESKTOP);
             addPromo();

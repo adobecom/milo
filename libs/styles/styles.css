@@ -1031,7 +1031,13 @@ a.static:active  {
   }
 }
 
-:root:has(header.c2-gnav-c1-host) :is(h1, h2, h3, h4, h5, h6, .section-anchor) {
+/* Low specificity so block-level heading offsets still win. */
+:where(:root:has(header.c2-gnav-c1-host)) :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: var(--c2-gnav-offset);
+}
+
+/* Must out-rank `.global-navigation.has-breadcrumbs + main .section-anchor` above. */
+:root:has(header.c2-gnav-c1-host) .section-anchor {
   scroll-margin-top: var(--c2-gnav-offset);
 }
 
