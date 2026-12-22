@@ -318,10 +318,11 @@ describe('Rich Content', () => {
     });
 
     it('scrolls to non-selector ids and skips visibility:hidden headings', async () => {
+      document.documentElement.style.setProperty('--c2-global-height-nav', '40px');
       const scrollTo = sinon.stub(window, 'scrollTo');
       document.querySelector('.jump-link-anchor').href = '#2024-plans';
       const target = document.getElementById('2024-plans');
-      const top = target.getBoundingClientRect().top + window.scrollY;
+      const top = target.getBoundingClientRect().top + window.scrollY - 40;
       click(0);
       // The gnav height helper is imported lazily, so the scroll lands asynchronously.
       const isScrolled = () => scrollTo.calledWithMatch({ top });
@@ -331,6 +332,7 @@ describe('Rich Content', () => {
       }
       expect(isScrolled()).to.be.true;
       expect(document.activeElement === target.querySelector('h3')).to.be.true;
+      document.documentElement.style.removeProperty('--c2-global-height-nav');
     });
 
     it('leaves focus on the link when the target does not exist', () => {
@@ -352,7 +354,9 @@ describe('Rich Content', () => {
 
     it('keeps focused links clear of the sticky header on merch-moment sections', async () => {
       await new Promise((resolve) => { loadStyle('/libs/c2/blocks/rich-content/rich-content.css', resolve); });
-      document.body.innerHTML = `<header style="display:block;height:64px"></header>
+      const root = document.documentElement;
+      root.style.setProperty('--c2-global-height-nav', '64px');
+      document.body.innerHTML = `<header></header>
         <div class="section" style="--s2a-spacing-lg: 16px"><div class="rich-content merch-moment">
           <div><div><h2>Heading</h2><p>Body <a href="#x">Link</a></p></div></div>
         </div></div>`;
@@ -360,10 +364,17 @@ describe('Rich Content', () => {
       init(block);
 
       const section = block.closest('.section');
-      const isSet = await waitFor(() => section.style.getPropertyValue('--rc-nav-height') === '64px');
-      expect(isSet).to.be.true;
-      // The CSS consumer of the variable: focused links scroll to below the header.
-      expect(getComputedStyle(block.querySelector('.foreground a')).scrollMarginTop).to.equal('80px');
+      try {
+        expect(await waitFor(() => section.style.getPropertyValue('--rc-nav-height') === '64px')).to.be.true;
+        // The CSS consumer of the variable: focused links scroll to below the header.
+        expect(getComputedStyle(block.querySelector('.foreground a')).scrollMarginTop).to.equal('80px');
+
+        root.style.setProperty('--c2-global-height-nav', '136px');
+        document.querySelector('header').classList.add('promo-pinned');
+        expect(await waitFor(() => section.style.getPropertyValue('--rc-nav-height') === '136px')).to.be.true;
+      } finally {
+        root.style.removeProperty('--c2-global-height-nav');
+      }
     });
 
     it('re-applies media spacing on resize', async () => {
