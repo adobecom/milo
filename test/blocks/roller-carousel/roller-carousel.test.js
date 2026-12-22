@@ -1,4 +1,4 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import init from '../../../libs/c2/blocks/roller-carousel/roller-carousel.js';
 import { loadStyle } from '../../../libs/utils/utils.js';
@@ -202,6 +202,8 @@ describe('C2 roller carousel', () => {
 
   it('pins the sticky stage below the nav and sticky promo offset', async () => {
     await new Promise((resolve) => { loadStyle('/libs/c2/blocks/roller-carousel/roller-carousel.css', resolve); });
+    // Below 1280px; wider viewports unpin the stage (--rcc-sticky-top: 0).
+    await setViewport({ width: 1100, height: 800 });
     document.documentElement.style.setProperty('--c2-gnav-offset', '196px');
     try {
       const block = await loadBlock('default');
@@ -209,6 +211,7 @@ describe('C2 roller carousel', () => {
       expect(getComputedStyle(sticky).top).to.equal('196px');
     } finally {
       document.documentElement.style.removeProperty('--c2-gnav-offset');
+      await setViewport({ width: 800, height: 600 });
     }
   });
 });
