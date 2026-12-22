@@ -215,7 +215,7 @@ describe('C2 roller carousel', () => {
     }
   });
 
-  it('clears the nav and sticky promo on the full-height desktop stage', async () => {
+  it('moves the desktop layout gap below a pinned promo', async () => {
     await new Promise((resolve) => { loadStyle('/libs/c2/blocks/roller-carousel/roller-carousel.css', resolve); });
     await setViewport({ width: 1440, height: 900 });
     const root = document.documentElement.style;
@@ -226,15 +226,15 @@ describe('C2 roller carousel', () => {
       const content = block.querySelector('.rcc-content');
       expect(getComputedStyle(block.querySelector('.rcc-sticky')).top).to.equal('0px');
 
-      // Local nav (124px) + pinned promo (72px): the 160px layout gap would sit under the nav.
-      root.setProperty('--c2-gnav-offset', '196px');
-      expect(getComputedStyle(content).paddingTop).to.equal('220px');
+      // A pinned promo pushes the nav down, so the layout gap moves down with it.
+      root.setProperty('--feds-sticky-promo-height', '72px');
+      expect(getComputedStyle(content).paddingTop).to.equal('232px');
 
-      // No pinned promo: the nav fits inside the layout gap, so the spacing is unchanged.
-      root.setProperty('--c2-gnav-offset', '124px');
+      // No pinned promo: the spacing is unchanged.
+      root.setProperty('--feds-sticky-promo-height', '0px');
       expect(getComputedStyle(content).paddingTop).to.equal('160px');
     } finally {
-      ['--c2-gnav-offset', '--s2a-layout-xl', '--s2a-spacing-lg'].forEach((p) => root.removeProperty(p));
+      ['--feds-sticky-promo-height', '--s2a-layout-xl', '--s2a-spacing-lg'].forEach((p) => root.removeProperty(p));
       await setViewport({ width: 800, height: 600 });
     }
   });
