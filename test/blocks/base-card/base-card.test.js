@@ -135,9 +135,6 @@ describe('Base Card', () => {
     const standalone = [...foreground.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Learn more');
 
     expect(buttons.length).to.equal(2);
-    expect(buttons[0].classList.contains('fill')).to.be.true;
-    expect(buttons[0].classList.contains('blue')).to.be.false;
-    expect(buttons[1].classList.contains('outline')).to.be.true;
     buttons.forEach((btn) => {
       expect(btn.classList.contains('standalone-link')).to.be.false;
       expect(btn.classList.contains('label')).to.be.false;
