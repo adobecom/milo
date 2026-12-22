@@ -39,6 +39,63 @@ export function getGnavHeight() {
   return Number.isNaN(cssHeight) ? DEFAULT_C2_GNAV_HEIGHT : cssHeight;
 }
 
+export const GNAV_HEIGHT_CHANGE_EVENT = 'c2:gnav-height-change';
+
+const gnavHeightListeners = new Set();
+const stickyPromoBreakpoint = window.matchMedia('(min-width: 1024px)');
+let gnavHeightWatching = false;
+let gnavHeightFrame = null;
+let lastGnavHeight;
+
+function checkGnavHeight() {
+  gnavHeightFrame = null;
+  const height = getGnavHeight();
+  if (height === lastGnavHeight) return;
+  lastGnavHeight = height;
+  gnavHeightListeners.forEach((listener) => listener(height));
+  window.dispatchEvent(new CustomEvent(GNAV_HEIGHT_CHANGE_EVENT, { detail: { height } }));
+}
+
+function scheduleGnavHeightCheck() {
+  if (!gnavHeightWatching || gnavHeightFrame) return;
+  gnavHeightFrame = requestAnimationFrame(checkGnavHeight);
+}
+
+// The nav height changes after load when header rows change (breadcrumbs,
+// localnav, compact), when the sticky promo is revealed, resized or hidden by an
+// open menu, and across the 1024px breakpoint where the promo stops pinning.
+function watchGnavHeight() {
+  if (gnavHeightWatching) return;
+  gnavHeightWatching = true;
+  lastGnavHeight = getGnavHeight();
+  const resizeObserver = new ResizeObserver(scheduleGnavHeightCheck);
+  const classObserver = new MutationObserver(scheduleGnavHeightCheck);
+  const watched = new WeakSet();
+  const watch = (el) => {
+    if (!el || watched.has(el)) return;
+    watched.add(el);
+    resizeObserver.observe(el);
+    classObserver.observe(el, { attributes: true, attributeFilter: ['class'], subtree: true });
+  };
+  const watchNavElements = () => {
+    watch(document.querySelector('header'));
+    watch(document.querySelector('.feds-promo-aside-wrapper'));
+  };
+  watchNavElements();
+  // The promo wrapper (and a re-rendered header) are direct children of <body>.
+  new MutationObserver(() => {
+    watchNavElements();
+    scheduleGnavHeightCheck();
+  }).observe(document.body, { childList: true });
+  stickyPromoBreakpoint.addEventListener('change', scheduleGnavHeightCheck);
+}
+
+export function onGnavHeightChange(listener) {
+  watchGnavHeight();
+  gnavHeightListeners.add(listener);
+  return () => gnavHeightListeners.delete(listener);
+}
+
 // Resolve hrefs only; decorateLinksAsync would also run decorateSVG and turn
 // federal's authored .svg icon anchors into <picture> (MWPW-198294).
 // #_dnt links are left intact so federal can honor the marker itself.
@@ -341,6 +398,7 @@ export default async function init(el) {
     if (typeof nav?.getGnavHeight === 'function') {
       federalGetGnavHeight = nav.getGnavHeight.bind(nav);
     }
+    scheduleGnavHeightCheck();
     if (typeof nav?.reloadUnav === 'function') {
       // Preserve the legacy host-auth refresh entry point for C2 navigation.
       window.feds = window.feds || {};

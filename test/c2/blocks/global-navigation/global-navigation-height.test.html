@@ -21,7 +21,8 @@
     import { setViewport } from '@web/test-runner-commands';
     import { setConfig, getConfig } from '../../../../libs/utils/utils.js';
     import { setNavigation } from './mocks/federal-main.js';
-    import init, { getGnavHeight } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
+    import init, { getGnavHeight, onGnavHeightChange, GNAV_HEIGHT_CHANGE_EVENT } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
+    import { waitFor, delay } from '../../../helpers/waitfor.js';
 
     const DESKTOP = { width: 1440, height: 900 };
     const MOBILE = { width: 390, height: 844 };
@@ -184,6 +185,47 @@
             expect(getComputedStyle(anchor).scrollMarginTop).to.equal('152px');
             expect(getComputedStyle(anchor.querySelector('h2')).scrollMarginTop).to.equal('152px');
             anchor.remove();
+          });
+        });
+
+        describe('onGnavHeightChange', () => {
+          it('notifies listeners and the window event once per height change', async () => {
+            await setViewport(DESKTOP);
+            const heights = [];
+            const events = [];
+            const onEvent = (e) => events.push(e.detail.height);
+            window.addEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+            const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+            try {
+              enableLocalnav();
+              header.classList.add('is-compact');
+              await waitFor(() => heights.length === 1);
+              expect(heights).to.deep.equal([124]);
+              expect(events).to.deep.equal([124]);
+            } finally {
+              unsubscribe();
+              window.removeEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+            }
+            header.classList.remove('is-compact');
+            await delay(150);
+            expect(heights).to.deep.equal([124]);
+          });
+
+          it('re-reads the height when the promo wrapper is inserted', async () => {
+            await setViewport(DESKTOP);
+            const heights = [];
+            const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+            const promo = document.createElement('div');
+            promo.className = 'feds-promo-aside-wrapper';
+            try {
+              document.documentElement.style.setProperty('--c2-global-height-nav', '196px');
+              document.body.prepend(promo);
+              await waitFor(() => heights.includes(196));
+            } finally {
+              unsubscribe();
+              promo.remove();
+              document.documentElement.style.removeProperty('--c2-global-height-nav');
+            }
           });
         });
 
