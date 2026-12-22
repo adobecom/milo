@@ -9,7 +9,7 @@ import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { libsPaths, pageUrl, selectPairs, selectRuns } from './core.js';
+import { libsPaths, selectPairs, selectRuns } from './core.js';
 
 const WORKER = fileURLToPath(new URL('./engine-worker.js', import.meta.url));
 const METRIC_KEYS = { lcp: 'LCP', cls: 'CLS', tbt: 'TBT', fcp: 'FCP' };
@@ -289,7 +289,7 @@ export async function measurePage({
     const { key, cert, certFile } = createCertificate(certDir);
     server = await startSourceServer({ files, key, cert });
     const spec = buildSpec({
-      url: pageUrl(entry.url, config),
+      url: entry.url,
       manifest,
       origin: server.origin,
       afterOnly,

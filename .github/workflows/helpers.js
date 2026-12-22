@@ -181,39 +181,35 @@ const addFiles = ({ pr, github, owner, repo }) =>
       return pr;
     });
 
-// Report-only for now: the performance check never blocks a merge. Set to false to enforce it.
-const IGNORE_PERFORMANCE_CHECKS = true;
-const PERFORMANCE_WORKFLOW = 'performance-check.yaml';
-
-// Check suites of the performance workflow's runs for this commit; its checks are matched by
-// these IDs rather than by name.
-const getPerformanceSuites = ({ pr, github, owner, repo }) =>
-  github.rest.actions
-    .listWorkflowRuns({ owner, repo, workflow_id: PERFORMANCE_WORKFLOW, head_sha: pr.head.sha })
-    .then(({ data }) => new Set(data.workflow_runs.map((run) => run.check_suite_id)))
-    .catch(() => new Set());
+// The published check name is reserved for the advisory performance result.
+const isAdvisoryPerformanceCheck = (check) =>
+  check.app?.slug === 'github-actions' && check.name === 'Performance check';
 
 const getChecks = async ({ pr, github, owner, repo }) => {
-  const ignored = IGNORE_PERFORMANCE_CHECKS
-    ? await getPerformanceSuites({ pr, github, owner, repo })
-    : new Set();
-  return github.rest.checks
-    .listForRef({ owner, repo, ref: pr.head.sha })
-    .then(({ data }) => {
-      const checksByName = data.check_runs.reduce((map, check) => {
-        if (
-          !map.has(check.name) ||
-          new Date(map.get(check.name).completed_at) <
-            new Date(check.completed_at)
-        ) {
-          map.set(check.name, check);
-        }
-        return map;
-      }, new Map());
-      pr.checks = Array.from(checksByName.values())
-        .filter((check) => !ignored.has(check.check_suite?.id));
-      return pr;
+  const checks = [];
+  let page = 1;
+  let hasMore = true;
+  while (hasMore) {
+    const { data } = await github.rest.checks.listForRef({
+      owner, repo, ref: pr.head.sha, per_page: 100, page,
     });
+    checks.push(...data.check_runs);
+    hasMore = data.check_runs.length === 100;
+    page += 1;
+  }
+  const checksByName = checks.reduce((map, check) => {
+    if (isAdvisoryPerformanceCheck(check)) return map;
+    if (
+      !map.has(check.name) ||
+      new Date(map.get(check.name).completed_at) <
+        new Date(check.completed_at)
+    ) {
+      map.set(check.name, check);
+    }
+    return map;
+  }, new Map());
+  pr.checks = Array.from(checksByName.values());
+  return pr;
 };
 
 const getReviews = ({ pr, github, owner, repo }) =>

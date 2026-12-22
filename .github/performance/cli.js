@@ -3,11 +3,11 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } f
 import { dirname, join } from 'node:path';
 import {
   classifyChanges, classifyPage, combineJobs, confirmVerdict, evaluateResult, isRuntimePath,
-  measurementCoverage, measurementEntries, measurementJobs, pageUrl, parseDemoUrls,
+  measurementCoverage, measurementEntries, measurementJobs, needsMartech, pageUrl, parseDemoUrls,
   parseNameStatus, planSources, renderReport, renderSourceSizes, validateDemoUrl,
 } from './core.js';
 import config from './config.js';
-import { pullRequest, upsertComment } from './github.js';
+import { pullRequest } from './github.js';
 import { createGit, existingPaths, fetchProduction, materializeSources } from './sources.js';
 
 const { env } = process;
@@ -67,7 +67,7 @@ async function buildPlan(result, event) {
   result.changed = changes.paths;
   result.newBlocks = changes.newBlocks;
   if (!changes.runtime.length) {
-    result.reason = 'No Milo runtime files (libs/) changed, so page performance cannot change.';
+    result.reason = 'No Milo runtime files under libs/ changed.';
     return;
   }
 
@@ -114,13 +114,23 @@ async function buildPlan(result, event) {
     } else if (!result.demo.urls.includes(url)) result.demo.urls.push(url);
   });
 
+  const martechChanged = needsMartech(changes.files);
+  const martechOff = config.martechOff && !martechChanged;
+  if (!martechOff) result.notes.push('Martech was left enabled for both discovery and measurement.');
   const pages = [
     ...config.pages.map((page) => ({ ...page, kind: 'mvp' })),
     ...result.demo.urls.map((url, index) => ({ id: `demo-${index + 1}`, label: `Demo ${index + 1}`, url, kind: 'demo' })),
-  ].flatMap((page) => config.devices.map((device) => ({ ...page, id: `${page.id}-${device}`, label: `${page.label} (${device})`, device })));
-  const { discover } = await import('./runner.js');
+  ].flatMap((page) => config.devices.map((device) => ({
+    ...page,
+    url: pageUrl(page.url, { martechOff }),
+    id: `${page.id}-${device}`,
+    label: `${page.label} (${device})`,
+    device,
+  })));
+  const { discover, ensureChrome } = await import('./runner.js');
+  env.CHROME_PATH = await ensureChrome({ cacheDir: join(env.RUNNER_TEMP || outDir, 'chrome') });
   const found = await discover(
-    pages.map((page) => ({ key: page.id, url: pageUrl(page.url, config), device: page.device })),
+    pages.map((page) => ({ key: page.id, url: page.url, device: page.device })),
     { config, log },
   );
   const unswappable = unsupported.map((path) => `/${path}`.toLowerCase());
@@ -147,13 +157,22 @@ async function buildPlan(result, event) {
 
   const mvp = result.pages.filter((page) => page.kind === 'mvp');
   const mvpAffected = mvp.some((page) => page.status === 'measure');
-  if (sources.changed.some((path) => sources.after[path]) && !mvpAffected
+  const needsDemo = sources.changed.some((path) => sources.after[path] && !needsMartech([path]));
+  if (needsDemo && !mvpAffected
     && !mvp.some((page) => page.status === 'error') && !result.demo.urls.length) {
     result.policy = 'None of the MVP pages load the changed code. Add a page that uses it to the pull request description, for example `Demo: https://www.adobe.com/<page>.html` or a published `Demo: https://main--milo--adobecom.aem.live/drafts/<page>`. Editing the description re-runs the check.';
   }
-  result.entries = measurementEntries(result.pages, result.newBlocks);
+  result.entries = measurementEntries(result.pages, result.newBlocks, config.maxPages);
+  const selectedIds = new Set(result.entries.map(({ id }) => id));
+  const selectedUrls = new Set(result.entries.map(({ url }) => url));
+  const omitted = result.pages.filter((page) => page.status === 'measure' && !selectedIds.has(page.id));
+  omitted.forEach((page) => { page.status = selectedUrls.has(page.url) ? 'duplicate' : 'capped'; });
+  const capped = omitted.filter(({ status }) => status === 'capped');
+  if (capped.length) {
+    result.notes.push(`Measurement is limited to ${config.maxPages} URLs per PR, with demos first. Affected but not measured: ${capped.map((page) => page.label).join(', ')}.`);
+  }
   if (result.entries.some((entry) => entry.id.startsWith('demo-'))) {
-    result.notes.push('Author-provided demos gate as separate scenarios: requesting the same files as an MVP page does not prove that the same code executes.');
+    result.notes.push('Distinct demo URLs gate as separate scenarios even when they request the same files as an MVP page. Identical URL/device entries are measured once.');
   }
   result.status = result.entries.length ? 'measure' : 'skip';
   if (!result.entries.length && !result.policy) {
@@ -296,32 +315,20 @@ async function report() {
   const { status, body, comment } = renderReport({ plan, verdicts, config, runUrl });
   log(body);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${body}\n`);
-  writeJson(join(outDir, 'report.json'), { status, comment, coverage: measurementCoverage(plan, verdicts), verdicts });
-  if (token) {
-    try {
-      const current = await pullRequest({
-        repository: plan.repository,
-        number: plan.pullRequest,
-        token,
-      });
-      if (current.head.sha === plan.headSha) {
-        await upsertComment({
-          repository: plan.repository,
-          number: plan.pullRequest,
-          body: comment,
-          token,
-        });
-      } else {
-        log('Not updating PR feedback: the report is for an older commit.');
-      }
-    } catch (error) {
-      log(`Could not comment on the pull request (${error.message}); the report is in the job summary.`);
-    }
-  }
-  if (['fail', 'inconclusive'].includes(status)) {
-    log(status === 'inconclusive'
-      ? 'Failing: performance verification is incomplete; this is not a confirmed regression.'
-      : 'Failing: confirmed performance regression or missing demo page.');
+  writeJson(join(outDir, 'report.json'), {
+    repository: plan.repository,
+    pullRequest: plan.pullRequest,
+    headSha: plan.headSha,
+    status,
+    body,
+    comment,
+    coverage: measurementCoverage(plan, verdicts),
+    verdicts,
+  });
+  if (status === 'inconclusive') {
+    log('Performance verification is incomplete; this is not a confirmed regression.');
+  } else if (status === 'fail') {
+    log('Failing: confirmed performance regression.');
     process.exitCode = 1;
   }
 }

@@ -1,0 +1,100 @@
+name: Performance measurement shard
+on:
+  workflow_call:
+    inputs:
+      entry:
+        description: JSON matrix entry for this page, device, shard and round
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ${{ vars.PERF_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: perf-tooling/.github/performance
+    env:
+      PERF_OUT_DIR: ${{ github.workspace }}/perf-output
+    steps:
+      - name: Check out the performance tooling
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: perf-tooling
+          sparse-checkout: .github/performance
+          persist-credentials: false
+
+      - name: Check out perf-tools
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: adobecom/perf-tools
+          ref: f8344b62b4744b7fbf768caaee36366c3ad65c4c # Reviewed perf-ab commit; lib/ runs as code
+          path: perf-engine
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            perf-tooling/.github/performance/package-lock.json
+            perf-engine/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install perf-tools
+        working-directory: perf-engine
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      # Some pages (e.g. acrobat.html) report zero Speed Index. It does not gate in Milo.
+      - name: Make Speed Index optional in perf-tools
+        working-directory: perf-engine
+        run: |
+          sed -i "s/^export const REQUIRED_KEYS = \['FCP', 'LCP', 'SI', 'CLS'\];$/export const REQUIRED_KEYS = ['FCP', 'LCP', 'CLS'];/" lib/pagespeed/stats.mjs
+          grep -q "^export const REQUIRED_KEYS = \['FCP', 'LCP', 'CLS'\];$" lib/pagespeed/stats.mjs
+
+      - name: Set up Chrome
+        run: node cli.js chrome
+
+      - name: Download the swapped files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: perf-sources
+          path: ${{ runner.temp }}/sources
+
+      - name: Measure before and after
+        id: measure
+        env:
+          PERF_PAGE: ${{ inputs.entry }}
+          PERF_SOURCES_DIR: ${{ runner.temp }}/sources
+          PERF_TOOLS_DIR: ${{ github.workspace }}/perf-engine
+        run: node cli.js measure
+
+      - name: Upload the measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-r${{ fromJSON(inputs.entry).round }}-${{ fromJSON(inputs.entry).id }}-${{ fromJSON(inputs.entry).shard }}
+          path: ${{ env.PERF_OUT_DIR }}/result-*.json
+          retention-days: 14
+
+      # Large traces are kept for the first two pairs (one in each load order).
+      - name: Upload the Lighthouse reports
+        if: ${{ !cancelled() && (steps.measure.outputs.traces == 'true' || failure()) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-traces-r${{ fromJSON(inputs.entry).round }}-${{ fromJSON(inputs.entry).id }}-${{ fromJSON(inputs.entry).shard }}
+          path: |
+            ${{ env.PERF_OUT_DIR }}/engine
+            !${{ env.PERF_OUT_DIR }}/engine/**/devtoolslog.json
+            !${{ env.PERF_OUT_DIR }}/engine/**/report.json
+            !${{ env.PERF_OUT_DIR }}/engine/**/rejected/**/trace.json
+            !${{ env.PERF_OUT_DIR }}/engine/**/pair[3-9]/**/trace.json
+            !${{ env.PERF_OUT_DIR }}/engine/**/pair1[0-9]/**/trace.json
+          retention-days: 7
+          if-no-files-found: ignore

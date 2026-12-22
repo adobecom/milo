@@ -40,7 +40,7 @@ export function validateDemoUrl(value) {
   if (host !== MILO_HOST && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.adobe\.com$/.test(host)) {
     return { error: `use a production *.adobe.com page or a https://${MILO_HOST} page` };
   }
-  ['milolibs', 'martech'].forEach((param) => url.searchParams.delete(param));
+  ['milolibs', 'martech', 'marketingtech'].forEach((param) => url.searchParams.delete(param));
   url.hash = '';
   return { url: url.toString() };
 }
@@ -48,11 +48,19 @@ export function validateDemoUrl(value) {
 export function pageUrl(url, { martechOff = true } = {}) {
   const page = new URL(url);
   if (martechOff) page.searchParams.set('martech', 'off');
+  else ['martech', 'marketingtech'].forEach((param) => page.searchParams.delete(param));
   return page.toString();
 }
 
 export function isRuntimePath(path = '') {
-  return path.startsWith('libs/');
+  return path.startsWith('libs/')
+    && !/\.md$/i.test(path)
+    && !/(^|\/)(test|tests|__tests__)\//i.test(path)
+    && !/\.(test|spec)\.[cm]?js$/i.test(path);
+}
+
+export function needsMartech(paths) {
+  return paths.some((path) => /^\/?libs\/(?:martech\/|mep\/|features\/(?:mep|personalization)\/|(?:c2\/)?blocks\/martech-metadata\/)/.test(path));
 }
 
 // Parses `git diff --name-status -M` output.
@@ -162,9 +170,23 @@ export function classifyPage({ discovery, origin, changedPaths, unsupported = []
   return { status: 'measure', hits };
 }
 
-export function measurementEntries(pages, newBlocks = []) {
+export function measurementEntries(pages, newBlocks = [], maxPages = Infinity) {
   const blocks = newBlocks.map((name) => name.toLowerCase());
-  return pages.filter((page) => page.status === 'measure').map((page) => {
+  const affected = pages.filter((page) => page.status === 'measure');
+  // Keep the affected devices of a page together. Demos take priority over the catalog order.
+  const prioritized = [
+    ...affected.filter((page) => page.kind === 'demo'),
+    ...affected.filter((page) => page.kind !== 'demo'),
+  ];
+  const urls = new Set(prioritized.map((page) => page.url));
+  const selected = new Set([...urls].slice(0, maxPages));
+  const used = new Set();
+  return prioritized.filter(({ url, device }) => {
+    const key = `${url}\n${device}`;
+    if (!selected.has(url) || used.has(key)) return false;
+    used.add(key);
+    return true;
+  }).map((page) => {
     const afterOnly = page.kind === 'demo' && page.hits.some((path) => blocks
       .some((name) => path.startsWith(`/libs/blocks/${name}/`) || path.startsWith(`/libs/c2/blocks/${name}/`)));
     return {
@@ -425,15 +447,15 @@ export function confirmVerdict(first, second) {
   if (second.status === 'inconclusive') {
     return { ...second, status: 'inconclusive', reason: `confirmation run: ${second.reason}`, first, second };
   }
-  const unverified = [
-    ...first.regressed.filter((key) => second.metrics?.[key]?.complete === false),
-    ...second.regressed.filter((key) => first.metrics?.[key]?.complete === false),
-  ];
-  if (unverified.length) {
+  const missingMetrics = ({ metrics }) => Object.entries(metrics || {})
+    .filter(([, metric]) => metric.gate && !metric.complete)
+    .map(([key]) => key);
+  const incomplete = [...new Set([first, second].flatMap(missingMetrics))];
+  if (incomplete.length) {
     return {
       ...second,
       status: 'inconclusive',
-      reason: `${unverified.join(', ').toUpperCase()} could not be compared in both rounds`,
+      reason: `${incomplete.join(', ').toUpperCase()} could not be compared in both rounds`,
       first,
       second,
     };
@@ -457,8 +479,8 @@ export function measurementCoverage(plan, verdicts) {
 
 export function overallStatus(plan, verdicts) {
   if (plan.status === 'error') return 'inconclusive';
-  if (plan.policy) return 'fail';
   if (verdicts.some((verdict) => verdict.status === 'fail')) return 'fail';
+  if (plan.policy) return 'demo-needed';
   const { uncovered, unmeasurable } = measurementCoverage(plan, verdicts);
   if (verdicts.some((verdict) => verdict.status === 'inconclusive')
     || plan.pages?.some((page) => page.status === 'error')
@@ -469,7 +491,8 @@ export function overallStatus(plan, verdicts) {
 
 const HEADLINES = {
   fail: '❌ Performance regression confirmed',
-  pass: '✅ No performance regression detected',
+  pass: '✅ No performance regression detected on measured pages',
+  'demo-needed': '⚠️ Demo URL needed for performance checks',
   inconclusive: '⚠️ Performance check inconclusive',
   skipped: '⏭️ Performance check skipped',
 };
@@ -681,25 +704,21 @@ function noteLines(plan, verdicts, config) {
   return lines;
 }
 
-function renderComment({ plan, rows, status, config, runUrl }) {
-  if (!['fail', 'inconclusive'].includes(status)) return null;
-  const failed = rows.filter(({ verdict }) => verdict.status === 'fail');
-  if (plan.policy && !failed.length) {
+function renderComment({ rows, status, config, runUrl }) {
+  if (status === 'demo-needed') {
     return `${REPORT_MARKER}\n### ⚠️ Demo URL needed for performance checks\n\nPerformance could not be checked, please provide a live page url that is using the code you're about to change. Add \`Demo: <page URL>\` to the PR description.`;
   }
-  const headline = failed.length ? '❌ Performance regression' : '⚠️ Performance check incomplete';
-  const lines = [REPORT_MARKER, `### ${headline}`, ''];
-  if (failed.length) {
-    lines.push('| Page | CWV | Before / limit | After | Change |', '|:--|:--|--:|--:|--:|');
-    failed.forEach(({ page, verdict }) => {
-      verdict.regressed.filter((key) => ['lcp', 'cls'].includes(key)).forEach((key) => {
-        const metric = verdict.metrics[key];
-        lines.push(`| ${page.label} | ${config.metrics[key].label} | ${formatValue(key, metric.before ?? metric.band)} | ${formatValue(key, metric.after ?? metric.value)} | ${formatDelta(key, metric)} |`);
-      });
+  if (status !== 'fail') return null;
+  const lines = [
+    REPORT_MARKER, '### ❌ Performance regression', '',
+    '| Page | CWV | Before / limit | After | Change |', '|:--|:--|--:|--:|--:|',
+  ];
+  rows.filter(({ verdict }) => verdict.status === 'fail').forEach(({ page, verdict }) => {
+    verdict.regressed.filter((key) => ['lcp', 'cls'].includes(key)).forEach((key) => {
+      const metric = verdict.metrics[key];
+      lines.push(`| ${page.label} | ${config.metrics[key].label} | ${formatValue(key, metric.before ?? metric.band)} | ${formatValue(key, metric.after ?? metric.value)} | ${formatDelta(key, metric)} |`);
     });
-  } else {
-    lines.push('Performance verification is incomplete. See the workflow run for details.');
-  }
+  });
   const urls = [...new Set(rows
     .filter(({ verdict }) => (verdict.first || verdict).metrics
       || (verdict.first || verdict).served?.length)
@@ -716,17 +735,15 @@ export function renderReport({ plan, verdicts = [], config, runUrl = '' }) {
     verdict,
     page: entries.get(verdict.id) || { label: verdict.id },
   }));
-  const policyOnly = plan.policy && !verdicts.some((verdict) => verdict.status === 'fail');
-  const headline = policyOnly ? '⚠️ Demo URL needed for performance checks' : HEADLINES[status];
   const lines = [
     REPORT_MARKER,
-    `### ${headline}`,
+    `### ${HEADLINES[status]}`,
     '',
     methodLine(plan, config),
     '',
   ];
   if (plan.reason) lines.push(`${plan.status === 'error' ? '⚠️ ' : ''}${plan.reason}`, '');
-  if (plan.policy) lines.push(`❌ ${plan.policy}`, '');
+  if (plan.policy) lines.push(`⚠️ ${plan.policy}`, '');
   const compare = rows.filter((row) => row.page.kind !== 'after-only');
   const afterOnly = rows.filter((row) => row.page.kind === 'after-only');
   if (compare.length) lines.push(...compareRows(compare, config), '');
@@ -752,5 +769,5 @@ export function renderReport({ plan, verdicts = [], config, runUrl = '' }) {
   if (Buffer.byteLength(body, 'utf8') > COMMENT_MAX_BYTES) {
     body = `${body.slice(0, COMMENT_MAX_BYTES / 2)}\n\n…truncated; see the workflow summary.`;
   }
-  return { status, body, comment: renderComment({ plan, rows, status, config, runUrl }) };
+  return { status, body, comment: renderComment({ rows, status, config, runUrl }) };
 }

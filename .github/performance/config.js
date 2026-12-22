@@ -14,6 +14,7 @@ export default {
   engineTimeoutMinutes: 25,
   discoveryConcurrency: 3,
   maxDemoUrls: 2,
+  maxPages: 3,
   maxSourceFiles: 300,
   production: {
     repository: 'adobecom/milo',
@@ -149,7 +150,7 @@ export default {
 /*
 {
   devices: 'Lighthouse device presets to measure. Each page is checked separately per device.',
-  martechOff: 'Adds ?martech=off, so Target/Launch/analytics noise does not hide the change.',
+  martechOff: 'Disables Martech by default, but not for Martech or personalization changes.',
   pairs: 'Before/after load pairs per page and device (perf-tools allows at most 10).',
   jobsPerPage: 'Parallel jobs the pairs of one page and device are split between.',
   minPairs: 'Usable pairs a page needs for a verdict; with fewer it is inconclusive.',
@@ -160,6 +161,7 @@ export default {
   engineTimeoutMinutes: 'Time limit of one measuring job browser work.',
   discoveryConcurrency: 'Pages loaded at once while finding which pages load the changed files.',
   maxDemoUrls: 'Most Demo: URLs read from a pull request description.',
+  maxPages: 'Most URLs measured per PR, including demos; affected devices are kept together.',
   maxSourceFiles: 'Most Milo files that can be swapped into production pages.',
   production: {
     repository: 'Repository www.adobe.com serves Milo from.',

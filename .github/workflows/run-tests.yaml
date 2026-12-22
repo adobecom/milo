@@ -18,6 +18,14 @@ jobs:
       with:
         fetch-depth: 2
 
+    - name: Set up Node.js 24 for performance tooling
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 24
+
+    - name: Test performance tooling
+      run: npm --prefix .github/performance test
+
     - name: Set up Node.js ${{ matrix.node-version }}
       uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
       with:

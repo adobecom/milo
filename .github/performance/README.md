@@ -1,28 +1,32 @@
 # Per-PR performance checks
 
-Measures the [MVP pages](config.js) and demo pages that load the code a pull request changes,
-before and after the change. Only regressions and incomplete checks get a pull request comment;
-passing or skipped checks are silent and remove this check's obsolete comment. Design:
+Measures up to three affected [MVP or demo pages](config.js) before and after the change.
+Only confirmed regressions and missing demo URLs get a pull request comment. Other results are
+shown in the workflow summary and remove this check's obsolete comment. Design:
 [discussion #393](https://github.com/orgs/adobecom/discussions/393) (MWPW-213684). The pages are
 measured with [adobecom/perf-tools](https://github.com/adobecom/perf-tools) (perf-ab) at the commit
-pinned in the workflow (`PERF_TOOLS_REF`).
+pinned in [`performance-shard.yaml`](../workflows/performance-shard.yaml).
 
 ## How a check runs
 
 A pull request shows a single **Performance check**
-([`performance-check.yaml`](../workflows/performance-check.yaml)). It starts
-[`performance-measure.yaml`](../workflows/performance-measure.yaml) on the base branch, waits for
-it and takes its result. The measuring jobs below run on the base branch's commit, so they do not
-appear among the pull request's checks; the check's summary links to them.
+published by [`performance-check.yaml`](../workflows/performance-check.yaml). The existing
+[`label-zero-impact.yaml`](../workflows/label-zero-impact.yaml) PR automation requests it on the
+default branch. It starts [`performance-measure.yaml`](../workflows/performance-measure.yaml) on
+the PR's base branch and exits; `workflow_run` completion starts a short publisher to update the
+same check. No runner waits for measurement. The publication and measuring jobs run on trusted
+default/base commits rather than the PR head, so they do not add more PR performance checks.
 
 | Job | What it does |
 | --- | --- |
-| Find affected pages | Lists the `libs/` files the pull request changes since it branched from the base branch, reads demo pages from the description and loads every MVP and demo page once per device (production, `martech=off`) to record the `/libs/` files it requests. Desktop can request other files (Acrobat desktop loads `lenis` and `lana.js`, mobile does not), so each page and device is matched separately. Pages that request a changed file on a device are measured on that device. Saves the before and after versions of the files to swap. |
-| Measure (three jobs per page and device) | perf-tools loads the production page with `martech=off` in 10 counterbalanced cold pairs (AB, BA…), a fresh Chrome and profile per load, and invalid loads retried. Mobile uses Lighthouse 13.6.0 mobile defaults with real DevTools throttling (Slow 4G, 4× CPU); desktop uses Lighthouse's desktop preset (1350×940, no CPU slowdown). The 10 pairs are split between 3 parallel jobs (pairs 1, 4, 7, 10 / 2, 5, 8 / 3, 6, 9), like perf-tools' own one-job-per-pair Actions mode. Pairs keep their numbers, so 5 still load before first and 5 after first, and both loads of a pair always run on the same runner. Each job first makes one unmeasured load to absorb the slower first load of a fresh runner. perf-tools' proxy replaces the page's Milo files with the before or after versions, served from the runner. |
+| Find affected pages | Lists the changed runtime files under `libs/`, reads demo URLs, and discovers requests on all catalog and demo pages using both device profiles. Up to three affected URLs are selected for measurement: demos first, then catalog order. Only affected devices of selected pages are measured. The plan records affected pages omitted by the cap and saves the file versions to swap. |
+| Measure (three jobs per page and device) | perf-tools loads the selected page in 10 counterbalanced cold pairs (AB, BA…), a fresh Chrome and profile per load, and invalid loads retried. Mobile uses Lighthouse 13.6.0 mobile defaults with real DevTools throttling (Slow 4G, 4× CPU); desktop uses Lighthouse's desktop preset (1350×940, no CPU slowdown). The 10 pairs are split between 3 parallel jobs (pairs 1, 4, 7, 10 / 2, 5, 8 / 3, 6, 9). Pairs keep their numbers and both loads of a pair always run on the same runner. Each job first makes one unmeasured load to absorb the slower first load. perf-tools' proxy replaces the page's Milo files with the before or after versions. |
 | Pick pages to re-measure | The jobs of each page and device are combined and tested together; pages that fail are measured again on new runners. |
 | Re-measure | Same as Measure. |
-| Report | A short PR comment only for failures/incomplete verification; the full report is always in the job summary. The PR head is checked before modifying feedback. |
+| Report | Saves the verdict, summary and optional PR comment as the `perf-report` artifact. The asynchronous publisher validates its PR/commit and updates the owned check and feedback only for the current request. The full report stays in the job summary. |
 
+- Discovery and measurement use the same URL. `martech=off` reduces noise by default, but
+  Martech is left on when the PR changes Martech, MEP, or personalization code.
 - The plan summary and final report show exact uncompressed before/after Git source bytes for
   changed swappable text files, using the buffers already downloaded for substitution. Unchanged
   production-drift files are excluded. This is informational: not transfer size, page weight,
@@ -40,7 +44,9 @@ appear among the pull request's checks; the check's summary links to them.
   injected into the measured page.
 - The tooling, thresholds and perf-tools version come from the base branch, so a pull request
   cannot change its own check. The check uses the base branch as it is when the check starts.
-- Changes outside `libs/` (tests, docs, Nala, tooling) skip the check.
+- Changes outside `libs/` do not request the performance workflow. Markdown-only and test-only
+  changes inside `libs/` are marked skipped before planning or browser discovery and produce no
+  demo prompt.
 - Nothing is deployed: the files are read from git, so no branch needs to be served on aem.live.
 
 ## When a page fails
@@ -75,8 +81,11 @@ shows medians and this estimate.
   perf-tools errors, a missing confirmation, failed discovery, source-request metadata that could
   not be read, or changed files never requested in usable measurements. Unsupported and deleted
   files also leave verification incomplete, even when other changed files were measured.
-- Confirmed regressions, missing demos and incomplete verification fail the performance Report
-  job. The initial rollout excludes performance jobs from automatic stage-merge eligibility.
+- Confirmed regressions produce a failed check; inconclusive and missing-demo results are
+  **neutral**, not green passes or regression failures. No-runtime-change results are skipped.
+  A cancelled/timed-out measurement is reported as such, including before planning finishes.
+  A missing/invalid report produces an explicit infrastructure-failure check, not a confirmed
+  regression. Publication errors remain visible in publisher logs and the check summary.
 
 The p-value tests a positive shift against zero; it is not confidence that the true effect exceeds
 10% or 0.005. Limits use unrounded estimates. Close to a limit, finite-sample noise can put the
@@ -93,12 +102,14 @@ Add a page with real content that uses the changed code to the pull request desc
   aem.live sites and stage hosts load Milo from another host, and `.aem.page` drafts are not
   published.
 - Up to two demo pages. Editing the description re-runs the check.
-- All measured demos gate as separate scenarios, even when an MVP requests the same file.
+- Distinct demo URLs gate as separate scenarios, even when an MVP requests the same file.
   File-request overlap cannot establish that the same changed function, block variant or state
-  executes.
-- If a swappable source changed, no MVP page loads the changed files and there is no demo page,
+  executes. Identical URL/device entries are measured only once.
+- If a swappable non-Martech source changed, no MVP page loads the changed files and there is no demo page,
   nothing is measured and the pull request gets a short *Demo URL needed for performance checks*
   comment asking for a `Demo:` URL. This does not block a stage merge.
+- A Martech or MEP change not exercised by the selected pages is inconclusive, not a missing
+  demo failure. A demo may improve coverage but cannot guarantee a particular treatment.
 - Production only shows files that are released. When the pull request changes files that are not
   on production yet, demo pages are measured even if they do not request them.
   Coverage is checked against requests from usable after loads, not discovery or before loads
@@ -134,26 +145,34 @@ is explained by a comment in the file.
 
 | Repository variable | Effect |
 | --- | --- |
-| `PERF_RUNNER` | Runner label, default `gh-hosted`. |
+| `PERF_RUNNER` | Measurement runner label, default `ubuntu-latest`. Short publication jobs use `ubuntu-latest`. |
 
 ### Initial report-only rollout
 
-`IGNORE_PERFORMANCE_CHECKS = true` in `../workflows/helpers.js` makes the stage merger and PR
-reminder bot ignore the performance check, whether it fails or is still running. The check is
-identified by its workflow file (`performance-check.yaml`): the check suites of that workflow's
-runs for the pull request's commit are excluded, not checks with a given name. Change the boolean
-to `false` only when stage merging should consider the check. Other checks, approvals, release
-freezes and merge limits are unchanged.
+`../workflows/helpers.js` excludes the advisory check using its exact check name and GitHub
+Actions App identity, without a separate workflow-run lookup or Actions-read permission for the
+merge App. Other checks, approvals, release freezes and merge limits are unchanged.
 
 Passing/skipped runs do not post PR messages. Confirmed failures update one compact comment:
 `❌ Performance regression`, failing LCP/CLS rows, tested URLs and the workflow-run link.
-Incomplete verification gets a brief warning instead of a false regression claim. Full metrics,
+Incomplete verification is reported in the check summary rather than in a comment. Full metrics,
 source sizes and diagnostics stay in the workflow summary and artifacts. An existing comment is
 removed on recovery; a report skips feedback updates when its commit is no longer the PR head.
 
-The check runs on every non-draft pull request against `stage` from an adobecom branch. Until
-`performance-measure.yaml` is on `stage` (the pull request adding it), it passes without measuring.
-Do not register it as a required branch-protection check.
+The check runs automatically on eligible updates to non-draft, same-repository PRs against
+`stage` that touch `libs/`, including pushes, ready-for-review, and description/base edits.
+The label-automation hook, `performance-check.yaml`, and the dispatched measurement workflow
+definition must be installed on the repository's default branch: GitHub requires that for
+dispatch and completion events. Measurement tooling and its reusable shard workflow must also
+be available on `stage`. A missing base-branch measurement workflow is reported as skipped, never
+a measured pass. Other dispatch errors remain explicit infrastructure failures. Merely adding
+the coordinator on a PR or on a non-default base branch does not activate this integration.
+
+The existing label job needs Actions-write to request publication; dispatch errors are visible
+without changing its labeling result. The trusted publisher needs Checks-write, Actions-write
+and Pull-requests-write; measurement/report generation stays read-only. Publication is serialized
+per PR and reconciles the latest request so superseded queued events cannot publish an old
+verdict or lose a newer request. Do not register this advisory check as required branch protection.
 
 ## Requirements
 
@@ -163,19 +182,18 @@ Do not register it as a required branch-protection check.
   as LCP); the report shows the warning and records available document-geography metadata.
   This adapter uses `runLocal` on Actions, not perf-tools' native US remote workflow: US egress is
   not independently guaranteed by the adapter.
-- Up to 102 measure jobs per round (15 MVP and 2 demo pages × 2 devices × 3 jobs); a change to
-  shared code such as `utils.js` affects every page. Confirmation repeats the browser work for the
-  failing pages and devices only. Desktop doubles the runner minutes; splitting the pairs adds
-  one warm-up load and a few seconds of setup per job.
-- Pull requests from forks get a read-only token, which cannot start the measurement, so they are
-  not checked. Almost all Milo pull requests come from adobecom branches.
+- Up to 18 measurement jobs per round (3 pages × 2 devices × 3 jobs).
+  Discovery still checks the full catalog. Confirmation only repeats the affected page/device
+  combinations that flagged a regression in the first round.
+- Fork PRs are explicitly excluded before dispatch and revalidated before measurement; privileged
+  PR-target automation never runs fork code. Almost all Milo pull requests use adobecom branches.
 
-GitHub Actions cannot guarantee a five-minute deadline. With mobile and desktop and the pairs split
-between three jobs, a [hosted positive control](https://github.com/robert-bogos/milo/actions/runs/49380747405)
-on Acrobat, Business and Creative Cloud Pro took 23 minutes from start to comment, including
-confirmation: finding pages 1.5 minutes, measuring 3–11 minutes per job, re-measuring 3–10 minutes.
-A check without failures ends after the first round, about 13 minutes. Queueing is extra and
-grows with the number of jobs.
+GitHub Actions cannot guarantee a five-minute deadline. The three-page fork examples took
+[12.4 minutes to pass](https://github.com/robert-bogos/milo/actions/runs/49396027632) and
+[23.2 minutes with confirmation](https://github.com/robert-bogos/milo/actions/runs/49389503732).
+An earlier, uncapped [15-page control](https://github.com/robert-bogos/milo/actions/runs/49255452692)
+took 51 minutes. These runs are historical, not a timing guarantee for the capped rollout:
+discovery still uses the full catalog and runner queue times vary.
 
 Viable next steps are an authorized US execution integration with reserved capacity and parallel
 pairs, or a separately agreed fast canary/static-budget gate with the full comparison asynchronous.
@@ -183,6 +201,15 @@ Dedicated capacity only removes queueing. None makes an uncompleted check a pass
 alternatives have not replaced the current coverage, sample counts or thresholds.
 
 ## Validation
+
+Run the offline statistics, core-decision and CLI regression tests with Node 24 and Git:
+
+```sh
+npm --prefix .github/performance test
+```
+
+They use Node's built-in runner and run in the existing Unit Tests workflow before its browser
+suite. No Chrome, perf-tools installation or production requests are needed.
 
 Historical test pull requests on a fork (GitHub-hosted `ubuntu-latest` runners, November 2026)
 added fixed delays calibrated from the pages' LCP. The following table is an offline regrade of

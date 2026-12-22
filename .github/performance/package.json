@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=22.19"
   },
+  "scripts": {
+    "test": "node --test"
+  },
   "dependencies": {
     "@puppeteer/browsers": "3.2.6",
     "chrome-launcher": "1.2.2",

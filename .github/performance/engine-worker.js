@@ -48,15 +48,23 @@ async function warmUp(runJob, options) {
 try {
   const [{ runLocal }, { runJob }] = await Promise.all([lib('local.mjs'), lib('job.mjs')]);
   const spec = JSON.parse(readFileSync(specFile, 'utf8'));
+  const assigned = (pair) => (pair - 1) % Number(shards) === Number(shard);
   let warm = false;
   const results = await runLocal({
     spec,
     out,
     root: toolsDir,
+    warn: (message) => {
+      // Assigned pair errors are logged below; the upstream summary includes other jobs' pairs.
+      const pairSummary = /^perf-ab local aggregate (?:partial|failed): pair\d+: /.test(message);
+      if (Number(shards) === 1 || !pairSummary) {
+        console.warn(message);
+      }
+    },
     measurePair: async (options) => {
       // The pairs of a page are split between parallel jobs; each keeps its pair numbers, so the
       // before/after order still alternates across all pairs. Other jobs' pairs are not warnings.
-      if ((options.pair - 1) % Number(shards) !== Number(shard)) return { status: 'ok' };
+      if (!assigned(options.pair)) return { status: 'ok' };
       if (!warm) {
         warm = true;
         await warmUp(runJob, options);
@@ -65,7 +73,10 @@ try {
       return runJob({ ...options, attempts: 2 });
     },
   });
-  console.log(`perf-tools: ${results.status}${results.error ? ` (${results.error})` : ''}`);
+  const pairs = results.pairs.filter(({ index }) => assigned(index));
+  const failed = pairs.filter(({ error }) => error);
+  failed.forEach(({ index, error }) => console.warn(`perf-tools: pair${index}: ${error}`));
+  console.log(`perf-tools: ${pairs.length - failed.length}/${pairs.length} assigned pairs completed`);
 } catch (error) {
   fail(error);
   process.exitCode = 1;
