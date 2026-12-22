@@ -2900,6 +2900,26 @@ export async function scrollToHashedElement(hash, area = document, behavior = 's
   });
 }
 
+const MARKETO_REMINDER_KEY = 'milo:marketo-consent-reminder';
+const MARKETO_BASE_RE = /^(https:\/\/[a-z0-9-]+--da-marketo--adobecom\.aem\.(live|page)|http:\/\/localhost:6586)\/mkto$/;
+
+// da-marketo stores a destination-bound reminder after a Germany consent submission.
+async function loadMarketoConsentReminder() {
+  try {
+    const { base } = JSON.parse(sessionStorage.getItem(MARKETO_REMINDER_KEY) || 'null') || {};
+    if (!base || !(base === `${window.location.origin}/mkto` || MARKETO_BASE_RE.test(base))) return;
+    const [{ default: init }, { fetchPlaceholders }] = await Promise.all([
+      import(`${base}/features/marketo-consent-banner/marketo-consent-banner.js`),
+      import('../features/placeholders.js'),
+    ]);
+    await init({
+      createTag, loadStyle, getConfig, fetchPlaceholders,
+    });
+  } catch (e) {
+    window.lana?.log(`Could not load Marketo consent reminder: ${e.message}`, { tags: 'marketo', severity: 'w' });
+  }
+}
+
 export async function loadDeferred(area, blocks, config) {
   area.dispatchEvent(new Event(MILO_EVENTS.DEFERRED));
 
@@ -2908,6 +2928,8 @@ export async function loadDeferred(area, blocks, config) {
   }
 
   config.resolveDeferred?.(true);
+
+  loadMarketoConsentReminder();
 
   if (config.links === 'on') {
     const path = `${config.contentRoot || ''}${getMetadata('links-path') || '/seo/links.json'}`;

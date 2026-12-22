@@ -955,6 +955,14 @@ describe('Utils', () => {
       expect(gaLink.getAttribute('rel')).to.be.null;
     });
 
+    it('Ignores a marketo consent reminder with a non-allowlisted base', async () => {
+      sessionStorage.setItem('milo:marketo-consent-reminder', JSON.stringify({ base: 'https://evil.example.com/mkto' }));
+      window.lana = { log: sinon.spy() };
+      await utils.loadDeferred(document, [], {}, () => { });
+      expect(window.lana.log.called).to.be.false;
+      sessionStorage.removeItem('milo:marketo-consent-reminder');
+    });
+
     it('Sets up nofollow links', async () => {
       const metaOn = document.createElement('meta');
       metaOn.name = 'nofollow-links';
