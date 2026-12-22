@@ -95,6 +95,67 @@
           });
         });
 
+        describe('sticky promo offset', () => {
+          let promo;
+          const cssLength = (name) => getComputedStyle(document.documentElement)
+            .getPropertyValue(name).trim();
+          const addPromo = ({ reveal = true, variant = 'minimized' } = {}) => {
+            promo = document.createElement('div');
+            promo.className = `feds-promo-aside-wrapper${reveal ? ' feds-promo-bar--reveal' : ''}`;
+            promo.innerHTML = `<div class="feds-promo-bar feds-promo-bar--${variant}"></div>`;
+            document.body.prepend(promo);
+            document.documentElement.style.setProperty('--feds-promo-bar-height', '72px');
+          };
+
+          afterEach(() => {
+            promo?.remove();
+            promo = null;
+            document.documentElement.style.removeProperty('--feds-promo-bar-height');
+          });
+
+          it('adds a revealed minimized promo to the offset at desktop widths', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('72px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('152px');
+          });
+
+          it('ignores the promo below 1024px', async () => {
+            await setViewport({ width: 1023, height: 900 });
+            addPromo();
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('80px');
+          });
+
+          it('ignores a promo that is not revealed or not minimized', async () => {
+            await setViewport(DESKTOP);
+            addPromo({ reveal: false });
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+            promo.remove();
+            addPromo({ variant: 'maximized' });
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+          });
+
+          it('drops the promo while a nav menu is open', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            header.innerHTML = '<div class="feds-popup is-open"></div>';
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+          });
+
+          it('offsets C2-nav anchors and headings by the nav plus pinned promo', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            const anchor = document.createElement('div');
+            anchor.className = 'section-anchor';
+            anchor.innerHTML = '<h2>Title</h2>';
+            document.body.append(anchor);
+            expect(getComputedStyle(anchor).scrollMarginTop).to.equal('152px');
+            expect(getComputedStyle(anchor.querySelector('h2')).scrollMarginTop).to.equal('152px');
+            anchor.remove();
+          });
+        });
+
         // Runs last: once Federal resolves, the wrapper keeps delegating to it for
         // the rest of this module's lifetime.
         describe('across Federal initialization', () => {

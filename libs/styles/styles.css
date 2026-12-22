@@ -223,6 +223,30 @@
   }
 }
 
+/* C1 hosts don't load c2/styles/styles.css; keep in sync with its sticky promo
+   rules (MWPW-218683). Scoped to C2-nav hosts so C1-nav pages are unaffected. */
+@property --feds-sticky-promo-height {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --c2-gnav-offset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 80px;
+}
+
+:root {
+  --c2-gnav-offset: calc(var(--c2-global-height-nav) + var(--feds-sticky-promo-height));
+}
+
+@media (width >= 1024px) {
+  :root:has(header.c2-gnav-c1-host):has(.feds-promo-aside-wrapper.feds-promo-bar--reveal > .feds-promo-bar--minimized):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu))) {
+    --feds-sticky-promo-height: var(--feds-promo-bar-height, 0px);
+  }
+}
+
 @media (min-width: 1200px) {
   :root {
     --spacing-xl: 56px;
@@ -1005,6 +1029,10 @@ a.static:active  {
   .global-navigation.has-breadcrumbs + main .section-anchor {
     scroll-margin-top: var(--feds-totalheight-nav);
   }
+}
+
+:root:has(header.c2-gnav-c1-host) :is(h1, h2, h3, h4, h5, h6, .section-anchor) {
+  scroll-margin-top: var(--c2-gnav-offset);
 }
 
 /* mobile only */

@@ -535,6 +535,32 @@
   }
 }
 
+/* Sticky minimized promo (MWPW-218683). Mirrors Federal promo-bar.css and
+   PostRendering/StickyPromo.ts: pinned on desktop once revealed, not while a
+   menu is open. Keep in sync with Federal. --c2-gnav-offset is the viewport
+   clearance below the nav stack for sticky tops and scroll offsets. */
+@property --feds-sticky-promo-height {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --c2-gnav-offset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 80px;
+}
+
+:root {
+  --c2-gnav-offset: calc(var(--c2-global-height-nav) + var(--feds-sticky-promo-height));
+}
+
+@media (width >= 1024px) {
+  :root:has(.feds-promo-aside-wrapper.feds-promo-bar--reveal > .feds-promo-bar--minimized):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu))) {
+    --feds-sticky-promo-height: var(--feds-promo-bar-height, 0px);
+  }
+}
+
 .dark {
   /* tokens.semantic.dark */
   --s2a-color-background-default: var(--s2a-color-gray-900);
@@ -707,7 +733,7 @@ h1, h2, h3, h4, h5, h6,
   font-family: var(--heading-font-family);
   font-weight: var(--s2a-font-weight-heading);
   line-height: 100%;
-  scroll-margin-top: var(--feds-totalheight-nav); /* TODO: Replace with the eventual Gnav variable */
+  scroll-margin-top: var(--c2-gnav-offset);
 
   strong {
     font-weight: inherit;
@@ -925,7 +951,7 @@ p {
 }
 
 .section-anchor {
-  scroll-margin-top: var(--global-height-nav); /* TODO: Replace with correct variable */
+  scroll-margin-top: var(--c2-gnav-offset);
 }
 
 .hide-block {
