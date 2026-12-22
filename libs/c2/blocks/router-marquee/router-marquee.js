@@ -770,6 +770,7 @@ const updateControlsLayout = (el) => {
   if (!controls || !playPause) return;
   const cardsWrapper = vp.querySelector('.rm-cards');
   const cards = [...vp.querySelectorAll('.rm-card')].filter((c) => !isPromoPending(c));
+  controls.classList.toggle('rm-controls-single-card', cards.length < 2);
   const styles = getComputedStyle(controls);
   const availableWidth = controls.clientWidth
     - parseFloat(styles.paddingInlineStart)
@@ -777,7 +778,7 @@ const updateControlsLayout = (el) => {
   const cardWidth = cards.reduce((sum, card) => sum + card.getBoundingClientRect().width, 0)
     + Math.max(0, cards.length - 1) * getCssPx(cardsWrapper, 'column-gap');
   const resetWidth = cardsWrapper.querySelector('.rm-card-reset')?.getBoundingClientRect().width ?? 0;
-  const touchArrowsWidth = controls.classList.contains('rm-controls-touch')
+  const touchArrowsWidth = controls.classList.contains('rm-controls-touch') && cards.length > 1
     ? [...controls.querySelectorAll('.rm-arrow')].reduce(
       (width, arrow) => width + arrow.getBoundingClientRect().width,
       2 * getCssPx(controls.querySelector('.rm-controls-top'), 'column-gap'),
@@ -859,7 +860,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   let pendingSlide = null; // the slide that is currently transitioning in
   let autoplayStarted = false;
 
-  const revealCard = (index, animated, { toStart = true } = {}) => {
+  const revealCard = (index, animated, { force = true } = {}) => {
     const card = cardEls[index];
     const strip = cards.getBoundingClientRect();
     if (!card || !strip.width) return;
@@ -867,12 +868,12 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     const styles = window.getComputedStyle(cards);
     const left = strip.left + Number.parseFloat(styles.paddingLeft);
     const right = strip.right - Number.parseFloat(styles.paddingRight);
-    if (!toStart && rect.left >= left - 1 && rect.right <= right + 1) return;
+    if (!force && rect.left >= left - 1 && rect.right <= right + 1) return;
     const startDelta = isRtl() ? rect.right - right : rect.left - left;
     const endDelta = isRtl() ? rect.left - left : rect.right - right;
     const clippedAtStart = isRtl() ? rect.right > right + 1 : rect.left < left - 1;
-    if (toStart && cards.scrollWidth <= cards.clientWidth) return;
-    const delta = !toStart && clippedAtStart ? startDelta : endDelta;
+    if (force && cards.scrollWidth <= cards.clientWidth) return;
+    const delta = !force && clippedAtStart ? startDelta : endDelta;
     if (Math.abs(delta) < 1) return;
     const target = cards.scrollLeft + delta;
     cards.scrollTo({ left: target, behavior: animated ? 'smooth' : 'auto' });
@@ -1116,7 +1117,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     const card = e.target.closest('.rm-card');
     if (!card) return;
     const index = cardEls.indexOf(card);
-    revealCard(index, false, { toStart: false });
+    revealCard(index, false, { force: false });
     // Keyboard focus selects like hover; mouse/touch focus is left to hover and click.
     if (card.matches(':focus-visible')) selectCard(index);
   });

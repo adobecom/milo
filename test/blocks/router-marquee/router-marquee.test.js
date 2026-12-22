@@ -772,33 +772,131 @@ const recordNativeScroll = (doc, selected) => {
 };
 
 describe('router-marquee approved authoring options', () => {
-  it('shows touch users previous and next controls and uses them to change cards', async () => {
-    const frame = await createResponsiveFrame(375, {
-      c2Styles: true,
-      beforeRouter: ({ contentWindow: win }) => {
-        const matchMedia = win.matchMedia.bind(win);
-        win.matchMedia = (query) => (['(hover: none)', '(prefers-reduced-motion: reduce)'].includes(query)
-          ? { matches: true }
-          : matchMedia(query));
-      },
-    });
-    try {
-      const { contentDocument: doc, contentWindow: win } = frame;
-      const { block } = responsiveBlock(doc, 3);
-      win.initRouterMarquee(block);
-      const viewport = mobileVp(block);
-      const previous = viewport.querySelector('.rm-arrow-prev');
-      const next = viewport.querySelector('.rm-arrow-next');
-      const selected = () => viewport.querySelector('.rm-card[aria-selected="true"]').textContent;
-      expect(win.getComputedStyle(previous).display).to.equal('flex');
-      expect(win.getComputedStyle(next).display).to.equal('flex');
-      expect(win.getComputedStyle(viewport.querySelector('.rm-card-reset')).display).to.equal('none');
-      next.click();
-      expect(selected()).to.include('Product 2');
-      previous.click();
-      expect(selected()).to.include('Product 1');
-    } finally {
-      frame.remove();
+  it('keeps touch controls working and pointing correctly when hover becomes available', async function touchControls() {
+    this.timeout(15000);
+    for (const width of [375, 768]) {
+      for (const direction of ['ltr', 'rtl']) {
+        let touch = true;
+        const frame = await createResponsiveFrame(width, {
+          c2Styles: true,
+          beforeRouter: ({ contentWindow: win }) => {
+            const matchMedia = win.matchMedia.bind(win);
+            win.matchMedia = (query) => {
+              if (query === '(hover: none)') return { matches: touch };
+              if (query === '(prefers-reduced-motion: reduce)') return { matches: true };
+              return matchMedia(query);
+            };
+          },
+        });
+        try {
+          const { contentDocument: doc, contentWindow: win } = frame;
+          doc.documentElement.dir = direction;
+          const { block } = responsiveBlock(doc, 3);
+          win.initRouterMarquee(block);
+          const viewport = initializedViewport(block);
+          const previous = viewport.querySelector('.rm-arrow-prev');
+          const next = viewport.querySelector('.rm-arrow-next');
+          const selected = () => viewport.querySelector('.rm-card[aria-selected="true"]').textContent;
+          expect(win.getComputedStyle(previous).display).to.equal('flex');
+          expect(win.getComputedStyle(next).display).to.equal('flex');
+          expect(win.getComputedStyle(viewport.querySelector('.rm-card-reset')).display).to.equal('none');
+          touch = false;
+          expect(win.matchMedia('(hover: hover)').matches).to.be.true;
+          const transform = (button) => new win.DOMMatrix(
+            win.getComputedStyle(button.querySelector('svg')).transform,
+          ).a;
+          expect(transform(previous)).to.equal(direction === 'rtl' ? 1 : -1);
+          expect(transform(next)).to.equal(direction === 'rtl' ? -1 : 1);
+          next.click();
+          expect(selected()).to.include('Product 2');
+          previous.click();
+          expect(selected()).to.include('Product 1');
+        } finally {
+          frame.remove();
+        }
+      }
+    }
+  });
+
+  it('hides touch arrows for a single available slide and restores them when a promo resolves', async function singleSlideControls() {
+    this.timeout(15000);
+    for (const width of [375, 768]) {
+      for (const pendingPromo of [false, true]) {
+        const frame = await createResponsiveFrame(width, {
+          c2Styles: true,
+          beforeRouter: ({ contentWindow: win }) => {
+            const matchMedia = win.matchMedia.bind(win);
+            win.matchMedia = (query) => (['(hover: none)', '(prefers-reduced-motion: reduce)'].includes(query)
+              ? { matches: true }
+              : matchMedia(query));
+          },
+        });
+        try {
+          const { contentDocument: doc, contentWindow: win } = frame;
+          const { block } = responsiveBlock(doc, pendingPromo ? 2 : 1, { classes: pendingPromo ? 'promo-placeholder-slide-2' : '' });
+          win.initRouterMarquee(block);
+          const viewport = initializedViewport(block);
+          const arrows = [...viewport.querySelectorAll('.rm-arrow')];
+          await new Promise((resolve) => {
+            win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
+          });
+          arrows.forEach((arrow) => expect(win.getComputedStyle(arrow).display).to.equal('none'));
+          if (pendingPromo) {
+            block.querySelectorAll('.promo-placeholder').forEach((el) => el.classList.add('promo-resolved'));
+            block.dispatchEvent(new win.CustomEvent('mas:ready', { bubbles: true }));
+            await waitFor(() => arrows.every((arrow) => win.getComputedStyle(arrow).display === 'flex'));
+            viewport.querySelector('.rm-arrow-next').click();
+            expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 2');
+            viewport.querySelector('.rm-arrow-prev').click();
+            expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 1');
+          }
+        } finally {
+          frame.remove();
+        }
+      }
+    }
+  });
+
+  it('realigns the selected card after resizing within the same breakpoint', async () => {
+    for (const direction of ['ltr', 'rtl']) {
+      const frame = await createResponsiveFrame(1250, {
+        c2Styles: true,
+        beforeRouter: ({ contentWindow: win }) => {
+          const matchMedia = win.matchMedia.bind(win);
+          win.matchMedia = (query) => (query === '(prefers-reduced-motion: reduce)'
+            ? { matches: true }
+            : matchMedia(query));
+        },
+      });
+      try {
+        const { contentDocument: doc, contentWindow: win } = frame;
+        doc.documentElement.dir = direction;
+        const { block } = responsiveBlock(doc, 6);
+        win.initRouterMarquee(block);
+        const viewport = initializedViewport(block);
+        const strip = viewport.querySelector('.rm-cards');
+        const next = viewport.querySelector('.rm-arrow-next');
+        for (let index = 0; index < 3; index += 1) next.click();
+        expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 4');
+        expect(strip.scrollLeft).to.equal(0);
+
+        frame.style.width = '1000px';
+        await waitFor(() => {
+          const rect = viewport.querySelector('.rm-card.is-active').getBoundingClientRect();
+          const bounds = strip.getBoundingClientRect();
+          const style = win.getComputedStyle(strip);
+          const edge = direction === 'rtl'
+            ? bounds.left + parseFloat(style.paddingLeft)
+            : bounds.right - parseFloat(style.paddingRight);
+          return win.innerWidth === 1000
+            && Math.abs((direction === 'rtl' ? rect.left : rect.right) - edge) <= 1;
+        });
+        expect(initializedViewport(block)).to.equal(viewport);
+        expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 4');
+        expect(Math.abs(strip.scrollLeft)).to.be.greaterThan(0);
+      } finally {
+        frame.remove();
+      }
     }
   });
 
@@ -4165,6 +4263,7 @@ describe('router-marquee localized control labels', () => {
     'play-icon': 'Icône Lecture',
     'autoplay-screen-reader-hint': 'La lecture automatique est activée.',
     'back-to-first': 'Revenir au début',
+    'previous-card': 'Carte précédente',
     'next-card': 'Carte suivante',
     slide: 'Diapositive',
   };
@@ -4183,6 +4282,7 @@ describe('router-marquee localized control labels', () => {
     window.matchMedia = (query) => {
       const media = (matches) => ({ matches, addEventListener() {}, removeEventListener() {} });
       if (query === '(width >= 1280px)' || query === '(width >= 768px)') return media(false);
+      if (query === '(hover: none)') return media(true);
       return realMatchMedia(query);
     };
   });
@@ -4223,6 +4323,7 @@ describe('router-marquee localized control labels', () => {
     expect(playPause.getAttribute('aria-label')).to.equal('Mettre en pause');
     expect(playPause.querySelector('.pause-icon').alt).to.equal('Icône Pause');
     expect(playPause.querySelector('.play-icon').alt).to.equal('Icône Lecture');
+    expect(vp.querySelector('.rm-arrow-prev').getAttribute('aria-label')).to.equal('Carte précédente');
     expect(vp.querySelector('.rm-arrow-next').getAttribute('aria-label')).to.equal('Carte suivante');
     block.querySelectorAll('.rm-card-reset').forEach((btn) => {
       expect(btn.getAttribute('aria-label')).to.equal('Revenir au début');

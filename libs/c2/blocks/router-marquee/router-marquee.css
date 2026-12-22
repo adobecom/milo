@@ -247,15 +247,15 @@
 }
 
 @media (hover: hover) {
-  .rm-cards-clipped .rm-arrow-next {
+  .rm-cards-clipped:not(.rm-controls-touch) .rm-arrow-next {
     display: flex;
   }
 
-  .rm-arrow-next svg {
+  .rm-controls:not(.rm-controls-touch) .rm-arrow-next svg {
     transform: rotate(180deg);
   }
 
-  [dir="rtl"] .rm-arrow-next svg {
+  [dir="rtl"] .rm-controls:not(.rm-controls-touch) .rm-arrow-next svg {
     transform: none;
   }
 }
@@ -271,7 +271,7 @@
   width: 100%;
 }
 
-.rm-controls-touch .rm-arrow {
+.rm-controls-touch:not(.rm-controls-single-card) .rm-arrow {
   display: flex;
 }
 
