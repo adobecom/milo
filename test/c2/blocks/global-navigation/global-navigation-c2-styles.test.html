@@ -32,15 +32,19 @@
           promo.innerHTML = '<div class="feds-promo-bar feds-promo-bar--minimized"></div>';
           document.body.append(header, promo);
           document.documentElement.style.setProperty('--feds-promo-bar-height', '72px');
+          document.documentElement.classList.add('feds-promo-pinned');
           try {
             expect(cssLength('--c2-global-height-nav')).to.equal('80px');
             expect(cssLength('--c2-gnav-offset')).to.equal('152px');
             header.innerHTML = '<div class="breadcrumbs"></div>';
             expect(cssLength('--c2-global-height-nav')).to.equal('124px');
+            document.documentElement.classList.remove('feds-promo-pinned');
+            expect(cssLength('--c2-gnav-offset')).to.equal('124px');
           } finally {
             header.remove();
             promo.remove();
             document.documentElement.style.removeProperty('--feds-promo-bar-height');
+            document.documentElement.classList.remove('feds-promo-pinned');
           }
         });
       });

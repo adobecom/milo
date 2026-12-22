@@ -109,18 +109,20 @@
           let promo;
           const cssLength = (name) => getComputedStyle(document.documentElement)
             .getPropertyValue(name).trim();
-          const addPromo = ({ reveal = true, variant = 'minimized' } = {}) => {
+          const addPromo = ({ reveal = true, variant = 'minimized', pinned = true } = {}) => {
             promo = document.createElement('div');
             promo.className = `feds-promo-aside-wrapper${reveal ? ' feds-promo-bar--reveal' : ''}`;
             promo.innerHTML = `<div class="feds-promo-bar feds-promo-bar--${variant}"></div>`;
             document.body.prepend(promo);
             document.documentElement.style.setProperty('--feds-promo-bar-height', '72px');
+            document.documentElement.classList.toggle('feds-promo-pinned', pinned);
           };
 
           afterEach(() => {
             promo?.remove();
             promo = null;
             document.documentElement.style.removeProperty('--feds-promo-bar-height');
+            document.documentElement.classList.remove('feds-promo-pinned');
           });
 
           it('adds a revealed minimized promo to the offset at desktop widths', async () => {
@@ -128,6 +130,13 @@
             addPromo();
             expect(cssLength('--feds-sticky-promo-height')).to.equal('72px');
             expect(cssLength('--c2-gnav-offset')).to.equal('152px');
+          });
+
+          it('ignores a minimized promo that Federal does not pin (scrolls away)', async () => {
+            await setViewport(DESKTOP);
+            addPromo({ pinned: false });
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('80px');
           });
 
           it('includes the pinned promo in the height before Federal initializes', async () => {
@@ -266,6 +275,36 @@
               unsubscribe();
               promo.remove();
               document.documentElement.style.removeProperty('--c2-global-height-nav');
+            }
+          });
+
+          it('flags the promo as pinned only when Federal pins it', async () => {
+            await setViewport(DESKTOP);
+            const root = document.documentElement;
+            const unsubscribe = onGnavHeightChange(() => {});
+            const promo = document.createElement('div');
+            promo.className = 'feds-promo-aside-wrapper feds-promo-bar--reveal';
+            promo.innerHTML = '<div class="feds-promo-bar feds-promo-bar--minimized"></div>';
+            try {
+              document.body.prepend(promo);
+              // Production Federal: the header stays at the top and the promo scrolls away.
+              await delay(150);
+              expect(root.classList.contains('feds-promo-pinned')).to.be.false;
+              // Sticky prototype: the header sits below the pinned promo.
+              header.style.top = '72px';
+              header.classList.add('pin-check');
+              await waitFor(() => root.classList.contains('feds-promo-pinned'));
+              header.style.removeProperty('top');
+              header.classList.remove('pin-check');
+              await waitFor(() => !root.classList.contains('feds-promo-pinned'));
+              // Explicit Federal signal.
+              promo.classList.add('feds-promo-bar--sticky');
+              await waitFor(() => root.classList.contains('feds-promo-pinned'));
+            } finally {
+              unsubscribe();
+              promo.remove();
+              header.style.removeProperty('top');
+              root.classList.remove('feds-promo-pinned');
             }
           });
         });

@@ -42,17 +42,29 @@ export function getGnavHeight() {
   return cssHeight ?? DEFAULT_C2_GNAV_HEIGHT;
 }
 
-// Fires only once something has subscribed via onGnavHeightChange (watching is lazy).
+// Watching starts once Federal initializes or something subscribes via onGnavHeightChange.
 export const GNAV_HEIGHT_CHANGE_EVENT = 'c2:gnav-height-change';
 
+const PROMO_PINNED_CLASS = 'feds-promo-pinned';
 const gnavHeightListeners = new Set();
 const stickyPromoBreakpoint = window.matchMedia('(min-width: 1024px)');
 let gnavHeightWatching = false;
 let gnavHeightFrame = null;
 let lastGnavHeight;
 
+// Production Federal lets the promo scroll away, while its sticky prototype offsets
+// the sticky header by the promo height. Use that until Federal flags it explicitly.
+function isPromoPinned() {
+  const promo = document.querySelector('.feds-promo-aside-wrapper.feds-promo-bar--reveal');
+  if (!promo) return false;
+  if (promo.classList.contains('feds-promo-bar--sticky')) return true;
+  const header = document.querySelector('header');
+  return !!header && parseFloat(getComputedStyle(header).top) > 0;
+}
+
 function checkGnavHeight() {
   gnavHeightFrame = null;
+  document.documentElement.classList.toggle(PROMO_PINNED_CLASS, isPromoPinned());
   const height = getGnavHeight();
   if (height === lastGnavHeight) return;
   lastGnavHeight = height;
@@ -408,6 +420,8 @@ export default async function init(el) {
     if (typeof nav?.getGnavHeight === 'function') {
       federalGetGnavHeight = nav.getGnavHeight.bind(nav);
     }
+    // CSS consumers rely on the pinned-promo class even when no JS block subscribes.
+    watchGnavHeight();
     scheduleGnavHeightCheck();
     if (typeof nav?.reloadUnav === 'function') {
       // Preserve the legacy host-auth refresh entry point for C2 navigation.

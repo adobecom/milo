@@ -542,8 +542,10 @@
 
 /* Sticky minimized promo (MWPW-218683). Mirrors Federal promo-bar.css and
    PostRendering/StickyPromo.ts: pinned on desktop once revealed, not while a
-   menu is open. Keep in sync with Federal. --c2-gnav-offset is the viewport
-   clearance below the nav stack for sticky tops and scroll offsets. */
+   menu is open. .feds-promo-pinned is set by the C2 nav block only when Federal
+   actually pins the promo (production Federal lets it scroll away). Keep in sync
+   with Federal. --c2-gnav-offset is the viewport clearance below the nav stack
+   for sticky tops and scroll offsets. */
 @property --feds-sticky-promo-height {
   syntax: '<length>';
   inherits: true;
@@ -561,7 +563,7 @@
 }
 
 @media (width >= 1024px) {
-  :root:has(.feds-promo-aside-wrapper.feds-promo-bar--reveal > .feds-promo-bar--minimized):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu))) {
+  :root.feds-promo-pinned:has(.feds-promo-aside-wrapper.feds-promo-bar--reveal > .feds-promo-bar--minimized):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu))) {
     --feds-sticky-promo-height: var(--feds-promo-bar-height, 0px);
   }
 }

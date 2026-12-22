@@ -247,7 +247,7 @@
 }
 
 @media (width >= 1024px) {
-  :root:has(header.c2-gnav-c1-host):has(.feds-promo-aside-wrapper.feds-promo-bar--reveal > .feds-promo-bar--minimized):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu))) {
+  :root.feds-promo-pinned:has(header.c2-gnav-c1-host):has(.feds-promo-aside-wrapper.feds-promo-bar--reveal > .feds-promo-bar--minimized):not(:has(.feds-menu-active:not(.small-menu), .feds-popup.is-open:not(.small-menu))) {
     --feds-sticky-promo-height: var(--feds-promo-bar-height, 0px);
   }
 }
