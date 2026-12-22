@@ -138,6 +138,7 @@ const C2_BLOCKS = [
   'card-metadata',
   'carousel-c2',
   'comparison-table-c2',
+  'dual-marquee',
   'elastic-carousel',
   'email-collection-c2',
   'explore-card',
