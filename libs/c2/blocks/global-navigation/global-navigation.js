@@ -32,6 +32,13 @@ const DEFAULT_C2_GNAV_HEIGHT = 80;
 
 let federalGetGnavHeight = null;
 
+/**
+ * Returns a CSS height estimate (fallback: 80px) until Federal initializes,
+ * then measures via Federal on each call. Known edge case: desktop local nav
+ * without breadcrumbs may change from 80px to 124px when overflow triggers compact mode.
+ *
+ * @returns {number} Estimated or measured navigation height in CSS pixels.
+ */
 export function getGnavHeight() {
   if (federalGetGnavHeight) return federalGetGnavHeight();
   const cssHeight = parseFloat(getComputedStyle(document.documentElement)
