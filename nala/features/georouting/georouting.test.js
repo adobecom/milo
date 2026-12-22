@@ -7,6 +7,8 @@ let modal;
 const miloLibs = process.env.MILO_LIBS || '';
 
 test.describe('Milo Georouting feature test suite', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
   test.beforeEach(async ({ page }) => {
     modal = new Georouting(page);
   });

@@ -9,6 +9,9 @@ const USER_AGENT_MOBILE_CHROME = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Apple
 const USER_AGENT_MOBILE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1 NALA-Acom';
 
 const isCI = !!process.env.CI;
+const baseURL = process.env.PR_BRANCH_LIVE_URL
+  || process.env.LOCAL_TEST_LIVE_URL
+  || 'https://main--milo--adobecom.aem.live';
 const isLocal = !isCI;
 
 // MAS tests
@@ -75,10 +78,13 @@ const config = {
     actionTimeout: 60000,
 
     trace: 'on-first-retry',
-    baseURL:
-      process.env.PR_BRANCH_LIVE_URL
-      || process.env.LOCAL_TEST_LIVE_URL
-      || 'https://main--milo--adobecom.aem.live',
+    baseURL,
+    // The georouting modal opens whenever the runner's IP geolocates outside the page's
+    // locale and covers the page. Georouting tests opt back in (georouting.test.js).
+    storageState: {
+      cookies: [{ name: 'georouting', value: 'off', domain: new URL(baseURL).hostname, path: '/' }],
+      origins: [],
+    },
   },
 
   /* Configure projects for major browsers */
