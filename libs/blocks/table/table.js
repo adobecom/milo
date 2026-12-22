@@ -481,7 +481,14 @@ async function handleScrollEffect(table) {
   applyStickyOffsets(table, getGnavHeight());
   if (navHeightSubscribers.has(table)) return;
   navHeightSubscribers.add(table);
-  onGnavHeightChange((height) => applyStickyOffsets(table, height));
+  const unsubscribe = onGnavHeightChange((height) => {
+    if (!table.isConnected) {
+      unsubscribe();
+      navHeightSubscribers.delete(table);
+      return;
+    }
+    applyStickyOffsets(table, height);
+  });
 }
 
 function applyStylesBasedOnScreenSize(table, originTable) {

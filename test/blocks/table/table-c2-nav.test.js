@@ -21,4 +21,21 @@ describe('sticky table under the C2 nav', () => {
     await waitFor(() => rowTop() === '196px');
     expect(rowTop()).to.equal('196px');
   });
+
+  it('stops following nav height changes once the table is removed', async () => {
+    const { onGnavHeightChange } = await import('../../../libs/c2/blocks/global-navigation/global-navigation.js');
+    const table = document.querySelector('.table.highlight.sticky');
+    const row = table.querySelector('.row-highlight');
+    table.remove();
+    const heights = [];
+    const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+    try {
+      document.documentElement.style.setProperty('--c2-global-height-nav', '300px');
+      document.querySelector('header').classList.remove('promo-pinned');
+      await waitFor(() => heights.includes(300));
+      expect(row.style.top).to.equal('196px');
+    } finally {
+      unsubscribe();
+    }
+  });
 });
