@@ -524,6 +524,11 @@
   initial-value: 80px;
 }
 
+/* No header (e.g. `header: off`): nothing to clear. */
+:root:not(:has(header)) {
+  --c2-global-height-nav: 0;
+}
+
 :root:has(.breadcrumbs, .feds-breadcrumbs),
 :root:has(meta[name="localnav"][content="true"]):has(header.global-navigation.is-compact) {
   --c2-global-height-nav: calc(80px + var(--feds-breadcrumbs-height) - 8px);
@@ -533,11 +538,6 @@
   :root:has(meta[name="localnav"][content="true"]) {
     --c2-global-height-nav: calc(80px + var(--feds-breadcrumbs-height) - 8px);
   }
-}
-
-/* No header (e.g. `header: off`): nothing to clear. */
-:root:not(:has(header)) {
-  --c2-global-height-nav: 0px;
 }
 
 /* Sticky minimized promo (MWPW-218683). Mirrors Federal promo-bar.css and

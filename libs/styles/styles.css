@@ -212,6 +212,11 @@
   initial-value: 80px;
 }
 
+/* No header (e.g. `header: off`): nothing to clear. */
+:root:not(:has(header)) {
+  --c2-global-height-nav: 0;
+}
+
 :root:has(header.c2-gnav-c1-host > .breadcrumbs, header.c2-gnav-c1-host > nav > .feds-breadcrumbs),
 :root:has(> head > meta[name="localnav"][content="true"]):has(header.c2-gnav-c1-host.is-compact) {
   --c2-global-height-nav: calc(80px + var(--feds-breadcrumbs-height, 52px) - 8px);
@@ -221,11 +226,6 @@
   :root:has(> head > meta[name="localnav"][content="true"]):has(header.c2-gnav-c1-host) {
     --c2-global-height-nav: calc(80px + var(--feds-breadcrumbs-height, 52px) - 8px);
   }
-}
-
-/* No header (e.g. `header: off`): nothing to clear. */
-:root:not(:has(header)) {
-  --c2-global-height-nav: 0px;
 }
 
 /* C1 hosts don't load c2/styles/styles.css; keep in sync with its sticky promo
