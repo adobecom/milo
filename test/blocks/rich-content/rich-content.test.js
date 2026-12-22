@@ -309,12 +309,23 @@ describe('Rich Content', () => {
       expect(heading.hasAttribute('tabindex')).to.be.false;
     });
 
-    it('moves focus when scrolling with Lenis', () => {
-      window.lenis = { scrollTo: sinon.spy() };
-      const target = document.getElementById('get-insights');
-      click(0);
-      expect(window.lenis.scrollTo.calledOnceWith(target)).to.be.true;
-      expect(document.activeElement === target).to.be.true;
+    it('moves focus when scrolling with Lenis', async () => {
+      document.documentElement.style.setProperty('--c2-global-height-nav', '40px');
+      try {
+        window.lenis = { scrollTo: sinon.spy() };
+        const target = document.getElementById('get-insights');
+        // A number, not the element: Lenis would also subtract the target's scroll-margin-top.
+        const top = target.getBoundingClientRect().top + window.scrollY - 40;
+        click(0);
+        expect(document.activeElement === target).to.be.true;
+        const start = performance.now();
+        while (!window.lenis.scrollTo.called && performance.now() - start < 1500) {
+          await new Promise((resolve) => { setTimeout(resolve, 20); });
+        }
+        expect(window.lenis.scrollTo.calledOnceWith(top, { force: true })).to.be.true;
+      } finally {
+        document.documentElement.style.removeProperty('--c2-global-height-nav');
+      }
     });
 
     it('scrolls to non-selector ids and skips visibility:hidden headings', async () => {

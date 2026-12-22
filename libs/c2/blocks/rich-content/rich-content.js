@@ -77,7 +77,9 @@ function getJumpTarget(hash) {
 
 // Scroll to the resolved element, not the hash: scrollToHashedElement skips
 // IDs with `=` or ones that aren't valid selectors (e.g. `#2024-plans`).
-async function scrollToJumpTarget(target) {
+// Lenis gets a number: given an element it would also subtract the target's
+// scroll-margin-top (the nav offset), clearing the nav twice.
+async function scrollToJumpTarget(target, lenis) {
   let navHeight;
   try {
     const { getGnavHeight } = await import('../global-navigation/global-navigation.js');
@@ -86,7 +88,8 @@ async function scrollToJumpTarget(target) {
     navHeight = document.querySelector('header')?.offsetHeight || 0;
   }
   const top = target.getBoundingClientRect().top + window.scrollY - navHeight;
-  window.scrollTo({ top, behavior: 'smooth' });
+  if (lenis) lenis.scrollTo(top, { force: true });
+  else window.scrollTo({ top, behavior: 'smooth' });
 }
 
 const isVisible = (el) => (el.checkVisibility
@@ -123,12 +126,7 @@ function decorateJumpLinks(content, foreground) {
       const hash = getSectionHash(anchor);
       const target = getJumpTarget(hash);
       if (!target) return;
-      if (window.lenis?.scrollTo) {
-        const offset = -(document.querySelector('.global-navigation')?.offsetHeight || 0);
-        window.lenis.scrollTo(target, { offset, force: true });
-      } else {
-        scrollToJumpTarget(target);
-      }
+      scrollToJumpTarget(target, window.lenis?.scrollTo ? window.lenis : null);
       focusJumpTarget(target);
     });
     list.append(createTag('li', {}, anchor));
