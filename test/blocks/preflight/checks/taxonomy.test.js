@@ -51,9 +51,9 @@ describe('preflight taxonomy checks', () => {
 
   describe('test and temporary folders', () => {
     it('flags test and temp pages found on live sites', () => {
-      ['test-page', 'tmp', 'temp', 'test', 'test2-roadshow', 'form-test-3-prod', 'fred-test',
-        'foo-test3', 'promo-test3-prod', 'banner-tmp2', 'thank-you-test-page',
-        'test-dx-in-person-0513', 'Test-Page'].forEach((segment) => {
+      ['test-page', 'tmp', 'temp', 'test', 'test2-roadshow', 'test-1-roadshow', 'tmp-page',
+        'temp-draft', 'form-test-3-prod', 'fred-test', 'foo-test3', 'promo-test3-prod',
+        'banner-tmp2', 'thank-you-test-page', 'Test-Page'].forEach((segment) => {
         const res = checkTemporaryFolders(['products', segment]);
         expect(res, segment).to.include({ id: 'taxonomy-temporary-folder', status: 'fail', severity: 'warning' });
         expect(res.details.items, segment).to.deep.equal([segment]);
@@ -62,6 +62,7 @@ describe('preflight taxonomy checks', () => {
 
     it('does not flag real content that mentions testing', () => {
       ['contest', 'contest2', 'latest', 'attestation', 'template', 'template2', 'temperature',
+        'test-optimize-forms', 'testing-ai-models-for-hallucinations-and-bias',
         'security-testing-report-for-adobe-acrobat', 'ab-test-segmentation',
         'what-to-test-with-your-digital-ads-checklist', 'project-test-kitchen',
         'the-power-of-ab-testing', 'multivariate-testing', 'usability-tests'].forEach((segment) => {
@@ -69,9 +70,16 @@ describe('preflight taxonomy checks', () => {
       });
     });
 
-    it('flags fragments placed in test or temporary folders', () => {
+    it('flags fragments placed in test, temporary or drafts folders', () => {
       const res = checkTemporaryFolders(['products', 'photoshop'], [
-        ...frags('/fragments/tmp/banner', '/fragments/promo-test3', '/ae_ar/fragments/temp/hero', '/fragments/products/cta'),
+        ...frags(
+          '/fragments/tmp/banner',
+          '/fragments/promo-test3',
+          '/ae_ar/fragments/temp/hero',
+          '/drafts/fragments/banner',
+          '/ae_ar/drafts/fragments/promo',
+          '/fragments/products/cta',
+        ),
         { path: 'https://other.site/fragments/tmp/promo', pathname: '/fragments/tmp/promo' },
       ], ['ae_ar']);
       expect(res).to.include({ id: 'taxonomy-temporary-folder', status: 'fail', severity: 'warning' });
@@ -79,6 +87,8 @@ describe('preflight taxonomy checks', () => {
         { path: '/fragments/tmp/banner', reasons: ['tmp'] },
         { path: '/fragments/promo-test3', reasons: ['promo-test3'] },
         { path: '/ae_ar/fragments/temp/hero', reasons: ['temp'] },
+        { path: '/drafts/fragments/banner', reasons: ['drafts'] },
+        { path: '/ae_ar/drafts/fragments/promo', reasons: ['drafts'] },
         { path: 'https://other.site/fragments/tmp/promo', reasons: ['tmp'] },
       ]);
     });
@@ -98,20 +108,29 @@ describe('preflight taxonomy checks', () => {
       expect(res).to.include({ status: 'pass', description: 'Fragments are stored in a fragments folder.' });
     });
 
-    it('flags misplaced and badly named fragments, showing the display path', () => {
+    it('flags misplaced and badly named fragments with segment suggestions', () => {
       const res = checkFragmentPlacement([
-        ...frags('/misc/cta-banner', '/fragments/CTA_Banner', '/fragments', '/misc/index'),
+        ...frags('/misc/cta-banner', '/fragments/CTA_Banner', '/misc/CTA_Banner', '/fragments', '/misc/index'),
         { path: 'https://other.site/misc/a', pathname: '/misc/a' },
       ]);
       expect(res.status).to.equal('fail');
       expect(res.details.items).to.deep.equal([
         { path: '/misc/cta-banner', reasons: ['not in a fragments folder'] },
-        { path: '/fragments/CTA_Banner', reasons: ['naming'] },
+        {
+          path: '/fragments/CTA_Banner',
+          reasons: [],
+          naming: [{ segment: 'CTA_Banner', reasons: ['uppercase letters', 'underscores'], suggestion: 'cta-banner' }],
+        },
+        {
+          path: '/misc/CTA_Banner',
+          reasons: ['not in a fragments folder'],
+          naming: [{ segment: 'CTA_Banner', reasons: ['uppercase letters', 'underscores'], suggestion: 'cta-banner' }],
+        },
         { path: '/fragments', reasons: ['not in a fragments folder'] },
         { path: '/misc/index', reasons: ['not in a fragments folder'] },
         { path: 'https://other.site/misc/a', reasons: ['not in a fragments folder'] },
       ]);
-      expect(res.description).to.equal('5 fragments outside a fragments folder or not following the naming rules.');
+      expect(res.description).to.equal('6 fragments outside a fragments folder or not following the naming rules.');
     });
   });
 
@@ -151,7 +170,11 @@ describe('preflight taxonomy checks', () => {
       expect(fragments.details.items).to.deep.equal([
         { path: '/ae_ar/misc/banner', reasons: ['not in a fragments folder'] },
         { path: 'https://main--federal--adobecom.aem.page/federal/promo', reasons: ['not in a fragments folder'] },
-        { path: '/fragments/Not_Loaded', reasons: ['naming'] },
+        {
+          path: '/fragments/Not_Loaded',
+          reasons: [],
+          naming: [{ segment: 'Not_Loaded', reasons: ['uppercase letters', 'underscores'], suggestion: 'not-loaded' }],
+        },
       ]);
     });
 
@@ -163,10 +186,11 @@ describe('preflight taxonomy checks', () => {
       expect(storeNaming.status).to.equal('pass');
     });
 
-    it('flags fragments in temporary folders via runChecks', () => {
+    it('flags fragments in temporary and drafts folders via runChecks', () => {
       area.querySelector('main').innerHTML = `
         <div data-path="/fragments/tmp/banner"></div>
-        <div data-path="/fragments/promo-test3"></div>`;
+        <div data-path="/fragments/promo-test3"></div>
+        <div data-path="/drafts/fragments/promo"></div>`;
       const [naming, temporary, fragments] = runChecks({ area, pathname: '/products/photoshop' });
       expect(naming.status).to.equal('pass');
       expect(fragments.status).to.equal('pass');
@@ -174,6 +198,7 @@ describe('preflight taxonomy checks', () => {
       expect(temporary.details.items).to.deep.equal([
         { path: '/fragments/tmp/banner', reasons: ['tmp'] },
         { path: '/fragments/promo-test3', reasons: ['promo-test3'] },
+        { path: '/drafts/fragments/promo', reasons: ['drafts'] },
       ]);
     });
   });

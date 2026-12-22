@@ -52,12 +52,19 @@ const listFragments = ({ items = [], unchecked = [] }) => [
 const listPlaceholders = ({ items = [] }) => items
   .map(({ key, where }) => html`<li><code>${key}</code> (${where})</li>`);
 
+const formatNamingIssue = ({ segment, reasons, suggestion }) => {
+  const fix = suggestion && html`, try <code>${suggestion}</code>`;
+  return html`<code>${segment}</code> (${reasons.join(', ')})${fix}`;
+};
+
 const listTaxonomy = ({ items = [] }) => items.map((item) => {
   if (typeof item === 'string') return html`<li><code>${item}</code></li>`;
-  const reasons = ` (${item.reasons.join(', ')})`;
-  if (item.path) return html`<li><a href=${item.path} target=_blank>${item.path}</a>${reasons}</li>`;
-  const fix = item.suggestion && html`, try <code>${item.suggestion}</code>`;
-  return html`<li><code>${item.segment}</code>${reasons}${fix}</li>`;
+  if (!item.path) return html`<li>${formatNamingIssue(item)}</li>`;
+  const reasons = item.reasons?.length ? ` (${item.reasons.join(', ')})` : '';
+  const naming = item.naming?.length
+    ? html`${reasons ? '; ' : ' — '}${item.naming.map((n, i) => html`${i ? '; ' : ''}${formatNamingIssue(n)}`)}`
+    : '';
+  return html`<li><a href=${item.path} target=_blank>${item.path}</a>${reasons}${naming}</li>`;
 });
 
 function getTaxonomyResults() {

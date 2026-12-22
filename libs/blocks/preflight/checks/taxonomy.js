@@ -8,12 +8,13 @@ const CHECKS = {
   fragments: { id: 'taxonomy-fragment-placement', title: 'Fragment placement' },
 };
 
-// A test word at the start of a segment, "test"/"tmp"/"temp" at the end (optionally with a
-// number), or "test" followed by a number. Matching anywhere flagged real content such as
-// "security-testing-report" and "the-power-of-ab-testing", so "-testing"/"-tests" endings
-// are not matched.
-const TEMP_WORDS = /^(test|tests|testing|tmp|temp)\d*(-|$)|-(test|tmp|temp)\d*$|(^|-)test(\d+(-|$)|\d*-\d)|(^|-)test-page(-|$)|(^|-)form-test(-|$)/;
+// Match leading test/tmp/temp only when standalone, followed by a number, or paired with a
+// scratch suffix (-page/-copy/-draft/-sandbox), plus trailing -test/-tmp/-temp, embedded
+// test+digit, or form-test. Dropping bare "test-"/"testing-" avoids flagging real pages such
+// as "test-optimize-forms" and "testing-ai-models-for-hallucinations-and-bias".
+const TEMP_WORDS = /^(test|tmp|temp)(\d+(-|$)|-\d|$)|-(test|tmp|temp)\d*$|(^|-)test(\d+(-|$)|\d*-\d)|(^|-)(test|tmp|temp)-(page|copy|draft|sandbox)(-|$)|(^|-)form-test(-|$)/;
 const isTempSegment = (segment) => TEMP_WORDS.test(segment.toLowerCase());
+const isTempFragmentSegment = (segment) => segment.toLowerCase() === 'drafts' || isTempSegment(segment);
 const VALID_SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -62,11 +63,13 @@ const getSegmentIssues = (segment) => {
   return issues;
 };
 
+const getNamingIssues = (segments = []) => segments
+  .map((segment) => ({ segment, reasons: getSegmentIssues(segment) }))
+  .filter(({ reasons }) => reasons.length)
+  .map((item) => ({ ...item, suggestion: slugify(item.segment) }));
+
 export function checkNaming(segments = []) {
-  const items = segments
-    .map((segment) => ({ segment, reasons: getSegmentIssues(segment) }))
-    .filter(({ reasons }) => reasons.length)
-    .map((item) => ({ ...item, suggestion: slugify(item.segment) }));
+  const items = getNamingIssues(segments);
   if (!items.length) {
     return result('naming', STATUS.PASS, 'Path uses lowercase words separated by hyphens.', { items });
   }
@@ -78,7 +81,7 @@ export function checkTemporaryFolders(segments = [], fragments = [], localeKeys 
   const fragmentItems = fragments
     .map(({ path, pathname }) => ({
       path,
-      reasons: toSegments(pathname, localeKeys).filter(isTempSegment),
+      reasons: toSegments(pathname, localeKeys).filter(isTempFragmentSegment),
     }))
     .filter(({ reasons }) => reasons.length);
   const items = [...pageItems, ...fragmentItems];
@@ -98,13 +101,11 @@ export function checkFragmentPlacement(fragments = [], localeKeys = []) {
       const segments = toSegments(pathname, localeKeys);
       // A trailing slash or index page means every remaining segment is a folder.
       const folders = FOLDER_PATH.test(pathname) ? segments : segments.slice(0, -1);
-      const reasons = [
-        !folders.includes('fragments') && 'not in a fragments folder',
-        segments.some((segment) => getSegmentIssues(segment).length) && 'naming',
-      ].filter(Boolean);
-      return { path, reasons };
+      const reasons = [!folders.includes('fragments') && 'not in a fragments folder'].filter(Boolean);
+      const naming = getNamingIssues(segments);
+      return naming.length ? { path, reasons, naming } : { path, reasons };
     })
-    .filter(({ reasons }) => reasons.length);
+    .filter(({ reasons, naming }) => reasons.length || naming?.length);
   if (!items.length) {
     const description = fragments.length
       ? 'Fragments are stored in a fragments folder.'

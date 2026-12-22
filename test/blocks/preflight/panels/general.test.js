@@ -146,20 +146,30 @@ describe('preflight panels general', () => {
   describe('Page naming and placement', () => {
     let container;
     let main;
+    let originalUrl;
 
     beforeEach(() => {
+      originalUrl = window.location.href;
       setConfig({ georouting: { enabled: 'off' }, locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } } });
       main = document.createElement('main');
       main.innerHTML = '<div class="fragment" data-path="/misc/cta-banner"><p>Banner</p></div>';
       container = document.createElement('div');
       document.body.append(main, container);
-      sinon.stub(window, 'fetch').resolves({ ok: true, status: 200, json: async () => ({ data: [] }) });
+      sinon.stub(window, 'fetch').callsFake(async (url) => {
+        if (String(url).includes('admin.hlx.page/status/')) {
+          return { ok: true, json: async () => ({ preview: { lastModified: 'x' }, live: {} }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      });
     });
 
     afterEach(() => {
+      window.history.replaceState(null, '', originalUrl);
       render(null, container);
       container.remove();
       main.remove();
+      delete window.lana;
+      setConfig({ georouting: { enabled: 'off' }, locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } } });
       sinon.restore();
     });
 
@@ -175,6 +185,35 @@ describe('preflight panels general', () => {
       expect(misplaced().querySelector('a').getAttribute('href')).to.equal('/misc/cta-banner');
       const placementIcon = misplaced().closest('.preflight-item').querySelector('.result-icon');
       expect(placementIcon.classList.contains('orange')).to.be.true;
+    });
+
+    it('renders page naming suggestions, temp segments and fragment naming hints', async () => {
+      window.history.replaceState(null, '', '/After_Effects/test-page');
+      main.innerHTML = `
+        <div class="fragment" data-path="/fragments/CTA_Banner"><p>Banner</p></div>
+        <div class="fragment" data-path="/misc/Bad_Dir/My_Card"><p>Card</p></div>`;
+      const fragmentHint = () => [...container.querySelectorAll('.preflight-item li')]
+        .find((li) => li.textContent.includes('try cta-banner'));
+      render(html`<${General} />`, container);
+      await waitFor(fragmentHint);
+      const items = [...container.querySelectorAll('.preflight-item li')].map((li) => li.textContent);
+      expect(items).to.include('After_Effects (uppercase letters, underscores), try after-effects');
+      expect(items).to.include('test-page');
+      expect(fragmentHint().textContent).to.include('CTA_Banner (uppercase letters, underscores), try cta-banner');
+      const combined = items.find((text) => text.includes('/misc/Bad_Dir/My_Card'));
+      expect(combined).to.include('(not in a fragments folder); Bad_Dir (uppercase letters, underscores), try bad-dir; My_Card (uppercase letters, underscores), try my-card');
+    });
+
+    it('logs and clears taxonomy results when taxonomy checks throw', async () => {
+      const logSpy = sinon.spy();
+      window.lana = { log: logSpy };
+      const cfg = setConfig({ georouting: { enabled: 'off' }, locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } } });
+      Object.defineProperty(cfg, 'languages', { get() { throw new Error('taxonomy boom'); }, configurable: true });
+      render(html`<${General} />`, container);
+      await waitFor(() => logSpy.calledOnce);
+      expect(logSpy.firstCall.args[0]).to.include('taxonomy boom');
+      const headings = [...container.querySelectorAll('.preflight-structure-title')].map((p) => p.textContent);
+      expect(headings).to.not.include('Page naming and placement');
     });
   });
 
