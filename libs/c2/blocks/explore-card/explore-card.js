@@ -1,8 +1,26 @@
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent, decorateBlockBg } from '../../../utils/decorate.js';
+import { getMetadata as getSectionMetadata } from '../section-metadata/section-metadata.js';
 
 function hasContent(node) {
   return node.textContent?.trim() !== '' || node.querySelector('img, picture, svg, a[href]');
+}
+
+function isBentoSection(el) {
+  const section = el.closest('.section');
+  if (section?.classList.contains('bento')) return true;
+  // Sibling blocks can initialize before Section Metadata applies the layout.
+  const metadata = section?.querySelector(':scope > .section-metadata');
+  if (!metadata) return false;
+  const { layout, style } = getSectionMetadata(metadata);
+  return [layout, style].some((entry) => {
+    const values = entry?.text.filter(Boolean) ?? [];
+    let index = 0;
+    if (values.length > 1 && window.matchMedia('(width >= 768px)').matches) {
+      index = values.length > 2 && window.matchMedia('(width >= 1280px)').matches ? 2 : 1;
+    }
+    return values[index]?.split(', ').includes('bento');
+  });
 }
 
 function getForegroundContent(foregroundRow, contentDiv, blockName) {
@@ -61,11 +79,13 @@ function decorate(block, root, el) {
     firstRow.append(colorBg);
   }
 
-  getForegroundContent(foregroundRow, contentDiv, blockName);
   decorateBlockText(contentDiv, { heading: '5' });
+  getForegroundContent(foregroundRow, contentDiv, blockName);
   contentDiv?.append(contentAux);
 
-  if (!link) return;
+  const simpleClick = el.classList.contains('simple-click')
+    && isBentoSection(el);
+  if (!link || simpleClick) return;
   const linkContainer = createTag('a', { class: `${blockName}-link-container`, href: link.href, 'data-tracking-label': heading?.textContent });
   if (el.classList.contains('show-link')) {
     link.classList.add('standalone-link', 'label');

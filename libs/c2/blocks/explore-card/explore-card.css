@@ -124,6 +124,15 @@
     gap: var(--s2a-spacing-xs);
     flex-shrink: 0;
     margin-bottom: var(--s2a-spacing-2xl);
+    height: min-content;
+    align-items: center;
+
+    picture,
+    img {
+      display: block;
+      inline-size: 32px;
+      block-size: 32px;
+    }
   }
 
   [class*='heading-'] {
@@ -172,6 +181,20 @@
   &:has(.explore-card-link-container:focus-visible) .explore-card-link-container::before {
     opacity: 1;
   }
+}
+
+.section.bento .explore-card.scrim.body-align-top {
+  /* Reverse the fade and reach transparency 60% down the card. */
+  --explore-card-scrim-direction: 0deg;
+  --explore-card-scrim-clear-stop: 40%;
+}
+
+.section.bento .explore-card.simple-click .con-button {
+  margin-top: var(--s2a-spacing-xs);
+}
+
+.section.bento .explore-card.simple-click .explore-card-content .standalone-link::before {
+  content: none;
 }
 
 .dark {
