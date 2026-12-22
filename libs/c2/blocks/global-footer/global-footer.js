@@ -101,6 +101,11 @@ const base = miloLibs || codeRoot;
 
 const CONFIG = {
   socialPlatforms: ['facebook', 'instagram', 'twitter', 'x', 'linkedin', 'pinterest', 'discord', 'behance', 'youtube', 'weibo', 'social-media'],
+  // Accessible names for platforms whose URL key differs from their display name
+  socialPlatformNames: {
+    twitter: 'X (formerly Twitter)',
+    x: 'X (formerly Twitter)',
+  },
   delays: { decoration: 3000 },
   containerBreakpoint: 767,
 };
@@ -703,11 +708,13 @@ class Footer {
       const link = socialBlock.querySelector(`a[href*="${platform}"]`);
       if (!link) return;
 
+      const platformName = CONFIG.socialPlatformNames[platform] || platform;
+
       const iconElem = toFragment`<li class="feds-social-item">
           <a
             href="${sanitizeLink(link.href)}"
             class="feds-social-link"
-            aria-label="${platform}"
+            aria-label="${platformName}"
             daa-ll="${getAnalyticsValue(platform, index + 1)}"
             target="_blank">
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="feds-social-icon">
