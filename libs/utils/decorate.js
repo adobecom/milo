@@ -797,13 +797,13 @@ export function decorateViewportContent(el, decorateFn) {
 
 export function hangOpeningQuote(el) {
   if (!el) return;
-  const openingQuotes = /^(\p{Pi})/u;
-  const match = el.textContent.match(openingQuotes);
-  if (!match) return;
-  const quote = match[1];
-  el.textContent = el.textContent.slice(1);
-  const span = createTag('span', { class: 'hang-opening-quote' }, quote);
-  el.prepend(span);
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node && !node.textContent.trim()) node = walker.nextNode();
+  const quote = node?.textContent.match(/^\p{Pi}/u)?.[0];
+  if (!quote) return;
+  node.textContent = node.textContent.slice(1);
+  node.before(createTag('span', { class: 'hang-opening-quote' }, quote));
 }
 
 export function decoratePictures(area, options) {
