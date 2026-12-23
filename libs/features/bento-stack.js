@@ -32,7 +32,6 @@ function measure(section, cards) {
   const title = section.querySelector(':scope > .rich-content');
   if (title) section.style.setProperty('--title-height', `${Math.round(title.offsetHeight)}px`);
 
-  // The nav's bottom edge includes a promo pinned above it.
   const gnav = document.querySelector('header.global-navigation nav');
   const bottom = gnav?.getBoundingClientRect().bottom;
   if (bottom > 0) section.style.setProperty('--gnav-offset', `${Math.round(bottom)}px`);

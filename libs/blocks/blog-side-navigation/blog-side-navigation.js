@@ -269,7 +269,6 @@ export default async function init(block) {
   }
 
   const label = authoredHeading || await replaceKey('jump-to-section', getConfig());
-  // The C2 local-nav row overflows the header box once scrolled, so use the nav height API.
   const navHeight = isC2GnavOnC1Host() ? await loadNavHeight() : undefined;
   const nav = createTag('nav', { 'aria-label': label });
   const list = createTag('ul');

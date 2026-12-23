@@ -525,7 +525,6 @@ function decorateProgressBar(el, main) {
   let discover = true;
   let articleBlocks = [];
   let lastProgress;
-  // Not the header's box: the C2 local nav row overflows it once the page scrolls.
   let navHeight = getGnavHeight();
 
   const update = () => {

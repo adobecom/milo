@@ -3,7 +3,6 @@ import { getMetadata } from '../utils/utils.js';
 let getC2GnavHeight;
 const usesC2Gnav = () => getMetadata('foundation') === 'c2' || getMetadata('gnav-foundation') === 'c2';
 
-// The C2 nav height includes a pinned promo above the header.
 function getHeaderHeight() {
   if (getC2GnavHeight && usesC2Gnav()) return getC2GnavHeight();
   return document.querySelector('header')?.getBoundingClientRect().height;

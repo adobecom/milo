@@ -849,7 +849,6 @@ describe('Brand Concierge side overlay top', () => {
     root.style.setProperty('--c2-gnav-offset', '64px');
     await openSideModal(null, () => {});
     expect(overlayTop()).to.equal('64px');
-    // Federal pins the promo above the header.
     header.style.top = '56px';
     root.style.setProperty('--c2-gnav-offset', '120px');
     header.classList.add('promo-pinned');

@@ -1420,7 +1420,6 @@ function createGlobeRuntime(spec, {
     const layoutObs = new ResizeObserver(() => doLayout({ fromResize: true }));
     layoutObs.observe(document.body);
     disposer.add(() => layoutObs.disconnect());
-    // A pinned promo moves the nav band without resizing anything the globe observes.
     disposer.add(onGnavHeightChange(() => doLayout()));
 
     const intersectionObs = new IntersectionObserver(([entry]) => {

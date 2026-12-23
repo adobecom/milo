@@ -131,7 +131,6 @@ async function scrollToSection(heading, block) {
   const jump = latestJump;
   const nav = block.querySelector('nav');
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Includes the local navigation and a pinned promo above the global navigation.
   const navigationHeight = getGnavHeight();
   const pageTop = () => heading.getBoundingClientRect().top + window.scrollY;
   const target = () => pageTop() - navigationHeight - (getBarHeight(nav) + SCROLL_GAP);

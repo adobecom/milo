@@ -43,7 +43,6 @@ function getItem(title, description, target) {
     });
     link.addEventListener('click', async (e) => {
       e.preventDefault();
-      // C1-nav pages stay synchronous; only C2-nav hosts load the nav height API.
       const pageTop = isC2GnavOnC1Host()
         ? (await loadNavHeight()).getGnavHeight()
         : document.querySelector('header')?.offsetHeight ?? 0;

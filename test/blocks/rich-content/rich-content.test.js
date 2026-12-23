@@ -314,7 +314,6 @@ describe('Rich Content', () => {
       try {
         window.lenis = { scrollTo: sinon.spy() };
         const target = document.getElementById('get-insights');
-        // A number, not the element: Lenis would also subtract the target's scroll-margin-top.
         const top = target.getBoundingClientRect().top + window.scrollY - 40;
         click(0);
         expect(document.activeElement === target).to.be.true;
@@ -377,7 +376,6 @@ describe('Rich Content', () => {
       const section = block.closest('.section');
       try {
         expect(await waitFor(() => section.style.getPropertyValue('--rc-nav-height') === '64px')).to.be.true;
-        // The CSS consumer of the variable: focused links scroll to below the header.
         expect(getComputedStyle(block.querySelector('.foreground a')).scrollMarginTop).to.equal('80px');
 
         root.style.setProperty('--c2-global-height-nav', '136px');

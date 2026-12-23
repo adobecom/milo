@@ -202,7 +202,6 @@ describe('C2 roller carousel', () => {
 
   it('pins the sticky stage below the nav and sticky promo offset', async () => {
     await new Promise((resolve) => { loadStyle('/libs/c2/blocks/roller-carousel/roller-carousel.css', resolve); });
-    // Below 1280px; wider viewports unpin the stage (--rcc-sticky-top: 0).
     await setViewport({ width: 1100, height: 800 });
     document.documentElement.style.setProperty('--c2-gnav-offset', '196px');
     try {
@@ -226,11 +225,9 @@ describe('C2 roller carousel', () => {
       const content = block.querySelector('.rcc-content');
       expect(getComputedStyle(block.querySelector('.rcc-sticky')).top).to.equal('0px');
 
-      // A pinned promo pushes the nav down, so the layout gap moves down with it.
       root.setProperty('--feds-sticky-promo-height', '72px');
       expect(getComputedStyle(content).paddingTop).to.equal('232px');
 
-      // No pinned promo: the spacing is unchanged.
       root.setProperty('--feds-sticky-promo-height', '0px');
       expect(getComputedStyle(content).paddingTop).to.equal('160px');
     } finally {

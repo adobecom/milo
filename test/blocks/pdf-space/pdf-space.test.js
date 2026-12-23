@@ -181,7 +181,6 @@ describe('init', () => {
     };
     try {
       await setViewport({ width: 390, height: 800 });
-      // Global nav vs. nav + local nav row.
       expect(titleTop(124) - titleTop(80)).to.equal(44);
     } finally {
       root.removeProperty('--c2-gnav-offset');

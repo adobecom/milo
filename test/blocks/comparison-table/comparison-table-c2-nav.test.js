@@ -20,7 +20,6 @@ describe('Comparison table on a C1 page with the C2 nav', () => {
     const root = document.documentElement.style;
     const meta = Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' });
     document.head.append(meta);
-    // Nav, local nav and pinned promo together.
     root.setProperty('--c2-gnav-offset', '196px');
     document.body.innerHTML = await readFile({ path: './mocks/body.html' });
     document.body.prepend(Object.assign(document.createElement('header'), { className: 'global-navigation c2-gnav-c1-host' }));
@@ -38,7 +37,6 @@ describe('Comparison table on a C1 page with the C2 nav', () => {
       await waitFor(() => headerContent.style.top === '196px');
 
       root.setProperty('--c2-gnav-offset', '124px');
-      // Any <body> child change makes the nav re-check its height.
       document.body.append(document.createElement('div'));
       await waitFor(() => headerContent.style.top === '124px');
       expect(headerContent.style.top).to.equal('124px');

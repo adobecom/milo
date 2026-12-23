@@ -35,14 +35,12 @@ let federalGetGnavHeight = null;
 export function getGnavHeight() {
   if (federalGetGnavHeight) return federalGetGnavHeight();
   const styles = getComputedStyle(document.documentElement);
-  // --c2-gnav-offset adds the pinned promo; 0px is valid (no header).
   const cssHeight = ['--c2-gnav-offset', '--c2-global-height-nav']
     .map((prop) => parseFloat(styles.getPropertyValue(prop)))
     .find((height) => !Number.isNaN(height));
   return cssHeight ?? DEFAULT_C2_GNAV_HEIGHT;
 }
 
-// Watching starts once Federal initializes or something subscribes via onGnavHeightChange.
 export const GNAV_HEIGHT_CHANGE_EVENT = 'c2:gnav-height-change';
 
 const PROMO_PINNED_CLASS = 'feds-promo-pinned';
@@ -83,9 +81,6 @@ function scheduleGnavHeightCheck() {
   gnavHeightFrame = requestAnimationFrame(checkGnavHeight);
 }
 
-// The nav height changes after load when header rows change (breadcrumbs,
-// localnav, compact), when the sticky promo is revealed, resized or hidden by an
-// open menu, and across the 1024px breakpoint where the promo stops pinning.
 function watchGnavHeight() {
   if (gnavHeightWatching) return;
   gnavHeightWatching = true;
@@ -104,7 +99,6 @@ function watchGnavHeight() {
     watch(document.querySelector('.feds-promo-aside-wrapper'));
   };
   watchNavElements();
-  // The promo wrapper (and a re-rendered header) are direct children of <body>.
   new MutationObserver(() => {
     watchNavElements();
     scheduleGnavHeightCheck();

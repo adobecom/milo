@@ -755,7 +755,6 @@ function findArticleCopy(headerSection) {
 async function decorateProgressBar(el, main) {
   const headerSection = el.closest('.section');
   if (el.classList.contains('no-progress-bar') || !main || !headerSection) return;
-  // The C2 local-nav row overflows the header box once scrolled, so use the nav height API.
   const navHeight = isC2GnavOnC1Host() ? await loadNavHeight() : undefined;
   let gnavHeight = navHeight?.getGnavHeight();
 

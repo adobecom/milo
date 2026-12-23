@@ -567,7 +567,6 @@ function setupStickyHeader(el) {
   };
   observe();
 
-  // The C2 nav's header box misses its local-nav row and any promo pinned above it.
   if (!isC2GnavOnC1Host()) return;
   loadNavHeight().then(({ getGnavHeight, onGnavHeightChange }) => {
     calculateTotalOffset = getGnavHeight;

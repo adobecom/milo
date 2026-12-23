@@ -1141,7 +1141,6 @@ describe('hub-hero block', () => {
       promo.className = 'feds-promo-aside-wrapper';
       promo.style.height = '56px';
       try {
-        // A promo pinning above the nav changes the nav height without resizing the header.
         document.body.prepend(promo);
         root.setProperty('--c2-gnav-offset', '136px');
         await waitFor(() => stack.block.style.getPropertyValue('--hub-hero-nav-h') === '136px');

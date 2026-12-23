@@ -33,7 +33,6 @@ import { sanitizeHtmlBody } from '../../utils/sanitizeHtml.js';
 
 const sanitizeFormHtml = (value) => (typeof value === 'string' ? sanitizeHtmlBody(value).innerHTML : value);
 
-// C1-nav pages keep the header measurement; C2-nav hosts include the pinned promo.
 const getPageTop = async () => (isC2GnavOnC1Host()
   ? (await loadNavHeight()).getGnavHeight()
   : document.querySelector('header')?.offsetHeight ?? 0);

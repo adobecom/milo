@@ -313,8 +313,6 @@
   .roller-carousel {
     --rcc-sticky-top: 0px;
     --rcc-rounded-corners-gap: 32px;
-
-    /* The stage pins full-height behind the floating nav; shift the layout gap down by any pinned promo. */
     --rcc-content-top: calc(var(--s2a-layout-xl) + var(--feds-sticky-promo-height, 0px));
 
     .rcc-content {

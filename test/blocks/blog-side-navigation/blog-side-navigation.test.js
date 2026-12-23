@@ -1727,7 +1727,6 @@ describe('blog-side-navigation section list', () => {
     const restoreHost = mockC2Host('150px');
     const { main, block } = buildArticle('<h2>First</h2><h2>Second</h2><h2>Third</h2>');
     const header = document.querySelector('header.c2-gnav-c1-host');
-    // The C2 local-nav row overflows the header box, so its rect is not the nav height.
     const headerRectangle = stub(header, 'getBoundingClientRect').returns({ bottom: 64 });
     let scrollTop = 100;
     const scrollPosition = stub(window, 'scrollY').get(() => scrollTop);
@@ -1761,7 +1760,6 @@ describe('blog-side-navigation section list', () => {
     style.textContent = `:root { --global-height-nav: 64px; }
       body { margin: 0; }${css}`;
     document.head.append(style);
-    // Nav, local nav and pinned promo together.
     const restoreHost = mockC2Host('196px');
     const header = document.querySelector('header.c2-gnav-c1-host');
     try {

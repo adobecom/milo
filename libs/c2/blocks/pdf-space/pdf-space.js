@@ -750,11 +750,10 @@ function mountMotion(el) {
     acrobatCtaTop: 0,
     deskPostRevealNeeded: 0,
     mobilePostRevealDistance: 0,
-    navOffset: 0, // Nav height over the stage; measured in resize().
+    navOffset: 0,
     mobileAcrobatMockupRestTop: 0,
     textBlockWidth: 0,
     blockDocTop: 0,
-    // Where the stage sticks: below a promo pinned above the nav, else 0.
     stageTop: 0,
     blockHeight: 0,
   };
@@ -989,7 +988,6 @@ function mountMotion(el) {
 
   function resize() {
     viewportWidth = window.innerWidth;
-    // The scene lays out in the stage, which a pinned promo shortens.
     viewportHeight = stage.clientHeight || window.innerHeight;
     LAYOUT_CACHE.stageTop = parseFloat(getComputedStyle(stage).top) || 0;
     // The stage already starts below a pinned promo, so only the rest of the nav covers it.
@@ -1421,7 +1419,6 @@ function mountMotion(el) {
   // ──────────────────── Bootstrap ────────────────────
   const onResize = debounce(resize, 100);
   window.addEventListener('resize', onResize);
-  // A promo pinning above the nav moves and shortens the stage without a window resize.
   const unsubscribeNavHeight = onGnavHeightChange(onResize);
 
   const armFocusGuard = () => { suppressFocusSnap = true; };

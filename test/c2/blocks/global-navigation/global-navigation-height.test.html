@@ -190,7 +190,6 @@
             document.body.append(content);
             try {
               const margin = getComputedStyle(content.querySelector('h2')).scrollMarginTop;
-              // The blog rule (nav offset + side nav + 24px) must win over the plain heading rule.
               expect(margin).to.equal(`${parseFloat(cssLength('--c2-gnav-offset')) + 10 + 24}px`);
               expect(margin).to.not.equal(cssLength('--c2-gnav-offset'));
             } finally {
@@ -287,17 +286,14 @@
             promo.innerHTML = '<div class="feds-promo-bar feds-promo-bar--minimized"></div>';
             try {
               document.body.prepend(promo);
-              // Production Federal: the header stays at the top and the promo scrolls away.
               await delay(150);
               expect(root.classList.contains('feds-promo-pinned')).to.be.false;
-              // Sticky prototype: the header sits below the pinned promo.
               header.style.top = '72px';
               header.classList.add('pin-check');
               await waitFor(() => root.classList.contains('feds-promo-pinned'));
               header.style.removeProperty('top');
               header.classList.remove('pin-check');
               await waitFor(() => !root.classList.contains('feds-promo-pinned'));
-              // Explicit Federal signal.
               promo.classList.add('feds-promo-bar--sticky');
               await waitFor(() => root.classList.contains('feds-promo-pinned'));
             } finally {

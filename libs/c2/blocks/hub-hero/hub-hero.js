@@ -210,7 +210,6 @@ const initCarouselPosition = (hubHero) => {
   });
   [header, ...headings, card].filter(Boolean).forEach((el) => resizeObserver.observe(el));
   window.addEventListener('resize', scheduleFollow, { signal: controller.signal });
-  // A pinned promo moves the nav without resizing it.
   if (header) {
     const unsubscribe = onGnavHeightChange(() => {
       syncHeights();

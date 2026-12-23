@@ -179,7 +179,6 @@ describe('initBentoStack', () => {
       await waitUntil(() => section.style.getPropertyValue('--gnav-offset') === '124px');
       expect(section.classList.contains('bento-stack-static')).to.be.false;
 
-      // A promo pinned above the nav pushes it down without resizing anything the stack observes.
       header.style.top = '76px';
       root.style.setProperty('--c2-gnav-offset', '200px');
       await waitUntil(() => section.style.getPropertyValue('--gnav-offset') === '200px');

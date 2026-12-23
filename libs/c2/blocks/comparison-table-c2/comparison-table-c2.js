@@ -562,7 +562,6 @@ function requestInitialSync(initTable) {
   pendingInits.push(initTable);
   if (!navHeightSubscribed) {
     navHeightSubscribed = true;
-    // Header resizes don't cover the sticky promo pinning or hiding.
     onGnavHeightChange(() => onHeaderResize());
   }
   const header = document.querySelector('header');

@@ -436,7 +436,6 @@ export async function openSideModal(initialMessage, bootstrap) {
     }
   });
   resizeObserver.observe(document.body);
-  // A pinned promo or menu can move the nav without a scroll or body resize.
   const unsubscribeNavHeight = onGnavHeightChange(() => sideOverlayTop());
 
   let currentSidetop = document.body.style.getPropertyValue('--bc-side-overlay-top');
