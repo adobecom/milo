@@ -2,7 +2,8 @@ const CROSS_REPO_PREFIXES = [
   { prefix: '/federal/', owner: 'adobecom', repo: 'federal', branch: 'main' },
 ];
 
-export function isCrossRepo(pathname) {
+export function isCrossRepo(path) {
+  const pathname = path.replace(/^https?:\/\/[^/]+/, '');
   return CROSS_REPO_PREFIXES.some(({ prefix }) => pathname.startsWith(prefix));
 }
 

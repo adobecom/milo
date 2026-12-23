@@ -58,6 +58,15 @@ describe('preflight fragments', () => {
     expect(modified.map((c) => c.scope)).to.have.members(frags);
   });
 
+  it('skips /federal/ fragments linked by full URL without fetching them', async () => {
+    const fetchStub = stubFetch();
+    const root = makeRoot(['https://www.adobe.com/federal/gnav', 'https://main--federal--adobecom.aem.page/federal/footer']);
+
+    await collectFragmentChanges(root, PAGE_URL);
+
+    expect(fetchStub.called).to.equal(false);
+  });
+
   it('skips /federal/ fragments without fetching them', async () => {
     const fetchStub = stubFetch();
     const root = makeRoot(['/federal/gnav', '/fragments/blade']);
