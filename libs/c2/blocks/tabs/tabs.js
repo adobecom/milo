@@ -362,11 +362,13 @@ function initTabs(elm, config, rootElem) {
   tabLists.forEach((tabList) => {
     const isRadioGroup = tabList.getAttribute('role') === 'radiogroup';
     tabList.addEventListener('keydown', (e) => {
-      // Left/Right are native (Chrome/Firefox flip for RTL) - only Up/Down need manual handling.
+      // Handle all radio arrows explicitly for consistent keyboard focus across browsers.
       if (isRadioGroup) {
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
         e.preventDefault();
-        const forward = e.key === 'ArrowDown';
+        const isRtl = getComputedStyle(e.target).direction === 'rtl';
+        const forward = e.key === 'ArrowDown'
+          || e.key === (isRtl ? 'ArrowLeft' : 'ArrowRight');
         const currentFocus = tabs.indexOf(e.target);
         const nextFocus = (currentFocus + (forward ? 1 : -1) + tabs.length) % tabs.length;
         tabs[nextFocus].focus();
