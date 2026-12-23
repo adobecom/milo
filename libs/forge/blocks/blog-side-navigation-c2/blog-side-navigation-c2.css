@@ -69,11 +69,11 @@ main .blog-side-navigation-c2 {
   /* The script reads min-block-size as the bar's closed height. */
   .blog-side-navigation-panel > nav {
     position: sticky;
-    inset-block-start: calc(var(--global-height-nav) + var(--feds-sticky-promo-height, 0px));
+    inset-block-start: var(--c2-gnav-offset);
     z-index: 1;
     box-sizing: border-box;
     min-block-size: var(--blog-c2-side-navigation-bar-size);
-    max-height: calc(100dvh - var(--global-height-nav) - var(--feds-sticky-promo-height, 0px) - var(--s2a-spacing-xs));
+    max-height: calc(100dvh - var(--c2-gnav-offset) - var(--s2a-spacing-xs));
     overflow-y: auto;
     padding: 0 calc(var(--grid-margin-width) - var(--s2a-spacing-xs)) var(--s2a-spacing-lg);
     border-block-end: var(--s2a-border-width-md) dotted var(--s2a-color-border-subtle);
@@ -291,7 +291,7 @@ main > .blog-article-section {
   }
 
   [id] {
-    scroll-margin-block-start: calc(var(--global-height-nav) + var(--feds-sticky-promo-height, 0px) + var(--blog-c2-side-navigation-height, 0px) + var(--s2a-spacing-lg));
+    scroll-margin-block-start: calc(var(--c2-gnav-offset) + var(--blog-c2-side-navigation-height, 0px) + var(--s2a-spacing-lg));
   }
 
   > .content {
@@ -444,8 +444,8 @@ main > .blog-divider-frame ~ .blog-article-start:has(> .blog-ai-summary:first-ch
   .blog-side-navigation-panel {
     display: block;
     position: sticky;
-    inset-block-start: calc(var(--global-height-nav) + var(--feds-sticky-promo-height, 0px) + var(--s2a-spacing-lg));
-    max-height: calc(100dvh - var(--global-height-nav) - var(--feds-sticky-promo-height, 0px) - var(--s2a-spacing-3xl));
+    inset-block-start: calc(var(--c2-gnav-offset) + var(--s2a-spacing-lg));
+    max-height: calc(100dvh - var(--c2-gnav-offset) - var(--s2a-spacing-3xl));
     overflow-y: auto;
   }
 

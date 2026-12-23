@@ -1754,35 +1754,38 @@ describe('blog-side-navigation section list', () => {
     }
   });
 
-  it('adds a pinned promo to the sticky navigation and section target offsets', async () => {
+  it('offsets sticky navigation and section targets by the full C2 nav stack only on C2-nav hosts', async () => {
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
-    const root = document.documentElement.style;
     const style = document.createElement('style');
     const css = await readFile({ path: '../../../libs/blocks/blog-side-navigation/blog-side-navigation.css' });
     style.textContent = `:root { --global-height-nav: 64px; }
       body { margin: 0; }${css}`;
     document.head.append(style);
+    // Nav, local nav and pinned promo together.
+    const restoreHost = mockC2Host('196px');
+    const header = document.querySelector('header.c2-gnav-c1-host');
     try {
       const { block } = buildArticle('<h2>First</h2><h2>Second</h2>');
       await init(block);
       await setViewport({ width: 1440, height: 1000 });
+      expect(getComputedStyle(block).top).to.equal('220px');
+      expect(getComputedStyle(block).maxHeight).to.equal(`${1000 - 196 - 48}px`);
+      header.classList.remove('c2-gnav-c1-host');
       expect(getComputedStyle(block).top).to.equal('88px');
-      root.setProperty('--feds-sticky-promo-height', '72px');
-      expect(getComputedStyle(block).top).to.equal('160px');
-      expect(getComputedStyle(block).maxHeight).to.equal(`${1000 - 64 - 72 - 48}px`);
+      header.classList.add('c2-gnav-c1-host');
       await setViewport({ width: 390, height: 800 });
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
       const nav = block.querySelector('nav');
       const heading = document.querySelector('main h2');
-      expect(getComputedStyle(nav).top).to.equal('136px');
-      expect(getComputedStyle(nav).maxHeight).to.equal(`${800 - 64 - 72}px`);
+      expect(getComputedStyle(nav).top).to.equal('196px');
+      expect(getComputedStyle(nav).maxHeight).to.equal(`${800 - 196}px`);
       expect(parseFloat(getComputedStyle(heading).scrollMarginTop))
-        .to.be.closeTo(64 + 72 + nav.getBoundingClientRect().height + 24, 1);
-      root.removeProperty('--feds-sticky-promo-height');
+        .to.be.closeTo(196 + nav.getBoundingClientRect().height + 24, 1);
+      header.classList.remove('c2-gnav-c1-host');
       expect(getComputedStyle(nav).top).to.equal('64px');
     } finally {
-      root.removeProperty('--feds-sticky-promo-height');
+      restoreHost();
       style.remove();
       await setViewport(originalViewport);
     }
