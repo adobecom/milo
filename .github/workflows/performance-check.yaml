@@ -1,0 +1,182 @@
+name: Performance
+
+run-name: >-
+  ${{ inputs.completed_run_id && format('Publish performance measurement {0}', inputs.completed_run_id) || github.event_name == 'workflow_dispatch' && format('Performance request for PR #{0} at {1}', inputs.pr, inputs.head_sha) || format('Publish {0}', github.event.workflow_run.display_title) }}
+
+# PR automation dispatches this short trusted coordinator on the default branch.
+# Measurement dispatches it again after reporting; no runner waits for measurement.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+      head_sha:
+        description: Pull request commit to measure
+        required: true
+      completed_run_id:
+        description: Measurement run requesting final publication, not a new comparison
+        required: false
+  workflow_run:
+    workflows: [Performance measurement]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  request:
+    name: Identify the performance request
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      pr: ${{ steps.request.outputs.pr }}
+    steps:
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        id: request
+        with:
+          script: |
+            if (context.ref !== `refs/heads/${context.payload.repository.default_branch}`) {
+              throw new Error('Performance publication must run from the default branch.');
+            }
+            const pr = context.eventName === 'workflow_dispatch'
+              ? context.payload.inputs.pr
+              : /^Performance PR #([1-9]\d*) \[/.exec(context.payload.workflow_run.display_title)?.[1];
+            if (context.eventName === 'workflow_dispatch' && !/^[1-9]\d*$/.test(pr || '')) {
+              throw new Error('Invalid performance pull request number.');
+            }
+            if (context.eventName === 'workflow_dispatch'
+              && !/^[a-f0-9]{40}$/.test(context.payload.inputs.head_sha || '')) {
+              throw new Error('Invalid performance commit.');
+            }
+            if (context.payload.inputs?.completed_run_id
+              && !/^[1-9]\d*$/.test(context.payload.inputs.completed_run_id)) {
+              throw new Error('Invalid performance completion run.');
+            }
+            if (pr && /^[1-9]\d*$/.test(pr)) {
+              core.setOutput('pr', pr);
+            } else {
+              core.notice('This diagnostic run has no automatic PR performance check to publish.');
+            }
+
+  publish:
+    name: Publish the performance check
+    needs: request
+    if: needs.request.outputs.pr
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: performance-publish-${{ needs.request.outputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: perf-tooling/.github/performance
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PERF_PR: ${{ needs.request.outputs.pr }}
+      PERF_CONTEXT: ${{ github.workspace }}/performance-context.json
+      PERF_REPORT: ${{ github.workspace }}/performance-report/report.json
+    steps:
+      - name: Check out trusted publication tooling
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: perf-tooling
+          sparse-checkout: .github/performance
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Dispatch or resolve the current measurement
+        id: route
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+          import { latestPerformanceRequest, measurementRequest, readMeasurementRun, resolvePerformanceReport, startPerformanceCheck } from './github.js';
+          const { env } = process;
+          const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+          const options = { repository: env.GITHUB_REPOSITORY, number: env.PERF_PR, token: env.GITHUB_TOKEN };
+          const completionId = event.inputs?.completed_run_id;
+          const completedRun = completionId
+            ? await readMeasurementRun({ ...options, runId: completionId }) : event.workflow_run;
+          if (completedRun) {
+            const origin = measurementRequest(completedRun, options.repository);
+            if (!origin || origin.number !== env.PERF_PR) {
+              throw new Error('Missing owned performance completion metadata.');
+            }
+          }
+          // A newer pending request can be replaced by an older completion in Actions' queue.
+          // Reconcile the latest request, not just the event that woke this publisher.
+          const request = await latestPerformanceRequest({
+            ...options, defaultBranch: event.repository.default_branch,
+          });
+          if (request) await startPerformanceCheck({ ...options, ...request });
+          const context = await resolvePerformanceReport({
+            ...options, completedRun, reportReady: Boolean(completionId),
+          });
+          if (context) {
+            writeFileSync(env.PERF_CONTEXT, JSON.stringify(context));
+            appendFileSync(env.GITHUB_OUTPUT, `run_id=${context.runId}\n`);
+          }
+          JS
+
+      - name: Download the completed report
+        if: steps.route.outputs.run_id
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: perf-report
+          path: ${{ github.workspace }}/performance-report
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.route.outputs.run_id }}
+
+      - name: Publish the final verdict
+        if: ${{ !cancelled() && steps.route.outputs.run_id }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { finishPerformanceCheck } from './github.js';
+          const { env } = process;
+          const context = JSON.parse(readFileSync(env.PERF_CONTEXT, 'utf8'));
+          let report;
+          let reportError;
+          try {
+            report = JSON.parse(readFileSync(env.PERF_REPORT, 'utf8'));
+          } catch (error) {
+            reportError = `Could not read the measurement report: ${error.message}`;
+            console.error(reportError);
+          }
+          await finishPerformanceCheck({ context, report, reportError, token: env.GITHUB_TOKEN });
+          JS
+
+      - name: Cancel an interrupted publication
+        if: cancelled()
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { cancelPerformanceRequest, measurementRequest, readMeasurementRun } from './github.js';
+          const { env } = process;
+          const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+          const completedRun = event.inputs?.completed_run_id
+            ? await readMeasurementRun({
+              repository: env.GITHUB_REPOSITORY, runId: event.inputs.completed_run_id, token: env.GITHUB_TOKEN,
+            }) : event.workflow_run;
+          const request = env.GITHUB_EVENT_NAME === 'workflow_dispatch' && !completedRun
+            ? {
+              number: env.PERF_PR, headSha: event.inputs.head_sha,
+              requestId: `${env.GITHUB_RUN_ID}:${env.GITHUB_RUN_ATTEMPT}`,
+            }
+            : measurementRequest(completedRun, env.GITHUB_REPOSITORY);
+          if (request) {
+            await cancelPerformanceRequest({
+              ...request, repository: env.GITHUB_REPOSITORY, token: env.GITHUB_TOKEN,
+            });
+          }
+          JS

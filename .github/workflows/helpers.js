@@ -181,23 +181,37 @@ const addFiles = ({ pr, github, owner, repo }) =>
       return pr;
     });
 
-const getChecks = ({ pr, github, owner, repo }) =>
-  github.rest.checks
-    .listForRef({ owner, repo, ref: pr.head.sha })
-    .then(({ data }) => {
-      const checksByName = data.check_runs.reduce((map, check) => {
-        if (
-          !map.has(check.name) ||
-          new Date(map.get(check.name).completed_at) <
-            new Date(check.completed_at)
-        ) {
-          map.set(check.name, check);
-        }
-        return map;
-      }, new Map());
-      pr.checks = Array.from(checksByName.values());
-      return pr;
+// This GitHub Actions check name is reserved for the advisory performance result.
+// Do not reuse it for required jobs: they would also be excluded from this merge gate.
+const isAdvisoryPerformanceCheck = (check) =>
+  check.app?.slug === 'github-actions' && check.name === 'Performance check';
+
+const getChecks = async ({ pr, github, owner, repo }) => {
+  const checks = [];
+  let page = 1;
+  let hasMore = true;
+  while (hasMore) {
+    const { data } = await github.rest.checks.listForRef({
+      owner, repo, ref: pr.head.sha, per_page: 100, page,
     });
+    checks.push(...data.check_runs);
+    hasMore = data.check_runs.length === 100;
+    page += 1;
+  }
+  const checksByName = checks.reduce((map, check) => {
+    if (isAdvisoryPerformanceCheck(check)) return map;
+    if (
+      !map.has(check.name) ||
+      new Date(map.get(check.name).completed_at) <
+        new Date(check.completed_at)
+    ) {
+      map.set(check.name, check);
+    }
+    return map;
+  }, new Map());
+  pr.checks = Array.from(checksByName.values());
+  return pr;
+};
 
 const getReviews = ({ pr, github, owner, repo }) =>
   github.rest.pulls

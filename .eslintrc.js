@@ -54,6 +54,11 @@ module.exports = {
   },
   overrides: [
     {
+      files: ['.github/performance/**/*.js'],
+      env: { node: true, es2022: true },
+      rules: { 'no-console': 0 },
+    },
+    {
       // caasIdentity.js is imported by tools/send-to-caas/caas-payload-core.js,
       // which microbundle compiles into the caas-payload-builder.js artifact the
       // milo-caas poller runs. Any import this leaf gains is silently pulled into
@@ -164,6 +169,9 @@ module.exports = {
     },
   ],
   ignorePatterns: [
+    '!/.github/',
+    '/.github/*',
+    '!/.github/performance/',
     '/libs/deps/*',
     '/tools/loc/*',
     '/tools/send-to-caas/caas-payload-builder.js',
