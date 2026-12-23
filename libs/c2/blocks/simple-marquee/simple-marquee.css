@@ -1,0 +1,101 @@
+.simple-marquee {
+  --simple-marquee-heading-length: 24ch;
+  --simple-marquee-body-length: 56ch;
+
+  position: relative; /* paints above the section-metadata background */
+  padding-block: calc(var(--simple-marquee-header-h) + var(--s2a-section-spacing-xl)) var(--s2a-section-spacing-4xl);
+  text-align: center;
+
+  &.heading-length-xxs { --simple-marquee-heading-length: 12ch; }
+  &.heading-length-xs { --simple-marquee-heading-length: 16ch; }
+  &.heading-length-md { --simple-marquee-heading-length: 24ch; }
+  &.heading-length-xl { --simple-marquee-heading-length: 32ch; }
+  &.body-length-sm { --simple-marquee-body-length: 48ch; }
+  &.body-length-md { --simple-marquee-body-length: 56ch; }
+  &.body-length-lg { --simple-marquee-body-length: 64ch; }
+}
+
+.section:has(> .simple-marquee) {
+  --simple-marquee-header-h: calc(var(--global-height-nav, 80px) + var(--simple-marquee-breadcrumbs-h, 0px));
+}
+
+body:has(header.has-breadcrumbs) .section:has(> .simple-marquee) {
+  --simple-marquee-breadcrumbs-h: 44px;
+}
+
+/* Spec container: no max width at any size; only the side margins (24px sm, 8.333% md+) apply. */
+.simple-marquee-foreground.container {
+  --grid-content-width: 100%;
+}
+
+.simple-marquee-foreground {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-lg);
+  overflow-wrap: anywhere;
+}
+
+.simple-marquee-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2a-spacing-xs);
+  inline-size: 100%;
+
+  .eyebrow {
+    font-family: var(--body-font-family);
+  }
+
+  .eyebrow:has(picture, img) {
+    align-items: center;
+    display: flex;
+    gap: var(--s2a-spacing-xs);
+
+    picture,
+    img {
+      block-size: 24px;
+      inline-size: 24px;
+    }
+  }
+}
+
+.simple-marquee-title {
+  max-inline-size: var(--simple-marquee-heading-length);
+}
+
+.simple-marquee-body {
+  max-inline-size: var(--simple-marquee-body-length);
+}
+
+.simple-marquee-widget {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2a-spacing-md);
+  inline-size: 100%;
+  max-inline-size: 500px; /* Figma "Widget Slot" pricing column width; no grid token */
+  padding-block-start: var(--s2a-spacing-md);
+
+  .action-area {
+    gap: var(--s2a-spacing-2xs);
+    justify-content: center;
+  }
+}
+
+.simple-marquee-price {
+  color: var(--s2a-color-content-default);
+  font-family: var(--heading-font-family);
+  font-size: var(--s2a-typography-font-size-heading-5);
+  font-weight: var(--s2a-font-weight-heading);
+  letter-spacing: var(--s2a-typography-letter-spacing-heading-5);
+  line-height: var(--s2a-typography-line-height-heading-5);
+}
+
+.simple-marquee-widget-text {
+  color: var(--s2a-color-content-subtle);
+  font-size: var(--s2a-typography-font-size-body-md);
+  letter-spacing: var(--s2a-typography-letter-spacing-body-md);
+  line-height: var(--s2a-typography-line-height-body-md);
+  max-inline-size: 400px; /* Figma "Body Copy 2" width; no grid token */
+}
