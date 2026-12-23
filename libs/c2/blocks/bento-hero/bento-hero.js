@@ -1,18 +1,28 @@
-import { decorateBlockBg, decorateBlockText, decorateTextOverrides, decorateViewportContent } from '../../../utils/decorate.js';
+import {
+  decorateBlockBg,
+  decorateBlockText,
+  decorateMediaFocalpoints,
+  decorateTextOverrides,
+  decorateViewportContent,
+  setBackgroundFocus,
+} from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const TEXT_CONFIG = { heading: '5', body: 'md' };
 
-function decorateEyebrow(foreground) {
-  const heading = foreground.querySelector('h1, h2, h3, h4, h5, h6');
-  const eyebrow = heading?.previousElementSibling;
-  if (!eyebrow?.matches('p')) return;
-  eyebrow.classList.remove(`body-${TEXT_CONFIG.body}`);
-  eyebrow.classList.add('eyebrow');
-  eyebrow.querySelectorAll('img[src*=".svg"]').forEach((img) => {
-    img.src = getFederatedUrl(img.getAttribute('src'));
-    img.closest('picture')?.classList.add('eyebrow-icon');
-  });
+function decorateEyebrows(foreground) {
+  const heading = foreground.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)');
+  let eyebrow = heading?.previousElementSibling;
+  while (eyebrow?.matches('p')) {
+    eyebrow.classList.remove(`body-${TEXT_CONFIG.body}`);
+    eyebrow.classList.add('eyebrow');
+    eyebrow.querySelectorAll('img[src*=".svg"]').forEach((img) => {
+      img.src = getFederatedUrl(img.getAttribute('src'));
+      img.closest('picture')?.classList.add('eyebrow-icon');
+    });
+    if (eyebrow.querySelector('.eyebrow-icon')) eyebrow.classList.add('eyebrow-lockup');
+    eyebrow = eyebrow.previousElementSibling;
+  }
 }
 
 function decorateStandaloneLinks(foreground) {
@@ -33,12 +43,30 @@ function decorateListIcons(foreground) {
   });
 }
 
+function decorateFocalpoints(cell) {
+  if (!cell) return;
+  cell.querySelectorAll('picture').forEach(setBackgroundFocus);
+  decorateMediaFocalpoints(cell);
+}
+
+const MEDIA_SELECTOR = 'picture, img, video, .video-container, .video-holder';
+
+/* Extra paragraphs (e.g. position text) keep the media inside its <p>, which breaks the
+ * media sizing; flatten media-only paragraphs so the cell matches the single-paragraph case. */
+function unwrapMedia(cell) {
+  cell?.querySelectorAll(':scope > p').forEach((p) => {
+    const isMediaOnly = [...p.childNodes].every((node) => (node.nodeType === Node.ELEMENT_NODE
+      ? node.matches(`${MEDIA_SELECTOR}, a.hide-video`)
+      : !node.textContent.trim()));
+    if (isMediaOnly && p.querySelector(MEDIA_SELECTOR)) p.replaceWith(...p.childNodes);
+  });
+}
+
 const hasContent = (cell) => !!cell
   && (!!cell.textContent.trim() || !!cell.querySelector('picture, img, video, a'));
 
 function decorateBackground(card, bgCell) {
   decorateBlockBg(card, bgCell);
-  // decorateBlockBg keeps media cells but removes plain colour cells, moving the colour onto card
   if (bgCell.parentElement) return bgCell;
   if (!card.style.background) return null;
   const colorBg = createTag('div', { class: 'background', style: `background: ${card.style.background}` });
@@ -46,19 +74,24 @@ function decorateBackground(card, bgCell) {
   return colorBg;
 }
 
-// Card row: [text, media, background (optional)]
-function decorateCard(row) {
-  const [foreground, media, bgCell] = row.children;
+/* A card is 1 or 2 rows: the text cell (merged when 2 rows) and 1 or 2 right-hand cells.
+ * With 2 right-hand cells the upper one is the background and the lower one the media. */
+function decorateCard(rows) {
+  const [foreground] = rows[0].children;
+  const rightCells = rows.map((row) => row.children[row.children.length > 1 ? 1 : 0]);
+  const [bgCell, media] = rightCells.length > 1 ? rightCells : [null, rightCells[0]];
   const card = createTag('div', { class: 'card' });
+  [bgCell, media].filter((cell) => cell !== foreground).forEach(decorateFocalpoints);
   if (foreground) {
     foreground.classList.add('foreground');
     decorateBlockText(foreground, TEXT_CONFIG);
-    decorateEyebrow(foreground);
+    decorateEyebrows(foreground);
     decorateListIcons(foreground);
     decorateStandaloneLinks(foreground);
     card.append(foreground);
   }
   if (media?.querySelector('picture, video')) {
+    unwrapMedia(media);
     media.classList.add('media');
     card.append(media);
   }
@@ -73,7 +106,9 @@ function decorateCard(row) {
 }
 
 function decorate(block) {
-  block.replaceChildren(...[...block.children].map(decorateCard));
+  const rows = [...block.children];
+  const cards = rows.length > 2 ? [rows.slice(0, 2), rows.slice(2)] : rows.map((row) => [row]);
+  block.replaceChildren(...cards.map(decorateCard));
 }
 
 const CARD_INDEX = { first: 0, second: 1 };
@@ -119,7 +154,6 @@ function decorateCardCustomization(el, viewports) {
   }
 
   Object.values(viewports.content).forEach(({ container, variants }) => {
-    // The active viewport's cards live in el; the others are still in their containers.
     const containerEl = container.children.length ? container : el;
     applyCardCustomization(containerEl, [...blockClasses, ...variants]);
     applyThemeCustomization({ container: containerEl, customization, variants, blockDark });
