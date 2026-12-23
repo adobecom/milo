@@ -750,7 +750,7 @@ function parseViewportContent(el) {
   return { hasViewportVariations: true, content, allVariants };
 }
 
-function applyViewportContent(el, viewports) {
+function applyViewportContent(el, viewports, updateContent) {
   if (!viewports.hasViewportVariations) return;
 
   const { content, allVariants } = viewports;
@@ -769,7 +769,8 @@ function applyViewportContent(el, viewports) {
       if (!mq.matches) return;
       el.classList.remove(...allVariants);
       if (variants.length) el.classList.add(...variants);
-      el.replaceChildren(...children);
+      if (updateContent) updateContent(el, children);
+      else el.replaceChildren(...children);
       decorateTextOverrides(el);
     };
 
@@ -780,14 +781,15 @@ function applyViewportContent(el, viewports) {
 
 /* decorateFn receives:
  * - block — the element to decorate (viewport container or el itself)
- * - root  — for checking base classes on detached containers */
-export function decorateViewportContent(el, decorateFn) {
+ * - root  — for checking base classes on detached containers
+ * updateContent optionally replaces the default viewport child swap. */
+export function decorateViewportContent(el, decorateFn, updateContent) {
   const viewports = parseViewportContent(el);
   if (viewports.hasViewportVariations) {
     Object.values(viewports.content).forEach(({ container }) => {
       decorateFn(container, el);
     });
-    applyViewportContent(el, viewports);
+    applyViewportContent(el, viewports, updateContent);
   } else {
     decorateFn(el, el);
     decorateTextOverrides(el);

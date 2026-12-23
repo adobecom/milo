@@ -43,7 +43,25 @@ export function sendViewportDimensionsOnRequest(source) {
   window.addEventListener('resize', debounce(() => sendViewportDimensionsToIframe(source), 10));
 }
 
+function isActiveIframeSource(source) {
+  const frames = [...document.querySelectorAll('.dialog-modal iframe')]
+    .map((frame) => frame.contentWindow);
+  let sender = source;
+  try {
+    while (sender && sender !== window) {
+      if (frames.includes(sender)) return true;
+      const { parent } = sender;
+      if (parent === sender) return false;
+      sender = parent;
+    }
+  } catch (e) {
+    // A discarded browsing context may no longer expose its parent.
+  }
+  return false;
+}
+
 function reactToMessage({ data, source }) {
+  if (!isActiveIframeSource(source)) return;
   if (data === 'viewportWidth' && source) {
     /* If the page inside iframe comes from another domain, it won't be able to retrieve
     the viewport dimensions, so it sends a request to receive the viewport dimensions
@@ -82,7 +100,7 @@ export function adjustStyles({ dialog, iframe }) {
 }
 
 export default async function enableCommerceFrameFeatures({ dialog, iframe }) {
-  if (!dialog || !iframe) return;
-  adjustStyles({ dialog, iframe });
+  if (!dialog) return;
   window.addEventListener('message', reactToMessage);
+  if (iframe) adjustStyles({ dialog, iframe });
 }
