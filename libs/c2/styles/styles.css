@@ -516,6 +516,22 @@
   }
 }
 
+:root:lang(hi) main {
+  --heading-font-family: adobe-clean-devanagari, myriad-devanagari, var(--body-font-family-base);
+}
+
+:root:lang(he) main {
+  --heading-font-family: adobe-clean-hebrew, myriad-hebrew, var(--body-font-family-base);
+}
+
+:root:lang(ar) main {
+  --heading-font-family: adobe-clean-arabic, adobe-arabic, myriad-arabic, var(--body-font-family-base);
+}
+
+:root:lang(el) main {
+  --heading-font-family: adobe-clean, var(--body-font-family-base);
+}
+
 .dark {
   /* tokens.semantic.dark */
   --s2a-color-background-default: var(--s2a-color-gray-900);
@@ -740,6 +756,23 @@ h6, .heading-6 {
   font-size: var(--s2a-typography-font-size-heading-6);
   line-height: var(--s2a-typography-line-height-heading-6);
   letter-spacing: var(--s2a-typography-letter-spacing-heading-6);
+}
+
+/* Keep heading tokens length-valued for layout consumers, and leave navigation leading unchanged. */
+:root:is(:lang(ko), :lang(zh), :lang(ja), :lang(vi), :lang(ar)) main :is(
+  h1, h2, h3, h4, h5, h6,
+  .heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6,
+  .rm-title
+) {
+  line-height: 1.15;
+}
+
+:root:is(:lang(th), :lang(hi)) main :is(
+  h1, h2, h3, h4, h5, h6,
+  .heading-super, .heading-1, .heading-2, .heading-3, .heading-4, .heading-5, .heading-6,
+  .rm-title
+) {
+  line-height: 1.5;
 }
 
 p {
