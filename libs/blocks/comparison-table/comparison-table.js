@@ -559,11 +559,18 @@ function setupStickyHeader(el) {
     }
   };
 
+  let trigger = headerContentDummy;
+  if (isC2GnavOnC1Host()) {
+    // Stick as soon as the header meets the tall C2 nav, not after sliding fully under it.
+    trigger = createTag('div', { class: 'header-content-sentinel', 'aria-hidden': true });
+    headerContent.before(trigger);
+  }
+
   let observer;
   const observe = () => {
     observer?.disconnect();
     observer = new IntersectionObserver(onIntersect, { rootMargin: `-${totalOffset}px 0px 0px 0px` });
-    observer.observe(headerContentDummy);
+    observer.observe(trigger);
   };
   observe();
 
