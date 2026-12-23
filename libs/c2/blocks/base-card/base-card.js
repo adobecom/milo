@@ -1,8 +1,13 @@
-import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
-import { getFederatedUrl } from '../../../utils/utils.js';
+import {
+  decorateBlockBg,
+  decorateBlockText,
+  decorateViewportContent,
+} from '../../../utils/decorate.js';
+import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 function markStandaloneLinks(foreground) {
   foreground.querySelectorAll('a').forEach((a) => {
+    if (a.classList.contains('con-button')) return;
     const parent = a.parentElement;
     if (!parent) return;
     const parentText = parent.textContent?.trim() ?? '';
@@ -13,15 +18,60 @@ function markStandaloneLinks(foreground) {
 
 const isSvgUrl = (url) => /\.svg(\?.*)?$/i.test(url || '');
 
+function hasContent(node) {
+  return !!node
+    && (!!node.textContent.trim() || !!node.querySelector('img, picture, video, a[href*=".mp4"]'));
+}
+
+function decorateBackground(block, bgRow) {
+  if (!bgRow) return;
+  if (!hasContent(bgRow)) {
+    bgRow.remove();
+    return;
+  }
+
+  decorateBlockBg(block, bgRow, { useHandleFocalpoint: true });
+  if (bgRow.classList.contains('background')) {
+    block.prepend(bgRow);
+    return;
+  }
+  if (!block.style.background) return;
+
+  const colorBg = createTag('div', {
+    class: 'background',
+    style: `background: ${block.style.background}`,
+  });
+  block.style.removeProperty('background');
+  block.prepend(colorBg);
+}
+
+function decorateIconPicture(cell, className) {
+  if (cell?.childElementCount !== 1 || cell?.firstElementChild?.tagName !== 'PICTURE') {
+    return null;
+  }
+
+  const picture = cell.firstElementChild;
+  const img = picture.querySelector('img');
+  if (img?.hasAttribute('src') && isSvgUrl(img?.src)) {
+    img.src = getFederatedUrl(img.getAttribute('src'));
+  }
+  picture.classList.add(className);
+  return picture;
+}
+
 function decorateCard(block, root) {
-  const row = block.children[0];
+  const [row, bgRow] = block.children;
   const foreground = row?.children[0];
   const media = row?.children[1];
   if (!foreground) return;
 
+  decorateBackground(block, bgRow);
   foreground.classList.add('foreground');
-  decorateBlockText(foreground, { heading: '5' });
+  decorateBlockText(foreground, { heading: '6' });
   markStandaloneLinks(foreground);
+
+  const [firstCell, logoCell] = foreground.children;
+  decorateIconPicture(logoCell, 'logo');
 
   if (!media) return;
 
@@ -30,15 +80,9 @@ function decorateCard(block, root) {
   media.querySelector('picture')?.classList.add('parallax-scale-down');
 
   // Move icon from foreground to media overlay
-  const firstCell = foreground.children[0];
-  if (firstCell?.childElementCount !== 1 || firstCell?.firstElementChild?.tagName !== 'PICTURE') return;
+  const iconPicture = decorateIconPicture(firstCell, 'icon');
+  if (!iconPicture) return;
 
-  const iconPicture = firstCell.firstElementChild;
-  const iconImg = iconPicture.querySelector('img');
-  if (iconImg?.hasAttribute('src') && isSvgUrl(iconImg?.src)) {
-    iconImg.src = getFederatedUrl(iconImg.getAttribute('src'));
-  }
-  iconPicture.classList.add('icon');
   media.appendChild(iconPicture);
   firstCell.remove();
 }

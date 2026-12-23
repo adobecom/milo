@@ -3,9 +3,99 @@
   height: 100%;
   contain: layout;
 
-  > div {
+  > div:not(.background) {
     display: flex;
     flex-direction: column-reverse;
+  }
+
+  .background {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+
+    > div {
+      block-size: 100%;
+      inline-size: 100%;
+    }
+
+    p,
+    picture,
+    .video-container {
+      display: block;
+      block-size: 100%;
+      inline-size: 100%;
+      margin: 0;
+    }
+
+    img,
+    video {
+      display: block;
+      block-size: 100%;
+      inline-size: 100%;
+      object-fit: cover;
+    }
+
+    .tablet-only,
+    .desktop-only {
+      display: none;
+    }
+  }
+
+  p:not(.eyebrow) {
+    color: var(--s2a-color-content-subtle);
+  }
+
+  &.content-solid p:not(.eyebrow) {
+    color: var(--s2a-color-content-default);
+  }
+
+  .foreground {
+    padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
+
+    p:has(> .logo) {
+      display: flex;
+      margin-block-end: var(--s2a-spacing-md);
+    }
+
+    .logo {
+      display: inline-flex;
+      height: var(--s2a-spacing-lg);
+    }
+
+    .logo img {
+      height: 100%;
+      width: auto;
+    }
+
+    .eyebrow {
+      margin-block-end: var(--s2a-spacing-xs);
+    }
+
+    :is(h1, h2, h3, h4, h5, h6) {
+      margin-bottom: var(--s2a-spacing-xs);
+      color: var(--s2a-color-content-heading);
+    }
+
+    .action-area {
+      position: relative;
+      z-index: 2;
+      margin-block-start: var(--s2a-spacing-md);
+    }
+
+    .standalone-link {
+      color: var(--s2a-color-content-default);
+      text-decoration: none;
+      display: inline-block;
+      margin-top: var(--s2a-spacing-md);
+      margin-bottom: var(--s2a-spacing-2xs);
+    }
+
+    .standalone-link::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
   }
 
   .media {
@@ -19,33 +109,40 @@
       pointer-events: auto;
     }
 
-    > picture {
-      height: 100%;
-      display: flex;
+    > picture:not(.icon) {
+      display: block;
     }
 
     .icon {
-      height: 24px;
-      width: 24px;
+      height: var(--s2a-spacing-lg);
+      width: var(--s2a-spacing-lg);
       position: absolute;
       top: var(--s2a-spacing-md);
       inset-inline-start: var(--s2a-spacing-md);
-
-      img {
-        width: 24px;
-      }
     }
 
-    > div,
-    > picture {
+    .icon img {
+      width: var(--s2a-spacing-lg);
+    }
+
+    > div {
       height: 100%;
     }
 
     picture:not(.icon) img {
+      display: block;
       width: 100%;
+      height: auto;
+      min-height: 1px; /* keep non-zero box so lazy images without width/height attrs load */
       object-fit: cover;
-      aspect-ratio: 4/3;
       transition: transform 0.75s ease;
+    }
+
+    video {
+      display: block;
+      width: 100%;
+      height: auto;
+      object-fit: cover;
     }
   }
 
@@ -53,44 +150,63 @@
     transform: scale(1.03);
   }
 
-  .foreground {
-    padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
+  &:is(.bordered, :has(> .background)) {
+    border-radius: var(--s2a-border-radius-md);
+    overflow: clip;
 
-    :is(h1, h2, h3, h4, h5, h6) {
-      margin-bottom: var(--s2a-spacing-xs);
-      color: var(--s2a-color-content-heading);
+    > div:not(.background) {
+      height: 100%;
     }
 
-    .standalone-link {
-      color: var(--s2a-color-content-default);
-      text-decoration: none;
-      display: inline-block;
-      margin-top: var(--s2a-spacing-md);
-      margin-inline-end: var(--s2a-spacing-sm);
-      margin-bottom: var(--s2a-spacing-2xs);
+    .foreground {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      padding: var(--s2a-spacing-lg);
 
-      &::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        z-index: 1;
+      > :is(.action-area, p:has(> .standalone-link)) {
+        margin-block-start: auto;
+        padding-block-start: var(--s2a-spacing-md);
+      }
+
+      .standalone-link {
+        margin-top: 0;
       }
     }
   }
 
-  p {
-    color: var(--s2a-color-content-subtle);
+  &.bordered {
+    background-color: var(--s2a-color-background-default);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: var(--s2a-border-width-sm) solid var(--s2a-color-border-subtle);
+      border-radius: var(--s2a-border-radius-md);
+      z-index: 1;
+      pointer-events: none;
+    }
   }
 
   &.featured {
-    .foreground {
-      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
+    &:not(.bordered, :has(> .background)) .foreground {
+        padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
+      }
+
+    &:is(.bordered, :has(> .background)) .foreground {
+      padding: var(--s2a-spacing-md);
     }
 
     .parallax-featured-card-media {
       animation-name: grow-featured-card-radius;
     }
   }
+}
+
+:root:has(meta[name="foundation"][content="c2"]) .base-card .media button.play-pause-button {
+  inset-inline-end: var(--s2a-spacing-md);
+  inset-block-end: var(--s2a-spacing-md);
 }
 
 @keyframes grow-featured-card-radius {
@@ -107,10 +223,19 @@
 
 @media (width >= 768px) {
   .base-card {
-    &.featured {
-      .foreground {
-        padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
+    .background {
+      .mobile-only,
+      .desktop-only {
+        display: none;
       }
+
+      .tablet-only {
+        display: block;
+      }
+    }
+
+    &.featured:not(.bordered, :has(> .background)) .foreground {
+      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-2xl) var(--s2a-spacing-md);
     }
   }
 }
@@ -122,57 +247,56 @@
 }
 
 @media (width >= 1024px) {
-  .base-card {
-    .media picture:not(.icon) img {
-      aspect-ratio: 4/3;
-    }
+  .base-card .foreground :is(h1, h2, h3, h4, h5, h6) {
+    margin-bottom: var(--s2a-spacing-2xs);
+  }
 
+  .base-card.featured {
     .foreground {
-      :is(h1, h2, h3, h4, h5, h6) { margin-bottom: var(--s2a-spacing-2xs); }
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      grid-auto-flow: dense;
     }
 
-    &.featured {
-      .foreground {
-        display: grid;
-        grid-template-columns: repeat(12, 1fr);
+    .foreground > :not(.action-area, :has(> .standalone-link)) {
+      grid-column: 1 / span 5;
+    }
 
-        :is(h1, h2, h3, h4, h5, h6) {
-          grid-row: 1;
-          grid-column: 1 / span 5;
-        }
+    .foreground > :is(.action-area, p:has(> .standalone-link)) {
+      grid-column: 6 / -1;
+      grid-row: 1 / span 4;
+      align-self: center;
+      display: flex;
+      justify-content: flex-end;
+      margin-block-start: 0;
+      padding-block-start: 0;
+    }
 
-        p:has(> a) {
-          grid-row: 1;
-          grid-column: 6 / -1;
-          align-self: center;
-          display: flex;
-          justify-content: flex-end;
-        }
-
-        p:not(:has(> a)) {
-          grid-column: 1 / span 5;
-        }
-
-        p:has(> a) a {
-          margin-top: 0;
-        }
-      }
-
-      .media picture:not(.icon) img {
-        aspect-ratio: 2.2/1;
-      }
+    .foreground p:has(> .standalone-link) a {
+      margin-block-start: 0;
     }
   }
 }
 
 @media (width >= 1280px) {
   .base-card {
-    &.featured .foreground {
-      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
+    .background {
+      .mobile-only,
+      .tablet-only {
+        display: none;
+      }
+
+      .desktop-only {
+        display: block;
+      }
     }
 
-    .foreground {
+    &:not(.bordered, :has(> .background)) .foreground {
       padding: var(--s2a-spacing-md) var(--s2a-spacing-md) 0 var(--s2a-spacing-md);
+    }
+
+    &.featured:not(.bordered, :has(> .background)) .foreground {
+      padding: var(--s2a-spacing-md) var(--s2a-spacing-md) var(--s2a-spacing-4xl) var(--s2a-spacing-md);
     }
   }
 }
