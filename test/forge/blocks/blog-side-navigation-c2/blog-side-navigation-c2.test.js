@@ -60,6 +60,7 @@ describe('blog-side-navigation-c2 section list', () => {
     scrollStub.restore();
     mediaStub?.restore();
     mediaStub = undefined;
+    document.documentElement.style.removeProperty('--c2-gnav-offset');
     window.history.replaceState(null, '', originalUrl);
     document.querySelector('main')?.remove();
     await new Promise(requestAnimationFrame);
@@ -1812,6 +1813,7 @@ describe('blog-side-navigation-c2 section list', () => {
     mediaStub = stub(window, 'matchMedia').returns({ matches: false });
     const { main, block } = buildArticle('<h2>Section</h2>');
     main.insertAdjacentHTML('afterbegin', '<div class="global-navigation" style="height: 64px"></div>');
+    document.documentElement.style.setProperty('--c2-gnav-offset', '64px');
     await init(block);
     const link = block.querySelector('a');
     const heading = main.querySelector('h2');
@@ -1835,6 +1837,7 @@ describe('blog-side-navigation-c2 section list', () => {
     mediaStub = stub(window, 'matchMedia').returns(preference);
     const { main, block } = buildArticle('<h2>Section</h2>');
     main.insertAdjacentHTML('afterbegin', '<div class="global-navigation" style="height: 64px"></div>');
+    document.documentElement.style.setProperty('--c2-gnav-offset', '64px');
     await init(block);
     const heading = main.querySelector('h2');
     // 24px clears the heading from the global navigation, as on mobile.
@@ -1869,6 +1872,7 @@ describe('blog-side-navigation-c2 section list', () => {
         + `<div class="grows"></div><div style="height: 600px"></div>${heading('Target')}`
         + '<div style="height: 2000px"></div>');
       main.insertAdjacentHTML('afterbegin', '<div class="global-navigation" style="position: fixed; top: 0; height: 64px"></div>');
+      document.documentElement.style.setProperty('--c2-gnav-offset', '64px');
       await init(block);
       [, target] = main.querySelectorAll('h2');
       [, link] = block.querySelectorAll('nav a');
@@ -2202,6 +2206,44 @@ describe('blog-side-navigation-c2 section list', () => {
         window.history.replaceState(null, '', originalUrl);
       }
     } finally {
+      style.remove();
+      await setViewport(originalViewport);
+    }
+  });
+
+  it('clears a promo pinned above the global navigation when sticking and jumping on desktop', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const style = document.createElement('style');
+    style.textContent = SIDE_NAV_CSS;
+    document.head.append(style);
+    const root = document.documentElement;
+    const promo = document.createElement('div');
+    promo.className = 'feds-promo-aside-wrapper feds-promo-bar--reveal';
+    promo.innerHTML = '<div class="feds-promo-bar--minimized"></div>';
+    try {
+      await setViewport({ width: 1280, height: 1000 });
+      const { main, block } = buildArticle('<h2>First</h2><h2>Second</h2>');
+      main.insertAdjacentHTML('afterbegin', '<header class="global-navigation" style="height: 80px"></header>');
+      await init(block);
+      const panel = block.querySelector('.blog-side-navigation-panel');
+      const heading = main.querySelectorAll('h2')[1];
+      const offsets = () => [panel, heading].map((element) => {
+        const { top, scrollMarginTop } = getComputedStyle(element);
+        return parseFloat(element === panel ? top : scrollMarginTop);
+      });
+      const [panelTop, headingMargin] = offsets();
+      root.style.setProperty('--feds-promo-bar-height', '40px');
+      root.classList.add('feds-promo-pinned');
+      document.body.append(promo);
+      expect(offsets()).to.deep.equal([panelTop + 40, headingMargin + 40]);
+      block.querySelectorAll('nav > ul > li > a')[1].click();
+      await Promise.resolve();
+      const expectedTop = heading.getBoundingClientRect().top + window.scrollY - 80 - 40 - 24;
+      expect(scrollStub.firstCall.args[0].top).to.be.closeTo(expectedTop, 1);
+    } finally {
+      promo.remove();
+      root.classList.remove('feds-promo-pinned');
+      root.style.removeProperty('--feds-promo-bar-height');
       style.remove();
       await setViewport(originalViewport);
     }

@@ -138,6 +138,30 @@ describe('Icon Support', () => {
     expect(tooltip.dataset.tooltip).to.equal('This is my tooltip text.');
   });
 
+  it('Flips a top tooltip that a pinned promo above the C2 nav would cut off', async () => {
+    const { default: addTooltipListeners } = await import('../../../libs/scripts/tooltip.js');
+    document.body.prepend(createTag('header', { style: 'display: block; height: 64px' }));
+    const tooltip = createTag('span', { class: 'milo-tooltip top', style: 'position: fixed; top: 150px; left: 50%' });
+    document.body.append(tooltip);
+    document.documentElement.style.setProperty('--c2-gnav-offset', '300px');
+    const meta = createTag('meta', { name: 'gnav-foundation', content: 'c2' });
+    document.head.append(meta);
+    const hover = () => tooltip.dispatchEvent(new Event('mouseenter'));
+    try {
+      addTooltipListeners();
+      await import('../../../libs/c2/blocks/global-navigation/global-navigation.js');
+      await new Promise((resolve) => { setTimeout(resolve); });
+      hover();
+      expect(tooltip.classList.contains('bottom')).to.be.true;
+      meta.remove();
+      hover();
+      expect(tooltip.classList.contains('top')).to.be.true;
+    } finally {
+      meta.remove();
+      document.documentElement.style.removeProperty('--c2-gnav-offset');
+    }
+  });
+
   it('Creates top tooltip', async () => {
     const tooltipWrapper = createTag('em', {}, 'top|This is my tooltip text.');
     const tooltipIcon = createTag('span', { class: 'icon icon-tooltip' });

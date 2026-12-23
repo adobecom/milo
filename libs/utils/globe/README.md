@@ -165,7 +165,9 @@ The sticky gnav covers the top `--globe-nav-h` of the viewport. The scene runs u
 band below it (`--globe-optical-center`). `--globe-nav-h` is a `calc()` of `--gnav-height-nav` and
 `--feds-breadcrumbs-height` with measured fallbacks. Neither var is defined in `libs/` today, so the fallbacks apply;
 re-measure them if the nav changes height. Don't use `--feds-height-*`: they are always defined and don't match the
-painted nav. The `@property` `initial-value` must equal the fallback sum and can't be a `calc()`.
+painted nav. The `@property` `initial-value` must equal the fallback sum and can't be a `calc()`. A promo pinned above
+the nav adds `--feds-sticky-promo-height` (0 otherwise), and the runtime re-runs `doLayout()` on `onGnavHeightChange`
+so the scene re-centres when it pins or unpins.
 
 - **WebGL centring is a projection skew**: `camera.setViewOffset(W, H, 0, -offY, W, H)` from the `viewOffsetY` hook. It
   translates the image only. Anything measuring the scene in screen px must `project()` rather than rebuild the frustum

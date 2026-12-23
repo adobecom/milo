@@ -1,7 +1,10 @@
-import { createTag, getConfig, getMetadata, loadBlock, MILO_EVENTS } from '../../utils/utils.js';
+import {
+  createTag, getConfig, getMetadata, isC2GnavOnC1Host, loadBlock, MILO_EVENTS,
+} from '../../utils/utils.js';
 import { replaceKey } from '../../features/placeholders.js';
 import { getSVGsfromFile } from '../share/share.js';
 import { getModal } from '../modal/modal.js';
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 
 const SHARE_MODAL_ID = 'blog-share-modal';
 const PREVIEW_PARAMS = ['milolibs', 'martech', 'mep', 'georouting'];
@@ -749,9 +752,12 @@ function findArticleCopy(headerSection) {
   return { first: contents[0], last: contents.at(-1) };
 }
 
-function decorateProgressBar(el, main) {
+async function decorateProgressBar(el, main) {
   const headerSection = el.closest('.section');
   if (el.classList.contains('no-progress-bar') || !main || !headerSection) return;
+  // The C2 local-nav row overflows the header box once scrolled, so use the nav height API.
+  const navHeight = isC2GnavOnC1Host() ? await loadNavHeight() : undefined;
+  let gnavHeight = navHeight?.getGnavHeight();
 
   const bar = createTag('div', { class: 'blog-progress-bar', 'aria-hidden': 'true' });
   el.append(bar);
@@ -786,7 +792,8 @@ function decorateProgressBar(el, main) {
       ? article.getBoundingClientRect().top
         - parseFloat(getComputedStyle(article).marginBlockStart) / 2
       : headerSection.getBoundingClientRect().bottom - 1;
-    const globalNav = document.querySelector('.global-navigation')?.getBoundingClientRect().bottom || 0;
+    const globalNav = gnavHeight
+      ?? (document.querySelector('.global-navigation')?.getBoundingClientRect().bottom || 0);
     const dividerTop = dividerY - BAR_HEIGHT / 2;
     const top = Math.max(globalNav, dividerTop);
     // Start filling when the first article copy reaches the bar below the global nav.
@@ -816,7 +823,12 @@ function decorateProgressBar(el, main) {
   };
   const mutations = new MutationObserver(invalidate);
   const observer = new ResizeObserver(schedule);
+  const unsubscribe = navHeight?.onGnavHeightChange((height) => {
+    gnavHeight = height;
+    schedule();
+  });
   const cleanup = () => {
+    unsubscribe?.();
     window.removeEventListener('scroll', schedule);
     window.removeEventListener('resize', schedule);
     observer.disconnect();
@@ -858,7 +870,7 @@ export default async function init(el) {
   authorRows.forEach((row) => row.remove());
   el.append(byline);
   decorateDividers(el);
-  decorateProgressBar(el, main);
+  await decorateProgressBar(el, main);
   decorateArticleSchema(el, authorsData).catch((error) => logError(`schema failed: ${error.message}`));
 
   document.addEventListener(MILO_EVENTS.DEFERRED, () => {

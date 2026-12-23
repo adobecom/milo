@@ -1,4 +1,5 @@
 import { fitsInViewport } from '../utils/viewport-fit.js';
+import { onGnavHeightChange } from '../c2/blocks/global-navigation/global-navigation.js';
 
 const MOBILE = '(width < 768px)';
 
@@ -31,6 +32,7 @@ function measure(section, cards) {
   const title = section.querySelector(':scope > .rich-content');
   if (title) section.style.setProperty('--title-height', `${Math.round(title.offsetHeight)}px`);
 
+  // The nav's bottom edge includes a promo pinned above it.
   const gnav = document.querySelector('header.global-navigation nav');
   const bottom = gnav?.getBoundingClientRect().bottom;
   if (bottom > 0) section.style.setProperty('--gnav-offset', `${Math.round(bottom)}px`);
@@ -78,18 +80,8 @@ export default function initBentoStack(section) {
     let frame = 0;
     let measuring = false;
     let ro;
-    const update = () => {
-      // Self-heal: an MEP replaceInner() can detach this section and re-init on a
-      // fresh one. Drop the orphaned observer + listener so they neither pin the
-      // detached nodes nor keep firing on a dead section.
-      if (!section.isConnected) {
-        ro?.disconnect();
-        mq.removeEventListener('change', update);
-        window.removeEventListener('resize', update);
-        return;
-      }
-      // (clearing/setting --card-height resizes the observed content).
-      if (measuring) return;
+    let unsubscribe;
+    const remeasure = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         measuring = true;
@@ -97,6 +89,21 @@ export default function initBentoStack(section) {
         else clearMeasurements(section);
         requestAnimationFrame(() => { measuring = false; });
       });
+    };
+    const update = () => {
+      // Self-heal: an MEP replaceInner() can detach this section and re-init on a
+      // fresh one. Drop the orphaned observer + listener so they neither pin the
+      // detached nodes nor keep firing on a dead section.
+      if (!section.isConnected) {
+        ro?.disconnect();
+        unsubscribe?.();
+        mq.removeEventListener('change', update);
+        window.removeEventListener('resize', update);
+        return;
+      }
+      // (clearing/setting --card-height resizes the observed content).
+      if (measuring) return;
+      remeasure();
     };
 
     update();
@@ -108,5 +115,7 @@ export default function initBentoStack(section) {
     mq.addEventListener('change', update);
     // Viewport height can change without crossing the MOBILE breakpoint, so re-check the fit.
     window.addEventListener('resize', update);
+    // Not gated by `measuring`: a nav change only moves the pin, so it can't loop.
+    unsubscribe = onGnavHeightChange(() => (section.isConnected ? remeasure() : update()));
   });
 }

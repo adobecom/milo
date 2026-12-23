@@ -156,6 +156,37 @@ describe('initBentoStack', () => {
     });
   });
 
+  describe('nav height', () => {
+    const root = document.documentElement;
+    let header;
+    afterEach(() => {
+      header?.remove();
+      root.style.removeProperty('--c2-gnav-offset');
+      delete root.clientHeight;
+    });
+
+    it('re-measures the nav and re-checks the fit when the nav height changes', async () => {
+      Object.defineProperty(root, 'clientHeight', { value: 800, configurable: true });
+      header = document.createElement('header');
+      header.className = 'global-navigation';
+      header.style.cssText = 'position: fixed; top: 0; width: 100%;';
+      header.innerHTML = '<nav style="height: 124px"></nav>';
+      document.body.prepend(header);
+      const card = createCard({ height: 600 });
+      card.style.top = 'calc(var(--gnav-offset) + 40px)';
+      const section = createSection([card]);
+      initBentoStack(section);
+      await waitUntil(() => section.style.getPropertyValue('--gnav-offset') === '124px');
+      expect(section.classList.contains('bento-stack-static')).to.be.false;
+
+      // A promo pinned above the nav pushes it down without resizing anything the stack observes.
+      header.style.top = '76px';
+      root.style.setProperty('--c2-gnav-offset', '200px');
+      await waitUntil(() => section.style.getPropertyValue('--gnav-offset') === '200px');
+      await waitUntil(() => section.classList.contains('bento-stack-static'));
+    });
+  });
+
   it('does not reinitialize a section already marked bento-stack-ready', async () => {
     const card = createCard();
     const section = createSection([card]);

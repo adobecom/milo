@@ -14,6 +14,7 @@ import createGlobeModal from './modal.js';
 import createInteraction, { createCursor, createGalleryA11y, createGlobeControls } from './interaction.js';
 import { loadGlobeStyles, onRemoved, scatterCards } from './authoring.js';
 import { createPullQuote } from './quote-particles.js';
+import { onGnavHeightChange } from '../../c2/blocks/global-navigation/global-navigation.js';
 
 const Z_UNIT = new THREE.Vector3(0, 0, 1);
 
@@ -1419,6 +1420,8 @@ function createGlobeRuntime(spec, {
     const layoutObs = new ResizeObserver(() => doLayout({ fromResize: true }));
     layoutObs.observe(document.body);
     disposer.add(() => layoutObs.disconnect());
+    // A pinned promo moves the nav band without resizing anything the globe observes.
+    disposer.add(onGnavHeightChange(() => doLayout()));
 
     const intersectionObs = new IntersectionObserver(([entry]) => {
       build.onScreen = entry.isIntersecting;

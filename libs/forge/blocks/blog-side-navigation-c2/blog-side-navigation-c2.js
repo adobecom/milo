@@ -1,6 +1,7 @@
 import { createTag, getConfig, loadBlock, MILO_EVENTS } from '../../../utils/utils.js';
 import { replaceKey } from '../../../features/placeholders.js';
 import { getBlogSections, groupHeader } from '../blog-header-c2/blog-utils.js';
+import { getGnavHeight } from '../../../c2/blocks/global-navigation/global-navigation.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
@@ -130,10 +131,8 @@ async function scrollToSection(heading, block) {
   const jump = latestJump;
   const nav = block.querySelector('nav');
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // As milo's scrollToHashedElement measures it.
-  let navigationHeight = document.querySelector('.global-navigation')?.offsetHeight || 0;
-  const federal = getConfig().federal?.fedsGlobalNavigation;
-  if (federal) navigationHeight = (await federal)?.getGnavHeight?.() ?? navigationHeight;
+  // Includes the local navigation and a pinned promo above the global navigation.
+  const navigationHeight = getGnavHeight();
   const pageTop = () => heading.getBoundingClientRect().top + window.scrollY;
   const target = () => pageTop() - navigationHeight - (getBarHeight(nav) + SCROLL_GAP);
   const reachable = () => {

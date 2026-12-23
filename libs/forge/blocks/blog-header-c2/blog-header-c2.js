@@ -3,6 +3,7 @@ import {
   MILO_EVENTS, VIEWPORT_KEYWORDS,
 } from '../../../utils/utils.js';
 import { decorateBlockText, decorateViewportContent } from '../../../utils/decorate.js';
+import { getGnavHeight, onGnavHeightChange } from '../../../c2/blocks/global-navigation/global-navigation.js';
 import { buildShareButton } from './blog-share.js';
 import {
   copyMedia, getArticleBlocks, getBlogSections, getReadingTime, groupHeader, parseDate,
@@ -524,6 +525,8 @@ function decorateProgressBar(el, main) {
   let discover = true;
   let articleBlocks = [];
   let lastProgress;
+  // Not the header's box: the C2 local nav row overflows it once the page scrolls.
+  let navHeight = getGnavHeight();
 
   const update = () => {
     frame = 0;
@@ -542,9 +545,8 @@ function decorateProgressBar(el, main) {
     const first = articleBlocks[0].getBoundingClientRect();
     const last = measureArticleEnd(articleBlocks);
 
-    const globalNav = document.querySelector('.global-navigation')?.getBoundingClientRect().bottom || 0;
     // From the copy's top under the global navigation to its end entering the viewport.
-    const start = window.scrollY + first.top - globalNav;
+    const start = window.scrollY + first.top - navHeight;
 
     const distance = last.bottom + window.scrollY - window.innerHeight - start;
     const hidden = distance <= 0;
@@ -565,7 +567,12 @@ function decorateProgressBar(el, main) {
   };
   const mutations = new MutationObserver(invalidate);
   const observer = new ResizeObserver(schedule);
+  const stopNavHeight = onGnavHeightChange((height) => {
+    navHeight = height;
+    schedule();
+  });
   const cleanup = () => {
+    stopNavHeight();
     window.removeEventListener('scroll', schedule);
     window.removeEventListener('resize', schedule);
     observer.disconnect();

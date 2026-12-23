@@ -1,7 +1,7 @@
 import sinon from 'sinon';
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { setConfig, getConfig, MILO_EVENTS, utf8ToB64 } from '../../../libs/utils/utils.js';
+import { setConfig, getConfig, MILO_EVENTS, utf8ToB64, createTag } from '../../../libs/utils/utils.js';
 import init, {
   setDataLayer,
   setDataLayerObj,
@@ -21,7 +21,7 @@ import init, {
   getMarketoLibsBase,
   loadDaMarketoBlock,
 } from '../../../libs/blocks/marketo/marketo.js';
-import { waitForElement } from '../../helpers/waitfor.js';
+import { waitFor, waitForElement } from '../../helpers/waitfor.js';
 
 const FAILURE_TIMEOUT = 10000;
 
@@ -235,6 +235,46 @@ describe('Marketo ungated one page experience', () => {
     clock.runAll();
     expect(window.lana.log.args[0][0]).to.equal('Error showing Marketo success section');
     expect(window.lana.log.args[1][0]).to.equal('Error hiding Marketo success section');
+  });
+});
+
+describe('Marketo success section scroll offset', () => {
+  let url;
+  let scrollTo;
+  let meta;
+
+  beforeEach(() => {
+    url = new URL(window.location);
+    url.searchParams.set(UNGATED_PARAM, 'off');
+    window.history.pushState({}, '', url);
+    document.body.innerHTML = `<header style="display: block; height: 64px"></header>${onePage}`;
+    document.documentElement.style.setProperty('--c2-gnav-offset', '200px');
+    scrollTo = sinon.stub(window, 'scrollTo');
+  });
+
+  afterEach(() => {
+    url.searchParams.delete(UNGATED_PARAM);
+    window.history.pushState({}, '', url);
+    document.documentElement.style.removeProperty('--c2-gnav-offset');
+    meta?.remove();
+    scrollTo.restore();
+  });
+
+  // Earlier tests leave success-section timers behind, so look for this scroll specifically.
+  const expectScrollBelow = async (navHeight) => {
+    const section = document.querySelector('#success-section');
+    const expectedTop = section.getBoundingClientRect().top + window.scrollY - navHeight;
+    init(document.querySelector('.marketo'));
+    await waitFor(() => scrollTo.args.some(([, top]) => top === expectedTop), 2000);
+    expect(scrollTo.args.map(([, top]) => top)).to.include(expectedTop);
+  };
+
+  it('scrolls below the header on C1-nav pages', () => expectScrollBelow(64));
+
+  it('scrolls below the C2 nav, including a pinned promo, on C2-nav hosts', async () => {
+    meta = createTag('meta', { name: 'gnav-foundation', content: 'c2' });
+    document.head.append(meta);
+    await expectScrollBelow(200);
   });
 });
 

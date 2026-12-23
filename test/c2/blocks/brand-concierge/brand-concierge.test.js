@@ -1,11 +1,14 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { setConfig } from '../../../../libs/utils/utils.js';
+import { waitFor } from '../../../helpers/waitfor.js';
 
 setConfig({ codeRoot: '/libs', brandConciergeAA: 'testAA' });
 
 const { getChatSessionId } = await import('../../../../libs/c2/blocks/brand-concierge/bc-utils.js');
 const { bcAnalytics } = await import('../../../../libs/c2/blocks/brand-concierge/bc-analytics.js');
+const { openSideModal } = await import('../../../../libs/c2/blocks/brand-concierge/bc-bootstrap.js');
+const { closeModal } = await import('../../../../libs/c2/blocks/modal/modal.js');
 
 /* eslint-disable no-underscore-dangle */
 describe('Brand Concierge back-navigation analytics', () => {
@@ -152,3 +155,44 @@ describe('Brand Concierge back-navigation analytics', () => {
   });
 });
 /* eslint-enable no-underscore-dangle */
+
+describe('Brand Concierge side overlay top', () => {
+  const root = document.documentElement;
+  const overlayTop = () => document.body.style.getPropertyValue('--bc-side-overlay-top');
+  let header;
+
+  beforeEach(() => {
+    header = document.createElement('header');
+    header.className = 'global-navigation';
+    header.style.cssText = 'position: fixed; top: 0; width: 100%; height: 80px;';
+    document.body.prepend(header);
+    root.style.setProperty('--c2-gnav-offset', '80px');
+  });
+
+  afterEach(() => {
+    header.remove();
+    root.style.removeProperty('--c2-gnav-offset');
+    document.body.style.removeProperty('--bc-side-overlay-top');
+    document.body.classList.remove('bc-side-open');
+    localStorage.removeItem('bc-side-overlay');
+  });
+
+  it('follows C2 nav height changes until the side overlay closes', async () => {
+    await openSideModal(null, () => {});
+    expect(overlayTop()).to.equal('80px');
+    // Federal pins the promo above the header.
+    header.style.top = '56px';
+    root.style.setProperty('--c2-gnav-offset', '136px');
+    header.classList.add('promo-pinned');
+    await waitFor(() => overlayTop() === '136px');
+
+    await closeModal(document.getElementById('brand-concierge-side'));
+    header.style.top = '0px';
+    root.style.setProperty('--c2-gnav-offset', '80px');
+    header.classList.remove('promo-pinned');
+    for (let frame = 0; frame < 3; frame += 1) {
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    }
+    expect(overlayTop()).to.equal('136px');
+  });
+});

@@ -2064,8 +2064,8 @@ describe('blog-header-c2 reading progress', () => {
     mockRect(last, 1800, 2600);
     const globalNav = document.createElement('header');
     globalNav.className = 'global-navigation';
-    stub(globalNav, 'getBoundingClientRect').returns(new DOMRect(0, 0, 600, 64));
     main.prepend(globalNav);
+    document.documentElement.style.setProperty('--c2-global-height-nav', '64px');
     return {
       main, block, headerSection, first, last, related: main.lastElementChild,
     };
@@ -2095,6 +2095,7 @@ describe('blog-header-c2 reading progress', () => {
     window.dispatchEvent(new Event('scroll'));
     await nextFrame();
     style.remove();
+    document.documentElement.style.removeProperty('--c2-global-height-nav');
     scrollStub.restore();
     heightStub.restore();
     fetchStub.restore();
@@ -2238,6 +2239,30 @@ describe('blog-header-c2 reading progress', () => {
     expect(getComputedStyle(bar).transform).to.equal('none');
     expect(Number(alpha(getComputedStyle(bar, '::before').backgroundColor))).to.equal(1);
     expect(progress(bar)).to.equal(1);
+  });
+
+  it('starts under a promo once it pins above the global navigation', async () => {
+    await setViewport({ width: 1440, height: 900 });
+    const { block } = buildArticle();
+    await init(block);
+    const bar = document.querySelector('.blog-progress-bar');
+    expect(progress(bar)).to.be.closeTo((1000 - 536) / (1800 - 536), 0.000001);
+    const root = document.documentElement;
+    const promo = document.createElement('div');
+    promo.className = 'feds-promo-aside-wrapper feds-promo-bar--reveal feds-promo-bar--sticky';
+    promo.innerHTML = '<div class="feds-promo-bar--minimized"></div>';
+    root.style.setProperty('--feds-promo-bar-height', '40px');
+    try {
+      document.body.append(promo);
+      const pinned = (1000 - 496) / (1800 - 496);
+      await waitFor(() => Math.abs(progress(bar) - pinned) < 0.000001, 1000);
+      promo.remove();
+      await waitFor(() => Math.abs(progress(bar) - (1000 - 536) / (1800 - 536)) < 0.000001, 1000);
+    } finally {
+      promo.remove();
+      root.classList.remove('feds-promo-pinned');
+      root.style.removeProperty('--feds-promo-bar-height');
+    }
   });
 
   it('does not create a bar when no-progress-bar is authored', async () => {

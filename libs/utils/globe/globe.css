@@ -20,7 +20,7 @@
   --globe-controls-radius: 6px;
   --globe-controls-inset: var(--s2a-spacing-md);
   --globe-modal-anim-ms: 350;
-  --globe-nav-h: calc(var(--gnav-height-nav, 72px) + var(--feds-breadcrumbs-height, 52px));
+  --globe-nav-h: calc(var(--gnav-height-nav, 72px) + var(--feds-breadcrumbs-height, 52px) + var(--feds-sticky-promo-height, 0px));
   --globe-band-h: calc(100vh - var(--globe-nav-h));
   --globe-optical-center: calc(var(--globe-nav-h) + var(--globe-band-h) / 2);
   --globe-controls-top: calc(var(--globe-nav-h) + var(--globe-controls-inset));

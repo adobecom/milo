@@ -14,7 +14,8 @@
  * Table of Contents
  */
 
-import { createTag, getConfig } from '../../utils/utils.js';
+import { createTag, getConfig, isC2GnavOnC1Host } from '../../utils/utils.js';
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 
 const DOWN_ARROW_ICON = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="10.875" height="13.323" viewBox="0 0 10.875 13.323"><title>down arrow</title><g fill="none" stroke="#1473e6" stroke-linecap="round" stroke-width="2"><path d="M5.478 1v10.909"/><g><path d="m9.461 7.885-4.023 4.023m0 0L1.414 7.885"/></g></g></svg>';
 
@@ -29,7 +30,6 @@ function findAnchorTarget(text) {
 function getItem(title, description, target) {
   const item = createTag('li', { class: 'toc-item' });
   const linkText = createTag('div', { class: 'toc-link-text' });
-  const pageTop = document.querySelector('header')?.offsetHeight ?? 0;
 
   if (title) {
     const link = createTag('a', { class: 'section-title', href: `#${target?.id}`, target: '_self' }, title);
@@ -41,11 +41,15 @@ function getItem(title, description, target) {
         link.click();
       }
     });
-    link.addEventListener('click', (e) => {
+    link.addEventListener('click', async (e) => {
+      e.preventDefault();
+      // C1-nav pages stay synchronous; only C2-nav hosts load the nav height API.
+      const pageTop = isC2GnavOnC1Host()
+        ? (await loadNavHeight()).getGnavHeight()
+        : document.querySelector('header')?.offsetHeight ?? 0;
       const targetPosition = target?.getBoundingClientRect().top ?? 0;
       const offsetPosition = targetPosition + window.pageYOffset - pageTop;
 
-      e.preventDefault();
       window.scrollTo(0, offsetPosition);
       target?.setAttribute('tabindex', -1);
       target?.focus();

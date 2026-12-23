@@ -1,8 +1,19 @@
+import { getMetadata } from '../utils/utils.js';
+
+let getC2GnavHeight;
+const usesC2Gnav = () => getMetadata('foundation') === 'c2' || getMetadata('gnav-foundation') === 'c2';
+
+// The C2 nav height includes a pinned promo above the header.
+function getHeaderHeight() {
+  if (getC2GnavHeight && usesC2Gnav()) return getC2GnavHeight();
+  return document.querySelector('header')?.getBoundingClientRect().height;
+}
+
 function setTooltipPosition(tooltips) {
   const positionClasses = ['top', 'bottom', 'right', 'left'];
   const viewportWidth = window.innerWidth;
   const tooltipMargin = 12;
-  const headerHeight = document.querySelector('header')?.getBoundingClientRect().height;
+  const headerHeight = getHeaderHeight();
 
   const getTooltipBeforeHeight = (tooltip) => {
     const beforeStyle = window.getComputedStyle(tooltip, '::before');
@@ -71,6 +82,11 @@ function setTooltipPosition(tooltips) {
 }
 
 export default function addTooltipListeners() {
+  if (!getC2GnavHeight && usesC2Gnav()) {
+    import('../c2/blocks/global-navigation/global-navigation.js').then(({ getGnavHeight }) => {
+      getC2GnavHeight = getGnavHeight;
+    });
+  }
   ['keydown', 'mouseenter', 'focus', 'mouseleave', 'blur'].forEach((eventType) => {
     document.addEventListener(eventType, (event) => {
       const isTooltip = event.target?.matches?.('.milo-tooltip');

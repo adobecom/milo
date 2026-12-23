@@ -1750,6 +1750,28 @@ describe('blog-header reading progress', () => {
     expect(changes).to.have.length(0);
     expect(progress(bar)).to.equal(1);
   });
+
+  it('uses the C2 nav height on C2-nav hosts and follows its changes', async () => {
+    const meta = Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' });
+    document.head.append(meta);
+    document.documentElement.style.setProperty('--c2-gnav-offset', '120px');
+    try {
+      const { main, block } = buildArticle();
+      const globalNav = main.querySelector('.global-navigation');
+      globalNav.classList.add('c2-gnav-c1-host');
+      await init(block);
+      const bar = block.querySelector('.blog-progress-bar');
+      expect(parseFloat(bar.style.top)).to.equal(120);
+      expect(progress(bar)).to.be.closeTo((1000 - 480) / (1800 - 480), 0.000001);
+      document.documentElement.style.setProperty('--c2-gnav-offset', '160px');
+      globalNav.classList.add('promo-pinned');
+      await waitFor(() => parseFloat(bar.style.top) === 160);
+      expect(progress(bar)).to.be.closeTo((1000 - 440) / (1800 - 440), 0.000001);
+    } finally {
+      meta.remove();
+      document.documentElement.style.removeProperty('--c2-gnav-offset');
+    }
+  });
 });
 
 describe('blog-header share modal', () => {

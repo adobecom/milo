@@ -604,3 +604,27 @@ describe('firefly-globe: appendFireflyParams', () => {
     expect(noUrl.fireflyUrl).to.be.null;
   });
 });
+
+describe('firefly-globe: nav band', () => {
+  before(async () => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/libs/utils/globe/globe.css';
+    await new Promise((resolve) => { link.onload = resolve; document.head.append(link); });
+  });
+
+  it('moves the nav band below a pinned promo', () => {
+    const globe = makeEl('');
+    globe.className = 'globe';
+    document.body.append(globe);
+    const root = document.documentElement.style;
+    try {
+      expect(getComputedStyle(globe).getPropertyValue('--globe-nav-h')).to.equal('124px');
+      root.setProperty('--feds-sticky-promo-height', '72px');
+      expect(getComputedStyle(globe).getPropertyValue('--globe-nav-h')).to.equal('196px');
+    } finally {
+      root.removeProperty('--feds-sticky-promo-height');
+      globe.remove();
+    }
+  });
+});

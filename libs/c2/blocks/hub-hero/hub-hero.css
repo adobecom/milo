@@ -34,7 +34,7 @@
   --slide-media-available-height: calc(var(--hub-hero-carousel-container-height) - var(--slide-footer-h) - var(--slide-header-h));
   --carousel-item-media-height: var(--slide-media-available-height);
   --carousel-header-top: max(calc(var(--carousel-items-top) - var(--slide-header-h) - var(--s2a-spacing-4xl) - var(--s2a-spacing-md)),
-      calc(var(--feds-height-nav, 64px) + var(--feds-localnav-height, 40px) + var(--s2a-spacing-md)));
+      calc(var(--feds-height-nav, 64px) + var(--feds-localnav-height, 40px) + var(--feds-sticky-promo-height, 0px) + var(--s2a-spacing-md)));
 
   --hub-hero-carousel-container-width: calc((var(--slides) * var(--slide-max-width)) + ((var(--end-gap) * (var(--slides) - 1))) + var(--invisible-slide-width));
 

@@ -1,6 +1,9 @@
-import { createTag, getConfig, loadBlock, MILO_EVENTS, scrollToHashedElement } from '../../utils/utils.js';
+import {
+  createTag, getConfig, isC2GnavOnC1Host, loadBlock, MILO_EVENTS, scrollToHashedElement,
+} from '../../utils/utils.js';
 import { replaceKey } from '../../features/placeholders.js';
 import { getBlogSections } from '../blog-header/blog-header.js';
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 
 const sectionTrackers = new WeakMap();
 const authoredConfigs = new WeakMap();
@@ -45,7 +48,7 @@ function scrollToSection(hash, block) {
   return scrollToHashedElement(hash, document, behavior, offset);
 }
 
-function trackActiveSection(block, headings, collapseControls) {
+function trackActiveSection(block, headings, collapseControls, navHeight) {
   const links = [...block.querySelectorAll('nav > ul > li > a')];
   const navigation = document.querySelector('.global-navigation');
   const jumpNavigation = block.querySelector('nav');
@@ -55,6 +58,7 @@ function trackActiveSection(block, headings, collapseControls) {
   let measure = true;
   let headingTops = [];
   let scrollMargin = 0;
+  let gnavHeight = navHeight?.getGnavHeight();
   const setActiveIndex = (index) => {
     if (index === currentIndex) return;
     links[currentIndex]?.removeAttribute('aria-current');
@@ -77,7 +81,7 @@ function trackActiveSection(block, headings, collapseControls) {
       scrollMargin = parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0;
       measure = false;
     }
-    const navigationBottom = navigation?.getBoundingClientRect().bottom || 0;
+    const navigationBottom = gnavHeight ?? (navigation?.getBoundingClientRect().bottom || 0);
     const offset = scrollTop + Math.max(navigationBottom, scrollMargin) + 1;
     let activeIndex = 0;
     headingTops.forEach((top, index) => {
@@ -93,7 +97,12 @@ function trackActiveSection(block, headings, collapseControls) {
     schedule();
   };
   const observer = new ResizeObserver(invalidate);
+  const unsubscribe = navHeight?.onGnavHeightChange((height) => {
+    gnavHeight = height;
+    invalidate();
+  });
   sectionTrackers.set(block, () => {
+    unsubscribe?.();
     window.removeEventListener('scroll', schedule);
     window.removeEventListener('resize', invalidate);
     observer.disconnect();
@@ -260,6 +269,8 @@ export default async function init(block) {
   }
 
   const label = authoredHeading || await replaceKey('jump-to-section', getConfig());
+  // The C2 local-nav row overflows the header box once scrolled, so use the nav height API.
+  const navHeight = isC2GnavOnC1Host() ? await loadNavHeight() : undefined;
   const nav = createTag('nav', { 'aria-label': label });
   const list = createTag('ul');
 
@@ -291,7 +302,7 @@ export default async function init(block) {
   block.replaceChildren(createTag('p', null, title), nav);
   block.hidden = false;
   createLayout(block, headerSection, articleSections);
-  const sectionTracker = trackActiveSection(block, headings, collapseControls);
+  const sectionTracker = trackActiveSection(block, headings, collapseControls, navHeight);
   [...list.querySelectorAll(':scope > li > a')].forEach((link, index) => {
     const heading = headings[index];
     link.addEventListener('click', (event) => {

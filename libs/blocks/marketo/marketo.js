@@ -25,11 +25,18 @@ import {
   createIntersectionObserver,
   SLD,
   MILO_EVENTS,
+  isC2GnavOnC1Host,
 } from '../../utils/utils.js';
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 import { replaceKeyArray } from '../../features/placeholders.js';
 import { sanitizeHtmlBody } from '../../utils/sanitizeHtml.js';
 
 const sanitizeFormHtml = (value) => (typeof value === 'string' ? sanitizeHtmlBody(value).innerHTML : value);
+
+// C1-nav pages keep the header measurement; C2-nav hosts include the pinned promo.
+const getPageTop = async () => (isC2GnavOnC1Host()
+  ? (await loadNavHeight()).getGnavHeight()
+  : document.querySelector('header')?.offsetHeight ?? 0);
 
 const ROOT_MARGIN = 50;
 const FAILURE_TIMEOUT = 10000;
@@ -173,7 +180,7 @@ const showSuccessSection = (formData) => {
   const show = async (sections) => {
     sections.forEach((section) => section.classList.remove('hide-block'));
     await new Promise((resolve) => { setTimeout(resolve, 300); });
-    const pageTop = document.querySelector('header')?.offsetHeight ?? 0;
+    const pageTop = await getPageTop();
     const targetPosition = sections[0]?.getBoundingClientRect().top ?? 0;
     const offsetPosition = targetPosition + window.scrollY - pageTop;
     window.scrollTo(0, offsetPosition);
@@ -434,14 +441,14 @@ const readyForm = (form, formData) => {
 
   formEl.addEventListener('focus', handleDateMax, true);
 
-  formEl.addEventListener('focus', ({ target }) => {
+  formEl.addEventListener('focus', async ({ target }) => {
     /* c8 ignore next 9 */
     const hasError = formEl.classList.contains('show-warnings');
     const firstInvalidField = formEl.querySelector('.mktoRequired[aria-invalid=true]');
     if (!['text', 'email', 'tel', 'textarea'].includes(target.type)
       || (isDesktop.matches && !(hasError && target === firstInvalidField))) return;
 
-    const pageTop = document.querySelector('header')?.offsetHeight ?? 0;
+    const pageTop = await getPageTop();
     const targetPosition = target?.getBoundingClientRect().top ?? 0;
     const offsetPosition = targetPosition + window.pageYOffset - pageTop - window.innerHeight / 2;
     window.scrollTo(0, offsetPosition);

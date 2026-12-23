@@ -3,6 +3,7 @@ import { createTag, getConfig, getMetadata, loadScript } from '../../../utils/ut
 import { getBetaLabel, waitForCondition, expandIcon, isC2, isC2Nav } from './bc-utils.js';
 import { bcAnalytics, getAnalyticsLabel } from './bc-analytics.js';
 import chatUIConfig from './chat-ui-config.js';
+import { onGnavHeightChange } from '../global-navigation/global-navigation.js';
 
 export const mountId = 'brand-concierge-mount';
 const chatLabelText = 'Ask';
@@ -44,10 +45,11 @@ export function sideOverlayTop() {
   const localNavHeight = Number(rootStyles.getPropertyValue('--feds-localnav-height').trim().slice(0, -2));
   const breadcrumbHeight = Number(rootStyles.getPropertyValue('--global-height-breadcrumbs').trim().slice(0, -2));
   const gnavMargin = (isC2Nav || (isC2 && isC2Nav)) && window.scrollY > 20 ? navMargin : 0;
+  // gnavTop already includes a pinned promo; the compact local nav row needs it added.
+  const promoHeight = parseFloat(rootStyles.getPropertyValue('--feds-sticky-promo-height')) || 0;
 
-  const gnavMeasure = ((
-    window.scrollY > gnavHeight && isCompact && hasLocalNav) ? 0 : gnavTop + gnavHeight - gnavMargin
-  );
+  const gnavMeasure = ((window.scrollY > gnavHeight && isCompact && hasLocalNav)
+    ? promoHeight : gnavTop + gnavHeight - gnavMargin);
   const localNavMeasure = hasLocalNav && isCompact ? localNavHeight : 0;
   const breadcrumbMeasure = hasBreadcrumbs && !isCompact ? breadcrumbHeight : 0;
 
@@ -433,6 +435,8 @@ export async function openSideModal(initialMessage, bootstrap) {
     }
   });
   resizeObserver.observe(document.body);
+  // A pinned promo or menu can move the nav without a scroll or body resize.
+  const unsubscribeNavHeight = onGnavHeightChange(() => sideOverlayTop());
 
   let currentSidetop = document.body.style.getPropertyValue('--bc-side-overlay-top');
   const scrollListener = () => {
@@ -456,6 +460,7 @@ export async function openSideModal(initialMessage, bootstrap) {
     closeCallback: async () => {
       window.dispatchEvent(new CustomEvent('bc:side-modal-close'));
       resizeObserver.disconnect();
+      unsubscribeNavHeight();
       window.removeEventListener('scroll', scrollListener);
       modal.classList.add('closing');
       await new Promise((resolve) => {

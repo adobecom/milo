@@ -216,10 +216,10 @@
 
   .blog-side-navigation > nav {
     position: sticky;
-    top: var(--global-height-nav, 64px);
+    top: calc(var(--global-height-nav, 64px) + var(--feds-sticky-promo-height, 0px));
     width: 100%;
     max-width: none;
-    max-height: calc(100dvh - var(--global-height-nav, 64px));
+    max-height: calc(100dvh - var(--global-height-nav, 64px) - var(--feds-sticky-promo-height, 0px));
     overflow-y: auto;
     background: var(--color-white);
   }
@@ -266,7 +266,7 @@
   }
 
   .blog-article-content h2 {
-    scroll-margin-top: calc(var(--global-height-nav, 64px) + var(--blog-side-navigation-height, 0px) + 24px);
+    scroll-margin-top: calc(var(--global-height-nav, 64px) + var(--feds-sticky-promo-height, 0px) + var(--blog-side-navigation-height, 0px) + 24px);
   }
 
   .blog-side-navigation nav > ul > li > a[aria-current="location"] {
@@ -287,8 +287,8 @@
   .blog-side-navigation {
     position: sticky;
     z-index: 1;
-    top: calc(var(--global-height-nav, 64px) + 24px);
-    max-height: calc(100dvh - var(--global-height-nav, 64px) - 48px);
+    top: calc(var(--global-height-nav, 64px) + var(--feds-sticky-promo-height, 0px) + 24px);
+    max-height: calc(100dvh - var(--global-height-nav, 64px) - var(--feds-sticky-promo-height, 0px) - 48px);
     max-width: 280px;
     margin-inline: 0;
     overflow-y: auto;

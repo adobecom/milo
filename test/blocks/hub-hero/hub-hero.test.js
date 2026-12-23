@@ -6,6 +6,7 @@ import { mepMasStudioUrls } from '../../../libs/blocks/merch/mas-mep-utils.js';
 import { watchForMasContent, unwatchForMasContent } from '../../../libs/features/mep/mep-next/mep-mas.js';
 
 import init from '../../../libs/c2/blocks/hub-hero/hub-hero.js';
+import { waitFor } from '../../helpers/waitfor.js';
 
 const settleLayout = async () => {
   for (let frame = 0; frame < 3; frame += 1) {
@@ -1130,6 +1131,24 @@ describe('hub-hero block', () => {
       document.documentElement.setAttribute('dir', 'rtl');
       await settleLayout();
       expectCenteredStack(stack);
+    });
+
+    it('re-syncs the nav height when the C2 nav height changes', async () => {
+      const stack = await loadResolvedStack();
+      expect(stack.block.style.getPropertyValue('--hub-hero-nav-h')).to.equal('80px');
+      const root = document.documentElement.style;
+      const promo = document.createElement('div');
+      promo.className = 'feds-promo-aside-wrapper';
+      promo.style.height = '56px';
+      try {
+        // A promo pinning above the nav changes the nav height without resizing the header.
+        document.body.prepend(promo);
+        root.setProperty('--c2-gnav-offset', '136px');
+        await waitFor(() => stack.block.style.getPropertyValue('--hub-hero-nav-h') === '136px');
+      } finally {
+        promo.remove();
+        root.removeProperty('--c2-gnav-offset');
+      }
     });
 
     it('centers the portrait stack when XL media reaches its 392px width cap', async () => {

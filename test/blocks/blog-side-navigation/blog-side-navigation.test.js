@@ -22,6 +22,19 @@ function buildArticle(content, header = true) {
   return { main, block: main.querySelector('.blog-side-navigation') };
 }
 
+function mockC2Host(navHeight) {
+  const meta = Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' });
+  const header = Object.assign(document.createElement('header'), { className: 'global-navigation c2-gnav-c1-host' });
+  document.head.append(meta);
+  document.body.prepend(header);
+  document.documentElement.style.setProperty('--c2-gnav-offset', navHeight);
+  return () => {
+    meta.remove();
+    header.remove();
+    document.documentElement.style.removeProperty('--c2-gnav-offset');
+  };
+}
+
 describe('blog-side-navigation section list', () => {
   const originalUrl = window.location.href;
   let scrollStub;
@@ -1707,6 +1720,71 @@ describe('blog-side-navigation section list', () => {
       navigationRectangle.restore();
       computedStyle.restore();
       resizeObserver.restore();
+    }
+  });
+
+  it('tracks the active section below the C2 nav height on C2-nav hosts', async () => {
+    const restoreHost = mockC2Host('150px');
+    const { main, block } = buildArticle('<h2>First</h2><h2>Second</h2><h2>Third</h2>');
+    const header = document.querySelector('header.c2-gnav-c1-host');
+    // The C2 local-nav row overflows the header box, so its rect is not the nav height.
+    const headerRectangle = stub(header, 'getBoundingClientRect').returns({ bottom: 64 });
+    let scrollTop = 100;
+    const scrollPosition = stub(window, 'scrollY').get(() => scrollTop);
+    const positions = [100, 200, 300];
+    const rectangles = [...main.querySelectorAll('h2')].map((heading, index) => (
+      stub(heading, 'getBoundingClientRect').callsFake(() => ({ top: positions[index] - scrollTop }))
+    ));
+    try {
+      await init(block);
+      const links = [...block.querySelectorAll('a')];
+      expect(links[1].getAttribute('aria-current')).to.equal('location');
+      document.documentElement.style.setProperty('--c2-gnav-offset', '250px');
+      header.classList.add('promo-pinned');
+      await waitFor(() => links[2].getAttribute('aria-current') === 'location');
+      scrollTop = 0;
+      window.dispatchEvent(new Event('scroll'));
+      await new Promise(requestAnimationFrame);
+      expect(links[1].getAttribute('aria-current')).to.equal('location');
+    } finally {
+      rectangles.forEach((rectangle) => rectangle.restore());
+      scrollPosition.restore();
+      headerRectangle.restore();
+      restoreHost();
+    }
+  });
+
+  it('adds a pinned promo to the sticky navigation and section target offsets', async () => {
+    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+    const root = document.documentElement.style;
+    const style = document.createElement('style');
+    const css = await readFile({ path: '../../../libs/blocks/blog-side-navigation/blog-side-navigation.css' });
+    style.textContent = `:root { --global-height-nav: 64px; }
+      body { margin: 0; }${css}`;
+    document.head.append(style);
+    try {
+      const { block } = buildArticle('<h2>First</h2><h2>Second</h2>');
+      await init(block);
+      await setViewport({ width: 1440, height: 1000 });
+      expect(getComputedStyle(block).top).to.equal('88px');
+      root.setProperty('--feds-sticky-promo-height', '72px');
+      expect(getComputedStyle(block).top).to.equal('160px');
+      expect(getComputedStyle(block).maxHeight).to.equal(`${1000 - 64 - 72 - 48}px`);
+      await setViewport({ width: 390, height: 800 });
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const nav = block.querySelector('nav');
+      const heading = document.querySelector('main h2');
+      expect(getComputedStyle(nav).top).to.equal('136px');
+      expect(getComputedStyle(nav).maxHeight).to.equal(`${800 - 64 - 72}px`);
+      expect(parseFloat(getComputedStyle(heading).scrollMarginTop))
+        .to.be.closeTo(64 + 72 + nav.getBoundingClientRect().height + 24, 1);
+      root.removeProperty('--feds-sticky-promo-height');
+      expect(getComputedStyle(nav).top).to.equal('64px');
+    } finally {
+      root.removeProperty('--feds-sticky-promo-height');
+      style.remove();
+      await setViewport(originalViewport);
     }
   });
 
