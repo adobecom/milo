@@ -147,6 +147,24 @@ describe('init', () => {
     const el = freshEl();
     expect(init(el)).to.equal(el);
   });
+
+  it('lays the scene out below a promo pinned above the nav', async () => {
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/pdf-space/pdf-space.css' });
+    document.head.append(style);
+    const root = document.documentElement.style;
+    root.setProperty('--feds-sticky-promo-height', '72px');
+    const el = freshEl();
+    try {
+      init(el);
+      expect(getComputedStyle(el.querySelector('.pdf-space-stage')).top).to.equal('72px');
+      expect(el.querySelector('canvas').height).to.equal(window.innerHeight - 72);
+    } finally {
+      el.remove();
+      root.removeProperty('--feds-sticky-promo-height');
+      style.remove();
+    }
+  });
 });
 
 // ── No-motion layout ──────────────────────────────────────────────────────────

@@ -21,10 +21,12 @@
 
   .pdf-space-stage {
     position: sticky;
-    top: 0;
+
+    /* Below a promo pinned above the nav (0 otherwise); the scene lays out in what's left. */
+    top: var(--feds-sticky-promo-height, 0);
     overflow: hidden;
     width: 100%;
-    height: 100vh;
+    height: calc(100vh - var(--feds-sticky-promo-height, 0px));
     isolation: isolate;
   }
 

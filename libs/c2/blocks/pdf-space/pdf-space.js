@@ -1,5 +1,6 @@
 import { createTag } from '../../../utils/utils.js';
 import { debounce } from '../../../utils/action.js';
+import { onGnavHeightChange } from '../global-navigation/global-navigation.js';
 
 // Scroll-driven animation: arc → peel → settle → slotting -> potential postReveal. See README.md
 
@@ -753,6 +754,8 @@ function mountMotion(el) {
     mobileAcrobatMockupRestTop: 0,
     textBlockWidth: 0,
     blockDocTop: 0,
+    // Where the stage sticks: below a promo pinned above the nav, else 0.
+    stageTop: 0,
     blockHeight: 0,
   };
 
@@ -986,7 +989,9 @@ function mountMotion(el) {
 
   function resize() {
     viewportWidth = window.innerWidth;
-    viewportHeight = window.innerHeight;
+    // The scene lays out in the stage, which a pinned promo shortens.
+    viewportHeight = stage.clientHeight || window.innerHeight;
+    LAYOUT_CACHE.stageTop = parseFloat(getComputedStyle(stage).top) || 0;
     refreshFrameProfile();
     syncMockupWrappers();
     canvasGrid.resize();
@@ -1208,7 +1213,7 @@ function mountMotion(el) {
       blockTop = 0;
     } else {
       const { scrollY } = window;
-      blockTop = LAYOUT_CACHE.blockDocTop - scrollY;
+      blockTop = LAYOUT_CACHE.blockDocTop - scrollY - LAYOUT_CACHE.stageTop;
       const panRange = Math.max(1, LAYOUT_CACHE.blockHeight - viewportHeight);
       scrollCurrent = clamp01(-blockTop / panRange) * animScrollTotal;
     }
@@ -1414,6 +1419,8 @@ function mountMotion(el) {
   // ──────────────────── Bootstrap ────────────────────
   const onResize = debounce(resize, 100);
   window.addEventListener('resize', onResize);
+  // A promo pinning above the nav moves and shortens the stage without a window resize.
+  const unsubscribeNavHeight = onGnavHeightChange(onResize);
 
   const armFocusGuard = () => { suppressFocusSnap = true; };
   const disarmFocusGuard = () => {
@@ -1441,8 +1448,9 @@ function mountMotion(el) {
     const animScrollTotal = ANIM_STATE.timing.slottingStart + ANIM_STATE.timing.slottingDuration
       + ANIM_STATE.timing.postRevealScrollDistance;
     const blockDocTop = el.getBoundingClientRect().top + window.scrollY;
-    const panRange = Math.max(1, el.offsetHeight - window.innerHeight);
-    return blockDocTop + clamp01(targetScrollCurrent / animScrollTotal) * panRange;
+    const panRange = Math.max(1, el.offsetHeight - viewportHeight);
+    return blockDocTop - LAYOUT_CACHE.stageTop
+      + clamp01(targetScrollCurrent / animScrollTotal) * panRange;
   }
 
   function snapToFocusTarget(targetScrollCurrent) {
@@ -1510,6 +1518,7 @@ function mountMotion(el) {
     stopLoop();
     io.disconnect();
     window.removeEventListener('resize', onResize);
+    unsubscribeNavHeight();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('blur', armFocusGuard);
     window.removeEventListener('focus', disarmFocusGuard);
