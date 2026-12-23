@@ -1,4 +1,4 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 
 import init from '../../../libs/c2/blocks/hover-list/hover-list.js';
@@ -78,5 +78,24 @@ describe('Hover List', () => {
 
     expect(block.querySelector('.hover-list-items')).to.be.null;
     expect(block.querySelector('.hover-list-desc-wrapper')).to.be.null;
+  });
+  it('keeps the sticky description below a promo pinned above the nav', async () => {
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/hover-list/hover-list.css' });
+    document.head.append(style);
+    const root = document.documentElement.style;
+    try {
+      await setViewport({ width: 1100, height: 800 });
+      document.body.innerHTML = await readFile({ path: './mocks/default.html' });
+      init(document.querySelector('.hover-list'));
+      const desc = document.querySelector('.hover-list-desc');
+      expect(getComputedStyle(desc).top).to.equal('180px');
+      root.setProperty('--feds-sticky-promo-height', '72px');
+      expect(getComputedStyle(desc).top).to.equal('252px');
+    } finally {
+      root.removeProperty('--feds-sticky-promo-height');
+      style.remove();
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 });

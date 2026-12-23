@@ -1,4 +1,5 @@
-import { createTag, getConfig } from '../../utils/utils.js';
+import { createTag, getConfig, isC2GnavOnC1Host } from '../../utils/utils.js';
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 import { getMetadata as getSectionMetadata } from '../section-metadata/section-metadata.js';
 
 const COLUMN_TYPES = { PRIMARY: 'primary' };
@@ -508,7 +509,7 @@ function setupStickyHeader(el) {
   const headerContentDummy = el.querySelector('.header-content-dummy');
   let isSticky = false;
 
-  const calculateTotalOffset = () => {
+  let calculateTotalOffset = () => {
     const header = document.querySelector('header');
     const headerIsSticky = header && getComputedStyle(header).position === 'sticky';
     const headerOffset = headerIsSticky ? header.offsetHeight : 0;
@@ -518,50 +519,72 @@ function setupStickyHeader(el) {
 
   let totalOffset = calculateTotalOffset();
 
-  const observer = new IntersectionObserver(
-    ([entry]) => {
-      if (!el.offsetHeight || entry.boundingClientRect.top > window.innerHeight * 0.5) return;
+  const onIntersect = ([entry]) => {
+    if (!el.offsetHeight || entry.boundingClientRect.top > window.innerHeight * 0.5) return;
 
-      if (!entry.isIntersecting && !isSticky) {
-        totalOffset = calculateTotalOffset();
-        const firstChild = headerContent.querySelector('.sub-header-item-container:first-child');
-        const secondChild = headerContent.querySelector('.sub-header-item-container:nth-of-type(2)');
-        const firstChildPadding = parseFloat(getComputedStyle(firstChild)?.paddingBottom) || 0;
-        const firstChildBorderHeight = parseFloat(getComputedStyle(firstChild)?.borderTopWidth)
+    if (!entry.isIntersecting && !isSticky) {
+      totalOffset = calculateTotalOffset();
+      const firstChild = headerContent.querySelector('.sub-header-item-container:first-child');
+      const secondChild = headerContent.querySelector('.sub-header-item-container:nth-of-type(2)');
+      const firstChildPadding = parseFloat(getComputedStyle(firstChild)?.paddingBottom) || 0;
+      const firstChildBorderHeight = parseFloat(getComputedStyle(firstChild)?.borderTopWidth)
           + parseFloat(getComputedStyle(firstChild)?.borderBottomWidth) || 0;
-        const secondChildBorderHeight = parseFloat(getComputedStyle(secondChild)?.borderTopWidth)
+      const secondChildBorderHeight = parseFloat(getComputedStyle(secondChild)?.borderTopWidth)
           + parseFloat(getComputedStyle(secondChild)?.borderBottomWidth) || 0;
 
-        const deductHeight = (secondChild?.offsetHeight || 0)
+      const deductHeight = (secondChild?.offsetHeight || 0)
           + (headerContent.querySelector('.sub-header-item-container:last-child .description')?.offsetHeight || 0)
           + (headerContent.querySelector('.sub-header-item-container .mobile-filter-select')?.offsetHeight || 0)
           + firstChildPadding
           + firstChildBorderHeight
           + secondChildBorderHeight;
-        const adjustedHeight = headerContent.offsetHeight - deductHeight;
+      const adjustedHeight = headerContent.offsetHeight - deductHeight;
 
-        if (adjustedHeight / window.innerHeight >= 0.45) return;
+      if (adjustedHeight / window.innerHeight >= 0.45) return;
 
-        const heightBeforeSticky = headerContent.offsetHeight;
-        headerContent.style.top = `${totalOffset}px`;
-        headerContent.classList.add('sticky');
-        const heightDifference = heightBeforeSticky - headerContent.offsetHeight;
-        headerContentDummy.style.height = `${heightDifference}px`;
-        isSticky = true;
+      const heightBeforeSticky = headerContent.offsetHeight;
+      headerContent.style.top = `${totalOffset}px`;
+      headerContent.classList.add('sticky');
+      const heightDifference = heightBeforeSticky - headerContent.offsetHeight;
+      headerContentDummy.style.height = `${heightDifference}px`;
+      isSticky = true;
+      return;
+    }
+
+    if (entry.isIntersecting && isSticky) {
+      headerContent.classList.remove('sticky');
+      headerContent.style.top = '';
+      headerContentDummy.style.height = '';
+      isSticky = false;
+    }
+  };
+
+  let observer;
+  const observe = () => {
+    observer?.disconnect();
+    observer = new IntersectionObserver(onIntersect, { rootMargin: `-${totalOffset}px 0px 0px 0px` });
+    observer.observe(headerContentDummy);
+  };
+  observe();
+
+  // The C2 nav's header box misses its local-nav row and any promo pinned above it.
+  if (!isC2GnavOnC1Host()) return;
+  loadNavHeight().then(({ getGnavHeight, onGnavHeightChange }) => {
+    calculateTotalOffset = getGnavHeight;
+    let unsubscribe;
+    const update = () => {
+      if (!el.isConnected) {
+        unsubscribe?.();
+        observer.disconnect();
         return;
       }
-
-      if (entry.isIntersecting && isSticky) {
-        headerContent.classList.remove('sticky');
-        headerContent.style.top = '';
-        headerContentDummy.style.height = '';
-        isSticky = false;
-      }
-    },
-    { rootMargin: `-${totalOffset}px 0px 0px 0px` },
-  );
-
-  observer.observe(headerContentDummy);
+      totalOffset = calculateTotalOffset();
+      if (isSticky) headerContent.style.top = `${totalOffset}px`;
+      observe();
+    };
+    unsubscribe = onGnavHeightChange(update);
+    update();
+  });
 }
 
 function decorate(el) {
