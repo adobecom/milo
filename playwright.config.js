@@ -123,13 +123,10 @@ const config = {
     },
     /* MAS test
      * Workers are limited to 2 to reduce request pressure on EDS / AEM.live.
-     * To enable request-level throttling via eds-throttle.js instead:
-     *   1. Swap the @playwright/test import in MAS test files to nala-test.js.
-     *   2. Uncomment NALA_WORKER_COUNT below — eds-throttle.js uses it to derive
-     *      per-worker RPS automatically (floor(180 / workers)).
-     *   3. Optionally remove the per-project `workers` overrides (they are complementary).
+     * MAS test files should import test/expect from nala/libs/nala-test.js, which paces EDS
+     * subresource requests to floor(180 / 6) rps per worker (3 projects x workers:2).
+     * Keep DEFAULT_CONCURRENT_WORKERS in eds-throttle.js in sync if these worker counts change.
      */
-    // process.env.NALA_WORKER_COUNT = String(isCI ? 7 : 3);
     {
       name: 'mas-chromium',
       workers: 2,
