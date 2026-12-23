@@ -4,7 +4,8 @@ Scroll-driven hero animation: cards fan in along an arc, peel onto a flat
 grid, then glide into the slots of an Acrobat product mockup.
 
 The block element is **650vh** tall and pin-scrolled (sticky stage at
-`top: 0`). Page scroll (px) is normalized to `0..1` across the pinned range,
+`top: 0`, or just below a promo pinned above the nav, sized to the space left;
+the scene lays out in the stage, not the window). Page scroll (px) is normalized to `0..1` across the pinned range,
 then stretched onto an abstract timeline budget `animScrollTotal`
 (~4552 on desktop, ~3111 on mobile). All phase boundaries below are positions
 on that abstract budget — independent of viewport or block height.
@@ -413,7 +414,10 @@ The rAF loop runs only while the block is in the visible viewport:
   `cancelAnimationFrame`) when the block leaves the extended viewport.
 - **Resize:** `window.resize` is debounced at 120 ms and calls `resize()`,
   which recomputes viewport dimensions, card sizes, mockup geometry, and the
-  `timing.*` values for the active breakpoint.
+  `timing.*` values for the active breakpoint. The same debounced `resize()`
+  runs on `onGnavHeightChange` (promo pinned/unpinned, menu open, local nav
+  compact), and `resize()` measures the nav height over the stage
+  (`LAYOUT_CACHE.navOffset`) that places the headline and mockup.
 - **Cleanup:** A `MutationObserver` watches the block's **parent** for
   `childList` changes. When the block is removed from the document it:
   stops the rAF loop, disconnects both observers, removes the resize listener,

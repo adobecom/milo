@@ -1,4 +1,4 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 
@@ -163,6 +163,30 @@ describe('init', () => {
       el.remove();
       root.removeProperty('--feds-sticky-promo-height');
       style.remove();
+    }
+  });
+
+  it('places the reveal headline below the measured nav height', async () => {
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/pdf-space/pdf-space.css' });
+    document.head.append(style);
+    const root = document.documentElement.style;
+    const titleTop = (navHeight) => {
+      root.setProperty('--c2-gnav-offset', `${navHeight}px`);
+      const el = freshEl();
+      init(el);
+      const top = parseFloat(el.querySelector('.acrobat-title').style.top);
+      el.remove();
+      return top;
+    };
+    try {
+      await setViewport({ width: 390, height: 800 });
+      // Global nav vs. nav + local nav row.
+      expect(titleTop(124) - titleTop(80)).to.equal(44);
+    } finally {
+      root.removeProperty('--c2-gnav-offset');
+      style.remove();
+      await setViewport({ width: 800, height: 600 });
     }
   });
 });

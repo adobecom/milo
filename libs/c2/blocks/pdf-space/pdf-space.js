@@ -1,6 +1,6 @@
 import { createTag } from '../../../utils/utils.js';
 import { debounce } from '../../../utils/action.js';
-import { onGnavHeightChange } from '../global-navigation/global-navigation.js';
+import { getGnavHeight, onGnavHeightChange } from '../global-navigation/global-navigation.js';
 
 // Scroll-driven animation: arc → peel → settle → slotting -> potential postReveal. See README.md
 
@@ -750,7 +750,7 @@ function mountMotion(el) {
     acrobatCtaTop: 0,
     deskPostRevealNeeded: 0,
     mobilePostRevealDistance: 0,
-    navOffset: 120, // hardcoded now until LNAV is finalized. Then we could do DOM measurement
+    navOffset: 0, // Nav height over the stage; measured in resize().
     mobileAcrobatMockupRestTop: 0,
     textBlockWidth: 0,
     blockDocTop: 0,
@@ -992,6 +992,8 @@ function mountMotion(el) {
     // The scene lays out in the stage, which a pinned promo shortens.
     viewportHeight = stage.clientHeight || window.innerHeight;
     LAYOUT_CACHE.stageTop = parseFloat(getComputedStyle(stage).top) || 0;
+    // The stage already starts below a pinned promo, so only the rest of the nav covers it.
+    LAYOUT_CACHE.navOffset = Math.max(0, getGnavHeight() - LAYOUT_CACHE.stageTop);
     refreshFrameProfile();
     syncMockupWrappers();
     canvasGrid.resize();
