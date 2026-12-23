@@ -1,5 +1,5 @@
-import { getMetadata, getConfig, createTag, getMepEnablement } from '../../utils/utils.js';
-import getPromoManifests from '../personalization/promo-utils.js';
+import { getConfig, createTag } from '../../utils/utils.js';
+import { getCountdownDates } from '../personalization/promo-utils.js';
 import { replaceKey } from '../placeholders.js';
 
 function loadCountdownTimer(
@@ -91,24 +91,9 @@ function isMobile() {
 }
 
 function getCDTTimeRange(cdtMetadata) {
-  let metadata = cdtMetadata;
-  if (!metadata) {
-    const promoEnabled = getMepEnablement('manifestnames', 'promo');
-    const PAGE_URL = new URL(window.location.href);
-    const persManifests = getPromoManifests(promoEnabled, PAGE_URL.searchParams);
-    persManifests?.forEach((manifest) => {
-      if (manifest.disabled) return;
-      if (!manifest.event.cdtStart || !manifest.event.cdtEnd) return;
-
-      metadata = `${manifest.event.cdtStart},${manifest.event.cdtEnd}`;
-    });
-  }
-
-  if (!metadata) {
-    metadata = getMetadata('countdown-timer');
-    if (metadata === null) {
-      throw new Error('Metadata for countdown-timer is not available');
-    }
+  const metadata = cdtMetadata || getCountdownDates();
+  if (metadata === null) {
+    throw new Error('Metadata for countdown-timer is not available');
   }
 
   const cdtRange = metadata.split(',');
