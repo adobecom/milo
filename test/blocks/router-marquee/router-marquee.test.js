@@ -1552,7 +1552,7 @@ describe('router-marquee approved authoring options', () => {
             };
             expect(cards.some(isClipped)).to.be.true;
             playback.click();
-            expect(playback.getAttribute('aria-label')).to.equal('Pause');
+            expect(playback.getAttribute('aria-pressed')).to.equal('true');
             const scrollIntoView = sinon.spy(win.Element.prototype, 'scrollIntoView');
             try {
               const focusCard = async (card) => {
@@ -3301,7 +3301,7 @@ describe('router-marquee promo placeholder slide', () => {
 
     expect(slides[0].classList.contains('is-active')).to.be.true;
     expect(fillRunning(activeVp, 0)).to.be.false;
-    expect(activeVp.querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Play');
+    expect(activeVp.querySelector('.rm-pause-play').getAttribute('aria-pressed')).to.equal('false');
   });
 
   it('does not start autoplay under reduced motion when the first promotion resolves', async () => {
@@ -3325,7 +3325,7 @@ describe('router-marquee promo placeholder slide', () => {
 
       expect(slides[0].classList.contains('is-active')).to.be.true;
       expect(fillRunning(activeVp, 0)).to.be.false;
-      expect(activeVp.querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Play');
+      expect(activeVp.querySelector('.rm-pause-play').getAttribute('aria-pressed')).to.equal('false');
     } finally {
       window.matchMedia = realMatchMedia;
     }
@@ -3705,7 +3705,7 @@ describe('router-marquee delivered media and explicit text actions', () => {
     play.resetHistory();
     next.click();
     expect(play.calledOn(video)).to.be.true;
-    expect(routerButton.getAttribute('aria-label')).to.equal('Pause');
+    expect(routerButton.getAttribute('aria-pressed')).to.equal('true');
 
     pause.resetHistory();
     routerButton.click();
@@ -4156,7 +4156,7 @@ describe('router-marquee localized control labels', () => {
     init(block);
     const card = mobileVp(block).querySelector('.rm-card');
     expect(card.querySelector('.rm-card-label').textContent).to.equal('Slide 1');
-    expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Pause');
+    expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Play');
 
     await waitFor(() => card.querySelector('.rm-card-label').textContent === 'Diapositive 1');
     expect(card.getAttribute('aria-label')).to.equal('Diapositive 1');
@@ -4168,7 +4168,9 @@ describe('router-marquee localized control labels', () => {
     await waitFor(() => vp.querySelector('.rm-sr-hint').textContent === localized['autoplay-screen-reader-hint']);
 
     const playPause = vp.querySelector('.rm-pause-play');
-    expect(playPause.getAttribute('aria-label')).to.equal('Mettre en pause');
+    expect(playPause.getAttribute('aria-label')).to.equal('Lire');
+    expect(playPause.getAttribute('aria-pressed')).to.equal('true');
+    expect(playPause.dataset.trackingLabel).to.equal('Mettre en pause');
     expect(playPause.querySelector('.pause-icon').alt).to.equal('Icône Pause');
     expect(playPause.querySelector('.play-icon').alt).to.equal('Icône Lecture');
     expect(vp.querySelector('.rm-arrow-next').getAttribute('aria-label')).to.equal('Carte suivante');
@@ -4178,6 +4180,8 @@ describe('router-marquee localized control labels', () => {
 
     playPause.click();
     expect(playPause.getAttribute('aria-label')).to.equal('Lire');
+    expect(playPause.getAttribute('aria-pressed')).to.equal('false');
+    expect(playPause.dataset.trackingLabel).to.equal('Lire');
   });
 
   it('keeps the English default when a placeholder is missing from the sheet', async () => {
@@ -4186,8 +4190,8 @@ describe('router-marquee localized control labels', () => {
     try {
       const block = await mount();
       const hint = mobileVp(block).querySelector('.rm-sr-hint');
-      await waitFor(() => hint.textContent === 'Autoplay is on. Use the Pause button for a better experience with a screen reader.');
-      expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Mettre en pause');
+      await waitFor(() => hint.textContent === 'Autoplay is on. Press the Play toggle to pause it.');
+      expect(mobileVp(block).querySelector('.rm-pause-play').getAttribute('aria-label')).to.equal('Lire');
     } finally {
       config.placeholders['autoplay-screen-reader-hint'] = localized['autoplay-screen-reader-hint'];
     }

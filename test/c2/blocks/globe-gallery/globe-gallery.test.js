@@ -672,7 +672,7 @@ describe('globe-gallery: buildGlobeDom', () => {
     expect(el.querySelector('.globe-pullquote-quote').textContent).to.equal('Quote');
     expect(el.querySelector('.globe-pullquote-name').textContent).to.equal('Name');
     expect(el.querySelector('.globe-pullquote-role').textContent).to.equal('Role');
-    expect(el.querySelector('.globe-spin-toggle').getAttribute('aria-label')).to.equal('Pause');
+    expect(el.querySelector('.globe-spin-toggle').getAttribute('aria-label')).to.equal('Resume');
     expect(el.querySelector('.globe-modal-close').getAttribute('aria-label')).to.equal('Close');
   });
 
@@ -926,7 +926,7 @@ describe('globe-gallery: controls', () => {
       <div class="globe-world">
         <span class="after-controls"></span>
         <div class="globe-controls">
-          <button class="globe-spin-toggle" aria-label="Pause"></button>
+          <button class="globe-spin-toggle" aria-label="Resume" aria-pressed="true"></button>
           <div class="globe-hint">
             <button class="globe-rotate" data-dir="-1"></button>
             <button class="globe-rotate" data-dir="1"></button>
@@ -940,7 +940,6 @@ describe('globe-gallery: controls', () => {
     disposer = createDisposer();
     controls = createGlobeControls({ q: (selector) => root.querySelector(selector), disposer }, {
       name: 'globe-gallery',
-      labels: LABELS,
       getVisible: () => visible,
       getHintDismissed: () => dismissed,
       rotate,
@@ -957,7 +956,7 @@ describe('globe-gallery: controls', () => {
       .to.equal('globe-controls');
   });
 
-  it('toggles spin state, label, class, and analytics value', () => {
+  it('toggles spin state, pressed state, class, and analytics value with a fixed label', () => {
     const button = root.querySelector('.globe-spin-toggle');
     expect(controls.isSpinPaused()).to.be.false;
 
@@ -965,11 +964,13 @@ describe('globe-gallery: controls', () => {
     expect(controls.isSpinPaused()).to.be.true;
     expect(button.classList.contains('is-paused')).to.be.true;
     expect(button.getAttribute('aria-label')).to.equal('Resume');
+    expect(button.getAttribute('aria-pressed')).to.equal('false');
     expect(button.getAttribute('daa-ll')).to.equal('resume_spin--globe_gallery');
 
     button.click();
     expect(controls.isSpinPaused()).to.be.false;
-    expect(button.getAttribute('aria-label')).to.equal('Pause');
+    expect(button.getAttribute('aria-label')).to.equal('Resume');
+    expect(button.getAttribute('aria-pressed')).to.equal('true');
     expect(button.getAttribute('daa-ll')).to.equal('pause_spin--globe_gallery');
   });
 

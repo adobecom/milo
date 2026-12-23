@@ -232,7 +232,7 @@ export default function createInteraction(ctx, { openModal, isGlobeLive, onDrag 
   return { setup, applyCursor };
 }
 
-export function createGlobeControls(ctx, { name, labels, getVisible, getHintDismissed, rotate }) {
+export function createGlobeControls(ctx, { name, getVisible, getHintDismissed, rotate }) {
   const daaName = daaBlockName(name);
   const SPIN_DAA_PAUSE = `pause_spin--${daaName}`;
   const SPIN_DAA_RESUME = `resume_spin--${daaName}`;
@@ -244,7 +244,7 @@ export function createGlobeControls(ctx, { name, labels, getVisible, getHintDism
   let appliedDismissed = null;
 
   function renderSpinState() {
-    spinBtn.setAttribute('aria-label', paused ? labels.resumeSpin : labels.pauseSpin);
+    spinBtn.setAttribute('aria-pressed', String(!paused));
     spinBtn.setAttribute('daa-ll', paused ? SPIN_DAA_RESUME : SPIN_DAA_PAUSE);
     spinBtn.classList.toggle('is-paused', paused);
   }
