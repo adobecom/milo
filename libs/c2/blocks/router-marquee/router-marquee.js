@@ -21,6 +21,7 @@ const DEFAULT_LABELS = {
   playIcon: 'Play icon',
   srHint: 'Autoplay is on. Use the Pause button for a better experience with a screen reader.',
   reset: 'Back to first',
+  prev: 'Previous card',
   next: 'Next card',
   slide: 'Slide',
 };
@@ -31,6 +32,7 @@ const LABEL_KEYS = {
   playIcon: 'play-icon',
   srHint: 'autoplay-screen-reader-hint',
   reset: 'back-to-first',
+  prev: 'previous-card',
   next: 'next-card',
   slide: 'slide',
 };
@@ -58,6 +60,7 @@ const applyLabels = (el) => {
   });
   el.querySelectorAll('.rm-sr-hint').forEach((hint) => { hint.textContent = labels.srHint; });
   el.querySelectorAll('.rm-card-reset').forEach((btn) => btn.setAttribute('aria-label', labels.reset));
+  el.querySelectorAll('.rm-arrow-prev').forEach((btn) => btn.setAttribute('aria-label', labels.prev));
   el.querySelectorAll('.rm-arrow-next').forEach((btn) => btn.setAttribute('aria-label', labels.next));
 };
 const slideLabel = (index) => `${labels.slide} ${index + 1}`;
@@ -727,11 +730,11 @@ const buildPlayPause = () => {
   ]));
 };
 
-const buildArrow = () => createTag('button', {
-  class: 'rm-arrow rm-arrow-next',
+const buildArrow = (direction, touch) => createTag('button', {
+  class: `rm-arrow rm-arrow-${direction}`,
   type: 'button',
-  'aria-label': labels.next,
-}, RESET_SVG);
+  'aria-label': labels[direction],
+}, touch ? CHEVRON_SVG : RESET_SVG);
 
 const animateContentEnter = (content, direction) => {
   if (!content || prefersReducedMotion()) return;
@@ -767,6 +770,7 @@ const updateControlsLayout = (el) => {
   if (!controls || !playPause) return;
   const cardsWrapper = vp.querySelector('.rm-cards');
   const cards = [...vp.querySelectorAll('.rm-card')].filter((c) => !isPromoPending(c));
+  controls.classList.toggle('rm-controls-single-card', cards.length < 2);
   const styles = getComputedStyle(controls);
   const availableWidth = controls.clientWidth
     - parseFloat(styles.paddingInlineStart)
@@ -774,8 +778,15 @@ const updateControlsLayout = (el) => {
   const cardWidth = cards.reduce((sum, card) => sum + card.getBoundingClientRect().width, 0)
     + Math.max(0, cards.length - 1) * getCssPx(cardsWrapper, 'column-gap');
   const resetWidth = cardsWrapper.querySelector('.rm-card-reset')?.getBoundingClientRect().width ?? 0;
+  const touchArrowsWidth = controls.classList.contains('rm-controls-touch') && cards.length > 1
+    ? [...controls.querySelectorAll('.rm-arrow')].reduce(
+      (width, arrow) => width + arrow.getBoundingClientRect().width,
+      2 * getCssPx(controls.querySelector('.rm-controls-top'), 'column-gap'),
+    )
+    : 0;
   controls.classList.toggle('rm-controls-column', cardWidth + resetWidth
-    + playPause.getBoundingClientRect().width + getCssPx(controls, 'column-gap') > availableWidth);
+    + playPause.getBoundingClientRect().width + touchArrowsWidth
+    + getCssPx(controls, 'column-gap') > availableWidth);
   controls.classList.toggle('rm-cards-overflow', cardWidth + resetWidth > availableWidth + 1);
   // The overflowing strip bleeds into the end padding, so cards are only clipped past it.
   controls.classList.toggle('rm-cards-clipped', cardWidth + resetWidth
@@ -849,48 +860,22 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
   let pendingSlide = null; // the slide that is currently transitioning in
   let autoplayStarted = false;
 
-  // Temporary trailing space that lets the last cards scroll to the start of the row.
-  const getTail = () => Number.parseFloat(cards.style.getPropertyValue('--rm-cards-tail')) || 0;
-  const setTail = (px) => {
-    if (px >= 1) cards.style.setProperty('--rm-cards-tail', `${Math.ceil(px)}px`);
-    else cards.style.removeProperty('--rm-cards-tail');
-  };
-  const baseMaxScroll = () => cards.scrollWidth - cards.clientWidth - getTail();
-  // Once scrolling settles, keep only the space the current position still needs.
-  let tailTimer = null;
-  const settleTail = () => {
-    clearTimeout(tailTimer);
-    if (getTail()) setTail(Math.abs(cards.scrollLeft) - baseMaxScroll());
-  };
-  cards.addEventListener('scrollend', settleTail);
-  cards.addEventListener('scroll', () => {
-    if (!getTail()) return;
-    clearTimeout(tailTimer);
-    tailTimer = setTimeout(settleTail, 200);
-  }, { passive: true });
-
-  // toStart moves the card to the start of the row; otherwise it is only scrolled into view.
-  const revealCard = (index, animated, { toStart = true } = {}) => {
+  const revealCard = (index, animated, { force = true } = {}) => {
     const card = cardEls[index];
     const strip = cards.getBoundingClientRect();
     if (!card || !strip.width) return;
     const rect = card.getBoundingClientRect();
     const styles = window.getComputedStyle(cards);
-    const tail = getTail();
-    const left = strip.left + Number.parseFloat(styles.paddingLeft) - (isRtl() ? tail : 0);
-    const right = strip.right - Number.parseFloat(styles.paddingRight) + (isRtl() ? 0 : tail);
-    if (!toStart && rect.left >= left - 1 && rect.right <= right + 1) return;
+    const left = strip.left + Number.parseFloat(styles.paddingLeft);
+    const right = strip.right - Number.parseFloat(styles.paddingRight);
+    if (!force && rect.left >= left - 1 && rect.right <= right + 1) return;
     const startDelta = isRtl() ? rect.right - right : rect.left - left;
     const endDelta = isRtl() ? rect.left - left : rect.right - right;
     const clippedAtStart = isRtl() ? rect.right > right + 1 : rect.left < left - 1;
-    const delta = toStart || clippedAtStart ? startDelta : endDelta;
+    if (force && cards.scrollWidth <= cards.clientWidth) return;
+    const delta = !force && clippedAtStart ? startDelta : endDelta;
     if (Math.abs(delta) < 1) return;
     const target = cards.scrollLeft + delta;
-    if (toStart) {
-      const extra = Math.abs(target) - baseMaxScroll();
-      if (extra > tail) setTail(extra);
-      clearTimeout(tailTimer);
-    }
     cards.scrollTo({ left: target, behavior: animated ? 'smooth' : 'auto' });
   };
 
@@ -1114,14 +1099,17 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     activate(firstIdx, -1, { userSelect: true });
   });
 
-  container.querySelector('.rm-arrow-next')?.addEventListener('click', () => {
-    const next = step(active, 1);
+  const goToStep = (dir) => {
+    const next = step(active, dir);
+    if (next === active) return;
     clearTimeout(timer);
     clearFill(active);
     paused = true;
     userPaused = true;
-    activate(next, 1, { userSelect: true });
-  });
+    activate(next, dir, { userSelect: true });
+  };
+  container.querySelector('.rm-arrow-prev')?.addEventListener('click', () => goToStep(-1));
+  container.querySelector('.rm-arrow-next')?.addEventListener('click', () => goToStep(1));
 
   container.addEventListener('mouseover', pauseOnInteraction);
   container.addEventListener('focusin', (e) => {
@@ -1129,7 +1117,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     const card = e.target.closest('.rm-card');
     if (!card) return;
     const index = cardEls.indexOf(card);
-    revealCard(index, false, { toStart: false });
+    revealCard(index, false, { force: false });
     // Keyboard focus selects like hover; mouse/touch focus is left to hover and click.
     if (card.matches(':focus-visible')) selectCard(index);
   });
@@ -1247,6 +1235,14 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
 
   const isUserPaused = () => userPaused;
   const isMediaStopped = () => mediaStopped;
+  let cardAreaWidth = container.clientWidth;
+  const realign = () => {
+    const width = container.clientWidth;
+    if (width !== cardAreaWidth) {
+      cardAreaWidth = width;
+      revealCard(active, false);
+    }
+  };
 
   return {
     pause,
@@ -1261,6 +1257,7 @@ const startAutoplay = (slides, cards, container, block, gateOnFirstFrame = true)
     isUserPaused,
     isMediaStopped,
     stopMedia,
+    realign,
   };
 };
 
@@ -1295,9 +1292,16 @@ const buildViewport = (viewport, slides, isActiveViewport, isLight) => {
   // Focus reveals its own control; a parallax section's scroll to the page top would hide it.
   const controls = createTag('div', { class: 'rm-controls container', 'data-no-focus-scroll': '' });
   const srHint = createTag('p', { class: 'rm-sr-hint' }, labels.srHint);
-  controls.append(srHint, createTag('div', { class: 'rm-controls-top' }, [
-    buildPlayPause(), buildArrow(),
-  ]), cards);
+  const touchArrows = viewport !== 'desktop' && slides.length > 1
+    && window.matchMedia('(hover: none)').matches;
+  if (touchArrows) controls.classList.add('rm-controls-touch');
+  if (touchArrows && slides.filter((slide) => !isPromoPending(slide)).length < 2) {
+    controls.classList.add('rm-controls-single-card');
+  }
+  const top = createTag('div', { class: 'rm-controls-top' }, buildPlayPause());
+  if (touchArrows) top.append(buildArrow('prev', true));
+  top.append(buildArrow('next', touchArrows));
+  controls.append(srHint, top, cards);
   container.append(controls, ...slides);
   return container;
 };
@@ -1362,12 +1366,15 @@ export default function init(el) {
   el.replaceChildren(...containers);
   const headingClass = el.classList.contains('heading-size-lg') ? 'heading-1' : 'heading-2';
   el.querySelectorAll('.rm-title').forEach((title) => title.classList.add(headingClass));
+  const controllersByVp = new Map();
+  let activeVpName = null;
   let layoutFrame = null;
   const updateLayout = () => {
     if (layoutFrame) return;
     layoutFrame = requestAnimationFrame(() => {
       layoutFrame = null;
       updateControlsLayout(el);
+      controllersByVp.get(activeVpName)?.realign();
       updateRouterParallax(el);
     });
   };
@@ -1377,8 +1384,6 @@ export default function init(el) {
   // geometry. border-box also catches the gnav promo bar's late body padding.
   layoutObserver.observe(document.body, { box: 'border-box' });
   window.addEventListener('resize', updateLayout);
-  const controllersByVp = new Map();
-  let activeVpName = null;
   let pendingPreload = null;
   // Only the currently visible viewport's controller should ever run. Switching breakpoints
   // (mobile/tablet/desktop) pauses the outgoing viewport - so its autoplay timer and hero

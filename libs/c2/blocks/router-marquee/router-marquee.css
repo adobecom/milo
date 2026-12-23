@@ -1,7 +1,4 @@
 .router-marquee {
-  /* used to make the hero slightly shorter than the viewport so Chrome doesn't discard the first slide background for LCP */
-  --rm-lcp-height-offset: 0.1px;
-
   /* C2 ControlButton xl size */
   --rm-control-size: 48px;
   --rm-icon-size: 20px;
@@ -22,8 +19,7 @@
   display: none;
   position: relative;
   min-width: 0;
-  min-height: max(calc(100vh - var(--rm-lcp-height-offset)), 640px);
-  min-height: max(calc(100svh - var(--rm-lcp-height-offset)), 640px); /* stylelint-disable-line unit-no-unknown */
+  min-height: 640px;
   overflow: hidden;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(min-content, 1fr) auto;
@@ -251,17 +247,41 @@
 }
 
 @media (hover: hover) {
-  .rm-cards-clipped .rm-arrow-next {
+  .rm-cards-clipped:not(.rm-controls-touch) .rm-arrow-next {
     display: flex;
   }
 
-  .rm-arrow-next svg {
+  .rm-controls:not(.rm-controls-touch) .rm-arrow-next svg {
     transform: rotate(180deg);
   }
 
-  [dir="rtl"] .rm-arrow-next svg {
+  [dir="rtl"] .rm-controls:not(.rm-controls-touch) .rm-arrow-next svg {
     transform: none;
   }
+}
+
+.rm-controls-touch .rm-controls-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2a-spacing-4);
+}
+
+.rm-controls-touch.rm-controls-column .rm-controls-top {
+  width: 100%;
+}
+
+.rm-controls-touch:not(.rm-controls-single-card) .rm-arrow {
+  display: flex;
+}
+
+.rm-controls-touch .rm-arrow svg {
+  width: 10px;
+  height: 16px;
+}
+
+.rm-arrow-prev {
+  margin-inline-start: auto;
 }
 
 .rm-cards {
@@ -285,7 +305,7 @@
   align-self: stretch;
   width: auto;
   margin-inline: calc(-1 * var(--rm-controls-pad-start, 0px)) calc(-1 * var(--rm-controls-pad-end, 0px));
-  padding-inline: var(--rm-controls-pad-start, 0) calc(var(--rm-controls-pad-end, 0px) + var(--rm-cards-tail, 0px));
+  padding-inline: var(--rm-controls-pad-start, 0) var(--rm-controls-pad-end, 0);
 }
 
 .rm-card {
@@ -402,10 +422,23 @@
   transform: scaleX(-1);
 }
 
+.rm-controls-touch .rm-arrow-prev svg,
+[dir="rtl"] .rm-controls-touch .rm-arrow-next svg {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .rm-controls-touch .rm-arrow-prev svg {
+  transform: none;
+}
+
 @media (hover: none) {
   .rm-card-reset {
     display: flex;
   }
+}
+
+.rm-controls-touch .rm-card-reset {
+  display: none;
 }
 
 .rm-pause-play {
@@ -572,8 +605,7 @@
 /* tablet up */
 @media (width >= 768px) {
   .rm-viewport {
-    min-height: max(calc(100vh - var(--rm-lcp-height-offset)), 784px);
-    min-height: max(calc(100svh - var(--rm-lcp-height-offset)), 784px); /* stylelint-disable-line unit-no-unknown */
+    min-height: 784px;
   }
 
   .rm-viewport[data-viewport="mobile"] {

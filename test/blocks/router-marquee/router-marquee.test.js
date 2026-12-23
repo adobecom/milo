@@ -772,9 +772,138 @@ const recordNativeScroll = (doc, selected) => {
 };
 
 describe('router-marquee approved authoring options', () => {
-  it('keeps the active card whole with the next card peeking after mobile swipes', async function mobileSwipeCards() {
+  it('keeps touch controls working and pointing correctly when hover becomes available', async function touchControls() {
     this.timeout(15000);
-    for (const width of [320, 375, 430]) {
+    for (const width of [375, 768]) {
+      for (const direction of ['ltr', 'rtl']) {
+        let touch = true;
+        const frame = await createResponsiveFrame(width, {
+          c2Styles: true,
+          beforeRouter: ({ contentWindow: win }) => {
+            const matchMedia = win.matchMedia.bind(win);
+            win.matchMedia = (query) => {
+              if (query === '(hover: none)') return { matches: touch };
+              if (query === '(prefers-reduced-motion: reduce)') return { matches: true };
+              return matchMedia(query);
+            };
+          },
+        });
+        try {
+          const { contentDocument: doc, contentWindow: win } = frame;
+          doc.documentElement.dir = direction;
+          const { block } = responsiveBlock(doc, 3);
+          win.initRouterMarquee(block);
+          const viewport = initializedViewport(block);
+          const previous = viewport.querySelector('.rm-arrow-prev');
+          const next = viewport.querySelector('.rm-arrow-next');
+          const selected = () => viewport.querySelector('.rm-card[aria-selected="true"]').textContent;
+          expect(win.getComputedStyle(previous).display).to.equal('flex');
+          expect(win.getComputedStyle(next).display).to.equal('flex');
+          expect(win.getComputedStyle(viewport.querySelector('.rm-card-reset')).display).to.equal('none');
+          touch = false;
+          expect(win.matchMedia('(hover: hover)').matches).to.be.true;
+          const transform = (button) => new win.DOMMatrix(
+            win.getComputedStyle(button.querySelector('svg')).transform,
+          ).a;
+          expect(transform(previous)).to.equal(direction === 'rtl' ? 1 : -1);
+          expect(transform(next)).to.equal(direction === 'rtl' ? -1 : 1);
+          next.click();
+          expect(selected()).to.include('Product 2');
+          previous.click();
+          expect(selected()).to.include('Product 1');
+        } finally {
+          frame.remove();
+        }
+      }
+    }
+  });
+
+  it('hides touch arrows for a single available slide and restores them when a promo resolves', async function singleSlideControls() {
+    this.timeout(15000);
+    for (const width of [375, 768]) {
+      for (const pendingPromo of [false, true]) {
+        const frame = await createResponsiveFrame(width, {
+          c2Styles: true,
+          beforeRouter: ({ contentWindow: win }) => {
+            const matchMedia = win.matchMedia.bind(win);
+            win.matchMedia = (query) => (['(hover: none)', '(prefers-reduced-motion: reduce)'].includes(query)
+              ? { matches: true }
+              : matchMedia(query));
+          },
+        });
+        try {
+          const { contentDocument: doc, contentWindow: win } = frame;
+          const { block } = responsiveBlock(doc, pendingPromo ? 2 : 1, { classes: pendingPromo ? 'promo-placeholder-slide-2' : '' });
+          win.initRouterMarquee(block);
+          const viewport = initializedViewport(block);
+          const arrows = [...viewport.querySelectorAll('.rm-arrow')];
+          arrows.forEach((arrow) => expect(win.getComputedStyle(arrow).display).to.equal('none'));
+          await new Promise((resolve) => {
+            win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
+          });
+          arrows.forEach((arrow) => expect(win.getComputedStyle(arrow).display).to.equal('none'));
+          if (pendingPromo) {
+            block.querySelectorAll('.promo-placeholder').forEach((el) => el.classList.add('promo-resolved'));
+            block.dispatchEvent(new win.CustomEvent('mas:ready', { bubbles: true }));
+            await waitFor(() => arrows.every((arrow) => win.getComputedStyle(arrow).display === 'flex'));
+            viewport.querySelector('.rm-arrow-next').click();
+            expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 2');
+            viewport.querySelector('.rm-arrow-prev').click();
+            expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 1');
+          }
+        } finally {
+          frame.remove();
+        }
+      }
+    }
+  });
+
+  it('realigns the selected card after resizing within the same breakpoint', async () => {
+    for (const direction of ['ltr', 'rtl']) {
+      const frame = await createResponsiveFrame(1250, {
+        c2Styles: true,
+        beforeRouter: ({ contentWindow: win }) => {
+          const matchMedia = win.matchMedia.bind(win);
+          win.matchMedia = (query) => (query === '(prefers-reduced-motion: reduce)'
+            ? { matches: true }
+            : matchMedia(query));
+        },
+      });
+      try {
+        const { contentDocument: doc, contentWindow: win } = frame;
+        doc.documentElement.dir = direction;
+        const { block } = responsiveBlock(doc, 6);
+        win.initRouterMarquee(block);
+        const viewport = initializedViewport(block);
+        const strip = viewport.querySelector('.rm-cards');
+        const next = viewport.querySelector('.rm-arrow-next');
+        for (let index = 0; index < 3; index += 1) next.click();
+        expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 4');
+        expect(strip.scrollLeft).to.equal(0);
+
+        frame.style.width = '1000px';
+        await waitFor(() => {
+          const rect = viewport.querySelector('.rm-card.is-active').getBoundingClientRect();
+          const bounds = strip.getBoundingClientRect();
+          const style = win.getComputedStyle(strip);
+          const edge = direction === 'rtl'
+            ? bounds.left + parseFloat(style.paddingLeft)
+            : bounds.right - parseFloat(style.paddingRight);
+          return win.innerWidth === 1000
+            && Math.abs((direction === 'rtl' ? rect.left : rect.right) - edge) <= 1;
+        });
+        expect(initializedViewport(block)).to.equal(viewport);
+        expect(viewport.querySelector('.rm-card.is-active').textContent).to.include('Product 4');
+        expect(Math.abs(strip.scrollLeft)).to.be.greaterThan(0);
+      } finally {
+        frame.remove();
+      }
+    }
+  });
+
+  it('keeps the active card visible when swiping on mobile and tablet', async function mobileSwipeCards() {
+    this.timeout(15000);
+    for (const width of [320, 375, 430, 1024]) {
       for (const direction of ['ltr', 'rtl']) {
         const frame = await createResponsiveFrame(width, { c2Styles: true });
         try {
@@ -786,13 +915,13 @@ describe('router-marquee approved authoring options', () => {
             : matchMedia(query));
           const { block } = responsiveBlock(doc, 4);
           win.initRouterMarquee(block);
-          const viewport = mobileVp(block);
+          const viewport = initializedViewport(block);
           const strip = viewport.querySelector('.rm-cards');
           const cards = [...strip.querySelectorAll('.rm-card')];
           const settle = () => new Promise((resolve) => {
             win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
           });
-          const assertActiveAndPeek = () => {
+          const assertActiveVisible = () => {
             const bounds = strip.getBoundingClientRect();
             const visible = (card) => {
               const { left, right } = card.getBoundingClientRect();
@@ -801,9 +930,13 @@ describe('router-marquee approved authoring options', () => {
             const active = cards.findIndex((card) => card.classList.contains('is-active'));
             const label = `${width}px ${direction}`;
             expect(visible(cards[active]), label).to.be.at.least(cards[active].offsetWidth - 1);
-            if (cards[active + 1]) {
-              const peek = visible(cards[active + 1]);
-              expect(peek > 0 && peek < cards[active + 1].offsetWidth, `${label} peek: ${peek}px`).to.be.true;
+            if (active > 0 && active === cards.length - 1) {
+              const style = win.getComputedStyle(strip);
+              const rect = cards[active].getBoundingClientRect();
+              const edge = direction === 'rtl'
+                ? bounds.left + parseFloat(style.paddingLeft)
+                : bounds.right - parseFloat(style.paddingRight);
+              expect(direction === 'rtl' ? rect.left : rect.right, label).to.be.closeTo(edge, 1);
             }
           };
           const swipe = (start, end, onStrip) => {
@@ -814,8 +947,23 @@ describe('router-marquee approved authoring options', () => {
             });
           };
           await settle();
-          expect(win.getComputedStyle(strip).touchAction).to.equal('pan-y');
-          assertActiveAndPeek();
+          if (width < 768) expect(win.getComputedStyle(strip).touchAction).to.equal('pan-y');
+          const first = cards[0].getBoundingClientRect();
+          const bounds = strip.getBoundingClientRect();
+          const style = win.getComputedStyle(strip);
+          const rowStart = direction === 'rtl'
+            ? bounds.right - parseFloat(style.paddingRight)
+            : bounds.left + parseFloat(style.paddingLeft);
+          expect(direction === 'rtl' ? first.right : first.left).to.be.closeTo(rowStart, 1);
+          if (width < 768) {
+            const second = cards[1].getBoundingClientRect();
+            const visible = Math.max(
+              0,
+              Math.min(second.right, bounds.right) - Math.max(second.left, bounds.left),
+            );
+            expect(visible).to.be.greaterThan(0).and.lessThan(cards[1].offsetWidth);
+          }
+          assertActiveVisible();
           for (const [start, end, selected, onStrip] of [
             [300, 100, 1, true], [300, 100, 2, true], [300, 100, 3, false],
             [100, 300, 2, true], [100, 300, 1, false],
@@ -823,7 +971,7 @@ describe('router-marquee approved authoring options', () => {
             swipe(start, end, onStrip);
             await settle();
             expect(cards.findIndex((card) => card.classList.contains('is-active'))).to.equal(selected);
-            assertActiveAndPeek();
+            assertActiveVisible();
           }
         } finally {
           frame.remove();
@@ -1198,7 +1346,7 @@ describe('router-marquee approved authoring options', () => {
     }
   });
 
-  it('keeps the LCP offset while respecting breakpoint minimums and long content', async () => {
+  it('sizes the marquee to its active content and breakpoint minimum, not the viewport', async () => {
     for (const [width, viewportName, minimumHeight] of [
       [375, 'mobile', 640],
       [1024, 'tablet', 784],
@@ -1215,13 +1363,13 @@ describe('router-marquee approved authoring options', () => {
           });
           const viewport = block.querySelector(`.rm-viewport[data-viewport="${viewportName}"]`);
           expect(viewport.getBoundingClientRect().height, `${width}x${height}`)
-            .to.be.closeTo(Math.max(height - 0.1, minimumHeight), 0.02);
+            .to.be.closeTo(minimumHeight, 0.02);
 
           if (height === 1000) {
             for (let index = 0; index < 2; index += 1) {
               const background = viewport.querySelector('.rm-slide.is-active .rm-background img');
-              expect(background.getBoundingClientRect().height, `${width}px slide ${index + 1} LCP`)
-                .to.be.closeTo(height - 0.1, 0.02);
+              expect(background.getBoundingClientRect().height, `${width}px slide ${index + 1}`)
+                .to.be.closeTo(minimumHeight, 0.02);
               viewport.querySelector('.rm-arrow-next').click();
             }
             const body = viewport.querySelector('.rm-slide.is-active .rm-body p');
@@ -1301,22 +1449,29 @@ describe('router-marquee approved authoring options', () => {
           await new Promise((resolve) => { setTimeout(resolve, 200); });
         } while (strip.scrollLeft !== last);
         expect(strip.scrollLeft, `${width}px next moves row`).to.not.equal(before);
-        const activeLeft = strip.querySelector('.rm-card.is-active').getBoundingClientRect().left;
-        const rowStart = strip.getBoundingClientRect().left
-          + parseFloat(win.getComputedStyle(strip).paddingLeft);
-        expect(activeLeft, `${width}px next aligns card to row start`).to.be.closeTo(rowStart, 1);
+        const activeRight = strip.querySelector('.rm-card.is-active').getBoundingClientRect().right;
+        const rowEnd = strip.getBoundingClientRect().right
+          - parseFloat(win.getComputedStyle(strip).paddingRight);
+        expect(activeRight, `${width}px next aligns card to row end`).to.be.closeTo(rowEnd, 1);
       } finally {
         frame.remove();
       }
     }
   });
 
-  it('moves a visible next card to the start of the row', async function nextAlignsVisibleCard() {
-    this.timeout(30000);
-    const frame = await createResponsiveFrame(1024, { c2Styles: true });
+  it('reveals selected cards and keeps the last card at the end of the row at 1250px', async () => {
+    const frame = await createResponsiveFrame(1250, {
+      c2Styles: true,
+      beforeRouter: ({ contentWindow: win }) => {
+        const matchMedia = win.matchMedia.bind(win);
+        win.matchMedia = (query) => (['(hover: hover)', '(prefers-reduced-motion: reduce)'].includes(query)
+          ? { matches: true }
+          : matchMedia(query));
+      },
+    });
     try {
       const { contentDocument: doc, contentWindow: win } = frame;
-      const { block } = responsiveBlock(doc, 12);
+      const { block } = responsiveBlock(doc, 6);
       win.initRouterMarquee(block);
       await new Promise((resolve) => {
         win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
@@ -1324,29 +1479,22 @@ describe('router-marquee approved authoring options', () => {
       const viewport = initializedViewport(block);
       const strip = viewport.querySelector('.rm-cards');
       const cards = [...strip.querySelectorAll('.rm-card')];
-      const rowStart = () => strip.getBoundingClientRect().left
+      const rowStart = strip.getBoundingClientRect().left
         + parseFloat(win.getComputedStyle(strip).paddingLeft);
-      expect(cards[1].getBoundingClientRect().right)
-        .to.be.at.most(strip.getBoundingClientRect().right);
+      const rowEnd = strip.getBoundingClientRect().right
+        - parseFloat(win.getComputedStyle(strip).paddingRight);
       const next = viewport.querySelector('.rm-arrow-next');
-      const settleRow = async () => {
-        let last;
-        do {
-          last = strip.scrollLeft;
-          await new Promise((resolve) => { setTimeout(resolve, 300); });
-        } while (strip.scrollLeft !== last);
-      };
+      expect(cards.at(-1).getBoundingClientRect().right).to.be.greaterThan(rowEnd);
       for (let i = 1; i < cards.length; i += 1) {
         next.click();
-        await settleRow();
+        const rect = cards[i].getBoundingClientRect();
         expect(cards[i].getAttribute('aria-selected')).to.equal('true');
-        expect(cards[i].getBoundingClientRect().left, `card ${i + 1} at row start`)
-          .to.be.closeTo(rowStart(), 1);
+        expect(rect.left).to.be.at.least(rowStart - 1);
+        expect(rect.right).to.be.at.most(rowEnd + 1);
       }
+      expect(cards.at(-1).getBoundingClientRect().right).to.be.closeTo(rowEnd, 1);
       next.click();
-      await settleRow();
-      expect(cards[0].getBoundingClientRect().left).to.be.closeTo(rowStart(), 1);
-      expect(strip.style.getPropertyValue('--rm-cards-tail')).to.equal('');
+      expect(cards[0].getBoundingClientRect().left).to.be.closeTo(rowStart, 1);
     } finally {
       frame.remove();
     }
@@ -2398,12 +2546,15 @@ describe('router-marquee approved authoring options', () => {
 
             if (width === 1280 && direction === 'ltr' && count === 6) {
               const strip = viewport.querySelector('.rm-cards');
-              for (let index = 0; index < 4; index += 1) {
+              for (let index = 0; index < 5; index += 1) {
                 next.click();
                 await settle(win);
               }
+              const visibleCards = viewport.querySelectorAll('.rm-card');
+              visibleCards[4].dispatchEvent(new win.MouseEvent('mouseenter'));
+              expect(activeCard(block)).to.equal(visibleCards[4]);
               const beforeHover = snapshot(test);
-              const hovered = viewport.querySelectorAll('.rm-card')[5];
+              const hovered = visibleCards[5];
               hovered.dispatchEvent(new win.MouseEvent('mouseenter'));
               await settle(win);
               expect(activeCard(block)).to.equal(hovered);
@@ -4113,6 +4264,7 @@ describe('router-marquee localized control labels', () => {
     'play-icon': 'Icône Lecture',
     'autoplay-screen-reader-hint': 'La lecture automatique est activée.',
     'back-to-first': 'Revenir au début',
+    'previous-card': 'Carte précédente',
     'next-card': 'Carte suivante',
     slide: 'Diapositive',
   };
@@ -4131,6 +4283,7 @@ describe('router-marquee localized control labels', () => {
     window.matchMedia = (query) => {
       const media = (matches) => ({ matches, addEventListener() {}, removeEventListener() {} });
       if (query === '(width >= 1280px)' || query === '(width >= 768px)') return media(false);
+      if (query === '(hover: none)') return media(true);
       return realMatchMedia(query);
     };
   });
@@ -4171,6 +4324,7 @@ describe('router-marquee localized control labels', () => {
     expect(playPause.getAttribute('aria-label')).to.equal('Mettre en pause');
     expect(playPause.querySelector('.pause-icon').alt).to.equal('Icône Pause');
     expect(playPause.querySelector('.play-icon').alt).to.equal('Icône Lecture');
+    expect(vp.querySelector('.rm-arrow-prev').getAttribute('aria-label')).to.equal('Carte précédente');
     expect(vp.querySelector('.rm-arrow-next').getAttribute('aria-label')).to.equal('Carte suivante');
     block.querySelectorAll('.rm-card-reset').forEach((btn) => {
       expect(btn.getAttribute('aria-label')).to.equal('Revenir au début');
