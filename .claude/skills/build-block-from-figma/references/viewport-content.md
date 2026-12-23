@@ -21,10 +21,12 @@ block's `init(el)` call), viewport-specific content is separated by
 | `tablet-landscape-viewport` | M — 1024–1279 px |
 | `desktop-viewport` | L/XL — 1280 px + |
 
-A block uses **either** `tablet-viewport` **or** the
+Use **either** `tablet-viewport` **or** the
 `tablet-portrait-viewport` / `tablet-landscape-viewport` pair, never
-both.  If both are authored, the split takes over the tablet range
-(`tablet-viewport` content never shows) and a LANA warning is logged.
+both.  If both are authored, the split takes over 768–1279 px, so
+`tablet-viewport` content never shows on tablet (without a
+`mobile-viewport` row it still covers widths below 768 px), and a LANA
+warning is logged.
 
 Keyword rows must appear in this order: mobile → tablet (or tablet
 portrait → tablet landscape) → desktop.  Out-of-order keywords are not

@@ -135,9 +135,11 @@ Keywords (case-sensitive, capitalized):
 - `Desktop-viewport` — 1280 px and above
 
 Use **either** `Tablet-viewport` **or** the portrait/landscape pair,
-never both in the same block (if combined, the split takes over the
-tablet range and `Tablet-viewport` content never shows).  Use the
-split only when tablet portrait and tablet landscape content differ.
+never both in the same block (if combined, the split takes over
+768–1279 px, so `Tablet-viewport` content never shows on tablet;
+without a `Mobile-viewport` row it still covers widths below 768 px).
+Use the split only when tablet portrait and tablet landscape content
+differ.
 
 Viewport rows must follow this order: mobile → tablet (or tablet
 portrait → tablet landscape) → desktop.

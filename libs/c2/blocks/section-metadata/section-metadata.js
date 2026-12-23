@@ -87,6 +87,9 @@ function handleBackgroundControls(section) {
   });
 }
 
+// Style and layout rows share section classes; a resize removes only classes no row has active.
+const styleRows = new WeakMap();
+
 export async function handleStyle(text, section) {
   if (!text || !section) return;
 
@@ -96,9 +99,17 @@ export async function handleStyle(text, section) {
 
   if (styleSets.length === 0) return;
 
+  if (!styleRows.has(section)) styleRows.set(section, []);
+  const rows = styleRows.get(section);
+  const row = { sets: styleSets, active: [] };
+  rows.push(row);
+
   applyPerViewport(styleSets, section, (styles) => {
-    styleSets.forEach((styleSet) => section.classList.remove(...styleSet));
-    section.classList.add(...styles);
+    row.active = styles;
+    const active = rows.flatMap((r) => r.active);
+    rows.flatMap((r) => r.sets.flat()).filter((cls) => !active.includes(cls))
+      .forEach((cls) => section.classList.remove(cls));
+    section.classList.add(...active);
   });
 }
 

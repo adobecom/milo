@@ -178,8 +178,10 @@ describe('C2 section metadata tablet-split', () => {
   [
     ['', 'x-a | container | x-a', 'container | container', 900, 1400],
     ['tablet-split', 'x-a | container | x-a | x-a', 'x-b | container', 900, 1100],
+    ['', 'dark | container | dark', 'container', 900, 1400],
+    ['tablet-split', 'dark | container | light | dark', 'container', 900, 1100],
   ].forEach(([variant, style, layout, from, to]) => {
-    it(`keeps a class shared by style and layout when resizing (${variant || 'no variant'})`, async () => {
+    it(`keeps a class shared by style and layout when resizing (${variant || 'no variant'}, layout: ${layout})`, async () => {
       await setViewport({ width: from, height: 800 });
       const cells = (values) => values.split(' | ').map((v) => `<div>${v}</div>`).join('');
       section = document.createElement('div');
