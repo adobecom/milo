@@ -1,5 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
 import { setViewport } from '@web/test-runner-commands';
 import {
   setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons,
@@ -438,6 +439,75 @@ describe('decorateViewportContent — delimiter detection', () => {
       .map((node) => node.textContent).join('|');
 
     expect(text.match(/m0/g)).to.have.length(1);
+  });
+});
+
+describe('decorateViewportContent — tablet portrait / landscape', () => {
+  const { innerWidth, innerHeight } = window;
+  let el;
+
+  const row = (text) => `<div><div>${text}</div></div>`;
+  const render = (...delimiters) => {
+    el.innerHTML = delimiters.map((d, i) => row(d) + row(`c${i}`)).join('');
+    return decorateViewportContent(el, () => {});
+  };
+  const textAt = async (width) => {
+    await setViewport({ width, height: innerHeight });
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    return el.textContent;
+  };
+
+  beforeEach(() => {
+    el = document.createElement('div');
+    document.body.appendChild(el);
+  });
+
+  afterEach(async () => {
+    el.remove();
+    await setViewport({ width: innerWidth, height: innerHeight });
+  });
+
+  it('applies tablet portrait from 768 and tablet landscape from 1024', async () => {
+    const { content } = render('mobile-viewport', 'tablet-portrait-viewport (vp-p)', 'tablet-landscape-viewport', 'desktop-viewport');
+
+    expect(Object.keys(content)).to.deep.equal(['mobile', 'tablet-portrait', 'tablet-landscape', 'desktop']);
+    expect([await textAt(767), await textAt(768), await textAt(1023), await textAt(1024),
+      await textAt(1279), await textAt(1280)]).to.deep.equal(['c0', 'c1', 'c1', 'c2', 'c2', 'c3']);
+    await textAt(900);
+    expect(el.classList.contains('vp-p')).to.be.true;
+    await textAt(1100);
+    expect(el.classList.contains('vp-p')).to.be.false;
+  });
+
+  it('extends each viewport up to the next authored one', async () => {
+    render('mobile-viewport', 'tablet-landscape-viewport', 'desktop-viewport');
+    expect([await textAt(900), await textAt(1100)]).to.deep.equal(['c0', 'c1']);
+
+    render('mobile-viewport', 'tablet-portrait-viewport', 'desktop-viewport');
+    expect([await textAt(767), await textAt(1100), await textAt(1280)]).to.deep.equal(['c0', 'c1', 'c2']);
+  });
+
+  it('applies combinations without mobile, e.g. tablet and desktop', async () => {
+    render('tablet-viewport', 'desktop-viewport');
+    expect([await textAt(375), await textAt(1279), await textAt(1280)]).to.deep.equal(['c0', 'c0', 'c1']);
+  });
+
+  it('logs to LANA when tablet is combined with the split; the split takes over tablet', async () => {
+    const { lana } = window;
+    window.lana = { log: sinon.spy() };
+    try {
+      el.innerHTML = [
+        'mobile-viewport', 'm', 'tablet-viewport', 't', 'tablet-portrait-viewport', 'p',
+        'tablet-landscape-viewport', 'l', 'desktop-viewport', 'd',
+      ].map(row).join('');
+      decorateViewportContent(el, () => {});
+
+      expect(window.lana.log.calledOnceWith(sinon.match(/tablet-viewport combined/), sinon.match({ severity: 'warning' }))).to.be.true;
+      expect([await textAt(375), await textAt(900), await textAt(1100), await textAt(1280)])
+        .to.deep.equal(['m', 'p', 'l', 'd']);
+    } finally {
+      window.lana = lana;
+    }
   });
 });
 

@@ -59,12 +59,15 @@ Collect all inputs before starting extraction work.
 
 | Input | Required | Example |
 |---|---|---|
-| **Figma URL(s)** | At least one | One URL per viewport (mobile, tablet, desktop) |
+| **Figma URL(s)** | At least one | One URL per viewport (mobile, tablet or tablet portrait + tablet landscape, desktop) |
 | **DA destination** (org, repo, path) | Yes | `adobe / my-repo / docs/my-page.html` |
 
 Ask which viewport each Figma URL corresponds to. Valid viewports:
 - **Mobile** (S, up to 767 px)
 - **Tablet** (M, 768-1279 px)
+- **Tablet portrait** (768-1023 px) and **Tablet landscape** (1024-1279 px)
+  — only when tablet content differs within the tablet range; use
+  instead of Tablet, never both
 - **Desktop** (L/XL, 1280 px +)
 
 If only one URL is provided, the document has no viewport variations.
@@ -108,6 +111,7 @@ dot-prefixed shadow folder convention.
 ```
 Block name:    <name>
 Viewports:     Mobile [check] | Tablet [check/cross] | Desktop [check/cross]
+               (or Tablet portrait [check/cross] | Tablet landscape [check/cross] instead of Tablet)
 DA target:     <org>/<repo>/<path>
 Media folder:  <org>/<repo>/<media-folder>/
 ```
@@ -126,7 +130,7 @@ extractions in parallel.
 
 Provide each extraction with:
 - The Figma frame URL (fileKey and nodeId)
-- The viewport label (mobile, tablet, or desktop)
+- The viewport label (mobile, tablet, tablet-portrait, tablet-landscape, or desktop)
 
 Each extraction returns:
 - Icon (Figma asset URL + node ID + alt text, if present)
@@ -148,13 +152,16 @@ explicit authoring vs what can be inherited.
 
 ### Inheritance rules
 
-Viewports inherit upward: mobile -> tablet -> desktop. See
-`references/authoring-pattern.md` for the full inheritance table
+Viewports inherit upward: mobile -> tablet -> desktop, or with split
+tablet frames: mobile -> tablet portrait -> tablet landscape -> desktop.
+See `references/authoring-pattern.md` for the full inheritance table
 and partial viewport HTML patterns.
 
 ### Comparison checklist
 
-For each viewport pair (mobile->tablet, tablet->desktop), compare:
+For each adjacent viewport pair (mobile->tablet, tablet->desktop; with
+split frames mobile->tablet portrait, tablet portrait->tablet landscape,
+tablet landscape->desktop), compare:
 - Icon: same or different?
 - Eyebrow text: same or different?
 - Heading text and level: same or different?

@@ -1,5 +1,6 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import { waitFor } from '../../helpers/waitfor.js';
 
 import init from '../../../libs/c2/blocks/split-aside-grid/split-aside-grid.js';
 
@@ -100,5 +101,24 @@ describe('Split Aside Grid', () => {
     expect(medias[0].getAttribute('data-slot')).to.equal('0');
     expect(medias[0].getAttribute('aria-hidden')).to.equal('false');
     expect(medias[1].getAttribute('aria-hidden')).to.equal('true');
+  });
+
+  it('activates the tablet landscape slides after resizing across 1024', async () => {
+    const { innerWidth: width, innerHeight: height } = window;
+    await setViewport({ width: 900, height: 800 });
+    const slide = (name) => `<div><div><h3>${name}</h3><p>Body</p></div><div><picture><img src="" alt="${name}"></picture></div></div>`;
+    const group = (vp) => `<div><div>${vp}-viewport</div></div>${slide(`${vp} 1`)}${slide(`${vp} 2`)}`;
+    document.body.innerHTML = `<div class="split-aside-grid">${['mobile', 'tablet-portrait', 'tablet-landscape', 'desktop'].map(group).join('')}</div>`;
+    const el = document.querySelector('.split-aside-grid');
+    try {
+      init(el);
+      await setViewport({ width: 1100, height: 800 });
+      await waitFor(() => el.querySelector('h3')?.textContent === 'tablet-landscape 1');
+      const items = el.querySelectorAll('.split-aside-grid-item');
+      await waitFor(() => items[0].classList.contains('split-aside-grid-active'));
+      expect(el.querySelector('.split-aside-grid-stack .media').getAttribute('data-slot')).to.equal('0');
+    } finally {
+      await setViewport({ width, height });
+    }
   });
 });

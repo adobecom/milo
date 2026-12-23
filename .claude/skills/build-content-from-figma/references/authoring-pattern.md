@@ -130,7 +130,19 @@ Use a single `<td colspan="2">`:
 Keywords (case-sensitive, capitalized):
 - `Mobile-viewport` — up to 767 px
 - `Tablet-viewport` — 768 to 1279 px
+- `Tablet-portrait-viewport` — 768 to 1023 px
+- `Tablet-landscape-viewport` — 1024 to 1279 px
 - `Desktop-viewport` — 1280 px and above
+
+Use **either** `Tablet-viewport` **or** the portrait/landscape pair,
+never both in the same block (if combined, the split takes over
+768–1279 px, so `Tablet-viewport` content never shows on tablet;
+without a `Mobile-viewport` row it still covers widths below 768 px).
+Use the split only when tablet portrait and tablet landscape content
+differ.
+
+Viewport rows must follow this order: mobile → tablet (or tablet
+portrait → tablet landscape) → desktop.
 
 Per-viewport variants go in parentheses, comma-separated (same
 convention as the block header):
@@ -143,13 +155,17 @@ convention as the block header):
 
 ## Viewport inheritance
 
-Viewports inherit upward: mobile -> tablet -> desktop.
+Viewports inherit upward: mobile -> tablet -> desktop, or with the
+split: mobile -> tablet portrait -> tablet landscape -> desktop. An
+authored viewport applies until the next authored one, so an omitted
+viewport shows the content of the viewport below it.
 
 | Scenario | What to author |
 |----------|---------------|
 | No viewport differences | No viewport rows. A single content row (plus any media sub-rows) after the header. |
 | Mobile + desktop differ (tablet same as mobile) | `Mobile-viewport` and `Desktop-viewport` rows, each followed by their own content row(s). No tablet row. |
 | All three differ | All three viewport rows, each followed by content row(s). |
+| Tablet portrait and tablet landscape differ | `Mobile-viewport`, `Tablet-portrait-viewport`, `Tablet-landscape-viewport`, `Desktop-viewport` rows (omit any that match the viewport below). No `Tablet-viewport` row. |
 | Only media changes on tablet | `Tablet-viewport` row followed by a content row with an empty left `<td>` and new media in the right `<td>`. |
 
 ### Partial viewport sections
@@ -166,6 +182,58 @@ empty so the previous viewport's text is inherited:
 ```
 
 Empty `<td></td>` means "inherit from the next lower viewport."
+
+---
+
+## Section metadata
+
+`section-metadata` stays div-based and sits in the same section as
+the block. Each row is a key cell followed by one or more value cells:
+
+```html
+<div class="section-metadata">
+  <div><div>style</div><div>container, wide</div></div>
+  <div><div>background</div><div>#f5f5f5</div></div>
+</div>
+```
+
+### Per-viewport values
+
+`style`, `layout`, `masonry` and `background` accept one value cell
+per viewport:
+
+| Value cells | Applied to |
+|-------------|-----------|
+| 1 | every viewport |
+| 2 | mobile · tablet + desktop |
+| 3 | mobile · tablet · desktop |
+| 4 with `tablet-split` | mobile · tablet portrait (768–1023) · tablet landscape (1024–1279) · desktop |
+
+Extra cells beyond the viewport count are ignored. Each row resolves
+independently, so a section can mix counts (e.g. 4 masonry cells,
+2 background cells).
+
+Add the `tablet-split` variant only when a row needs different tablet
+portrait and tablet landscape values:
+
+```html
+<div class="section-metadata tablet-split">
+  <div><div>style</div><div>spacing-md</div><div>spacing-lg</div><div>spacing-lg, container</div><div>spacing-xl, container</div></div>
+</div>
+```
+
+Without `tablet-split`, a fourth cell is ignored.
+
+### Masonry
+
+A `masonry` cell lists one span per card, in order, comma-separated:
+`span 1` … `span 12`, `half-width` or `full-width` (empty defaults to
+`span 4`). Mobile has 6 columns and shows every `span N` as full width
+(`half-width` is half); tablet and desktop have 12 columns.
+
+```html
+<div><div>masonry</div><div>full-width, full-width, full-width</div><div>span 8, span 4, span 12</div></div>
+```
 
 ---
 

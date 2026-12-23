@@ -17,7 +17,20 @@ block's `init(el)` call), viewport-specific content is separated by
 |---------|----------|
 | `mobile-viewport` | S — up to 767 px |
 | `tablet-viewport` | M — 768–1279 px |
+| `tablet-portrait-viewport` | M — 768–1023 px |
+| `tablet-landscape-viewport` | M — 1024–1279 px |
 | `desktop-viewport` | L/XL — 1280 px + |
+
+Use **either** `tablet-viewport` **or** the
+`tablet-portrait-viewport` / `tablet-landscape-viewport` pair, never
+both.  If both are authored, the split takes over 768–1279 px, so
+`tablet-viewport` content never shows on tablet (without a
+`mobile-viewport` row it still covers widths below 768 px), and a LANA
+warning is logged.
+
+Keyword rows must appear in this order: mobile → tablet (or tablet
+portrait → tablet landscape) → desktop.  Out-of-order keywords are not
+supported.
 
 ### How it looks in the DOM
 
@@ -50,8 +63,9 @@ pattern.  Blocks interpret these by position:
 If a block does not need the right column, it can be omitted
 entirely — the parser handles single-column rows gracefully.
 
-Additional rows after the content row are available as `extraRows`
-(e.g. foreground media in rich-content).
+Additional rows after the content row stay in the viewport's
+container, in authored order (e.g. foreground media in rich-content);
+`decorateFn` reads them from `block.children`.
 
 ### Variant overrides per viewport
 
@@ -81,6 +95,7 @@ ones when content is not explicitly provided:
 
 ```
 mobile → tablet → desktop
+mobile → tablet-portrait → tablet-landscape → desktop
 ```
 
 Specifically:
@@ -89,11 +104,14 @@ Specifically:
    variations exist.
 2. **Tablet** inherits from mobile.  If the `tablet-viewport` section
    is defined but a column (left or right) is **empty**, that column
-   inherits from mobile.
-3. **Desktop** inherits from tablet (which may itself have inherited
-   from mobile).  Same empty-column rule applies.
-4. If **tablet is omitted entirely** (no `tablet-viewport` row exists),
-   desktop inherits directly from mobile.
+   inherits from mobile.  With the split, tablet portrait inherits from
+   mobile and tablet landscape inherits from tablet portrait.
+3. **Desktop** inherits from the last authored tablet viewport (which
+   may itself have inherited from mobile).  Same empty-column rule
+   applies.
+4. If a **viewport is omitted entirely** (no keyword row), the next
+   higher authored viewport inherits from the one below it, e.g.
+   desktop inherits directly from mobile when no tablet row exists.
 5. If **no viewport keywords exist** at all, the block has a single
    set of content used across all viewports — no parsing needed.
 
@@ -119,10 +137,9 @@ This distinction is critical:
 
 ### Location
 
-`libs/utils/decorate.js` — three exported functions:
-- `decorateViewportContent` — the main API (convenience wrapper)
-- `parseViewportContent` — parsing and grouping by viewport (used internally)
-- `applyViewportContent` — matchMedia switching (used internally)
+`libs/utils/decorate.js` exports `decorateViewportContent`, the main
+API.  Parsing (`parseViewportContent`) and matchMedia switching
+(`applyViewportContent`) are internal helpers.
 
 Empty-cell inheritance does **not** happen here.  It runs earlier, in
 `decorateSection()` (`libs/utils/utils.js`), on the raw authored rows
@@ -247,6 +264,17 @@ authored as the block's own rows.  If a content container holds
 viewport rows that are not the block's direct rows (built in JS or
 nested deeper), their empty cells are not filled in.
 
+### Re-syncing behavior after a content swap
+
+If the behavioral layer caches content nodes or derives state from
+the active viewport's variants (e.g. a carousel that collects slides,
+or a reorder based on a `media-first` variant), it must re-sync
+whenever the parser swaps content.  Content can swap at **768, 1024
+and 1280 px**: 1024 only when `tablet-landscape-viewport` is authored
+(`content['tablet-landscape']` in the return value).  Listen at
+1024 only in that case, the same way blocks listen at 1280 only when
+`content.desktop` exists.  See `split-aside-grid` and `aside-c2`.
+
 ---
 
 ## Return value
@@ -257,13 +285,11 @@ nested deeper), their empty cells are not filled in.
 {
   hasViewportVariations: boolean,
   content: {             // only present when hasViewportVariations is true
-    mobile: {
-      container: Element,      // wrapper div holding all rows
+    mobile: {                  // one key per authored viewport, in authoring order
+      container: Element,      // wrapper div holding the viewport's rows
       variants: string[],      // per-viewport class overrides
-      columns: Element[],      // columns from the content row, by position
-      extraRows: Element[],    // additional rows after the content row
     },
-    tablet: { ... },
+    tablet: { ... },           // or 'tablet-portrait' / 'tablet-landscape' when split
     desktop: { ... },
   },
   allVariants: string[], // flat list of all per-viewport variant classes
@@ -272,8 +298,8 @@ nested deeper), their empty cells are not filled in.
 
 Most blocks ignore the return value — `decorateViewportContent`
 handles everything.  Use it when a block needs post-decoration
-access to specific viewport data (e.g. reading a background colour
-value from a column).
+access to specific viewport data (e.g. checking whether desktop or
+tablet landscape content was authored).
 
 **Inheritance guarantee**: empty cells are filled in from the lower
 viewport before block init (in `decorateSection()`, C2 pages only),
@@ -283,13 +309,26 @@ blocks never need to implement inheritance logic themselves.
 
 ### Breakpoints
 
-Breakpoints align with the C2 grid system:
+Each authored viewport applies from its own minimum width up to the
+next authored viewport's minimum width; the first authored viewport
+always starts at 0.  Minimum widths: mobile 0, tablet 768, tablet
+portrait 768, tablet landscape 1024, desktop 1280.
 
-| Combination | mobile | tablet | desktop |
-|-------------|--------|--------|---------|
-| mobile + tablet + desktop | `(width < 768px)` | `(768px <= width < 1280px)` | `(width >= 1280px)` |
-| mobile + desktop | `(width < 1280px)` | — | `(width >= 1280px)` |
-| mobile + tablet | `(width < 768px)` | `(width >= 768px)` | — |
+| Authored | Applied ranges |
+|----------|----------------|
+| mobile + tablet + desktop | mobile `< 768`, tablet `768–1279`, desktop `≥ 1280` |
+| mobile + desktop | mobile `< 1280`, desktop `≥ 1280` |
+| mobile + tablet | mobile `< 768`, tablet `≥ 768` |
+| mobile + tablet portrait + tablet landscape + desktop | mobile `< 768`, portrait `768–1023`, landscape `1024–1279`, desktop `≥ 1280` |
+| mobile + tablet portrait + desktop | mobile `< 768`, portrait `768–1279`, desktop `≥ 1280` |
+| mobile + tablet landscape + desktop | mobile `< 1024`, landscape `1024–1279`, desktop `≥ 1280` |
+| tablet + desktop | tablet `< 1280`, desktop `≥ 1280` |
+
+Most blocks only change layout at 768 and 1280, so by default tablet
+portrait and tablet landscape content share the same tablet layout
+CSS and only the content (and per-viewport variants) differ.  If the
+Figma tablet portrait and tablet landscape frames need different
+layouts, add a `@media (width >= 1024px)` rule to the block CSS.
 
 Only one viewport's content is in the DOM at a time.  Inactive
 content is held in memory by closures and swapped via
