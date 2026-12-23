@@ -190,7 +190,7 @@ const EXTRA_MAS_LOCALES = { pr: 'es_PR' };
 /**
  * MAS locale overrides for markets that share a language but have different country codes
  */
-const MARKET_LOCALE_OVERRIDES = { en: { AU: 'en_GB', IN: 'en_GB', GB: 'en_GB' } };
+const MARKET_LOCALE_OVERRIDES = { en: { AU: 'en_GB', IN: 'en_GB', GB: 'en_GB' }, pt: { PT: 'pt_PT' } };
 
 /**
  * Used when 3in1 modals are configured with ms=e or cs=t extra parameter, but 3in1 is disabled.
