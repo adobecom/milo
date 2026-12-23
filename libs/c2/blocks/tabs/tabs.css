@@ -428,14 +428,17 @@
       }
     }
 
-    &.radio {
+    &.radio,
+    &.fit {
       > .tabs-wrapper {
         width: 100%;
         left: auto;
         transform: none;
         overflow-x: visible;
       }
+    }
 
+    &.radio {
       [role='radiogroup'] {
         display: none;
       }
@@ -443,6 +446,30 @@
       .tab-dropdown {
         display: block;
         margin: 0 var(--s2a-spacing-24);
+      }
+    }
+
+    &.fit [role='tablist'] {
+      width: 100%;
+      margin: 0;
+
+      .tab-list-container {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .btn-wrapper {
+        flex: 1 1 0;
+        min-width: 0;
+        align-items: stretch;
+      }
+
+      button.tab-button {
+        width: 100%;
+        height: auto;
+        min-height: 40px;
+        padding: var(--s2a-spacing-2xs) var(--s2a-spacing-sm);
+        white-space: normal;
       }
     }
   }
