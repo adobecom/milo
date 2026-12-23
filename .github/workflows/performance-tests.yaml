@@ -1,0 +1,34 @@
+name: Performance tooling tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/performance/**'
+      - '.github/workflows/performance-*.yaml'
+      - '.github/workflows/label-zero-impact.yaml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/performance/**'
+      - '.github/workflows/performance-*.yaml'
+      - '.github/workflows/label-zero-impact.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Testing performance tooling
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+
+      - name: Test performance tooling
+        run: npm --prefix .github/performance test

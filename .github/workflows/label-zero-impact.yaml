@@ -10,7 +10,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      actions: write
 
     steps:
       - name: Checkout repository
@@ -25,40 +24,52 @@ jobs:
             const main = require('./.github/workflows/label-zero-impact.js')
             main({ github, context })
 
+  performance:
+    name: Request the advisory performance check
+    if: >-
+      !cancelled()
+      && contains(fromJSON('["opened", "synchronize", "reopened", "ready_for_review", "edited"]'), github.event.action)
+      && github.event.pull_request.base.ref == 'stage'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'edited' || github.event.changes.body || github.event.changes.base)
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      actions: write
+    steps:
       - name: Request the advisory performance check
-        if: >-
-          !cancelled()
-          && contains(fromJSON('["opened", "synchronize", "reopened", "ready_for_review", "edited"]'), github.event.action)
-          && github.event.pull_request.base.ref == 'stage'
-          && !github.event.pull_request.draft
-          && github.event.pull_request.head.repo.full_name == github.repository
-          && (github.event.action != 'edited' || github.event.changes.body || github.event.changes.base)
         continue-on-error: true
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         with:
           script: |
-            const pr = context.payload.pull_request;
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              ...context.repo,
-              pull_number: pr.number,
-              per_page: 100,
-            });
-            if (pr.changed_files > files.length) {
-              throw new Error('Could not inspect every changed file for performance eligibility.');
+            try {
+              const pr = context.payload.pull_request;
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                ...context.repo,
+                pull_number: pr.number,
+                per_page: 100,
+              });
+              if (pr.changed_files > files.length) {
+                throw new Error('Could not inspect every changed file for performance eligibility.');
+              }
+              if (!files.some((file) => [file.filename, file.previous_filename]
+                .some((path) => path?.startsWith('libs/')))) {
+                core.notice('No libs/ changes; no performance check requested.');
+                return;
+              }
+              const { data } = await github.rest.actions.createWorkflowDispatch({
+                ...context.repo,
+                workflow_id: 'performance-check.yaml',
+                ref: context.payload.repository.default_branch,
+                inputs: {
+                  pr: String(pr.number),
+                  head_sha: pr.head.sha,
+                },
+                return_run_details: true,
+              });
+              core.notice(`Performance request: ${data.html_url}`);
+            } catch (error) {
+              core.warning(`Could not request the advisory performance check: ${error.message}`);
+              throw error;
             }
-            if (!files.some((file) => [file.filename, file.previous_filename]
-              .some((path) => path?.startsWith('libs/')))) {
-              core.notice('No libs/ changes; no performance check requested.');
-              return;
-            }
-            const { data } = await github.rest.actions.createWorkflowDispatch({
-              ...context.repo,
-              workflow_id: 'performance-check.yaml',
-              ref: context.payload.repository.default_branch,
-              inputs: {
-                pr: String(pr.number),
-                head_sha: pr.head.sha,
-              },
-              return_run_details: true,
-            });
-            core.notice(`Performance request: ${data.html_url}`);

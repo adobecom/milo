@@ -1,7 +1,7 @@
 name: Performance measurement
 
-# Started by performance-check.yaml on the PR's base branch. Completion triggers asynchronous
-# publication of its one PR-head check. See .github/performance/README.md.
+# Started by performance-check.yaml on the PR's base branch. A final short job requests
+# asynchronous publication of its one PR-head check. See .github/performance/README.md.
 on:
   workflow_dispatch:
     inputs:
@@ -235,3 +235,32 @@ jobs:
           name: perf-report
           path: ${{ env.PERF_OUT_DIR }}/report.json
           retention-days: 14
+
+  notify:
+    name: Notify the performance publisher
+    needs: [plan, measure, triage, confirm, report]
+    if: ${{ always() && inputs.check_id && inputs.request_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Request final performance publication
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        env:
+          PERF_PR: ${{ inputs.pr }}
+          PERF_HEAD_SHA: ${{ inputs.head_sha }}
+        with:
+          script: |
+            const { data } = await github.rest.actions.createWorkflowDispatch({
+              ...context.repo,
+              workflow_id: 'performance-check.yaml',
+              ref: context.payload.repository.default_branch,
+              inputs: {
+                pr: process.env.PERF_PR,
+                head_sha: process.env.PERF_HEAD_SHA,
+                completed_run_id: process.env.GITHUB_RUN_ID,
+              },
+              return_run_details: true,
+            });
+            core.notice(`Performance publication requested: ${data.html_url}`);

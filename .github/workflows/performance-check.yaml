@@ -1,10 +1,10 @@
 name: Performance
 
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && format('Performance request for PR #{0} at {1}', inputs.pr, inputs.head_sha) || format('Publish {0}', github.event.workflow_run.display_title) }}
+  ${{ inputs.completed_run_id && format('Publish performance measurement {0}', inputs.completed_run_id) || github.event_name == 'workflow_dispatch' && format('Performance request for PR #{0} at {1}', inputs.pr, inputs.head_sha) || format('Publish {0}', github.event.workflow_run.display_title) }}
 
-# The existing PR automation dispatches this short, trusted publisher on the default branch.
-# Measurement completion wakes it again; no runner waits for the measurement.
+# PR automation dispatches this short trusted coordinator on the default branch.
+# Measurement dispatches it again after reporting; no runner waits for measurement.
 on:
   workflow_dispatch:
     inputs:
@@ -14,6 +14,9 @@ on:
       head_sha:
         description: Pull request commit to measure
         required: true
+      completed_run_id:
+        description: Measurement run requesting final publication, not a new comparison
+        required: false
   workflow_run:
     workflows: [Performance measurement]
     types: [completed]
@@ -45,6 +48,10 @@ jobs:
             if (context.eventName === 'workflow_dispatch'
               && !/^[a-f0-9]{40}$/.test(context.payload.inputs.head_sha || '')) {
               throw new Error('Invalid performance commit.');
+            }
+            if (context.payload.inputs?.completed_run_id
+              && !/^[1-9]\d*$/.test(context.payload.inputs.completed_run_id)) {
+              throw new Error('Invalid performance completion run.');
             }
             if (pr && /^[1-9]\d*$/.test(pr)) {
               core.setOutput('pr', pr);
@@ -92,12 +99,18 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-          import { latestPerformanceRequest, measurementRequest, resolvePerformanceReport, startPerformanceCheck } from './github.js';
+          import { latestPerformanceRequest, measurementRequest, readMeasurementRun, resolvePerformanceReport, startPerformanceCheck } from './github.js';
           const { env } = process;
           const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
           const options = { repository: env.GITHUB_REPOSITORY, number: env.PERF_PR, token: env.GITHUB_TOKEN };
-          if (event.workflow_run && !measurementRequest(event.workflow_run, options.repository)) {
-            throw new Error('Missing owned performance completion metadata.');
+          const completionId = event.inputs?.completed_run_id;
+          const completedRun = completionId
+            ? await readMeasurementRun({ ...options, runId: completionId }) : event.workflow_run;
+          if (completedRun) {
+            const origin = measurementRequest(completedRun, options.repository);
+            if (!origin || origin.number !== env.PERF_PR) {
+              throw new Error('Missing owned performance completion metadata.');
+            }
           }
           // A newer pending request can be replaced by an older completion in Actions' queue.
           // Reconcile the latest request, not just the event that woke this publisher.
@@ -105,7 +118,9 @@ jobs:
             ...options, defaultBranch: event.repository.default_branch,
           });
           if (request) await startPerformanceCheck({ ...options, ...request });
-          const context = await resolvePerformanceReport({ ...options, completedRun: event.workflow_run });
+          const context = await resolvePerformanceReport({
+            ...options, completedRun, reportReady: Boolean(completionId),
+          });
           if (context) {
             writeFileSync(env.PERF_CONTEXT, JSON.stringify(context));
             appendFileSync(env.GITHUB_OUTPUT, `run_id=${context.runId}\n`);
@@ -146,15 +161,19 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { readFileSync } from 'node:fs';
-          import { cancelPerformanceRequest, measurementRequest } from './github.js';
+          import { cancelPerformanceRequest, measurementRequest, readMeasurementRun } from './github.js';
           const { env } = process;
           const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-          const request = env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+          const completedRun = event.inputs?.completed_run_id
+            ? await readMeasurementRun({
+              repository: env.GITHUB_REPOSITORY, runId: event.inputs.completed_run_id, token: env.GITHUB_TOKEN,
+            }) : event.workflow_run;
+          const request = env.GITHUB_EVENT_NAME === 'workflow_dispatch' && !completedRun
             ? {
               number: env.PERF_PR, headSha: event.inputs.head_sha,
               requestId: `${env.GITHUB_RUN_ID}:${env.GITHUB_RUN_ATTEMPT}`,
             }
-            : measurementRequest(event.workflow_run, env.GITHUB_REPOSITORY);
+            : measurementRequest(completedRun, env.GITHUB_REPOSITORY);
           if (request) {
             await cancelPerformanceRequest({
               ...request, repository: env.GITHUB_REPOSITORY, token: env.GITHUB_TOKEN,

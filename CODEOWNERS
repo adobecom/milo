@@ -2,6 +2,10 @@
 # When you create a new block or tool please establish ownership in this file.
 # See https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 
+# Performance tooling
+/.github/performance/ @adobecom/milo-core
+/.github/workflows/performance-*.yaml @adobecom/milo-core
+
 # Milo Features
 /libs/features/branch-quick-links/ @drashti1712 @Ruchika4
 /libs/features/cdt/ @adobecom/tacocat

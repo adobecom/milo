@@ -13,8 +13,9 @@ A pull request shows a single **Performance check**
 published by [`performance-check.yaml`](../workflows/performance-check.yaml). The existing
 [`label-zero-impact.yaml`](../workflows/label-zero-impact.yaml) PR automation requests it on the
 default branch. It starts [`performance-measure.yaml`](../workflows/performance-measure.yaml) on
-the PR's base branch and exits; `workflow_run` completion starts a short publisher to update the
-same check. No runner waits for measurement. The publication and measuring jobs run on trusted
+the PR's base branch and exits. After all measurement/report jobs finish, a short notification
+job dispatches the same trusted publisher to update the check. No runner waits for measurement.
+The publication and measuring jobs run on trusted
 default/base commits rather than the PR head, so they do not add more PR performance checks.
 
 | Job | What it does |
@@ -23,7 +24,7 @@ default/base commits rather than the PR head, so they do not add more PR perform
 | Measure (three jobs per page and device) | perf-tools loads the selected page in 10 counterbalanced cold pairs (AB, BA…), a fresh Chrome and profile per load, and invalid loads retried. Mobile uses Lighthouse 13.6.0 mobile defaults with real DevTools throttling (Slow 4G, 4× CPU); desktop uses Lighthouse's desktop preset (1350×940, no CPU slowdown). The 10 pairs are split between 3 parallel jobs (pairs 1, 4, 7, 10 / 2, 5, 8 / 3, 6, 9). Pairs keep their numbers and both loads of a pair always run on the same runner. Each job first makes one unmeasured load to absorb the slower first load. perf-tools' proxy replaces the page's Milo files with the before or after versions. |
 | Pick pages to re-measure | The jobs of each page and device are combined and tested together; pages that fail are measured again on new runners. |
 | Re-measure | Same as Measure. |
-| Report | Saves the verdict, summary and optional PR comment as the `perf-report` artifact. The asynchronous publisher validates its PR/commit and updates the owned check and feedback only for the current request. The full report stays in the job summary. |
+| Report | Saves the verdict, summary and optional PR comment as the `perf-report` artifact. A separate notification job requests asynchronous publication after all measuring/reporting jobs finish. The publisher validates the source run, PR/commit, finished jobs and report before updating the owned check and feedback for the current request. The full report stays in the job summary. |
 
 - Discovery and measurement use the same URL. `martech=off` reduces noise by default, but
   Martech is left on when the PR changes Martech, MEP, or personalization code.
@@ -165,12 +166,28 @@ The label-automation hook, `performance-check.yaml`, and the dispatched measurem
 definition must be installed on the repository's default branch: GitHub requires that for
 dispatch and completion events. Measurement tooling and its reusable shard workflow must also
 be available on `stage`. A missing base-branch measurement workflow is reported as skipped, never
-a measured pass. Other dispatch errors remain explicit infrastructure failures. Merely adding
+a measured pass. Other measurement-dispatch errors remain explicit infrastructure failures. Merely adding
 the coordinator on a PR or on a non-default base branch does not activate this integration.
 
-The existing label job needs Actions-write to request publication; dispatch errors are visible
-without changing its labeling result. The trusted publisher needs Checks-write, Actions-write
-and Pull-requests-write; measurement/report generation stays read-only. Publication is serialized
+Public repositories also need an authorized Actions event policy allowing the trusted
+`pull_request_target` hook. GitHub's [default policy blocks that event](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+before any request job starts. Authorized maintainers can manually dispatch
+`performance-check.yaml` on the default branch with `pr` and `head_sha` inputs to validate
+measurement and publication without changing that policy; this does not validate the automatic
+PR trigger.
+
+The label job keeps its existing Contents-read and Pull-requests-write permissions. A separate
+request job has only Pull-requests-read and Actions-write; it does not check out repository code.
+Request errors produce a workflow warning and a failed step, without failing the advisory job or
+changing the labeling result. If the initial request fails, a performance check may not exist yet.
+The trusted publisher needs Checks-write, Actions-write
+and Pull-requests-write; measurement/report generation stays read-only. Only the isolated
+completion-notification job gets Actions-write, without checking out code. Completion uses an
+explicit dispatch instead of depending on `workflow_run` from a token-dispatched child workflow.
+The `workflow_run` listener remains a fallback for direct user-dispatched measurements.
+If notification reaches the publisher while its source workflow is still finishing, the publisher
+requires every other job to have completed and uses those GitHub-reported job outcomes; it never
+waits on a runner or treats unfinished measurements as complete. Publication is serialized
 per PR and reconciles the latest request so superseded queued events cannot publish an old
 verdict or lose a newer request. Do not register this advisory check as required branch protection.
 
@@ -200,16 +217,52 @@ pairs, or a separately agreed fast canary/static-budget gate with the full compa
 Dedicated capacity only removes queueing. None makes an uncompleted check a pass, and these
 alternatives have not replaced the current coverage, sample counts or thresholds.
 
+## MVP follow-ups
+
+- **LCP policy:** confirmed LCP regressions currently fail the advisory check, while the ticket
+  calls for informational LCP. Agree that policy and calibrate the relative threshold using
+  representative hosted runs before changing it. Performance results still do not block stage merges.
+- **Pre-LCP warnings:** diagnostics exist, but the aggregated new-file warning and
+  `perf: new-pre-lcp` label are not implemented.
+- **File sizes:** changed-file Git source bytes and deltas are already reported. Pre-LCP size
+  attribution and warnings for large increases remain open; source bytes are not transfer sizes.
+- **Interactions:** the fixed gnav/footer interaction set, Nala click-timing fixture and INP
+  reporting remain outside this navigation-only MVP.
+- **Stage freshness:** comparisons use the merge base; failures are not conditional on the PR
+  containing the current `stage` head. The ticket's stage-head-only failure rule remains open.
+
 ## Validation
 
-Run the offline statistics, core-decision and CLI regression tests with Node 24 and Git:
+Run the offline statistics, core-decision, CLI and publication regression tests with Node 24 and Git:
 
 ```sh
 npm --prefix .github/performance test
 ```
 
-They use Node's built-in runner and run in the existing Unit Tests workflow before its browser
-suite. No Chrome, perf-tools installation or production requests are needed.
+They use Node's built-in runner in the independent, path-filtered
+[`performance-tests.yaml`](../workflows/performance-tests.yaml) workflow. Milo's required Unit
+Tests job and browser suite are unchanged. No Chrome, perf-tools installation or production
+requests are needed.
+
+Fresh December 23 controls on the owned fork exercised request dispatch, the reusable shard
+workflow and automatic completion publication:
+
+| Control | Measurement | Published check | Publisher |
+| --- | --- | --- | --- |
+| Comment-only change in loaded runtime code | [Pass run](https://github.com/robert-bogos/milo/actions/runs/51357149883) | [success](https://github.com/robert-bogos/milo/pull/49/checks?check_run_id=158640946266) | [Successful callback](https://github.com/robert-bogos/milo/actions/runs/51360807139) |
+| Unexercised runtime module without a demo | [Demo-needed run](https://github.com/robert-bogos/milo/actions/runs/51359399831) | [neutral](https://github.com/robert-bogos/milo/pull/50/checks?check_run_id=158675368370) | [Successful callback](https://github.com/robert-bogos/milo/actions/runs/51360872298) |
+
+Both discovered all 15 catalog pages on mobile and desktop. The pass measured three URLs on both
+devices in 18 shard jobs, with ten usable LCP and CLS pairs per page/device, complete changed-file
+coverage and no PR comment. The neutral control successfully discovered 30 unaffected page/devices,
+measured none and published one demo-needed comment. Check ownership and current-head attribution
+were verified. A separate cancellation control also automatically published a cancelled check.
+
+The initial coordinators were dispatched manually because the public fork's default
+`pull_request_target` policy blocks its PR hook; no policy was changed. Measurement notification
+and final publication ran automatically, without an idle watcher runner. These controls validate
+the measurement/publication flow, not the fork's automatic PR trigger. Fork PRs against upstream
+remain excluded.
 
 Historical test pull requests on a fork (GitHub-hosted `ubuntu-latest` runners, November 2026)
 added fixed delays calibrated from the pages' LCP. The following table is an offline regrade of

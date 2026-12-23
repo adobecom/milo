@@ -181,7 +181,8 @@ const addFiles = ({ pr, github, owner, repo }) =>
       return pr;
     });
 
-// The published check name is reserved for the advisory performance result.
+// This GitHub Actions check name is reserved for the advisory performance result.
+// Do not reuse it for required jobs: they would also be excluded from this merge gate.
 const isAdvisoryPerformanceCheck = (check) =>
   check.app?.slug === 'github-actions' && check.name === 'Performance check';
 
