@@ -701,24 +701,22 @@ export function decorateBlockKit(el, kits = {}) {
 
 /* Per-viewport content decoration */
 
-const VIEWPORT_QUERIES = {
-  'mobile-tablet-desktop': {
-    mobile: '(width < 768px)',
-    tablet: '(768px <= width < 1280px)',
-    desktop: '(width >= 1280px)',
-  },
-  'mobile-desktop': {
-    mobile: '(width < 1280px)',
-    desktop: '(width >= 1280px)',
-  },
-  'mobile-tablet': {
-    mobile: '(width < 768px)',
-    tablet: '(width >= 768px)',
-  },
-  mobile: { mobile: 'all' },
-  tablet: { tablet: 'all' },
-  desktop: { desktop: 'all' },
+const VIEWPORT_MIN_WIDTH = {
+  mobile: 0,
+  tablet: 768,
+  'tablet-portrait': 768,
+  'tablet-landscape': 1024,
+  desktop: 1280,
 };
+
+// Each authored viewport applies from its min width up to the next authored one's (first from 0).
+function getViewportQuery(vpKeys, i) {
+  const min = i ? VIEWPORT_MIN_WIDTH[vpKeys[i]] : 0;
+  const max = VIEWPORT_MIN_WIDTH[vpKeys[i + 1]];
+  if (min && max) return `(${min}px <= width < ${max}px)`;
+  if (max) return `(width < ${max}px)`;
+  return min ? `(width >= ${min}px)` : 'all';
+}
 
 export function cloneWithPreviewMetadata(source) {
   const clone = source.cloneNode(true);
@@ -775,6 +773,13 @@ function parseViewportContent(el) {
 
   warnDuplicateH1s(content);
 
+  if (content.tablet && (content['tablet-portrait'] || content['tablet-landscape'])) {
+    window.lana?.log('tablet-viewport combined with tablet-portrait/landscape-viewport', {
+      tags: 'viewport-content',
+      severity: 'warning',
+    });
+  }
+
   const allVariants = Object.values(content).flatMap(({ variants }) => variants);
 
   return { hasViewportVariations: true, content, allVariants };
@@ -785,13 +790,9 @@ function applyViewportContent(el, viewports) {
 
   const { content, allVariants } = viewports;
   const vpKeys = Object.keys(content);
-  const queryKey = vpKeys.join('-');
-  const queries = VIEWPORT_QUERIES[queryKey];
 
-  if (!queries) return;
-
-  vpKeys.forEach((viewport) => {
-    const mq = window.matchMedia(queries[viewport]);
+  vpKeys.forEach((viewport, i) => {
+    const mq = window.matchMedia(getViewportQuery(vpKeys, i));
     const { container, variants } = content[viewport];
     const children = [...container.children];
 

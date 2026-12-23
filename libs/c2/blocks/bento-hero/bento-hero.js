@@ -2,7 +2,6 @@ import {
   decorateBlockBg,
   decorateBlockText,
   decorateMediaFocalpoints,
-  decorateTextOverrides,
   decorateViewportContent,
   setBackgroundFocus,
 } from '../../../utils/decorate.js';
@@ -160,43 +159,7 @@ function decorateCardCustomization(el, viewports) {
   });
 }
 
-// Keep mobile content until the desktop layout kicks in (matches the CSS breakpoint).
-const MOBILE_CONTENT_EXTENDED_QUERY = '(768px <= width < 1024px)';
-const DESKTOP_QUERY = '(width >= 1280px)';
-const MOBILE_QUERY = '(width < 768px)';
-
-function extendMobileContent(el, viewports) {
-  const { hasViewportVariations, content, allVariants } = viewports;
-  if (el.classList.contains('ignore-portrait')) return;
-  if (!hasViewportVariations || !content.mobile || !content.tablet) return;
-
-  // The active viewport's rows were moved into el; the others remain in their containers.
-  const children = Object.fromEntries(Object.entries(content).map(([vp, { container }]) => [
-    vp, container.children.length ? [...container.children] : [...el.children],
-  ]));
-
-  const setContent = (vp) => {
-    el.classList.remove(...allVariants);
-    if (content[vp].variants.length) el.classList.add(...content[vp].variants);
-    el.replaceChildren(...children[vp]);
-    decorateTextOverrides(el);
-  };
-
-  const getDefaultViewport = () => {
-    if (window.matchMedia(MOBILE_QUERY).matches) return 'mobile';
-    if (content.desktop && window.matchMedia(DESKTOP_QUERY).matches) return 'desktop';
-    return 'tablet';
-  };
-
-  // Registered after decorateViewportContent's listeners, so it runs after them on change.
-  const mq = window.matchMedia(MOBILE_CONTENT_EXTENDED_QUERY);
-  const onChange = () => setContent(mq.matches ? 'mobile' : getDefaultViewport());
-  if (mq.matches) setContent('mobile');
-  mq.addEventListener('change', onChange);
-}
-
 export default function init(el) {
   const viewports = decorateViewportContent(el, decorate);
   decorateCardCustomization(el, viewports);
-  extendMobileContent(el, viewports);
 }

@@ -204,7 +204,13 @@ body:has(header.local-nav) .section.bento.stack-mobile {
     .grid-span-3,
     .grid-span-4,
     .grid-span-5,
-    .grid-span-6 { grid-column: span 6; }
+    .grid-span-6,
+    .grid-span-7,
+    .grid-span-8,
+    .grid-span-9,
+    .grid-span-10,
+    .grid-span-11,
+    .grid-span-12 { grid-column: span 6; }
 
     & > div[class*='grid-'],
     & > div[class*='grid-'] > div.fragment,
@@ -436,6 +442,8 @@ body:has(header.local-nav) .section.bento.stack-mobile {
 
   .mobile-only,
   .tablet-only,
+  .tablet-portrait-only,
+  .tablet-landscape-only,
   .desktop-only {
     display: none;
   }
@@ -458,6 +466,8 @@ body:has(header.local-nav) .section.bento.stack-mobile {
 
   > .mobile-only,
   > .tablet-only,
+  > .tablet-portrait-only,
+  > .tablet-landscape-only,
   > .desktop-only {
     display: none;
   }
@@ -620,11 +630,19 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 
   .section.masonry-layout {
+    .grid-half-width { grid-column: span 6; }
     .grid-span-1 { grid-column: span 1; }
     .grid-span-2 { grid-column: span 2; }
     .grid-span-3 { grid-column: span 3; }
     .grid-span-4 { grid-column: span 4; }
     .grid-span-5 { grid-column: span 5; }
+    .grid-span-6 { grid-column: span 6; }
+    .grid-span-7 { grid-column: span 7; }
+    .grid-span-8 { grid-column: span 8; }
+    .grid-span-9 { grid-column: span 9; }
+    .grid-span-10 { grid-column: span 10; }
+    .grid-span-11 { grid-column: span 11; }
+    .grid-span-12 { grid-column: span 12; }
   }
 
   .section.bento {
@@ -655,11 +673,31 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   .background-controls {
     --pp-controls-spacing: var(--s2a-spacing-lg);
   }
+
+  .section.container {
+    &.grid-width-6 { --grid-content-width: var(--grid-width-6); }
+    &.grid-width-8 { --grid-content-width: var(--grid-width-8); }
+    &.grid-width-10 { --grid-content-width: var(--grid-width-10); }
+  }
 }
 
 @media (768px <= width < 1280px) {
   .section-background .tablet-only,
   .background-controls > .tablet-only {
+    display: block;
+  }
+}
+
+@media (768px <= width < 1024px) {
+  .section-background .tablet-portrait-only,
+  .background-controls > .tablet-portrait-only {
+    display: block;
+  }
+}
+
+@media (1024px <= width < 1280px) {
+  .section-background .tablet-landscape-only,
+  .background-controls > .tablet-landscape-only {
     display: block;
   }
 }
@@ -675,23 +713,6 @@ body:has(header.local-nav) .section.bento.stack-mobile {
   }
 
   .section {
-    &.masonry-layout {
-      display: grid;
-
-      .grid-half-width { grid-column: span 6; }
-      .grid-span-7 { grid-column: span 7; }
-      .grid-span-8 { grid-column: span 8; }
-      .grid-span-9 { grid-column: span 9; }
-      .grid-span-10 { grid-column: span 10; }
-      .grid-span-11 { grid-column: span 11; }
-    }
-
-    &.container {
-      &.grid-width-6 { --grid-content-width: var(--grid-width-6); }
-      &.grid-width-8 { --grid-content-width: var(--grid-width-8); }
-      &.grid-width-10 { --grid-content-width: var(--grid-width-10); }
-    }
-
     &.rounded-corners,
     &.rounded-corners-top,
     &.rounded-corners-bottom {

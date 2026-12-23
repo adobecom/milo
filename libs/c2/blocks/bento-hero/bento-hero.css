@@ -173,10 +173,6 @@
       grid-column: span 6;
     }
 
-    .card:last-child .background {
-      display: none;
-    }
-
     .card.overlay .media {
       position: absolute;
       inset: 0;
@@ -204,6 +200,11 @@
   .bento-hero {
     .card:last-child {
       grid-column: span 4;
+
+      /* Media becomes the card background */
+      .background {
+        display: none;
+      }
 
       .media {
         position: absolute;

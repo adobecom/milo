@@ -42,7 +42,7 @@ The skill will prompt for:
 
 | Input | Required | Example |
 |-------|----------|---------|
-| Figma URL(s) | At least one per viewport | One URL per device size (mobile / tablet / desktop) |
+| Figma URL(s) | At least one per viewport | One URL per device size (mobile / tablet or tablet portrait + landscape / desktop) |
 | DA organization | Yes | `adobe` |
 | DA repository | Yes | `my-site` |
 | DA file path | Yes | `drafts/your-ldap/my-page.html` |
