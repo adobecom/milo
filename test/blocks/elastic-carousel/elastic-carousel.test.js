@@ -391,8 +391,15 @@ describe('Elastic Carousel responsive geometry', () => {
           expect(following.getBoundingClientRect().top + window.scrollY, 'following content does not move')
             .to.be.closeTo(followingTop, 1);
           const footer = card.querySelector('.elastic-carousel-item-footer');
-          expect(getComputedStyle(footer).maxWidth).to.equal('270px');
+          const cardBounds = card.getBoundingClientRect();
+          const headerBounds = card.querySelector('.elastic-carousel-item-header').getBoundingClientRect();
           const footerBounds = footer.getBoundingClientRect();
+          expect(headerBounds.width, 'header spans the expanded card')
+            .to.be.closeTo(cardBounds.width, 1);
+          expect(footerBounds.left, 'arrow frame starts at the card edge')
+            .to.be.closeTo(cardBounds.left, 1);
+          expect(footerBounds.right, 'arrow frame ends at the card edge')
+            .to.be.closeTo(cardBounds.right, 1);
           const textBounds = description.getBoundingClientRect();
           const arrow = getComputedStyle(footer, '::after');
           const inset = direction === 'rtl'
@@ -426,6 +433,12 @@ describe('Elastic Carousel responsive geometry', () => {
             const style = getComputedStyle(header);
             const arrowStyle = getComputedStyle(header, '::after');
             const bounds = header.getBoundingClientRect();
+            const containerBounds = cards[index].querySelector('.elastic-carousel-item-container')
+              .getBoundingClientRect();
+            expect(bounds.left, 'mobile label frame follows the card edge')
+              .to.be.closeTo(containerBounds.left, 1);
+            expect(bounds.right, 'mobile arrow frame follows the card edge')
+              .to.be.closeTo(containerBounds.right, 1);
             const available = bounds.width - parseFloat(style.paddingLeft)
               - parseFloat(style.paddingRight) - icon.getBoundingClientRect().width
               - parseFloat(arrowStyle.width) - 2 * parseFloat(style.columnGap);
