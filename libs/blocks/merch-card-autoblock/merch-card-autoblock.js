@@ -104,6 +104,8 @@ export async function createCard(el, options) {
   }
   await checkReady(merchCard, options.fragment);
   await postProcessAutoblock(merchCard, true);
+  merchCard.dataset.blockName = 'merch-card';
+  merchCard.dataset.blockStatus = 'loaded';
 }
 
 export default async function init(el) {

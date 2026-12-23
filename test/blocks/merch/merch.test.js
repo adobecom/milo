@@ -28,6 +28,8 @@ import merch, {
   appendDexterParameters,
   getLocaleSettings,
   getMiloLocaleSettings,
+  getMasRumAudience,
+  trackMasRumAudience,
   resolveCheckoutCountry,
   setCtaHash,
   openModal,
@@ -3380,5 +3382,54 @@ describe('createFragmentErrorEl', () => {
     const el = await createFragmentErrorEl('test-uuid', 'Card', 404);
     expect(el.querySelector('.mas-frag-error-badge').textContent).to.equal('Not Found');
     expect(fetchStub.called).to.be.false;
+  });
+});
+
+describe('OpTel MAS audience checkpoint', () => {
+  afterEach(() => {
+    delete window.hlx;
+  });
+
+  it('builds collector-valid mas-<lang>-<country> audience payloads', () => {
+    const chOnUs = getMasRumAudience('en', 'CH', 'US');
+    expect(chOnUs).to.deep.equal({ source: 'mas-en-ch', target: 'mas-en-us:mas-en-ch' });
+    expect(chOnUs.source).to.match(/^[\w-]+$/);
+    expect(chOnUs.target).to.match(/^[\w-:]+$/);
+    expect(chOnUs.target.split(':')).to.include(chOnUs.source);
+
+    expect(getMasRumAudience('en', 'US', 'US')).to.deep.equal({ source: 'mas-en-us', target: 'mas-en-us' });
+    expect(getMasRumAudience('de', 'CH', 'CH')).to.deep.equal({ source: 'mas-de-ch', target: 'mas-de-ch' });
+    expect(getMasRumAudience('', 'CH', 'US')).to.be.null;
+    expect(getMasRumAudience('en', '', 'US')).to.be.null;
+  });
+
+  it('emits audience once when RUM is selected, skips when unselected, and supports rumInit', async () => {
+    const sampleRUMStub = sinon.stub();
+    window.hlx = { rum: { isSelected: true, sampleRUM: sampleRUMStub } };
+
+    trackMasRumAudience('en', 'CH', 'US');
+    trackMasRumAudience('en', 'CH', 'US');
+    expect(sampleRUMStub.calledOnce).to.be.true;
+    expect(sampleRUMStub.getCall(0).args).to.deep.equal([
+      'audience',
+      { source: 'mas-en-ch', target: 'mas-en-us:mas-en-ch' },
+    ]);
+
+    // Skips when unselected
+    sampleRUMStub.resetHistory();
+    window.hlx = { rum: { isSelected: false, sampleRUM: sampleRUMStub } };
+    trackMasRumAudience('en', 'CH', 'US');
+    expect(sampleRUMStub.called).to.be.false;
+
+    // Awaits rumInit when RUM is still initializing
+    let resolveInit;
+    window.hlx = { rumInit: new Promise((resolve) => { resolveInit = resolve; }) };
+    trackMasRumAudience('en', 'CH', 'US');
+    expect(sampleRUMStub.called).to.be.false;
+
+    window.hlx.rum = { isSelected: true, sampleRUM: sampleRUMStub };
+    resolveInit(sampleRUMStub);
+    await window.hlx.rumInit;
+    expect(sampleRUMStub.calledOnce).to.be.true;
   });
 });

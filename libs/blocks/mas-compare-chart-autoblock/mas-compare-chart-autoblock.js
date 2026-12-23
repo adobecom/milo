@@ -59,7 +59,8 @@ export async function createCompareChart(el, options) {
   const aemFragment = createAemFragment(options, seenFragments);
   const compareChart = createTag(MAS_COMPARE_CHART, { consonant: '' }, aemFragment);
   const paragraph = el.parentElement;
-  paragraph.parentElement.className = 'mas-compare-chart-container';
+  const container = paragraph.parentElement;
+  container.className = 'mas-compare-chart-container';
   const toReplace = paragraph?.tagName === 'P' && hasOnlyTargetContent(paragraph, el)
     ? paragraph
     : el;
@@ -67,6 +68,8 @@ export async function createCompareChart(el, options) {
   compareChart.className = el.className;
   toReplace.replaceWith(compareChart);
   await checkReady(compareChart);
+  container.dataset.blockName = 'mas-compare-chart';
+  container.dataset.blockStatus = 'loaded';
 }
 
 export default async function init(el) {

@@ -18,6 +18,8 @@ import {
   getCookie,
   isMasImsLoginEnabled,
   normCountryCode,
+  toRumSlug,
+  trackRumCheckpoint,
 } from '../../utils/utils.js';
 import { getMepConsentConfig, sendAnalytics } from '../../martech/helpers.js';
 import { sanitizeHtmlBody } from '../../utils/sanitizeHtml.js';
@@ -1532,6 +1534,140 @@ export function parseNestedPlaceholders({ placeholders }) {
   });
 }
 
+const RUM_TARGET_MAX_LEN = 256;
+const RUM_MAX_AUDIENCE_SEGMENTS = 15;
+const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+export function toRumExperimentSlug(value, maxLen) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes('@') || trimmed.startsWith('AT:') || UUID_REGEX.test(trimmed)) {
+    return '';
+  }
+  return toRumSlug(trimmed, maxLen);
+}
+
+function prefixRumSlug(prefix, slug) {
+  if (!slug) return '';
+  if (slug === prefix || slug.startsWith(`${prefix}-`)) return slug;
+  return toRumExperimentSlug(`${prefix}-${slug}`);
+}
+
+function normalizeVariantSlug(rawVariant, stripTargetPrefix = false) {
+  if (typeof rawVariant !== 'string') return '';
+  const trimmed = rawVariant.trim();
+  const beforeColon = trimmed.includes(':') && !trimmed.startsWith(':')
+    ? trimmed.split(':', 2)[0]
+    : trimmed;
+  // Strip query param values (e.g. "param-foo=bar" -> "param-foo") so URL values are never emitted
+  const withoutParamValues = beforeColon.replace(/=[^,\s]*/g, '');
+  const stripped = stripTargetPrefix
+    ? withoutParamValues.replace(/^target-/i, '')
+    : withoutParamValues;
+  return toRumExperimentSlug(stripped || withoutParamValues);
+}
+
+function getManifestPathSlug(manifestPath) {
+  if (typeof manifestPath !== 'string' || !manifestPath) return '';
+  const cleaned = manifestPath.split(/[?#]/)[0].replace(/\.json$/i, '');
+  const segments = cleaned.split('/').filter(Boolean);
+  if (!segments.length) return '';
+  const last = segments[segments.length - 1];
+  const candidate = last.toLowerCase() === 'manifest' && segments.length > 1
+    ? segments[segments.length - 2]
+    : last;
+  return toRumExperimentSlug(candidate);
+}
+
+function getExperimentBaseSlug(experiment) {
+  const {
+    manifestOverrideName,
+    event,
+    name,
+    manifestPath,
+  } = experiment;
+  return toRumExperimentSlug(manifestOverrideName)
+    || toRumExperimentSlug(event?.name)
+    || toRumExperimentSlug(name)
+    || getManifestPathSlug(manifestPath);
+}
+
+export function getRumExperimentData(experiment) {
+  if (!experiment || experiment.disabled) return null;
+  const {
+    selectedVariantName,
+    selectedVariant,
+    manifestType,
+    variantNames = [],
+    source: expSources = [],
+  } = experiment;
+  const baseSlug = getExperimentBaseSlug(experiment);
+  if (!baseSlug) return null;
+
+  const sources = (Array.isArray(expSources) ? expSources : [expSources])
+    .filter((s) => typeof s === 'string')
+    .map((s) => s.toLowerCase());
+  const type = typeof manifestType === 'string' ? manifestType.toLowerCase() : '';
+  const isAjo = sources.includes('ajo');
+  const isTarget = !isAjo && (sources.includes('target')
+    || (typeof selectedVariantName === 'string' && selectedVariantName.toLowerCase().startsWith(TARGET_EXP_PREFIX)));
+  const isPromo = !isTarget && !isAjo && (type === 'promo' || sources.includes('promo'));
+  const isPzn = !isTarget && !isAjo && !isPromo && type !== 'test'
+    && (type === TRACKED_MANIFEST_TYPE || sources.includes('pzn') || sources.includes('pzn-roc'));
+
+  const isDefault = !selectedVariantName
+    || selectedVariantName.toLowerCase() === 'default'
+    || !selectedVariant
+    || selectedVariant === 'default';
+
+  if (isPzn) {
+    const manifestSlug = prefixRumSlug('mep', baseSlug);
+    const segmentSlugs = [...new Set(
+      variantNames
+        .map((vn) => normalizeVariantSlug(vn))
+        .filter((s) => s && s !== 'default')
+        .map((s) => prefixRumSlug('mep', s))
+        .filter(Boolean),
+    )];
+    const segSlug = isDefault ? '' : prefixRumSlug('mep', normalizeVariantSlug(selectedVariantName));
+    if (!isDefault && !segSlug) return null;
+    if (isDefault && !segmentSlugs.length) return null;
+    const rumSource = isDefault ? 'default' : segSlug;
+    if (segSlug && !segmentSlugs.includes(segSlug)) segmentSlugs.push(segSlug);
+    const fullTarget = [manifestSlug, ...segmentSlugs].join(':');
+    const fallbackTarget = rumSource === 'default' ? manifestSlug : `${manifestSlug}:${rumSource}`;
+    const rumTarget = segmentSlugs.length <= RUM_MAX_AUDIENCE_SEGMENTS
+      && fullTarget.length <= RUM_TARGET_MAX_LEN
+      ? fullTarget
+      : fallbackTarget;
+    return { checkpoint: 'audience', data: { source: rumSource, target: rumTarget } };
+  }
+
+  if (isDefault) return null;
+
+  const target = normalizeVariantSlug(selectedVariantName, isTarget || isAjo);
+  if (!target || target === 'default') return null;
+
+  let prefix = 'mep';
+  if (isTarget) prefix = 'tgt';
+  else if (isAjo) prefix = 'ajo';
+  else if (isPromo) prefix = 'promo';
+
+  const source = prefixRumSlug(prefix, baseSlug);
+  if (!source) return null;
+
+  return { checkpoint: 'experiment', data: { source, target } };
+}
+
+function trackRumExperiments(experiments) {
+  if (!experiments?.length) return;
+  experiments.forEach((exp) => {
+    const rumPayload = getRumExperimentData(exp);
+    if (!rumPayload) return;
+    trackRumCheckpoint(rumPayload.checkpoint, rumPayload.data);
+  });
+}
+
 export async function applyPers({ manifests }) {
   if (!manifests?.length) return;
   let experiments = manifests;
@@ -1563,6 +1699,7 @@ export async function applyPers({ manifests }) {
   )).filter(Boolean);
 
   config.mep.experiments = [...config.mep.experiments, ...experiments];
+  trackRumExperiments(experiments);
   config.mep.blocks = consolidateObjects(results, 'blocks', config.mep.blocks);
   config.mep.fragments = consolidateObjects(results, 'fragments', config.mep.fragments);
   config.mep.commands = consolidateArray(results, 'commands', config.mep.commands);
