@@ -1,7 +1,6 @@
 import { createTag, getConfig, getMetadata } from '../../../utils/utils.js';
 import { decorateBlockText } from '../../../utils/decorate.js';
-import { replaceKey } from '../../../features/placeholders.js';
-import { setPlaceholderText } from './blog-utils.js';
+import { loadReplaceKey, setPlaceholderText } from './blog-utils.js';
 
 // Dynamic so icons.js stays off the critical path; callers size span.icon in CSS.
 async function loadIconSpans(spans) {
@@ -213,6 +212,7 @@ async function buildShareActions(platforms, data, labels, getTrackingLabel) {
 
 async function getShareLabels(config) {
   const labels = {};
+  const replaceKey = await loadReplaceKey();
   await Promise.all(
     Object.entries(SHARE_LABEL_KEYS).map(async ([name, key]) => {
       labels[name] = await replaceKey(key, config);

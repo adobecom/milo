@@ -8,9 +8,8 @@ import {
   parseEncodedConfig,
   utf8ToB64,
 } from '../../../utils/utils.js';
-import { replaceKey } from '../../../features/placeholders.js';
 import { decorateBlockText, decorateTextOverrides } from '../../../utils/decorate.js';
-import { getHeadingLevel } from '../blog-header-c2/blog-utils.js';
+import { getHeadingLevel, loadReplaceKey } from '../blog-header-c2/blog-utils.js';
 
 // Matches milo's CaaS block.
 const ROOT_MARGIN = 1000;
@@ -74,7 +73,8 @@ export default async function init(el) {
     return;
   }
   const title = rows.find(([key]) => key?.textContent.trim().toLowerCase() === 'caas-heading')
-    ?.[1]?.textContent.trim() || await replaceKey('related-content', getConfig());
+    ?.[1]?.textContent.trim()
+    || await loadReplaceKey().then((replaceKey) => replaceKey('related-content', getConfig()));
   const heading = createTag(`h${getHeadingLevel(el, '2')}`);
   heading.textContent = title;
   const content = createTag('div', { class: 'blog-related-content-collection' }, collection);
