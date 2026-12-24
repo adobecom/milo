@@ -26,11 +26,20 @@ export function getPathFromUrl(url) {
   return new URL(url).pathname;
 }
 
+export function setContent(el, content) {
+  if (content instanceof Node) {
+    el.replaceChildren(content);
+    return;
+  }
+  const lines = String(content ?? '').split(/<br\s*\/?>/i);
+  el.replaceChildren(...lines.flatMap((line, i) => (i ? [document.createElement('br'), line] : [line])));
+}
+
 export function setStatus(msg, level = 'level-4') {
   const status = document.getElementById('status');
   status.classList.remove(STATUS_LEVELS.filter((l) => l !== level));
   status.classList.add(level);
-  status.innerHTML = msg;
+  setContent(status, msg);
 }
 
 export function loadingON(txt) {
@@ -115,12 +124,23 @@ export async function simulatePreview(path, retryAttempt = 1, isFloodgate, fgCol
   return previewStatus;
 }
 
-export function getAnchorHtml(url, text) {
-  return `<a href="${url}" target="_new">${text}</a>`;
+function isSafeHref(url) {
+  try {
+    return ['http:', 'https:'].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
+export function createAnchor(url, text) {
+  const a = createTag('a', { target: '_new' });
+  if (isSafeHref(url)) a.setAttribute('href', url);
+  a.textContent = text;
+  return a;
 }
 
 function getLinkedPagePath(spShareUrl, pagePath) {
-  return getAnchorHtml(spShareUrl.replace('<relativePath>', pagePath), pagePath);
+  return createAnchor(spShareUrl.replace('<relativePath>', pagePath), pagePath);
 }
 
 export function getLinkOrDisplayText(spViewUrl, docStatus) {
