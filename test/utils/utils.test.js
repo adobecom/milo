@@ -13,6 +13,7 @@ import {
   marketsLangForLocale,
   getValidatedMarket,
   isSupportedMarket,
+  signalPrivacyFailed,
 } from '../../libs/utils/utils.js';
 
 const utils = {};
@@ -58,6 +59,43 @@ const stageDomainsMapWRegex = {
 const prodDomains = ['www.adobe.com', 'business.adobe.com', 'blog.adobe.com', 'helpx.adobe.com', 'news.adobe.com'];
 const externalDomains = ['external1.com', 'external2.com'];
 const ogFetch = window.fetch;
+
+describe('signalPrivacyFailed', () => {
+  let originalPrivacy;
+  let originalFailure;
+  let onFailure;
+
+  beforeEach(() => {
+    originalPrivacy = window.adobePrivacy;
+    originalFailure = window.miloPrivacyFailed;
+    delete window.adobePrivacy;
+    delete window.miloPrivacyFailed;
+    onFailure = sinon.spy();
+    window.addEventListener('milo:privacy:failed', onFailure);
+  });
+
+  afterEach(() => {
+    window.removeEventListener('milo:privacy:failed', onFailure);
+    window.adobePrivacy = originalPrivacy;
+    window.miloPrivacyFailed = originalFailure;
+  });
+
+  it('sets the failure flag and dispatches the original error only once', () => {
+    const error = new Error('Delayed module blocked');
+    signalPrivacyFailed(error);
+    signalPrivacyFailed(new Error('Duplicate failure'));
+    expect(window.miloPrivacyFailed).to.be.true;
+    expect(onFailure.calledOnce).to.be.true;
+    expect(onFailure.firstCall.args[0].detail.error).to.equal(error);
+  });
+
+  it('does not signal failure when privacy is available', () => {
+    window.adobePrivacy = {};
+    signalPrivacyFailed(new Error('Delayed module blocked'));
+    expect(window.miloPrivacyFailed).to.be.undefined;
+    expect(onFailure.called).to.be.false;
+  });
+});
 
 describe('Utils', () => {
   let head;
