@@ -1,4 +1,4 @@
-import { createTag, loadStyle, getConfig } from '../../../../utils/utils.js';
+import { createTag, createTextSafeTag, loadStyle, getConfig } from '../../../../utils/utils.js';
 import { onSidekickAuth } from '../../sidekick-auth.js';
 import { NON_PERSONALIZED_OFFER_TEST, PERSONALIZED_OFFER } from '../../../personalization/personalization.js';
 import {
@@ -142,30 +142,23 @@ function safeUrl(url) {
   }
 }
 
-// createTag's string content arg routes through insertAdjacentHTML; data must go in as text.
-function createTextTag(tag, attrs, text) {
-  const el = createTag(tag, attrs);
-  el.textContent = text ?? '';
-  return el;
-}
-
 function buildRow(label, value) {
   const cls = value === 'on' ? 'mep-row-value emphasis' : 'mep-row-value';
-  const row = createTextTag('div', { class: cls }, value ? String(value) : '');
-  return createTag('div', { class: 'mep-row' }, [createTextTag('h2', {}, label), row]);
+  const row = createTextSafeTag('div', { class: cls }, value ? String(value) : '');
+  return createTextSafeTag('div', { class: 'mep-row' }, [createTextSafeTag('h2', {}, label), row]);
 }
 
 function buildNestedSection(label, subPairs) {
   const rows = subPairs.map(([subLabel, subValue]) => {
     const isOnOff = subValue === 'on' || subValue === 'off';
-    const valEl = createTextTag('div', isOnOff ? { class: subValue === 'on' ? 'mep-row-value emphasis' : 'mep-row-value' } : {}, subValue == null ? '' : String(subValue));
-    return createTag('div', { class: 'mep-surfaces-row' }, [
-      createTextTag('div', { class: 'mep-row-value' }, subLabel),
+    const valEl = createTextSafeTag('div', isOnOff ? { class: subValue === 'on' ? 'mep-row-value emphasis' : 'mep-row-value' } : {}, subValue == null ? '' : String(subValue));
+    return createTextSafeTag('div', { class: 'mep-surfaces-row' }, [
+      createTextSafeTag('div', { class: 'mep-row-value' }, subLabel),
       valEl,
     ]);
   });
-  const children = label ? [createTextTag('h2', {}, label), ...rows] : rows;
-  return createTag('div', { class: 'mep-row-section' }, children);
+  const children = label ? [createTextSafeTag('h2', {}, label), ...rows] : rows;
+  return createTextSafeTag('div', { class: 'mep-row-section' }, children);
 }
 
 function markExpanded(el, key, defaultExpanded) {
@@ -242,13 +235,13 @@ function applyManifestStatus(card, manifest) {
   if (!status) return;
 
   const { level, label, messages } = status;
-  const list = createTag(
+  const list = createTextSafeTag(
     'ul',
     { class: `mep-manifest-${level}-tooltip` },
-    messages.map((message) => createTextTag('li', {}, message)),
+    messages.map((message) => createTextSafeTag('li', {}, message)),
   );
   card.classList.add(`manifest-${level}`);
-  card.prepend(createTag('div', { class: `mep-manifest-${level}` }, [svgIcon('icon-alert'), label, list]));
+  card.prepend(createTextSafeTag('div', { class: `mep-manifest-${level}` }, [svgIcon('icon-alert'), label, list]));
 }
 
 function buildVariantSelect(options) {
@@ -261,7 +254,7 @@ function buildVariantSelect(options) {
       ...(option.id && { id: option.id }),
       ...(option.dataManifest && { 'data-manifest': option.dataManifest }),
     };
-    const optEl = createTextTag('option', attrs, option.label);
+    const optEl = createTextSafeTag('option', attrs, option.label);
     if (option.selected) optEl.selected = true;
     select.append(optEl);
   });
@@ -269,19 +262,19 @@ function buildVariantSelect(options) {
 }
 
 function buildManifestCard(manifest) {
-  const link = createTag('a', { href: safeUrl(manifest.editUrl), target: '_blank', rel: 'noopener' }, [
-    createTextTag('span', {}, `${manifest.index}. `),
-    createTextTag('span', { class: 'mep-manifest-filename' }, manifest.fileName),
+  const link = createTextSafeTag('a', { href: safeUrl(manifest.editUrl), target: '_blank', rel: 'noopener' }, [
+    createTextSafeTag('span', {}, `${manifest.index}. `),
+    createTextSafeTag('span', { class: 'mep-manifest-filename' }, manifest.fileName),
   ]);
-  const header = createTag('div', { class: 'mep-manifest-header' }, [
-    createTag('h1', {}, [link, svgIcon('icon-expand-circle-down')]),
+  const header = createTextSafeTag('div', { class: 'mep-manifest-header' }, [
+    createTextSafeTag('h1', {}, [link, svgIcon('icon-expand-circle-down')]),
   ]);
 
   const card = createTag('div', { class: 'mep-card mep-manifest-card' });
   markExpanded(card, manifest.editUrl, false);
 
   if (manifest.malformed) {
-    const body = createTag('div', { class: 'mep-card-body' }, [buildRow('Source', manifest.source)]);
+    const body = createTextSafeTag('div', { class: 'mep-card-body' }, [buildRow('Source', manifest.source)]);
     card.append(header, body, buildVariantSelect(manifest.options ?? []));
     applyManifestStatus(card, manifest);
     return card;
@@ -310,7 +303,7 @@ function buildManifestCard(manifest) {
   if (hasRange && now > end) state = 'complete';
   if (manifest.showActive) {
     const label = { active: 'Active', inactive: 'Inactive', complete: 'Complete' }[state];
-    statusRow.append(createTextTag('span', { class: `mep-manifest-state ${state}` }, label));
+    statusRow.append(createTextSafeTag('span', { class: `mep-manifest-state ${state}` }, label));
   }
   if (manifest.eventStart && manifest.eventEnd) {
     const instantLink = createTag('a', {
@@ -328,9 +321,9 @@ function buildManifestCard(manifest) {
       { label: 'End', date: manifest.eventEndDate, time: manifest.eventEndTime },
     ].map(({ label, date, time }) => {
       const endpoint = createTag('div', { class: 'mep-manifest-endpoint' });
-      const srLabel = createTextTag('span', { class: 'mep-visually-hidden' }, `${label}:`);
-      const dateEl = createTextTag('span', { class: 'mep-manifest-date' }, date);
-      const timeEl = createTextTag('span', { class: 'mep-manifest-time' }, time);
+      const srLabel = createTextSafeTag('span', { class: 'mep-visually-hidden' }, `${label}:`);
+      const dateEl = createTextSafeTag('span', { class: 'mep-manifest-date' }, date);
+      const timeEl = createTextSafeTag('span', { class: 'mep-manifest-time' }, time);
       endpoint.append(srLabel, dateEl, timeEl);
       return endpoint;
     });
@@ -344,7 +337,7 @@ function buildManifestCard(manifest) {
       'aria-valuemax': '100',
       'aria-valuetext': `${roundedProgress}% elapsed`,
     });
-    summary.append(createTag('div', {
+    summary.append(createTextSafeTag('div', {
       class: `mep-manifest-timeline ${state}`,
       style: `--mep-manifest-progress: ${progress}%`,
     }, [track, ...endpoints]));
@@ -355,7 +348,7 @@ function buildManifestCard(manifest) {
   const select = buildVariantSelect(manifest.options);
 
   card.append(header);
-  const body = createTag('div', { class: 'mep-card-body' }, rows);
+  const body = createTextSafeTag('div', { class: 'mep-card-body' }, rows);
   if (summary.childElementCount) body.prepend(summary);
   card.append(body, select);
 
@@ -381,16 +374,16 @@ function buildLoadManifest(card, pageId) {
 function buildToggleRow([title, description], pageId) {
   const id = `toggle-${toSlug(title)}${pageId}`;
   const input = createTag('input', { type: 'checkbox', id });
-  const switchEl = createTag('label', { class: 'mep-switch' }, [
+  const switchEl = createTextSafeTag('label', { class: 'mep-switch' }, [
     input,
     createTag('span', { class: 'mep-switch-track' }),
   ]);
   const desc = typeof description === 'function' ? description(title) : description;
-  const textEl = createTag('div', { class: 'mep-toggle-text' }, [
-    createTextTag('h2', {}, title),
-    createTextTag('p', { class: 'mep-row-value' }, desc),
+  const textEl = createTextSafeTag('div', { class: 'mep-toggle-text' }, [
+    createTextSafeTag('h2', {}, title),
+    createTextSafeTag('p', { class: 'mep-row-value' }, desc),
   ]);
-  return createTag('div', { class: 'mep-toggle-row' }, [textEl, switchEl]);
+  return createTextSafeTag('div', { class: 'mep-toggle-row' }, [textEl, switchEl]);
 }
 
 function buildToggle(card, pageId) {
@@ -403,7 +396,7 @@ function buildToggle(card, pageId) {
 async function populateGeoSelect(selectEl, id) {
   const geoOptions = await getSpoofGeoOptions(id) ?? [];
   selectEl.replaceChildren(...geoOptions.map(({ value, label, selected }) => {
-    const opt = createTextTag('option', { value }, label);
+    const opt = createTextSafeTag('option', { value }, label);
     if (selected) opt.selected = true;
     return opt;
   }));
@@ -435,7 +428,7 @@ async function buildSpoofGeo(card, pageId) {
       await populateGeoSelect(selectEl, id);
     }
 
-    const label = createTextTag('label', { for: id, 'data-value': val }, val);
+    const label = createTextSafeTag('label', { for: id, 'data-value': val }, val);
     labelMap.set(id, label);
 
     ['icon-radio-unchecked', 'icon-radio-checked'].forEach((icon) => label.prepend(svgIcon(icon)));
@@ -446,7 +439,7 @@ async function buildSpoofGeo(card, pageId) {
       if (saved) selectEl.value = saved;
     });
 
-    return createTag('div', { class: 'mep-radio-row' }, [radioInput, label]);
+    return createTextSafeTag('div', { class: 'mep-radio-row' }, [radioInput, label]);
   }
 
   const rows = await Promise.all(card.label.map(buildRadioRow));
@@ -479,7 +472,7 @@ function buildCard(card, pageId, defaultExpanded = true) {
   const cardEl = createTag('div', { class: 'mep-card' });
   if (!card?.header) return cardEl;
 
-  const headerEl = createTextTag('h1', {}, card.header);
+  const headerEl = createTextSafeTag('h1', {}, card.header);
   headerEl.appendChild(svgIcon('icon-expand-circle-down'));
 
   const bodyEl = createTag('div', { class: 'mep-card-body' });
@@ -503,7 +496,7 @@ function buildFAB(gnavOffset) {
 }
 
 function buildFooter() {
-  return createTag('div', { class: 'mep-footer' }, [
+  return createTextSafeTag('div', { class: 'mep-footer' }, [
     createTag('a', { class: 'con-button button-l fill', title: 'Preview' }, 'Preview'),
   ]);
 }
@@ -532,7 +525,7 @@ function buildTabsAndBody(pageId) {
 
   tabDefs.forEach(([name, content], index) => {
     const isActive = name === 'Actions';
-    const tabEl = createTextTag('div', { class: `mep-tab${isActive ? ' active' : ''}`, 'data-tab': index }, name);
+    const tabEl = createTextSafeTag('div', { class: `mep-tab${isActive ? ' active' : ''}`, 'data-tab': index }, name);
     const contentEl = createTag('div', { class: `mep-tab-content${isActive ? ' active' : ''}`, 'data-tab': index });
     content.forEach((el) => contentEl.appendChild(el));
     tabsEl.appendChild(tabEl);
@@ -642,14 +635,14 @@ function buildDrawer(gnavOffset, pageId) {
   const closeBtn = createTag('button', { class: 'icon-close', popovertarget: 'mep-drawer', popovertargetaction: 'hide' });
   closeBtn.appendChild(svgIcon('icon-close'));
 
-  const actionsEl = createTag('div', { class: 'mep-nav-actions' }, [alignToggleBtn, closeBtn]);
-  const navEl = createTag('div', { class: 'mep-navigation' }, [logoLink, actionsEl]);
+  const actionsEl = createTextSafeTag('div', { class: 'mep-nav-actions' }, [alignToggleBtn, closeBtn]);
+  const navEl = createTextSafeTag('div', { class: 'mep-navigation' }, [logoLink, actionsEl]);
   const { tabsEl, bodyEl } = buildTabsAndBody(pageId);
-  const headerEl = createTag('div', { class: 'mep-header' }, [navEl, tabsEl]);
+  const headerEl = createTextSafeTag('div', { class: 'mep-header' }, [navEl, tabsEl]);
   const children = [headerEl, bodyEl];
   if (authenticated) children.push(buildFooter());
 
-  return createTag('div', {
+  return createTextSafeTag('div', {
     id: 'mep-drawer',
     class: 'mep-drawer',
     hidden: '',

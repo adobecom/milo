@@ -1,4 +1,4 @@
-import { createTag, loadStyle } from '../../utils/utils.js';
+import { createTag, createTextSafeTag, loadStyle } from '../../utils/utils.js';
 import { fetchData, DATA_TYPE } from '../../features/personalization/personalization.js';
 import { getMepPopup, API_URLS, safeUrl } from '../../features/mep/mep-next/mep-next.js';
 
@@ -119,12 +119,6 @@ const SEARCH = () => getLocalStorageFilter() ?? {
   metadataFilter: '',
 };
 
-function textTag(tag, attributes, text) {
-  const el = createTag(tag, attributes);
-  el.textContent = text ?? '';
-  return el;
-}
-
 const hrefAttr = (url) => (url ? { href: url } : {});
 
 async function toggleDrawer(target, dd, pageId) {
@@ -156,14 +150,14 @@ function createButtonDetailsPair(mmmEl, page) {
   const triggerId = `mmm-trigger-${pageId}`;
   const panelId = `mmm-content-${pageId}`;
   const icon = createTag('span', { class: 'mmm-icon' });
-  const anchor = textTag('a', hrefAttr(safeUrl(url)), url);
-  const hTag = createTag('h5', false, anchor);
-  const activitiesNum = textTag(
+  const anchor = createTextSafeTag('a', hrefAttr(safeUrl(url)), url);
+  const hTag = createTextSafeTag('h5', false, anchor);
+  const activitiesNum = createTextSafeTag(
     'span',
     { class: 'mmm-page_item-subtext' },
     `${numOfActivities} Manifest(s) found`,
   );
-  const button = createTag('button', {
+  const button = createTextSafeTag('button', {
     type: 'button',
     id: triggerId,
     class: 'mmm-trigger tracking-header',
@@ -173,8 +167,8 @@ function createButtonDetailsPair(mmmEl, page) {
   button.append(icon);
   button.append(activitiesNum);
 
-  const dtHtml = hTag ? createTag(hTag.tagName, { class: 'mmm-heading' }, button) : button;
-  const dt = createTag('dt', false, dtHtml);
+  const dtHtml = hTag ? createTextSafeTag(hTag.tagName, { class: 'mmm-heading' }, button) : button;
+  const dt = createTextSafeTag('dt', false, dtHtml);
   const loading = createTag(
     'div',
     { class: 'loading' },
@@ -299,12 +293,12 @@ function createDropdowns(data) {
     );
     const dropdownSubContainer = createTag('div', { class: 'mmm-dropdown-sub-container' });
     dropdownContainer.append(dropdownSubContainer);
-    dropdownSubContainer.append(createTag('label', { for: `mmm-dropdown-${key}` }, `${label}:`));
+    dropdownSubContainer.append(createTextSafeTag('label', { for: `mmm-dropdown-${key}` }, `${label}:`));
     const select = createTag('select', { id: `mmm-dropdown-${key}` });
     dropdownSubContainer.append(select);
     select.append(createTag('option', { value: '' }, 'Show all'));
     Object.keys(options).forEach((option) => {
-      const optionEl = createTag('option', { value: option }, options[option]);
+      const optionEl = createTextSafeTag('option', { value: option }, options[option]);
       select.append(optionEl);
       const startingVal = SEARCH()[key];
       if (startingVal === option) optionEl.setAttribute('selected', 'selected');
@@ -332,7 +326,7 @@ function createSearchField() {
     </div>`,
   );
   const searchField = searchForm.querySelector('textarea');
-  searchField.innerHTML = SEARCH().filter || '';
+  searchField.value = SEARCH().filter || '';
 
   searchField.addEventListener('keyup', debounce((event) => filterPageList(null, null, event)));
   searchField.addEventListener('change', debounce((event) => filterPageList(null, null, event)));
@@ -361,7 +355,7 @@ function createLastSeenManifestAndDomainDD() {
   Object.keys(LAST_SEEN_OPTIONS).forEach((key, index) => {
     if (isReport && index > 3) return;
     const lastSeenSelect = dropdownLastSeen.querySelector('select');
-    const newEl = createTag(
+    const newEl = createTextSafeTag(
       'option',
       { value: LAST_SEEN_OPTIONS[key].key, ...(SEARCH().lastSeenManifest === LAST_SEEN_OPTIONS[key].key ? { selected: 'selected' } : {}) },
       LAST_SEEN_OPTIONS[key].value,
@@ -388,13 +382,13 @@ function createLastSeenManifestAndDomainDD() {
 }
 
 function createCheckBoxFilterGroup(checkBoxId, legendLabel, optionsObj) {
-  const checkBoxLegend = createTag('legend', { id: `mmm-checkbox-${checkBoxId}-legend` }, legendLabel);
-  const checkBoxFieldset = createTag('fieldset', { id: `mmm-${checkBoxId}-fieldset` }, checkBoxLegend);
+  const checkBoxLegend = createTextSafeTag('legend', { id: `mmm-checkbox-${checkBoxId}-legend` }, legendLabel);
+  const checkBoxFieldset = createTextSafeTag('fieldset', { id: `mmm-${checkBoxId}-fieldset` }, checkBoxLegend);
   // helper function only ran during filter build. consider moving to outter lex scope
   function createCheckBox(groupName, checkboxLabel, checkboxValue) {
     const initValueCheck = !SEARCH()?.[groupName] || SEARCH()?.[groupName]?.split(', ').includes(checkboxValue);
     const checkDiv = createTag('div', { class: 'mmm-checkbox-option' });
-    const checkLabel = createTag('label', { for: `mmm-${groupName}-${checkboxValue}` }, checkboxLabel);
+    const checkLabel = createTextSafeTag('label', { for: `mmm-${groupName}-${checkboxValue}` }, checkboxLabel);
     const checkBox = createTag('input', {
       type: 'checkbox',
       id: `mmm-${groupName}-${checkboxValue}`,
@@ -415,7 +409,7 @@ function createCheckBoxFilterGroup(checkBoxId, legendLabel, optionsObj) {
     );
     checkBoxFieldset.append(checkDiv);
   });
-  const checkboxContainer = createTag('div', { id: `mmm-${checkBoxId}-container`, class: 'mmm-form-container' }, checkBoxFieldset);
+  const checkboxContainer = createTextSafeTag('div', { id: `mmm-${checkBoxId}-container`, class: 'mmm-form-container' }, checkBoxFieldset);
   return checkboxContainer;
 }
 
@@ -428,7 +422,7 @@ function createTargetAndManifestSrcFilter() {
     const checkboxSubContainer = createTag('div', { class: 'mmm-checkbox-sub-container' });
     const filterGroup = createCheckBoxFilterGroup(name, label, options);
     checkboxSubContainer.append(filterGroup);
-    const checkBoxFilterContainer = createTag(
+    const checkBoxFilterContainer = createTextSafeTag(
       'div',
       { id: `mmm-checkbox-filter-${name}`, class: 'mmm-form-container ' },
       checkboxSubContainer,
@@ -485,7 +479,7 @@ function createPaginationEl({ data, el }) {
         value: perPage,
       },
     );
-    perPageOptions.forEach((option) => paginationDropdown.append(createTag('option', {
+    perPageOptions.forEach((option) => paginationDropdown.append(createTextSafeTag('option', {
       value: option,
       ...(option === perPage ? { selected: 'selected' } : {}),
     }, option)));
@@ -512,14 +506,14 @@ function createPaginationEl({ data, el }) {
     const rangeStart = pageNum * perPage - (perPage - 1);
     const rangeEnd = pageNum * perPage < totalRecords ? pageNum * perPage : totalRecords;
     const range = `${rangeStart.toLocaleString()} - ${rangeEnd.toLocaleString()}`;
-    const paginationSummary = createTag(
+    const paginationSummary = createTextSafeTag(
       'div',
       { class: 'mmm-pagination-summary' },
-      createTag('div', false, textTag('span', false, `${range} of ${totalRecords.toLocaleString()}`)),
+      createTextSafeTag('div', false, createTextSafeTag('span', false, `${range} of ${totalRecords.toLocaleString()}`)),
     );
     paginationWrapper.append(
-      createTag('div', { id: 'pagination-select' }, [paginationLabel, paginationDropdown]),
-      createTag('div', { id: 'pagination-arrows' }, [
+      createTextSafeTag('div', { id: 'pagination-select' }, [paginationLabel, paginationDropdown]),
+      createTextSafeTag('div', { id: 'pagination-arrows' }, [
         firstEl,
         prevEl,
         paginationSummary,
@@ -612,20 +606,20 @@ function createReportRow(item, index) {
     class: 'mmm-report-add',
   });
   const pageUrl = safeUrl(item.url);
-  const pageLink = textTag('a', { ...hrefAttr(pageUrl && `${pageUrl}?mep`), target: '_blank' }, item.url);
-  const manifestLink = textTag('a', {
+  const pageLink = createTextSafeTag('a', { ...hrefAttr(pageUrl && `${pageUrl}?mep`), target: '_blank' }, item.url);
+  const manifestLink = createTextSafeTag('a', {
     class: 'small',
     target: '_blank',
     ...hrefAttr(safeUrl(getAbsUrl(item.manifestUrl, item.url))),
   }, item.targetActivityName);
-  const activityCell = textTag('div', false, getDate(item.aLastSeen));
+  const activityCell = createTextSafeTag('div', false, getDate(item.aLastSeen));
   activityCell.append(createTag('br'), manifestLink);
-  return createTag('div', { class: 'mmm-report-row' }, [
-    createTag('div', false, checkbox),
-    createTag('div', false, pageLink),
-    textTag('div', false, item.target),
+  return createTextSafeTag('div', { class: 'mmm-report-row' }, [
+    createTextSafeTag('div', false, checkbox),
+    createTextSafeTag('div', false, pageLink),
+    createTextSafeTag('div', false, item.target),
     activityCell,
-    textTag('div', false, getDate(item.pLastSeen)),
+    createTextSafeTag('div', false, getDate(item.pLastSeen)),
   ]);
 }
 
@@ -677,14 +671,14 @@ function createReport(el, data) {
 function buildUrlPod(list, title) {
   if (!list.length) return;
   const container = document.querySelector('.mmm-metadata-lookup__results');
-  const pod = createTag('div', { class: 'mmm-metadata-url-pod' }, textTag('h3', false, title));
+  const pod = createTextSafeTag('div', { class: 'mmm-metadata-url-pod' }, createTextSafeTag('h3', false, title));
   list.forEach((item) => {
     const text = item.URL || item.split(/\.com|\.html/g)[1];
-    pod.append(createTag('div', { class: 'mmm-metadata-url-pod__item' }, textTag('span', false, text)));
+    pod.append(createTextSafeTag('div', { class: 'mmm-metadata-url-pod__item' }, createTextSafeTag('span', false, text)));
   });
-  const copyButton = textTag('button', { class: 'mmm-metadata-lookup__button' }, 'Copy');
+  const copyButton = createTextSafeTag('button', { class: 'mmm-metadata-lookup__button' }, 'Copy');
   copyButton.dataset.result = JSON.stringify(list);
-  container.append(createTag('div', { class: 'mmm-metadata-url-pod-container' }, [pod, copyButton]));
+  container.append(createTextSafeTag('div', { class: 'mmm-metadata-url-pod-container' }, [pod, copyButton]));
 }
 
 function updatePageTargetStatus(url, target) {
@@ -788,7 +782,7 @@ function createMetadataLookup(el) {
   el.append(search);
   // Edit REP button label and URL
   const { name, source } = TARGET_METADATA_OPTIONS[dropdown.selected];
-  openMetadataSheetBtn.innerHTML = `Open ${name} Spreadsheet`;
+  openMetadataSheetBtn.textContent = `Open ${name} Spreadsheet`;
   openMetadataSheetBtn.href = source;
 
   // Handle REPO change
@@ -815,7 +809,7 @@ function createMetadataLookup(el) {
   // Handle Filter input
   const textarea = search.querySelector('textarea');
   textarea.addEventListener('input', debounce((event) => handleMetadataFilterInput(event)));
-  textarea.innerHTML = SEARCH().metadataFilter;
+  textarea.value = SEARCH().metadataFilter ?? '';
   textarea.dispatchEvent(new CustomEvent('input', { detail: textarea }));
 }
 
