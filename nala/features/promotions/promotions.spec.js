@@ -52,8 +52,6 @@ module.exports = {
     {
       tcid: '5',
       name: '@Promo-future',
-      // Runs on the `.aem.page` preview tier of the same branch: the mep-next
-      // overlay (.mep-fab, opened by this test) requires Sidekick auth on `.aem.live`.
       path: '/drafts/nala/features/promotions/promo-future',
       data: {
         mepPath: '/drafts/nala/features/promotions/manifests/promo-insert-future.json--all',
@@ -91,8 +89,6 @@ module.exports = {
     {
       tcid: '8',
       name: '@Promo-preview',
-      // Runs on the `.aem.page` preview tier of the same branch: the mep-next
-      // overlay (.mep-fab, opened by this test) requires Sidekick auth on `.aem.live`.
       path: '/drafts/nala/features/promotions/promo-default',
       data: {
         mepInsertOn: '/drafts/nala/features/promotions/manifests/promo-insert.json--all',

@@ -3,6 +3,13 @@ import { constructTestUrl } from '../../libs/commerce.js';
 import { features } from './promotions.spec.js';
 import PromoPage from './promotions.page.js';
 
+// The mep-next overlay (.mep-fab) is gated on .aem.live and prod hosts until it sees an
+// authorized author. CI is off the corp network, so answer the overlay's firewall probe
+// (libs/features/mep/sidekick-auth.js isWithinFirewall) as an on-network author would.
+// Prod hosts load the overlay only on request, as an author opening a page would.
+const MEP_BUTTON = '?mepButton=on';
+const allowMepOverlay = (page) => page.route(/mep-auth-check\.awesome-sites\.corp\.adobe\.com/, (route) => route.fulfill({ status: 204 }));
+
 let PROMO;
 test.beforeEach(async ({ page, baseURL }) => {
   PROMO = new PromoPage(page);
@@ -154,12 +161,10 @@ test.describe('Promotions feature test suite', () => {
 
   // @Promo-future - Validate active promo scheduled in the future
   test(`${features[5].name},${features[5].tags}`, async ({ page, baseURL }) => {
-    // Overlay requires auth on .aem.live → run on the same branch's ungated
-    // .aem.page preview tier (see spec host note).
-    const previewBase = baseURL.replace('.aem.live', '.aem.page');
-    const testPage = constructTestUrl(previewBase, features[5].path);
+    await allowMepOverlay(page);
+    const testPage = constructTestUrl(baseURL, features[5].path, MEP_BUTTON);
     const { data } = features[5];
-    const previewPage = constructTestUrl(previewBase, features[5].path, `?mep=${data.mepPath}`);
+    const previewPage = constructTestUrl(baseURL, features[5].path, `?mep=${data.mepPath}`);
     console.info('[Test Page]: ', testPage);
 
     await test.step('Go to the test page', async () => {
@@ -264,9 +269,8 @@ test.describe('Promotions feature test suite', () => {
 
   // @Promo-preview - Validate preview functionality
   test(`${features[8].name},${features[8].tags}`, async ({ page, baseURL }) => {
-    // Overlay requires auth on .aem.live → run on the same branch's ungated
-    // .aem.page preview tier (see spec host note).
-    const testPage = constructTestUrl(baseURL.replace('.aem.live', '.aem.page'), features[8].path);
+    await allowMepOverlay(page);
+    const testPage = constructTestUrl(baseURL, features[8].path, MEP_BUTTON);
     const { data } = features[8];
     let previewPage;
     console.info('[Test Page]: ', testPage);
