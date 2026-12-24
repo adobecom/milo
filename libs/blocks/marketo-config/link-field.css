@@ -1,0 +1,86 @@
+.link-field {
+    position: relative;
+    margin-bottom: 16px;
+}
+
+.link-field .link-field-details {
+    box-sizing: border-box;
+    border: 1px solid rgb(255 255 255 / 18%);
+    border-radius: 6px;
+}
+
+.link-field .link-field-display {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 12px;
+    list-style: none;
+    color: #9bc7ff;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.link-field .link-field-display::-webkit-details-marker {
+    display: none;
+}
+
+.link-field .link-field-display:focus-visible {
+    outline: 2px solid #9bc7ff;
+    outline-offset: 2px;
+}
+
+.link-field .link-field-text {
+    flex: 1;
+    min-width: 0;
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+}
+
+.link-field .link-field-display.empty .link-field-text {
+    color: #959595;
+    text-decoration: none;
+}
+
+.link-field .link-field-edit {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    color: #d2d2d2;
+    font-size: 13px;
+}
+
+.link-field .link-field-edit::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    background: currentcolor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 18 18%22%3E%3Cpath fill=%22%23000%22 d=%22M16.7835%2C4.1%2C13.9%2C1.216a.60751.60751%2C0%2C0%2C0-.433-.1765H13.45a.6855.6855%2C0%2C0%2C0-.4635.203L2.542%2C11.686a.49494.49494%2C0%2C0%2C0-.1255.211L1.0275%2C16.55c-.057.1885.2295.4255.3915.4255a.12544.12544%2C0%2C0%2C0%2C.031-.0035c.138-.0315%2C3.933-1.172%2C4.6555-1.389a.486.486%2C0%2C0%2C0%2C.207-.1245L16.7565%2C5.014a.686.686%2C0%2C0%2C0%2C.2-.4415A.61049.61049%2C0%2C0%2C0%2C16.7835%2C4.1ZM5.7%2C14.658c-1.0805.3245-2.431.7325-3.3645%2C1.011L3.34%2C12.304Z%22/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.link-field .link-field-editor {
+    margin: 0 8px 8px;
+    padding: 12px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 4%);
+}
+
+.link-field .link-field-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.link-field .link-field-actions button {
+    grid-column: auto;
+    width: 100%;
+    margin: 0;
+}
+
+.link-field .link-field-actions .cancel {
+    background: #959595;
+}
+
+.link-field .link-field-actions .ok {
+    background: #1b5cc7;
+}

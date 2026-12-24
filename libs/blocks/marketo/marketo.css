@@ -59,6 +59,11 @@
   opacity: 0;
 }
 
+.marketo .marketo-success-link {
+  margin-top: 24px;
+  text-align: center;
+}
+
 .marketo.success .marketo-title,
 .marketo.success .marketo-description,
 .marketo.success form.mktoVisible.mktoForm {
