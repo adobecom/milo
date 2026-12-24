@@ -2078,6 +2078,7 @@ describe('blog-header-c2 reading progress', () => {
   }
 
   beforeEach(() => {
+    getConfig().resolveDeferred(true);
     fetchStub = mockFetch();
     scrollTop = 1000;
     viewportHeight = 800;
@@ -2119,6 +2120,25 @@ describe('blog-header-c2 reading progress', () => {
     expect(progress(bar)).to.equal(0);
     await scrollTo(1000);
     expect(progress(bar)).to.be.closeTo((1000 - 536) / (1800 - 536), 0.000001);
+  });
+
+  it('waits for the page to load before it measures the article', async () => {
+    const { deferredPromise } = window.milo;
+    let resolveDeferred;
+    window.milo.deferredPromise = new Promise((resolve) => { resolveDeferred = resolve; });
+    try {
+      const { block, first } = buildArticle();
+      await init(block);
+      await nextFrame();
+      expect(document.querySelector('.blog-progress-bar')).not.to.exist;
+      expect(first.getBoundingClientRect.called).to.equal(false);
+      resolveDeferred();
+      await nextFrame();
+      expect(progress(document.querySelector('.blog-progress-bar')))
+        .to.be.closeTo((1000 - 536) / (1800 - 536), 0.000001);
+    } finally {
+      window.milo.deferredPromise = deferredPromise;
+    }
   });
 
   it('counts final copy sharing the related-cards section without requiring side navigation', async () => {
