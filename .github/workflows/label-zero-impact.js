@@ -10,6 +10,7 @@ const zeroImpactPaths = [
   '.eslintrc.js',
   'CODEOWNERS',
   'web-test-runner.config.mjs',
+  'playwright.config.js',
   'LICENSE',
   'codecov.yaml',
   'package.json',
