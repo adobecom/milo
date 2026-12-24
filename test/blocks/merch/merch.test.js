@@ -730,7 +730,7 @@ describe('Merch Block', () => {
         card.checkReady = () => Promise.resolve(true);
         decorateCardCtasWithA11y(card, true);
       });
-      await delay(100);
+      await waitFor(() => [...cards].slice(0, 4).every((card) => card.querySelector('a')?.getAttribute('aria-label')), 2000, 10);
       expect(cards[0].querySelector('a').getAttribute('aria-label')).to.equal('CTA1 Buy Now - PHSP - INDIVIDUAL');
       expect(cards[1].querySelector('a').getAttribute('aria-label')).to.equal('CTA2 Buy Now - PHSP - INDIVIDUAL');
       expect(cards[2].querySelector('a').getAttribute('aria-label')).to.equal('CTA3 Buy Now - Product three');
@@ -1801,7 +1801,7 @@ describe('Merch Block', () => {
       expect(textContent).to.equal('Free Trial');
       expect(cta.getAttribute('href')).to.equal('#');
       cta.click();
-      await delay(100);
+      await waitFor(() => document.querySelector('iframe')?.src === 'https://www.adobe.com/mini-plans/illustrator.html?mid=ft&web=1', 2000, 10);
       expect(document.querySelector('iframe').src).to.equal('https://www.adobe.com/mini-plans/illustrator.html?mid=ft&web=1');
       const modal = document.getElementById('checkout-link-modal');
       expect(modal).to.exist;
@@ -1817,7 +1817,7 @@ describe('Merch Block', () => {
       expect(textContent).to.equal('Buy Now');
       expect(cta.getAttribute('href')).to.equal('#');
       cta.click();
-      await delay(100);
+      await waitFor(() => document.querySelector('iframe')?.src === 'https://www.adobe.com/plans-fragments/modals/individual/modals-content-rich/illustrator/master.modal.html', 2000, 10);
       expect(document.querySelector('iframe').src).to.equal('https://www.adobe.com/plans-fragments/modals/individual/modals-content-rich/illustrator/master.modal.html');
       const modal = document.getElementById('checkout-link-modal');
       expect(modal).to.exist;
@@ -1835,7 +1835,7 @@ describe('Merch Block', () => {
       const { nodeName } = await cta.onceSettled();
       expect(nodeName).to.equal('A');
       cta.click();
-      await delay(100);
+      await waitFor(() => document.querySelector('iframe')?.src === 'https://www.adobe.com/mini-plans/illustrator.html?mid=ft&web=1&plan=edu', 2000, 10);
       expect(document.querySelector('iframe').src).to.equal('https://www.adobe.com/mini-plans/illustrator.html?mid=ft&web=1&plan=edu');
       document.querySelector('meta[name="preselect-plan"]').remove();
     });

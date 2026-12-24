@@ -5,6 +5,44 @@ import { AccessibilityError } from './customerrors.js';
 
 const AxeBuilder = require('@axe-core/playwright').default;
 
+// AxeBuilder runs axe.runPartial() in every frame of the tested page, then opens a new blank
+// page, injects axe-core into it again and calls axe.finishRun() there. finishRun() only reads
+// the partial results, so one finishing page per worker browser, with axe injected once, gives
+// the same results without a new page and a fresh 500 KB injection on every scan.
+const finishPages = new WeakMap();
+
+function finishPageFor(browser, axeSource) {
+  if (!finishPages.has(browser)) {
+    const ready = (async () => {
+      const context = await browser.newContext();
+      const finishPage = await context.newPage();
+      await finishPage.evaluate(axeSource);
+      return finishPage;
+    })();
+    ready.catch(() => finishPages.delete(browser));
+    finishPages.set(browser, ready);
+  }
+  return finishPages.get(browser);
+}
+
+class ReusedFinishAxeBuilder extends AxeBuilder {
+  async finishRun(partialResults) {
+    const browser = this.page.context().browser();
+    if (!browser) return super.finishRun(partialResults);
+    try {
+      const finishPage = await finishPageFor(browser, this.script());
+      await finishPage.evaluate(await this.axeConfigure());
+      return await finishPage.evaluate(
+        ({ partials, options }) => window.axe.finishRun(partials, options),
+        { partials: partialResults, options: this.option },
+      );
+    } catch {
+      finishPages.delete(browser);
+      return super.finishRun(partialResults);
+    }
+  }
+}
+
 /**
  * Run accessibility test to meet legal compliance (WCAG 2.0/2.1 A & AA)
  * @param {Object} page - The page object.
@@ -62,7 +100,7 @@ async function runAccessibilityTest({
 
     console.log('Scope description:', scopeDescription);
     // Run the Axe accessibility test on the given scope and tags
-    const axe = await new AxeBuilder({ page })
+    const axe = await new ReusedFinishAxeBuilder({ page })
       .withTags(includeTags)
       .include(testElement)
       .analyze();

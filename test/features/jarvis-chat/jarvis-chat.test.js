@@ -257,6 +257,9 @@ describe('Jarvis Chat', () => {
     await initJarvisChat(config, sinon.stub(), sinon.stub(), sinon.stub());
     expect(initializeSpy.called).to.be.false;
     document.querySelector('a').click();
+    // The click listeners earlier tests added see an uninitialized chat and redirect to helpx;
+    // cancel that navigation or it can tear the page down before the file finishes.
+    window.stop();
     await new Promise((resolve) => {
       setTimeout(resolve, 1);
     });

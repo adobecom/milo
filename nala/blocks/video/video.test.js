@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../libs/nala-test.js';
 import WebUtil from '../../libs/webutil.js';
 import { features } from './video.spec.js';
 import VideoBlock from './video.page.js';
@@ -92,7 +92,8 @@ test.describe('Milo Video Block test suite', () => {
     await test.step('step-2: Verify video block content/specs', async () => {
       await expect(await video.video).toBeVisible();
       await expect(await video.content).toContainText(data.h2Text);
-      await new Promise((resolve) => { setTimeout(resolve, 5000); });
+      // hover only acts once the hoverplay handler is attached
+      await expect(video.video).toHaveAttribute('data-mouseevent', 'true');
       await video.video.hover({ force: true });
 
       expect(await webUtil.verifyAttributes(video.video, video.attributes['video.autoplay.once'])).toBeTruthy();
@@ -164,7 +165,7 @@ test.describe('Milo Video Block test suite', () => {
       await expect(await video.youtubePlayButton).toHaveAttribute('type', 'button');
       await expect(await video.liteYoutube).toHaveAttribute('videoid', data.videoId);
       await video.youtubePlayButton.click();
-      await page.waitForTimeout(1000);
+      await expect(video.iframe).toHaveAttribute('title', /.+/);
       const iframeTitle = await video.iframe.getAttribute('title');
       expect(iframeTitle).not.toBeNull();
       expect(iframeTitle).not.toBe('');

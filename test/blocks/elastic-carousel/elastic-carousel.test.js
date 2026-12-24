@@ -110,8 +110,10 @@ describe('Elastic Carousel responsive geometry', () => {
   let styles;
   let originalViewport;
 
-  const settleLayout = async () => {
-    for (let frame = 0; frame < 4; frame += 1) {
+  // Two frames cover resize/scroll handlers and the layout they cause (every test passes on
+  // one); the entrance-animation test needs more, so it asks for four.
+  const settleLayout = async (frames = 2) => {
+    for (let frame = 0; frame < frames; frame += 1) {
       await new Promise((resolve) => { requestAnimationFrame(resolve); });
     }
   };
@@ -267,15 +269,15 @@ describe('Elastic Carousel responsive geometry', () => {
       row.style.animation = 'elasticCarouselSlideIn 1s linear both';
       row.style.animationTimeline = 'auto';
       row.style.animationRange = 'normal';
-      await settleLayout();
+      await settleLayout(4);
       const animation = row.getAnimations().find((entry) => entry.animationName === 'elasticCarouselSlideIn');
       expect(animation).to.exist;
       animation.pause();
       animation.currentTime = 0;
-      await settleLayout();
+      await settleLayout(4);
       const start = row.getBoundingClientRect().left;
       animation.currentTime = 1000;
-      await settleLayout();
+      await settleLayout(4);
       const end = row.getBoundingClientRect().left;
       expect(start - end).to.be.closeTo(direction === 'rtl' ? -200 : 200, 1);
     });

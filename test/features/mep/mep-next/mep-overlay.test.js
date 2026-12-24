@@ -78,7 +78,17 @@ function cleanup(bodyEl, headerEl, ...extras) {
   localStorage.removeItem(CARD_STORAGE_KEY);
 }
 
-const wait = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
+// The drawer's timers (the 200ms M@S debounce, the gnav-offset fallback) run on a
+// file-wide fake clock; wait(ms) advances it instead of sleeping. Animation frames stay
+// real (scroll/resize updates are rAF-scheduled), so wait also lets one frame paint.
+let clock;
+before(() => { clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+after(() => clock.restore());
+const wait = async (ms = 0) => {
+  await clock.tickAsync(ms);
+  await new Promise((resolve) => { requestAnimationFrame(resolve); });
+  await clock.tickAsync(0);
+};
 
 // ============================================================
 // GROUP 1: Stage env — first init() call

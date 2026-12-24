@@ -2,12 +2,20 @@ import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { restore, stub } from 'sinon';
 import { delay, waitFor, waitForElement } from '../../helpers/waitfor.js';
+
 import init, { getDefaultStates, cleanPanelData, getConfigOptions } from '../../../libs/blocks/marketo-config/marketo-config.js';
 import { sanitizeConfigValue, sanitizeHashConfig, loadStateFromLocalStorage, ConfiguratorProvider } from '../../../libs/blocks/marketo-config/context.js';
 import { html, render } from '../../../libs/deps/htm-preact.js';
 import FieldsPanel from '../../../libs/blocks/marketo-config/fields-panel.js';
 import { createFieldMap, getTemplateRules, STEP_PREF } from '../../../libs/blocks/marketo-config/field-map.js';
 import { parseEncodedConfig, setConfig } from '../../../libs/utils/utils.js';
+
+// Lets preact flush its render (a task), then its useEffect pass, which preact
+// runs in a task queued from the next animation frame; ours is queued after it.
+const settle = async () => {
+  await new Promise((resolve) => { setTimeout(resolve); });
+  await new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); });
+};
 
 const innerHTML = await readFile({ path: './mocks/body.html' });
 const options = JSON.parse(await readFile({ path: './mocks/options.json' }));
@@ -164,7 +172,7 @@ describe('marketo-config', () => {
       expect(filter.value).to.equal('retired');
       expect(filter.selectedOptions[0].textContent).to.equal('retired (saved value)');
       el.querySelector('.copy-config').click();
-      await waitFor(() => el.querySelector('.copy-content').value);
+      await waitFor(() => el.querySelector('.copy-content').value, 1000, 10);
       const { hash } = new URL(el.querySelector('.copy-content').value);
       expect(hash).not.to.equal('');
       render(null, el);
@@ -175,10 +183,10 @@ describe('marketo-config', () => {
       await init(reloaded);
       const restoredFilter = await waitForElement('#ff-filter-products', { rootEl: reloaded });
       expect(restoredFilter.value).to.equal('retired');
-      await waitFor(() => localStorage.getItem(lsKey));
+      await waitFor(() => localStorage.getItem(lsKey), 1000, 10);
       expect(loadStateFromLocalStorage(lsKey)).to.deep.equal(saved);
       reloaded.querySelector('.ff-reset').click();
-      await waitFor(() => loadStateFromLocalStorage(lsKey)?.['field_filters.products'] === 'selected');
+      await waitFor(() => loadStateFromLocalStorage(lsKey)?.['field_filters.products'] === 'selected', 1000, 10);
       expect(loadStateFromLocalStorage(lsKey)).to.deep.equal(fieldMap.applyTemplate('demo', templateRules, 3));
     });
 
@@ -230,7 +238,7 @@ describe('marketo-config', () => {
         await init(el);
         const copyButton = await waitForElement('.copy-config', { rootEl: el });
         copyButton.click();
-        await waitFor(() => el.querySelector('.copy-content').value);
+        await waitFor(() => el.querySelector('.copy-content').value, 1000, 10);
         const url = el.querySelector('.copy-content').value;
         const copiedUrl = new URL(url);
         expect(copiedUrl.origin).to.equal('https://milo.adobe.com');
@@ -268,16 +276,16 @@ describe('marketo-config', () => {
       const placement = await waitForElement('#ff-placement-company', { rootEl: el });
       placement.value = '2';
       placement.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(50);
+      await settle();
 
       el.querySelector('.ff-step-count-btn.is-active').click();
-      await delay(50);
+      await settle();
       expect(el.querySelector('#ff-placement-company').closest('[data-bucket]').dataset.bucket)
         .to.equal('2');
       expect(el.querySelector('.ff-step-count-btn.is-active').textContent.trim()).to.equal('3');
 
       el.querySelector('.ff-reset').click();
-      await delay(50);
+      await settle();
       expect(el.querySelector('#ff-placement-company').closest('[data-bucket]').dataset.bucket)
         .to.equal('3');
     });
@@ -289,18 +297,18 @@ describe('marketo-config', () => {
         <${ConfiguratorProvider} defaultState=${fieldMap.applyTemplate('demo', templateRules, 3)} lsKey="field-drag">
           <${FieldsPanel} fieldMap=${fieldMap} templateRules=${templateRules} />
         </${ConfiguratorProvider}>`, el);
-      await delay(50);
+      await settle();
       for (const [id, bucket, allowed] of [['name', '3', true], ['email', 'hidden', false]]) {
         const chip = el.querySelector(`[data-field="${id}"]`);
         const target = el.querySelector(`[data-bucket="${bucket}"]`);
         const dataTransfer = new DataTransfer();
         chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
-        await delay(50);
+        await settle();
         target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
-        await waitFor(() => target.classList.contains(allowed ? 'is-over' : 'is-blocked'));
+        await waitFor(() => target.classList.contains(allowed ? 'is-over' : 'is-blocked'), 1000, 10);
         const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer });
         target.dispatchEvent(drop);
-        await delay(50);
+        await settle();
         expect(drop.defaultPrevented).to.be.true;
         expect(Boolean(target.querySelector(`[data-field="${id}"]`))).to.equal(allowed);
         el.querySelector(`[data-field="${id}"]`).dispatchEvent(new DragEvent('dragend', { bubbles: true }));
@@ -322,7 +330,7 @@ describe('marketo-config', () => {
       <${ConfiguratorProvider} defaultState=${fieldMap.applyTemplate('demo', templateRules, 2)} lsKey="native-buckets">
         <${FieldsPanel} fieldMap=${fieldMap} templateRules=${templateRules} />
       </${ConfiguratorProvider}>`, el);
-    await delay(50);
+    await settle();
     const available = el.querySelector('[data-bucket="hidden"]');
     const step2 = el.querySelector('[data-bucket="2"]');
     const products = step2.querySelector('[data-field="products"]');
@@ -333,47 +341,47 @@ describe('marketo-config', () => {
     expect(step2.open).to.be.true;
     available.querySelector('summary').click();
     step2.querySelector('summary').click();
-    await delay(50);
+    await settle();
 
     const required = el.querySelector('[data-field="company"] input');
     expect(required.checked).to.be.false;
     required.checked = true;
     required.dispatchEvent(new Event('change', { bubbles: true }));
-    await delay(50);
+    await settle();
     expect(available.open).to.be.true;
     expect(step2.open).to.be.false;
 
     const placement = el.querySelector('#ff-placement-company');
     placement.value = '2';
     placement.dispatchEvent(new Event('change', { bubbles: true }));
-    await delay(50);
+    await settle();
     expect(step2.open).to.be.true;
     expect(document.activeElement).to.equal(step2.querySelector('#ff-placement-company'));
     expect(step2.querySelector('[data-field="company"] input').checked).to.be.true;
 
     available.querySelector('summary').click();
-    await delay(50);
+    await settle();
     const movedPlacement = step2.querySelector('#ff-placement-company');
     movedPlacement.value = 'hidden';
     movedPlacement.dispatchEvent(new Event('change', { bubbles: true }));
-    await delay(50);
+    await settle();
     expect(available.open).to.be.true;
     expect(document.activeElement).to.equal(available.querySelector('#ff-placement-company'));
 
     const filter = step2.querySelector('#ff-filter-products');
     filter.value = 'selected';
     filter.dispatchEvent(new Event('change', { bubbles: true }));
-    await delay(50);
+    await settle();
     const filterPlacement = step2.querySelector('#ff-placement-products');
     filterPlacement.value = '1';
     filterPlacement.dispatchEvent(new Event('change', { bubbles: true }));
-    await delay(50);
+    await settle();
     const step1 = el.querySelector('[data-bucket="1"]');
     expect(step1.querySelector('#ff-filter-products').value).to.equal('selected');
     const movedFilterPlacement = step1.querySelector('#ff-placement-products');
     movedFilterPlacement.value = 'hidden';
     movedFilterPlacement.dispatchEvent(new Event('change', { bubbles: true }));
-    await delay(50);
+    await settle();
     expect(available.querySelector('#ff-placement-products')).to.exist;
     expect(el.querySelector('#ff-filter-products')).not.to.exist;
     expect(el.querySelector('.ff-step-count-btn.is-active').textContent.trim()).to.equal('2');

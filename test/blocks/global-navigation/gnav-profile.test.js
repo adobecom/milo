@@ -6,8 +6,11 @@ import {
   selectors,
   isElementVisible,
   unavVersion,
+  fastGnavClock,
 } from './test-utilities.js';
 import globalNavigationMock from './mocks/global-navigation.plain.js';
+
+fastGnavClock();
 
 describe('profile', () => {
   before(() => {

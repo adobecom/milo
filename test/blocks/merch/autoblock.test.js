@@ -85,7 +85,7 @@ describe('autoblock', () => {
         card.checkReady = sinon.stub().resolves(true);
 
         await postProcessAutoblock(card, true);
-        await waitFor(() => card.hasAttribute('data-analytics-id') && link.dataset.blockStatus === 'loaded');
+        await waitFor(() => card.hasAttribute('data-analytics-id') && link.dataset.blockStatus === 'loaded', 1000, 10);
 
         const expectedPrefix = locale && !dnt && !storedDnt ? `/${locale}` : '';
         expect(link.dataset.modalPath).to.equal(`${expectedPrefix}${modalPath}`);
@@ -112,7 +112,7 @@ describe('autoblock', () => {
       for (let i = 0; i < 2; i += 1) {
         card.removeAttribute('data-analytics-id');
         card.dispatchEvent(new CustomEvent('mas:ready'));
-        await waitFor(() => card.hasAttribute('data-analytics-id') && link.dataset.blockStatus === 'loaded');
+        await waitFor(() => card.hasAttribute('data-analytics-id') && link.dataset.blockStatus === 'loaded', 1000, 10);
 
         expect(link.dataset.modalPath).to.equal(`/de${modalPath}`);
         expect(link.getAttribute('href')).to.equal(modalHash);
@@ -140,7 +140,7 @@ describe('autoblock', () => {
         card.checkReady = sinon.stub().resolves(true);
 
         await postProcessAutoblock(card, true);
-        await waitFor(() => card.hasAttribute('data-analytics-id') && link.dataset.blockStatus === 'loaded');
+        await waitFor(() => card.hasAttribute('data-analytics-id') && link.dataset.blockStatus === 'loaded', 1000, 10);
 
         expect({ ...link.dataset }).to.include({ mepLingo: 'true', originalHref, [flag]: 'true' });
         expect(link.dataset.modalPath).to.equal(`/de${modalPath}`);
@@ -183,7 +183,7 @@ describe('autoblock', () => {
 
       try {
         await postProcessAutoblock(card, true);
-        await waitFor(() => card.hasAttribute('data-analytics-id') && link.pathname === '/ca/products/photoshop');
+        await waitFor(() => card.hasAttribute('data-analytics-id') && link.pathname === '/ca/products/photoshop', 1000, 10);
 
         expect(link.href).to.equal(`${window.location.origin}/ca/products/photoshop?promoid=test#features`);
         expect(link.dataset.modalPath).to.be.undefined;

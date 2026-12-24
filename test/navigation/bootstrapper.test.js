@@ -65,6 +65,7 @@ describe('Bootstrapper', async () => {
     const clock = useFakeTimers({
       toFake: ['setTimeout'],
       shouldAdvanceTime: true,
+      advanceTimeDelta: 4,
     });
     clock.tick(3000);
     const el = document.getElementsByTagName('footer');

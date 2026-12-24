@@ -139,8 +139,8 @@ describe('aside-c2', () => {
     expect(block.querySelector('.foreground h2')).to.exist;
     await setViewport(MOBILE);
     await setViewport(TABLET);
-    await waitFor(() => isMediaFirstInDom(block));
-    await waitFor(() => !isMediaFirstInDom(getBlock('lockup')));
+    await waitFor(() => isMediaFirstInDom(block), 1000, 10);
+    await waitFor(() => !isMediaFirstInDom(getBlock('lockup')), 1000, 10);
     expect(isMediaFirstInDom(getBlock('lockup'))).to.be.false;
   });
 
@@ -148,16 +148,16 @@ describe('aside-c2', () => {
     const block = getBlock('lockup');
     await setViewport(TABLET);
     await setViewport(MOBILE);
-    await waitFor(() => isMediaFirstInDom(block));
+    await waitFor(() => isMediaFirstInDom(block), 1000, 10);
     await setViewport(TABLET);
-    await waitFor(() => !isMediaFirstInDom(block));
+    await waitFor(() => !isMediaFirstInDom(block), 1000, 10);
   });
 
   it('keeps keyboard focus when reordering', async () => {
     const button = getBlock('lockup').querySelector('.con-button');
     button.focus();
     await setViewport(MOBILE);
-    await waitFor(() => isMediaFirstInDom(getBlock('lockup')));
+    await waitFor(() => isMediaFirstInDom(getBlock('lockup')), 1000, 10);
     expect(document.activeElement).to.equal(button);
   });
 
@@ -166,11 +166,11 @@ describe('aside-c2', () => {
     expect(block.querySelector('h2').textContent).to.equal('Desktop heading');
     expect(isMediaFirstInDom(block)).to.be.false;
     await setViewport(MOBILE);
-    await waitFor(() => block.querySelector('h2').textContent === 'Mobile heading');
-    await waitFor(() => isMediaFirstInDom(block));
+    await waitFor(() => block.querySelector('h2').textContent === 'Mobile heading', 1000, 10);
+    await waitFor(() => isMediaFirstInDom(block), 1000, 10);
     await setViewport(DESKTOP);
-    await waitFor(() => block.querySelector('h2').textContent === 'Desktop heading');
-    await waitFor(() => !isMediaFirstInDom(block));
+    await waitFor(() => block.querySelector('h2').textContent === 'Desktop heading', 1000, 10);
+    await waitFor(() => !isMediaFirstInDom(block), 1000, 10);
   });
 
   it('keeps the correct order with viewport content when loaded on mobile and resized step by step', async () => {
@@ -182,13 +182,13 @@ describe('aside-c2', () => {
     expect(heading()).to.equal('Mobile heading');
     expect(isMediaFirstInDom(block)).to.be.true;
     await setViewport(TABLET);
-    await waitFor(() => heading() === 'Tablet heading' && !isMediaFirstInDom(block));
+    await waitFor(() => heading() === 'Tablet heading' && !isMediaFirstInDom(block), 1000, 10);
     await setViewport(DESKTOP);
-    await waitFor(() => heading() === 'Desktop heading' && !isMediaFirstInDom(block));
+    await waitFor(() => heading() === 'Desktop heading' && !isMediaFirstInDom(block), 1000, 10);
     await setViewport(TABLET);
-    await waitFor(() => heading() === 'Tablet heading' && !isMediaFirstInDom(block));
+    await waitFor(() => heading() === 'Tablet heading' && !isMediaFirstInDom(block), 1000, 10);
     await setViewport(MOBILE);
-    await waitFor(() => heading() === 'Mobile heading' && isMediaFirstInDom(block));
+    await waitFor(() => heading() === 'Mobile heading' && isMediaFirstInDom(block), 1000, 10);
   });
 
   it('keeps a heading that is also a color name as the foreground', () => {
@@ -288,7 +288,7 @@ describe('aside-c2 styles', () => {
     const section = document.querySelector('.section');
     const background = getBlock('nested').querySelector('.background');
     await waitFor(() => Math.abs(background.getBoundingClientRect().width
-      - section.getBoundingClientRect().width) < 1);
+      - section.getBoundingClientRect().width) < 1, 1000, 10);
     const sectionRect = section.getBoundingClientRect();
     const backgroundRect = background.getBoundingClientRect();
     expect(backgroundRect.left).to.be.closeTo(sectionRect.left, 1);
@@ -299,7 +299,7 @@ describe('aside-c2 styles', () => {
     await setViewport(MOBILE);
     const block = getBlock('spaced');
     const background = block.querySelector('.background');
-    await waitFor(() => getComputedStyle(block).gridTemplateColumns.split(' ').length === 1);
+    await waitFor(() => getComputedStyle(block).gridTemplateColumns.split(' ').length === 1, 1000, 10);
     const { paddingTop, paddingBottom } = getComputedStyle(block);
     const blockRect = block.getBoundingClientRect();
     const backgroundRect = background.getBoundingClientRect();
@@ -363,6 +363,6 @@ describe('aside-c2 styles', () => {
       - block.querySelector('.product-lockup').getBoundingClientRect().bottom;
     expect(gap()).to.be.closeTo(8, 1);
     await setViewport({ width: 1440, height: 800 });
-    await waitFor(() => Math.abs(gap() - 16) < 1);
+    await waitFor(() => Math.abs(gap() - 16) < 1, 1000, 10);
   });
 });

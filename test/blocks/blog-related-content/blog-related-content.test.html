@@ -85,7 +85,7 @@
             expect(block.hidden).to.equal(true);
             expect(loadCaas.called).to.equal(false);
             await initNavigation(navigation);
-            await waitFor(() => !block.hidden);
+            await waitFor(() => !block.hidden, 1000, 10);
             expect(loadCaas.calledOnce).to.equal(true);
             expect(loadCaas.firstCall.args[0]).to.equal(link);
             expect(loadCaas.firstCall.args[0].href).to.equal(collectionUrl);
@@ -96,7 +96,7 @@
             const { block, navigation } = buildArticle();
             await init(block);
             await initNavigation(navigation);
-            await waitFor(() => !block.hidden);
+            await waitFor(() => !block.hidden, 1000, 10);
             expect(block.parentElement).to.equal(navigation);
             expect(block.previousElementSibling.tagName).to.equal('NAV');
             expect(block.querySelector('h3').textContent).to.equal('Related Content');

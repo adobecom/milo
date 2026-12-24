@@ -2,6 +2,7 @@
 import { expect } from '@esm-bundle/chai';
 import {
   createFullGlobalNavigation,
+  fastGnavClock,
   selectors,
   isElementVisible,
   unavVersion,
@@ -12,6 +13,7 @@ import nonSvgBrandOnlyNav from './mocks/global-navigation-only-non-svg-brand.pla
 import noLogoBrandOnlyNav from './mocks/global-navigation-only-brand-no-image.plain.js';
 import noBrandImageOnlyNav from './mocks/global-navigation-only-brand-no-explicit-image.js';
 
+fastGnavClock();
 describe('brand', () => {
   before(() => {
     document.head.innerHTML = `

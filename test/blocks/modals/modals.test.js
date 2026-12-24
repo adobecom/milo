@@ -371,8 +371,11 @@ describe('Modals', () => {
     anchor.setAttribute('data-modal-path', '/fragments/promos/fragments/cc-all-apps-promo-full-bleed-image');
     anchor.setAttribute('data-modal-hash', '#delayed-modal:delay=1');
     document.body.appendChild(anchor);
+    // delay=1 is a 1000ms setTimeout; tick it rather than sleep, then open for real.
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout'] });
     expect(delayedModal(anchor)).to.be.true;
-    await delay(1000);
+    await clock.tickAsync(1000);
+    clock.restore();
     const modal = await waitForElement('#delayed-modal');
     expect(modal).to.be.not.null;
     expect(document.querySelector('#delayed-modal').classList.contains('delayed-modal'));
@@ -388,8 +391,10 @@ describe('Modals', () => {
     const el = document.createElement('a');
     el.setAttribute('data-modal-hash', '#dm:delay=1');
     window.sessionStorage.setItem('shown:#dm', window.location.pathname);
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout'] });
     expect(delayedModal(el)).to.be.true;
-    await delay(1000);
+    await clock.tickAsync(1000);
+    clock.restore();
     expect(window._satellite.track.called).to.be.false;
     const modal = document.querySelector('#dm');
     expect(modal).to.not.exist;

@@ -20,17 +20,10 @@ export default class LanguageSelector {
     await this.languageSelector.click();
   }
 
-  // close oneTrust banner
+  // accept the oneTrust banner whenever it blocks an action, without a fixed wait
   async closeOneTrustBanner() {
-    try {
-      const acceptButton = await this.page.waitForSelector('#onetrust-accept-btn-handler', {
-        timeout: 2000,
-        state: 'visible',
-      });
-
-      if (acceptButton) await acceptButton.click();
-    } catch (error) {
-      'Button not visible';
-    }
+    await this.page.addLocatorHandler(this.page.locator('#onetrust-accept-btn-handler'), async (btn) => {
+      await btn.click();
+    });
   }
 }

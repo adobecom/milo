@@ -147,7 +147,7 @@ describe('Chat link startup selection', () => {
     expect(listenerSpy.withArgs('click').calledOnce).to.be.true;
 
     document.querySelector('a').click();
-    await waitFor(() => client.openMessagingWindow.called);
+    await waitFor(() => client.openMessagingWindow.called, 1000, 10);
     expect(client.initialize.calledOnce).to.be.true;
     expect(initializedConfig.appid).to.equal(getConfig().jarvis.id);
     expect(initializedConfig.appver).to.equal(getConfig().jarvis.version);
@@ -167,9 +167,9 @@ describe('Chat link startup selection', () => {
     document.body.insertAdjacentHTML('beforeend', '<nav><a href="#open-jarvis-chat">Message us</a></nav>');
     await initChatLinks(getConfig(), loadScript, loadStyle, getMetadata);
     document.querySelector('.global-footer a').click();
-    await waitFor(() => client.openMessagingWindow.calledOnce);
+    await waitFor(() => client.openMessagingWindow.calledOnce, 1000, 10);
     document.querySelector('nav a').click();
-    await waitFor(() => client.openMessagingWindow.calledTwice);
+    await waitFor(() => client.openMessagingWindow.calledTwice, 1000, 10);
     expect(client.initialize.called).to.be.false;
     expect(client.reinitialize.called).to.be.false;
     expect(openContexts).to.deep.equal([FOOTER_IDENTITY, BC_IDENTITY]);
@@ -180,7 +180,7 @@ describe('Chat link startup selection', () => {
     setAssistantFlag('on');
     await initChatLinks(getConfig(), loadScript, loadStyle, getMetadata);
     document.querySelector('a').click();
-    await waitFor(() => client.openMessagingWindow.called);
+    await waitFor(() => client.openMessagingWindow.called, 1000, 10);
     expect(client.openMessagingWindow.calledOnce).to.be.true;
     expect(openContexts).to.deep.equal([FOOTER_IDENTITY]);
   });
@@ -191,7 +191,7 @@ describe('Chat link startup selection', () => {
     document.body.insertAdjacentHTML('beforeend', '<nav><a href="#open-jarvis-chat">Message us</a></nav>');
     await initChatLinks({}, loadScript, loadStyle, getMetadata);
     document.querySelector('nav a').click();
-    await waitFor(() => client.openMessagingWindow.called);
+    await waitFor(() => client.openMessagingWindow.called, 1000, 10);
     expect(client.openMessagingWindow.calledOnceWith({ sourceType: 'a', sourceText: 'Message us' })).to.be.true;
     expect(openContexts).to.deep.equal([BC_IDENTITY]);
     expect(window.lana.log.called).to.be.false;
@@ -202,7 +202,7 @@ describe('Chat link startup selection', () => {
     client.openMessagingWindow.rejects(new Error('open failed'));
     await initChatLinks(getConfig(), loadScript, loadStyle, getMetadata);
     document.querySelector('a').click();
-    await waitFor(() => window.lana.log.called);
+    await waitFor(() => window.lana.log.called, 1000, 10);
     expect(window.lana.log.firstCall.args[0]).to.include('open failed');
     expect(loadScript.called).to.be.false;
     expect(initializedConfig.callbacks.getContextCallback().appid).to.equal(getConfig().jarvis.id);

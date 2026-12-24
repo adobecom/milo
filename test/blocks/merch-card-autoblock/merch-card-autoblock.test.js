@@ -4,6 +4,7 @@ import { setConfig } from '../../../libs/utils/utils.js';
 import { mepMasStudioUrls } from '../../../libs/blocks/merch/mas-mep-utils.js';
 import * as merch from '../../../libs/blocks/merch/merch.js';
 import { stubVisibility } from '../../helpers/visibility.js';
+import { waitFor } from '../../helpers/waitfor.js';
 
 const { default: init, checkReady } = await import('../../../libs/blocks/merch-card-autoblock/merch-card-autoblock.js');
 
@@ -23,6 +24,14 @@ async function mockIms(countryCode) {
 function unmockIms() {
   window.adobeIMS = adobeIMS;
 }
+
+// Waits for the card to finish hydrating (its badge rendered, plus any extra
+// condition) instead of a fixed sleep; the assertions that follow still decide.
+const hydrated = (card, extra = () => true, timeout = 500) => waitFor(
+  () => card.querySelector('[slot="badge"] merch-badge')?.shadowRoot
+    ?.querySelector('.badge')?.textContent?.trim() && extra(),
+  timeout,
+).catch(() => {});
 
 describe('merch-card-autoblock autoblock', () => {
   describe('init method', () => {
@@ -162,7 +171,17 @@ describe('merch-card-autoblock autoblock', () => {
       const a = document.createElement('a');
       a.setAttribute('href', 'https://mas.adobe.com/studio.html#content-type=merch-card&fragment=jsonld-404&jsonld=on');
       document.body.append(a);
-      await init(a);
+      // The failed fragment never reports ready, so init waits out the 5000ms
+      // CARD_AUTOBLOCK_TIMEOUT; run that budget on a fake clock.
+      const clock = sinon.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 4 });
+      try {
+        const done = init(a);
+        await waitFor(() => jsonLd404Requested, 3000);
+        await clock.tickAsync(5001);
+        await done;
+      } finally {
+        clock.restore();
+      }
       expect(jsonLd404Requested).to.be.true;
       expect(a.isConnected).to.be.false;
       expect(document.querySelector('merch-card[hidden] aem-fragment[fragment="jsonld-404"]')).to.be.null;
@@ -325,7 +344,7 @@ describe('merch-card-autoblock autoblock', () => {
       expect(card).to.exist;
 
       // Wait for the card to be fully hydrated
-      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await hydrated(card, () => card.getAttribute('variant'));
 
       expect(card.getAttribute('variant')).to.equal('simplified-pricing-express');
       expect(card.querySelector('[slot="heading-xs"]')?.textContent).to.include('Express - Create standout content');
@@ -356,7 +375,7 @@ describe('merch-card-autoblock autoblock', () => {
       const card = document.querySelector('merch-card');
       expect(card).to.exist;
 
-      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await hydrated(card, () => card.querySelector('[slot="price"]'));
 
       expect(card.querySelector('[slot="price"]')).to.exist;
       // Badge is rendered as a merch-badge element
@@ -384,10 +403,8 @@ describe('merch-card-autoblock autoblock', () => {
       const card = document.querySelector('merch-card');
       expect(card).to.exist;
 
-      await new Promise((resolve) => { setTimeout(resolve, 500); });
-
       // Border color is set via borderColor field
-      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await hydrated(card);
       // Check if border color is set as a CSS variable or attribute
       const borderColor = card.getAttribute('border-color') || card.style.getPropertyValue('--merch-card-custom-border-color');
       expect(borderColor).to.exist;
@@ -415,7 +432,7 @@ describe('merch-card-autoblock autoblock', () => {
       const card = document.querySelector('merch-card');
       expect(card).to.exist;
 
-      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await hydrated(card, () => card.querySelectorAll('[slot="cta"] a, [slot="cta"] button').length === 2);
 
       // CTAs are processed into a single slot with multiple buttons/links
       const ctaSlot = card.querySelector('[slot="cta"]');

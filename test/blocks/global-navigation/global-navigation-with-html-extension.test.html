@@ -5,8 +5,10 @@
     import { runTests } from '@web/test-runner-mocha';
     import { readFile } from '@web/test-runner-commands';
     import { expect } from '@esm-bundle/chai';
-    import { createFullGlobalNavigation } from './test-utilities.js';
+    import { createFullGlobalNavigation, fastGnavClock } from './test-utilities.js';
     import { waitForElement } from '../../helpers/waitfor.js';
+
+    fastGnavClock();
 
     runTests(() => {
       describe('Gnav on page with .html extension', () => {

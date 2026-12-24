@@ -1,7 +1,10 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import { stub } from 'sinon';
-import { delay } from '../../helpers/waitfor.js';
+import { waitFor } from '../../helpers/waitfor.js';
+
+// The block loads its fragments without awaiting them; poll for what each test needs.
+const loaded = (predicate) => waitFor(predicate, 2000, 10);
 
 window.lana = { log: stub() };
 localStorage.clear();
@@ -26,7 +29,7 @@ describe('Quiz Results', () => {
 
     await init(el, 'quiz-results', 'quiz-result-test');
 
-    await delay(700);
+    await loaded(() => el.querySelector('h1'));
     expect(el.querySelector('h1')).to.be.exist;
   });
   it('Loads nested fragments', async () => {
@@ -34,7 +37,7 @@ describe('Quiz Results', () => {
     localStorage.setItem('quiz-result-test', JSON.stringify(mockData.mockTwo));
     await init(el, 'quiz-results', 'quiz-result-test');
 
-    await delay(700);
+    await loaded(() => el.querySelector('h2'));
     expect(el.querySelector('h2')).to.be.exist;
   });
   it('Sets style values', async () => {
@@ -43,7 +46,7 @@ describe('Quiz Results', () => {
 
     await init(el, 'quiz-results', 'quiz-result-test');
 
-    await delay(700);
+    await loaded(() => el.querySelector('h2'));
     expect(el.classList.contains('section')).to.be.true;
     expect(el.classList.contains('m-spacing')).to.be.true;
   });
@@ -62,7 +65,8 @@ describe('Quiz Results', () => {
 
     await init(el, 'quiz-results', 'quiz-result-test');
 
-    await delay(700);
+    // link analytics are decorated last, once the fragments have loaded
+    await loaded(() => el.querySelector('a')?.getAttribute('daa-ll'));
     expect(document.querySelector('main > div').getAttribute('daa-lh')).to.equal(null);
     expect(el.getAttribute('daa-lh')).to.equal(null);
     expect(el.querySelector('.fragment > .section').getAttribute('daa-lh')).to.equal('s3');

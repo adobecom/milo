@@ -19,11 +19,13 @@ import {
 } from '../../../../libs/blocks/global-navigation/utilities/utilities.js';
 import { getAnalyticsValue, decorateCta } from '../../../../libs/blocks/global-navigation/global-navigation.js';
 import { setConfig, getConfig, getFedsPlaceholderConfig } from '../../../../libs/utils/utils.js';
-import { createFullGlobalNavigation, config, mockRes } from '../test-utilities.js';
+import { createFullGlobalNavigation, config, mockRes, fastGnavClock } from '../test-utilities.js';
 import gnavWithlocalNav from '../mocks/gnav-with-localnav.plain.js';
 import mepInBlock from '../mocks/mep-config.js';
 
 const baseHost = 'https://main--federal--adobecom.aem.page';
+fastGnavClock();
+
 describe('global navigation utilities', () => {
   beforeEach(() => {
     document.body.innerHTML = '';

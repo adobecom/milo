@@ -16,6 +16,7 @@ describe('video uploaded using franklin bot', () => {
     clock = sinon.useFakeTimers({
       toFake: ['setTimeout'],
       shouldAdvanceTime: true,
+      advanceTimeDelta: 4,
     });
     document.body.innerHTML = await readFile({ path: './mocks/body.html' });
   });

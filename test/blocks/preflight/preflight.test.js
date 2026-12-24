@@ -2,6 +2,7 @@ import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { html, render } from '../../../libs/deps/htm-preact.js';
 import init, { Preflight } from '../../../libs/blocks/preflight/preflight.js';
+import { waitFor } from '../../helpers/waitfor.js';
 
 const TAB_TITLES = ['General', 'SEO', 'Martech', 'M@S', 'Accessibility', 'Performance', 'Assets'];
 // Signal-driven re-renders (tab switch) and useEffect checks resolve on a later tick.
@@ -41,11 +42,14 @@ describe('Preflight modal (isolation)', () => {
 
   it('switches the active panel when each tab is clicked and surfaces content', async () => {
     render(html`<${Preflight} />`, container);
+    const root = container;
     /* eslint-disable no-await-in-loop */
     for (let idx = 0; idx < TAB_TITLES.length; idx += 1) {
       const button = container.querySelector(`#tab-${idx + 1}`);
       button.click();
-      await tick();
+      await waitFor(() => button.getAttribute('aria-selected') === 'true'
+        && root.querySelector(`#panel-${idx + 1}`)?.getAttribute('aria-selected') === 'true'
+        && root.querySelector(`#panel-${idx + 1}`).childElementCount > 0, 2000, 10);
       const panel = container.querySelector(`#panel-${idx + 1}`);
       expect(button.getAttribute('aria-selected'), `tab ${idx + 1} selected`).to.equal('true');
       expect(panel.getAttribute('aria-selected'), `panel ${idx + 1} visible`).to.equal('true');
@@ -58,7 +62,7 @@ describe('Preflight modal (isolation)', () => {
   it('exposes a clickable CTA in the Martech panel', async () => {
     render(html`<${Preflight} />`, container);
     container.querySelector('#tab-3').click(); // Martech
-    await tick();
+    await waitFor(() => container.querySelector('#panel-3 .preflight-action'), 2000, 10);
     const cta = container.querySelector('#panel-3 .preflight-action');
     expect(cta, 'martech CTA exists').to.exist;
     expect(() => cta.click()).to.not.throw();

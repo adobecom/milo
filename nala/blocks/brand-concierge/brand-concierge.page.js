@@ -70,4 +70,15 @@ export default class BrandConciergeBlock {
       + 'script[src*="experience-platform-brand-concierge-web-agent/static-assets/main.js"]',
     );
   }
+
+  // The footer lazy-loads and grows the page after a single scroll-to-bottom, so scroll
+  // again on every poll until the floating bar lifts above it.
+  async scrollUntilBarLifts(timeout = 10000) {
+    await this.page.waitForFunction(() => {
+      window.scrollTo(0, document.body.scrollHeight);
+      window.dispatchEvent(new Event('scroll'));
+      const bar = document.querySelector('.bc-floating-input.bc-floating-element');
+      return parseFloat(bar?.style.bottom ?? '0') > 0;
+    }, null, { timeout, polling: 250 });
+  }
 }

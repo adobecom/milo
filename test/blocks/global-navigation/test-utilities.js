@@ -126,6 +126,12 @@ const defaultBreadcrumbsEl = () => toFragment`
     </div>
   </div>`;
 
+// Fake-clock step for createFullGlobalNavigation. The default 20ms makes every
+// setTimeout(0)/yieldToMain cost 20ms; files whose tests are stable with a 4ms
+// step opt in by calling fastGnavClock().
+let clockDelta = 20;
+export const fastGnavClock = () => { clockDelta = 4; };
+
 /**
  *
  * @param {Object} param0
@@ -150,7 +156,7 @@ export const createFullGlobalNavigation = async ({
   unavContent = null,
   imsInitialized = false,
 } = {}) => {
-  const clock = sinon.useFakeTimers({ shouldAdvanceTime: true });
+  const clock = sinon.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: clockDelta });
   setConfig({ ...config, ...customConfig });
   await setViewport(viewports[viewport]);
   window.lana = { log: stub() };

@@ -148,7 +148,7 @@
             expect(block.hidden).to.equal(true);
             expect(loadCaas.called).to.equal(false);
             await initNavigation(navigation);
-            await waitFor(() => !block.hidden);
+            await waitFor(() => !block.hidden, 1000, 10);
             expect(loadCaas.calledOnce).to.equal(true);
             expect(loadCaas.firstCall.args[0]).to.equal(link);
             expect(loadCaas.firstCall.args[0].href).to.equal(collectionUrl);
@@ -159,7 +159,7 @@
             const { block, navigation } = buildArticle();
             await init(block);
             await initNavigation(navigation);
-            await waitFor(() => !block.hidden);
+            await waitFor(() => !block.hidden, 1000, 10);
             expect(block.parentElement).to.equal(navigation.querySelector('.blog-side-navigation-panel'));
             expect(block.previousElementSibling.tagName).to.equal('NAV');
             expect(block.querySelector('h2').textContent).to.equal('Related Content');
@@ -242,7 +242,7 @@
             expect(loadCaas.called).to.equal(false);
             expect([block.hidden, collection.hidden]).to.deep.equal([false, true]);
             block.scrollIntoView();
-            await waitFor(() => loadCaas.calledOnce && !collection.hidden);
+            await waitFor(() => loadCaas.calledOnce && !collection.hidden, 1000, 10);
             expect(loadCaas.firstCall.args[0].href).to.equal('https://milo.adobe.com/tools/caas#encoded');
           });
 
@@ -254,7 +254,7 @@
             expect(await observed(block)).to.equal(false);
             expect(loadCaas.called).to.equal(false);
             navigation.hidden = false;
-            await waitFor(() => loadCaas.calledOnce);
+            await waitFor(() => loadCaas.calledOnce, 1000, 10);
           });
 
           it('loads CaaS at once for a crawler', async () => {
@@ -358,7 +358,7 @@
               expect(await observed(lazy)).to.equal(false);
               expect([fetch.called, loadCaas.called]).to.deep.equal([false, false]);
               lazy.scrollIntoView();
-              await waitFor(() => loadCaas.calledOnce);
+              await waitFor(() => loadCaas.calledOnce, 1000, 10);
               expect(fetch.calledOnce).to.equal(true);
               expect(parseEncodedConfig(loadCaas.firstCall.args[0].hash.slice(1))).to.deep.equal(railState);
             });
@@ -375,7 +375,7 @@
               frame.src = '/test/forge/blocks/blog-related-content-c2/mocks/held.html';
               document.body.append(frame);
               try {
-                await waitFor(() => started.size === 2, 1800).catch(() => {});
+                await waitFor(() => started.size === 2, 1800, 10).catch(() => {});
                 expect([...started].sort()).to.deep.equal([
                   'related-content-held:caas',
                   `related-content-held:${fragmentUrl}.plain.html`,
@@ -688,7 +688,7 @@
                 loadCaas.reset();
                 loadCaas.returns(new Promise((resolve) => { finish = resolve; }));
                 const done = init(block);
-                await waitFor(() => loadCaas.called);
+                await waitFor(() => loadCaas.called, 1000, 10);
                 const collection = block.querySelector('.blog-related-content-collection');
                 const top = next.getBoundingClientRect().top;
                 const at = (state) => `${state} at ${width}px`;

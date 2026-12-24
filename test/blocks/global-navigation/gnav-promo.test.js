@@ -1,11 +1,12 @@
 /* eslint-disable no-restricted-syntax */
 import { expect } from '@esm-bundle/chai';
-import { createFullGlobalNavigation, unavVersion } from './test-utilities.js';
+import { createFullGlobalNavigation, fastGnavClock, unavVersion } from './test-utilities.js';
 import { decoratePromo } from '../../../libs/blocks/global-navigation/utilities/menu/menu.js';
 import { toFragment } from '../../../libs/blocks/global-navigation/utilities/utilities.js';
 import { getConfig, setConfig, updateConfig } from '../../../libs/utils/utils.js';
 import { waitForRemoval } from '../../helpers/waitfor.js';
 
+fastGnavClock();
 describe('Promo', () => {
   before(() => {
     document.head.innerHTML = `

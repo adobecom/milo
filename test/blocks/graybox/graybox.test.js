@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-globals */
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
+import sinon from 'sinon';
 import { loadStyle, MILO_EVENTS } from '../../../libs/utils/utils.js';
 import { waitForElement, waitForRemoval } from '../../helpers/waitfor.js';
 
@@ -30,22 +31,31 @@ describe('Graybox', () => {
     let iframeEl = document.querySelector('iframe');
     expect(iframeEl).to.exist;
 
-    const desktopBtn = dialogEl.querySelector('.graybox-desktop');
-    desktopBtn.click();
-    await waitForRemoval('iframe');
-    iframeEl = document.querySelector('iframe');
-    expect(iframeEl).not.to.exist;
+    // Switching devices waits 300ms (the modal close animation) on the block's own timer.
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
+    try {
+      const desktopBtn = dialogEl.querySelector('.graybox-desktop');
+      desktopBtn.click();
+      await waitForRemoval('iframe');
+      iframeEl = document.querySelector('iframe');
+      expect(iframeEl).not.to.exist;
+      await clock.tickAsync(300);
 
-    const tabletBtn = dialogEl.querySelector('.graybox-tablet');
-    tabletBtn.click();
-    await waitForElement('iframe');
-    iframeEl = document.querySelector('iframe');
-    expect(iframeEl).to.exist;
+      const tabletBtn = dialogEl.querySelector('.graybox-tablet');
+      tabletBtn.click();
+      await clock.tickAsync(300);
+      await waitForElement('iframe');
+      iframeEl = document.querySelector('iframe');
+      expect(iframeEl).to.exist;
 
-    desktopBtn.click();
-    await waitForRemoval('iframe');
-    iframeEl = document.querySelector('iframe');
-    expect(iframeEl).not.to.exist;
+      desktopBtn.click();
+      await waitForRemoval('iframe');
+      iframeEl = document.querySelector('iframe');
+      expect(iframeEl).not.to.exist;
+      await clock.tickAsync(300);
+    } finally {
+      clock.restore();
+    }
   });
 
   it('Can open and close the dialog', async () => {

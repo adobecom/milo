@@ -11,6 +11,7 @@ import {
   unavLocalesTestData,
   unavVersion,
   addMetaDataV2,
+  fastGnavClock,
 } from './test-utilities.js';
 import { setConfig, getLocale } from '../../../libs/utils/utils.js';
 import {
@@ -41,6 +42,8 @@ async function initGnav(block) {
     // should throw error
   }
 }
+
+fastGnavClock();
 
 describe('global navigation', () => {
   before(() => {
@@ -292,6 +295,7 @@ describe('global navigation', () => {
         clock = sinon.useFakeTimers({
           toFake: ['setTimeout'],
           shouldAdvanceTime: true,
+          advanceTimeDelta: 4,
         });
       });
 
@@ -493,6 +497,7 @@ describe('global navigation', () => {
       clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
       window.UniversalNav = sinon.spy(() => Promise.resolve());
       window.UniversalNav.reload = sinon.spy(() => Promise.resolve());
@@ -901,6 +906,7 @@ describe('global navigation', () => {
       clock = sinon.useFakeTimers({
         toFake: ['setTimeout'],
         shouldAdvanceTime: true,
+        advanceTimeDelta: 4,
       });
     });
 

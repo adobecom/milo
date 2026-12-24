@@ -613,6 +613,23 @@ const resolveField = (slide, { promo }) => {
 const viewports = (block) => [...block.querySelectorAll('.rm-viewport')];
 const pendingSlide = (vp) => vp.querySelector('.rm-slide.promo-placeholder:not(.promo-resolved)');
 const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
+// Resolves once the element has not scrolled for `frames` consecutive frames.
+const scrollSettled = (el, win = window, frames = 10) => new Promise((resolve) => {
+  let last = el.scrollLeft;
+  let still = 0;
+  const check = () => {
+    if (el.scrollLeft === last) still += 1;
+    else [last, still] = [el.scrollLeft, 0];
+    if (still >= frames) resolve();
+    else win.requestAnimationFrame(check);
+  };
+  win.requestAnimationFrame(check);
+});
+const fileCache = new Map();
+const readFileOnce = (path) => {
+  if (!fileCache.has(path)) fileCache.set(path, readFile({ path }));
+  return fileCache.get(path);
+};
 const createResponsiveFrame = async (
   width,
   { height = 1000, c2Styles = false, beforeRouter } = {},
@@ -630,11 +647,11 @@ const createResponsiveFrame = async (
   contentDocument.body.style.cssText = 'margin:0;width:100%;';
   if (c2Styles) {
     const c2Style = contentDocument.createElement('style');
-    c2Style.textContent = await readFile({ path: '../../../libs/c2/styles/styles.css' });
+    c2Style.textContent = await readFileOnce('../../../libs/c2/styles/styles.css');
     contentDocument.head.append(c2Style);
   }
   const style = contentDocument.createElement('style');
-  style.textContent = await readFile({ path: '../../../libs/c2/blocks/router-marquee/router-marquee.css' });
+  style.textContent = await readFileOnce('../../../libs/c2/blocks/router-marquee/router-marquee.css');
   contentDocument.head.append(style);
   await beforeRouter?.(frame);
   const moduleScript = contentDocument.createElement('script');
@@ -642,7 +659,7 @@ const createResponsiveFrame = async (
   moduleScript.textContent = "import init from '/libs/c2/blocks/router-marquee/"
     + "router-marquee.js'; window.initRouterMarquee = init;";
   contentDocument.body.append(moduleScript);
-  await waitFor(() => typeof frame.contentWindow.initRouterMarquee === 'function');
+  await waitFor(() => typeof frame.contentWindow.initRouterMarquee === 'function', 1000, 5);
   return frame;
 };
 const responsiveSlides = (count, video = false) => Array.from({ length: count }, (_, index) => `
@@ -1291,15 +1308,11 @@ describe('router-marquee approved authoring options', () => {
         const clipped = cards.find((card) => card.getBoundingClientRect().right > stripRight + 1);
         const before = strip.scrollLeft;
         clipped.dispatchEvent(new win.MouseEvent('mouseenter'));
-        await new Promise((resolve) => { setTimeout(resolve, 600); });
+        await scrollSettled(strip, win);
         expect(clipped.getAttribute('aria-selected'), `${width}px hover selects`).to.equal('true');
         expect(strip.scrollLeft, `${width}px hover keeps row still`).to.equal(before);
         next.click();
-        let last;
-        do {
-          last = strip.scrollLeft;
-          await new Promise((resolve) => { setTimeout(resolve, 200); });
-        } while (strip.scrollLeft !== last);
+        await scrollSettled(strip, win);
         expect(strip.scrollLeft, `${width}px next moves row`).to.not.equal(before);
         const activeLeft = strip.querySelector('.rm-card.is-active').getBoundingClientRect().left;
         const rowStart = strip.getBoundingClientRect().left
@@ -1329,13 +1342,7 @@ describe('router-marquee approved authoring options', () => {
       expect(cards[1].getBoundingClientRect().right)
         .to.be.at.most(strip.getBoundingClientRect().right);
       const next = viewport.querySelector('.rm-arrow-next');
-      const settleRow = async () => {
-        let last;
-        do {
-          last = strip.scrollLeft;
-          await new Promise((resolve) => { setTimeout(resolve, 300); });
-        } while (strip.scrollLeft !== last);
-      };
+      const settleRow = () => scrollSettled(strip, win);
       for (let i = 1; i < cards.length; i += 1) {
         next.click();
         await settleRow();
@@ -2647,6 +2654,7 @@ describe('router-marquee approved authoring options', () => {
         ? { matches: false, addEventListener() {}, removeEventListener() {} }
         : matchMedia(query));
       const { block } = responsiveBlock(doc, count, { video: true });
+      const clock = sinon.useFakeTimers({ global: win, toFake: ['setTimeout', 'clearTimeout'] });
       try {
         win.initRouterMarquee(block);
         await new Promise((resolve) => { win.requestAnimationFrame(resolve); });
@@ -2669,9 +2677,11 @@ describe('router-marquee approved authoring options', () => {
         expect(outgoing.classList.contains('is-active')).to.be.true;
         expect(wrapper.style.height).to.equal('');
         expect(foreground.getBoundingClientRect().top).to.be.closeTo(before.top, 1);
-        await waitFor(() => [...viewport.querySelectorAll('.rm-content-wrapper')]
-          .every((element) => element.style.height === ''), 2000);
+        clock.tick(2000);
+        expect([...viewport.querySelectorAll('.rm-content-wrapper')]
+          .every((element) => element.style.height === '')).to.be.true;
       } finally {
+        clock.restore();
         frame.remove();
       }
     }
