@@ -607,7 +607,10 @@ export default async function init(el) {
   el.prepend(buildEyebrow(config, readingTime));
   el.append(buildByline(authorsData, config));
   decorateDividers(el);
-  decorateProgressBar(el, main);
+  // Empty until the reader scrolls, so its layout reads wait until the page has loaded.
+  Promise.resolve(window.milo?.deferredPromise).then(() => {
+    if (el.isConnected) decorateProgressBar(el, main);
+  });
   decorateArticleSchema(el, authorsData).catch((error) => logError(`schema failed: ${error.message}`));
 
   const loadNavigation = () => {
