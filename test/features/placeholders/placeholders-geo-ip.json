@@ -1,11 +1,12 @@
 {
-  "total": 3,
+  "total": 4,
   "offset": 0,
-  "limit": 3,
+  "limit": 4,
   "data": [
     { "key": "hello-geo-ip", "US": "hello US", "AR": "hello AR", "UK": "hello UK" },
     { "key": "phone-number-geo-ip", "US": "+1 800 111 1111", "AR": "+54 800 222 2222", "UK": "+44 800 333 3333" },
-    { "key": "cleared-geo-ip", "US": "--none--", "AR": "cleared AR", "UK": "cleared UK" }
+    { "key": "cleared-geo-ip", "US": "--none--", "AR": "cleared AR", "UK": "cleared UK" },
+    { "key": "sales-phone-geo-ip", "US": "text sales US", "AR": "text sales AR", "UK": "text sales UK" }
   ],
   "columns": ["key", "US", "AR", "UK"],
   ":type": "sheet"
