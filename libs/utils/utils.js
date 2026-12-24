@@ -2744,6 +2744,70 @@ function importFonts(locale = getConfig().locale) {
   return fontsPromise;
 }
 
+async function loadLenis(config) {
+  if (shouldSkipLenis()) return;
+  await Promise.all([
+    new Promise((resolve) => { loadStyle(`${config.base}/deps/lenis.min.css`, resolve); }),
+    loadScript(`${config.base}/deps/lenis.min.js`),
+  ]);
+  const lerp = 0.06;
+  const fsThreshold = 110;
+  const fsFactor = 0.11;
+  const fsDelay = 700;
+  const lenisPreventSelectors = [
+    '.dialog-modal',
+    '.ot-sdk-container',
+    'div[data-testid="main-content-area"]',
+  ];
+  // Drive rAF manually so it pauses when idle and saves CPU
+  window.lenis = new window.Lenis({
+    autoRaf: false,
+    lerp,
+    wheelMultiplier: 0.7,
+    prevent: (node) => node.matches?.(lenisPreventSelectors.join(', ')),
+  });
+  let lenisRaf = null;
+  const runLenisFrame = (time) => {
+    window.lenis.raf(time);
+    lenisRaf = window.lenis.isScrolling ? requestAnimationFrame(runLenisFrame) : null;
+  };
+  const startLenisRaf = () => {
+    if (lenisRaf !== null) return;
+    // Lenis keeps the last frame's timestamp, so after idling the first delta would span the
+    // whole idle gap and finish the animation in one frame. Rebase its clock (delta = 0).
+    window.lenis.time = 0;
+    lenisRaf = requestAnimationFrame(runLenisFrame);
+  };
+
+  const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Spacebar'];
+  const onScrollKey = (e) => {
+    if (!scrollKeys.includes(e.key)) return;
+    if (document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
+    startLenisRaf();
+  };
+  window.addEventListener('keydown', onScrollKey, { passive: true });
+
+  ['wheel', 'touchstart', 'touchmove', 'scroll'].forEach((evt) => {
+    window.addEventListener(evt, startLenisRaf, { passive: true });
+  });
+
+  const lenisScrollTo = window.lenis.scrollTo.bind(window.lenis);
+  window.lenis.scrollTo = (...args) => { startLenisRaf(); return lenisScrollTo(...args); };
+
+  if (document.querySelector('.modal-curtain.is-open')) {
+    window.lenis.stop();
+  }
+  // Reduce inertia during fast scrolling to avoid sustained RAF CPU usage
+  let fsScrollTimer;
+  window.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > fsThreshold) {
+      window.lenis.options.lerp = fsFactor;
+      clearTimeout(fsScrollTimer);
+      fsScrollTimer = setTimeout(() => { window.lenis.options.lerp = lerp; }, fsDelay);
+    }
+  }, { passive: true });
+}
+
 async function loadPostLCP(config) {
   import('./favicon.js').then(({ default: loadFavIcon }) => loadFavIcon(createTag, getConfig(), getMetadata));
 
@@ -2796,72 +2860,13 @@ async function loadPostLCP(config) {
       .then(({ addMepAnalytics }) => addMepAnalytics(config, header));
   }
   if (getMetadata('foundation') === 'c2') {
-    if (!shouldSkipLenis()) {
-      await Promise.all([
-        new Promise((resolve) => { loadStyle(`${config.base}/deps/lenis.min.css`, resolve); }),
-        loadScript(`${config.base}/deps/lenis.min.js`),
-      ]);
-      const lerp = 0.06;
-      const fsThreshold = 110;
-      const fsFactor = 0.11;
-      const fsDelay = 700;
-      const lenisPreventSelectors = [
-        '.dialog-modal',
-        '.ot-sdk-container',
-        'div[data-testid="main-content-area"]',
-      ];
-      // Drive rAF manually so it pauses when idle and saves CPU
-      window.lenis = new window.Lenis({
-        autoRaf: false,
-        lerp,
-        wheelMultiplier: 0.7,
-        prevent: (node) => node.matches?.(lenisPreventSelectors.join(', ')),
-      });
-      let lenisRaf = null;
-      const runLenisFrame = (time) => {
-        window.lenis.raf(time);
-        lenisRaf = window.lenis.isScrolling ? requestAnimationFrame(runLenisFrame) : null;
-      };
-      const startLenisRaf = () => {
-        if (lenisRaf !== null) return;
-        // Lenis keeps the last frame's timestamp, so after idling the first delta would span the
-        // whole idle gap and finish the animation in one frame. Rebase its clock (delta = 0).
-        window.lenis.time = 0;
-        lenisRaf = requestAnimationFrame(runLenisFrame);
-      };
-
-      const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Spacebar'];
-      const onScrollKey = (e) => {
-        if (!scrollKeys.includes(e.key)) return;
-        if (document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
-        startLenisRaf();
-      };
-      window.addEventListener('keydown', onScrollKey, { passive: true });
-
-      ['wheel', 'touchstart', 'touchmove', 'scroll'].forEach((evt) => {
-        window.addEventListener(evt, startLenisRaf, { passive: true });
-      });
-
-      const lenisScrollTo = window.lenis.scrollTo.bind(window.lenis);
-      window.lenis.scrollTo = (...args) => { startLenisRaf(); return lenisScrollTo(...args); };
-
-      if (document.querySelector('.modal-curtain.is-open')) {
-        window.lenis.stop();
-      }
-      // Reduce inertia during fast scrolling to avoid sustained RAF CPU usage
-      let fsScrollTimer;
-      window.addEventListener('wheel', (e) => {
-        if (Math.abs(e.deltaY) > fsThreshold) {
-          window.lenis.options.lerp = fsFactor;
-          clearTimeout(fsScrollTimer);
-          fsScrollTimer = setTimeout(() => { window.lenis.options.lerp = lerp; }, fsDelay);
-        }
-      }, { passive: true });
-    }
-
+    const lenisReady = loadLenis(config)
+      .catch((e) => window.lana?.log(`Failed to load Lenis: ${e}`, { tags: 'utils', severity: 'error' }));
     if (!CSS.supports('animation-timeline: view()')
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      import('../c2/scroll-animations.js').then(({ default: initScrollAnimations }) => initScrollAnimations());
+      // Binds to Lenis when it is running, so it starts after it.
+      lenisReady.then(() => import('../c2/scroll-animations.js'))
+        .then(({ default: initScrollAnimations }) => initScrollAnimations());
     }
   }
   // load privacy here if quick-link is present in first section
