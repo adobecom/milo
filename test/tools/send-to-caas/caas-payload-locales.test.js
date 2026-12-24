@@ -1,6 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import { setConfig as setMiloConfig } from '../../../libs/utils/utils.js';
+import taxonomy from './mocks/taxonomy.js';
 
 // Verifies the bulk-publish paths (which run embedded in a live Milo page on
 // the SAME site as the pages being published -- bulk-publish and bulk-publish-v2
@@ -43,7 +44,7 @@ describe('bulk publisher: real site locales gate CTA-locale-injection (not the f
   let uid = 0;
   beforeEach(() => {
     fetchStub = sinon.stub(window, 'fetch');
-    fetchStub.callsFake(async () => new Response('not found', { status: 404 }));
+    fetchStub.callsFake(async () => new Response(JSON.stringify(taxonomy)));
   });
   afterEach(() => fetchStub.restore());
 

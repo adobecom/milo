@@ -3,6 +3,7 @@ import { stub } from 'sinon';
 import { readFile } from '@web/test-runner-commands';
 import { getGrayboxExperienceId } from '../../../libs/blocks/caas/utils.js';
 import { getBulkPublishLangAttr, initBulkPublisherLingoMapping } from '../../../tools/send-to-caas/send-utils.js';
+import taxonomy from './mocks/taxonomy.js';
 
 document.body.innerHTML = await readFile({ path: './mocks/body.html' });
 
@@ -162,6 +163,7 @@ describe('reconcileHtmlIdentity — the live sheet is authoritative', () => {
   let snapshotPublishConfig;
   let resolvePresetIdentityConfig;
   let fetchExcelJson;
+  let processData;
   let getConfig;
   let setConfig;
 
@@ -173,11 +175,96 @@ describe('reconcileHtmlIdentity — the live sheet is authoritative', () => {
     const pageHtml = await readFile({ path: '../../../tools/send-to-caas/bulkpublisher.html' });
     const parsed = new DOMParser().parseFromString(pageHtml, 'text/html');
     document.body.append(...parsed.body.children);
-    ({ reconcileHtmlIdentity, snapshotPublishConfig, resolvePresetIdentityConfig, fetchExcelJson } = await import('../../../tools/send-to-caas/bulk-publish-to-caas.js'));
+    ({ reconcileHtmlIdentity, snapshotPublishConfig, resolvePresetIdentityConfig, fetchExcelJson, processData } = await import('../../../tools/send-to-caas/bulk-publish-to-caas.js'));
     ({ getConfig, setConfig } = await import('../../../tools/send-to-caas/send-utils.js'));
   });
 
   const sheet = (htmlIdentity) => [{ id: 'bacom', htmlIdentity }];
+
+  describe('taxonomy and dry-run validation', () => {
+    let fetchStub;
+    let originalTingle;
+    let messages;
+    let requestId = 0;
+    const pageHtml = (tags) => `<html><head></head><body>
+      <img src="https://example.com/card.jpg">
+      <div class="card-metadata">
+        <div><div>CardImage</div><div>https://example.com/card.jpg</div></div>
+        <div><div>Tags</div><div>${tags}</div></div>
+      </div></body></html>`;
+
+    beforeEach(() => {
+      requestId += 1;
+      originalTingle = window.tingle;
+      messages = [];
+      window.tingle = {
+        modal: class {
+          constructor() {
+            this.modal = document.createElement('div');
+            this.setContent = (message) => messages.push(message);
+            this.addFooterBtn = stub();
+            this.open = stub();
+            this.close = stub();
+          }
+        },
+      };
+      setConfig({
+        host: 'business.adobe.com',
+        repo: 'bacom',
+        owner: 'adobecom',
+        contentType: '',
+        caasEnv: 'stage',
+        dryRun: true,
+        usePreview: false,
+        useHtml: false,
+        htmlIdentity: false,
+        publishToFloodgate: 'default',
+        languageFirst: false,
+        autoDetectLingo: false,
+        taxonomyRequestOrigin: `https://publisher-${requestId}.example.com`,
+      });
+      fetchStub = stub(window, 'fetch').callsFake(async (url) => {
+        if (url.includes('/chimera-api/tags')) return new Response(JSON.stringify(taxonomy));
+        if (url.includes('lingo-site-mapping.json')) return new Response('{}');
+        return new Response(pageHtml('caas:industry/automotive'));
+      });
+    });
+
+    afterEach(() => {
+      fetchStub.restore();
+      window.tingle = originalTingle;
+    });
+
+    it('does not count missing contentType as a successful dry run or send a POST', async () => {
+      await processData(['https://business.adobe.com/blog/test'], 'test-token');
+      expect(document.querySelectorAll('.success-table tbody tr')).to.have.lengthOf(0);
+      expect(document.querySelector('.error-table').textContent).to.include('Missing required contentType');
+      expect(messages).to.include('Dry run complete. 0 pages validated. 1 pages failed validation.');
+      expect(fetchStub.getCalls().some(({ args }) => args[1]?.method === 'POST')).to.be.false;
+    });
+
+    it('validates customer-blog during dry run without sending a POST', async () => {
+      fetchStub.callsFake(async (url) => {
+        if (url.includes('/chimera-api/tags')) return new Response(JSON.stringify(taxonomy));
+        if (url.includes('lingo-site-mapping.json')) return new Response('{}');
+        return new Response(pageHtml('caas:content-type/customer-blog,caas:industry/automotive'));
+      });
+      await processData(['https://business.adobe.com/blog/test'], 'test-token');
+      expect(document.querySelectorAll('.success-table tbody tr')).to.have.lengthOf(1);
+      expect(messages).to.include('Dry run complete. 1 pages validated. 0 pages failed validation.');
+      expect(fetchStub.getCalls().some(({ args }) => args[1]?.method === 'POST')).to.be.false;
+    });
+
+    it('surfaces taxonomy failure without fetching pages and permits a later retry', async () => {
+      fetchStub.onFirstCall().resolves(new Response('unavailable', { status: 503 }));
+      await processData(['https://business.adobe.com/blog/test'], 'test-token');
+      expect(messages.some((message) => message.includes('Unable to load CaaS taxonomy'))).to.be.true;
+      expect(fetchStub.callCount).to.equal(1);
+      await processData(['https://business.adobe.com/blog/test'], 'test-token');
+      expect(fetchStub.callCount).to.equal(4);
+      expect(messages).to.include('Dry run complete. 0 pages validated. 1 pages failed validation.');
+    });
+  });
 
   it('clears a stored flag once the column is un-authored (the rollback path)', () => {
     setConfig({ presetSelector: 'bacom', htmlIdentity: true });

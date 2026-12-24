@@ -1,6 +1,8 @@
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 import getUuid from '../../../libs/utils/getUuid.js';
+import taxonomy from './mocks/taxonomy.js';
+import { setConfig } from '../../../tools/send-to-caas/caas-payload-core.js';
 import {
   caasAutoPublish,
   isDisabledOnPage,
@@ -96,6 +98,10 @@ const uniqueOrigin = () => {
   originCounter += 1;
   return `https://test-${originCounter}.adobe.com`;
 };
+
+beforeEach(() => {
+  setConfig({ taxonomyRequestOrigin: uniqueOrigin() });
+});
 
 afterEach(() => {
   if (fetchStub) {
@@ -642,6 +648,7 @@ describe('auto-publish: caasAutoPublish gating', () => {
       if (u.includes('/.milo/caas/config.json')) {
         return jsonResponse({ autoPublish: { data: [{ url: '/x', enabled: true }] } });
       }
+      if (u.includes('/chimera-api/tags')) return jsonResponse(taxonomy);
       return htmlResponse(htmlNoContentType);
     });
     const result = await caasAutoPublish({
@@ -678,9 +685,8 @@ describe('auto-publish: caasAutoPublish posting', () => {
         });
         return jsonResponse({ success: true, status: 201 });
       }
-      // Tag taxonomy fetch falls through to local import on 404
       if (u.includes('/chimera-api/tags')) {
-        return new Response('not found', { status: 404 });
+        return jsonResponse(taxonomy);
       }
       if (u.startsWith(origin)) {
         return htmlResponse(pageHtml);
@@ -689,6 +695,29 @@ describe('auto-publish: caasAutoPublish posting', () => {
     });
     return postCalls;
   };
+
+  it('does not POST when live taxonomy fails, and recovers on the next publish', async () => {
+    const origin = uniqueOrigin();
+    const postCalls = setupHappyPath(origin);
+    fetchStub.withArgs(sinon.match('/chimera-api/tags')).onFirstCall()
+      .resolves(new Response('unavailable', { status: 503 }));
+    const args = {
+      action: 'publish',
+      url: `${origin}/x`,
+      path: '/x',
+      origin,
+      getAuthToken: async () => 'tok',
+      host: 'business.adobe.com',
+      repo: 'bacom',
+    };
+    const failed = await caasAutoPublish(args);
+    expect(failed.skipped).to.be.false;
+    expect(failed.error).to.include('Unable to load CaaS taxonomy');
+    expect(postCalls).to.have.lengthOf(0);
+    const retried = await caasAutoPublish(args);
+    expect(retried.results[0].ok).to.be.true;
+    expect(postCalls).to.have.lengthOf(1);
+  });
 
   it('warns when htmlIdentity holds an unrecognized value', async () => {
     // 'yes' is not a recognized flag so it falls through to OFF, meaning ids
@@ -746,7 +775,7 @@ describe('auto-publish: caasAutoPublish posting', () => {
         postedProps = JSON.parse(init.body);
         return jsonResponse({ success: true, status: 201 });
       }
-      if (u.includes('/chimera-api/tags')) return new Response('not found', { status: 404 });
+      if (u.includes('/chimera-api/tags')) return jsonResponse(taxonomy);
       if (u.startsWith(origin)) return htmlResponse(PAGE_HTML_WITH_METADATA);
       return new Response('not found', { status: 404 });
     });
@@ -833,7 +862,7 @@ describe('auto-publish: caasAutoPublish posting', () => {
         if (postCount === 1) throw new Error('network down');
         return jsonResponse({ success: true });
       }
-      if (u.includes('/chimera-api/tags')) return new Response('', { status: 404 });
+      if (u.includes('/chimera-api/tags')) return jsonResponse(taxonomy);
       if (u.startsWith(origin)) return htmlResponse(PAGE_HTML_WITH_METADATA);
       return new Response('', { status: 404 });
     });
@@ -983,7 +1012,7 @@ describe('auto-publish: caasAutoPublish — autoDetectLingo (fully Lingo-enabled
         postCalls.push({ body: init?.body ? JSON.parse(init.body) : undefined });
         return jsonResponse({ success: true, status: 201 });
       }
-      if (u.includes('/chimera-api/tags')) return new Response('not found', { status: 404 });
+      if (u.includes('/chimera-api/tags')) return jsonResponse(taxonomy);
       if (u.startsWith(origin)) return htmlResponse(pageHtml);
       return new Response('not found', { status: 404 });
     });
@@ -1219,7 +1248,7 @@ describe('auto-publish: per-environment htmlExt', () => {
         posts.push({ caasEnv: init?.headers?.['caas-env'], body: JSON.parse(init.body) });
         return jsonResponse({ success: true, status: 201 });
       }
-      if (u.includes('/chimera-api/tags')) return new Response('not found', { status: 404 });
+      if (u.includes('/chimera-api/tags')) return jsonResponse(taxonomy);
       if (u.startsWith(origin)) return htmlResponse(PAGE_HTML_WITH_METADATA);
       return new Response('not found', { status: 404 });
     });
