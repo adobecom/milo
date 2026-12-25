@@ -183,6 +183,7 @@ html:has(meta[name="foundation"][content="c2"]) {
 
       div[role="tablist"] {
         padding: calc(var(--s2a-spacing-xs) + var(--dialog-modal-close-size) + var(--s2a-spacing-lg)) 0 var(--s2a-spacing-xs);
+        overflow: visible; /* tablist scrolls by default and clips the focus ring */
 
         .tab-list-container {
           margin: 0;
@@ -203,7 +204,7 @@ html:has(meta[name="foundation"][content="c2"]) {
 
         &:focus {
           outline: 2px solid var(--s2a-color-blue-800);
-          outline-offset: -2px;
+          outline-offset: 2px;
           border-color: var(--s2a-color-gray-500);
         }
 
