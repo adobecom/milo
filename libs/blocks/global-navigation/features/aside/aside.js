@@ -18,21 +18,28 @@ export default async function decorateAside({ headerElem, fedsPromoWrapper, prom
   const fragTemplate = toFragment`<div>${fragLink}</div>`;
   decorateAutoBlock(fragLink);
   if (!fragLink.classList.contains('fragment')) return onError();
-  await loadBlock(fragLink).catch(() => onError());
-  const aside = fragTemplate.querySelector('.aside');
-  if (fragTemplate.contains(fragLink) || !aside) return onError();
+  // MAS fields need to connect before their fragment content can initialize.
+  fragTemplate.style.display = 'none';
+  document.body.append(fragTemplate);
+  try {
+    await loadBlock(fragLink).catch(() => onError());
+    const aside = fragTemplate.querySelector('.aside');
+    if (fragTemplate.contains(fragLink) || !aside) return onError();
 
-  aside.removeAttribute('data-block');
-  aside.setAttribute('daa-lh', 'Promo');
+    aside.removeAttribute('data-block');
+    aside.setAttribute('daa-lh', 'Promo');
 
-  const hasBackgroundImage = !!aside.querySelector(':scope > .background img, :scope > .background picture');
-  if (hasBackgroundImage && !aside.style.backgroundColor) {
-    aside.style.backgroundColor = aside.classList.contains('dark') ? '#000' : '#fff';
+    const hasBackgroundImage = !!aside.querySelector(':scope > .background img, :scope > .background picture');
+    if (hasBackgroundImage && !aside.style.backgroundColor) {
+      aside.style.backgroundColor = aside.classList.contains('dark') ? '#000' : '#fff';
+    }
+
+    aside.querySelectorAll('a').forEach((link, index) => {
+      link.setAttribute('daa-ll', `${processTrackingLabels(link.textContent)}--${index + 1}`);
+    });
+
+    return aside;
+  } finally {
+    fragTemplate.remove();
   }
-
-  aside.querySelectorAll('a').forEach((link, index) => {
-    link.setAttribute('daa-ll', `${processTrackingLabels(link.textContent)}--${index + 1}`);
-  });
-
-  return aside;
 }
