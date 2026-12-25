@@ -179,10 +179,14 @@ export function normalizeMasFieldText(cell, bodySize, fieldSelector = 'mas-field
     });
 }
 
+// CSS-wide keywords pass CSS.supports but are not positions.
+const CSS_WIDE_KEYWORDS = ['inherit', 'initial', 'unset', 'revert', 'revert-layer'];
+
 function applyObjectPosition(media, text) {
   const [x, y = ''] = text.trim().toLowerCase().split(',');
   const objectPosition = `${x} ${y}`.trim();
-  if (!objectPosition || !CSS.supports('object-position', objectPosition)) return false;
+  if (!objectPosition || CSS_WIDE_KEYWORDS.includes(objectPosition)
+    || !CSS.supports('object-position', objectPosition)) return false;
   media.style.objectPosition = objectPosition;
   media.classList.add('has-focalpoint');
   return true;

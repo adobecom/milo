@@ -56,6 +56,26 @@ describe('bento-hero', () => {
     });
   });
 
+  it('turns a colour-only cell into a coloured background and ignores invalid colours', () => {
+    const el = makeBlock(`${cardRows('First', '#346beb')}${cardRows('Second', 'not-a-colour')}`);
+    init(el);
+
+    const [first, second] = el.querySelectorAll('.card');
+    const bg = first.querySelector(':scope > .background');
+    expect(bg.style.backgroundColor).to.equal('rgb(52, 107, 235)');
+    expect(first.style.background).to.equal('');
+    expect(second.querySelector('.background')).to.be.null;
+    expect(second.classList.contains('has-background')).to.be.false;
+  });
+
+  it('keeps an image background cell as the card background', () => {
+    const el = makeBlock(`${cardRows('First', picture('bg.png'))}${cardRows('Second')}`);
+    init(el);
+
+    const bg = el.querySelector('.card > .background');
+    expect(bg.querySelector('img[src="bg.png"]')).to.exist;
+  });
+
   it('decorates eyebrows, list icons and standalone links', () => {
     const el = makeBlock(`
       <div><div>

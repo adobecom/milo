@@ -65,13 +65,17 @@ function unwrapMedia(cell) {
 const hasContent = (cell) => !!cell
   && (!!cell.textContent.trim() || !!cell.querySelector('picture, img, video, a'));
 
+const MEDIA_BG_SELECTOR = 'img, video, a[href*=".mp4"]';
+
+// A single colour cell becomes a .background div; media or per-viewport cells use decorateBlockBg.
 function decorateBackground(card, bgCell) {
-  decorateBlockBg(card, bgCell);
-  if (bgCell.parentElement) return bgCell;
-  if (!card.style.background) return null;
-  const colorBg = createTag('div', { class: 'background', style: `background: ${card.style.background}` });
-  card.style.removeProperty('background');
-  return colorBg;
+  if (bgCell.querySelector(MEDIA_BG_SELECTOR) || bgCell.childElementCount > 1) {
+    decorateBlockBg(card, bgCell);
+    return bgCell;
+  }
+  const colorBg = createTag('div', { class: 'background' });
+  colorBg.style.background = bgCell.textContent.trim();
+  return colorBg.style.background ? colorBg : null;
 }
 
 /* A card is 1 or 2 rows: the text cell (merged when 2 rows) and 1 or 2 right-hand cells.
