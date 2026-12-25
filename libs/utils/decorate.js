@@ -179,9 +179,22 @@ export function normalizeMasFieldText(cell, bodySize, fieldSelector = 'mas-field
     });
 }
 
+// CSS-wide keywords pass CSS.supports but are not positions.
+const CSS_WIDE_KEYWORDS = ['inherit', 'initial', 'unset', 'revert', 'revert-layer'];
+
+function applyObjectPosition(media, text) {
+  const [x, y = ''] = text.trim().toLowerCase().split(',');
+  const objectPosition = `${x} ${y}`.trim();
+  if (!objectPosition || CSS_WIDE_KEYWORDS.includes(objectPosition)
+    || !CSS.supports('object-position', objectPosition)) return false;
+  media.style.objectPosition = objectPosition;
+  media.classList.add('has-focalpoint');
+  return true;
+}
+
 export function handleFocalpoint(pic, child, removeChild) {
-  const image = pic.querySelector('img');
-  if (!child || !image) return;
+  const media = pic?.querySelector('img, video') ?? (pic?.matches?.('img, video') ? pic : null);
+  if (!child || !media) return false;
   let text = '';
   if (child.childElementCount === 2) {
     const dataElement = child.querySelectorAll('p')[1];
@@ -192,23 +205,44 @@ export function handleFocalpoint(pic, child, removeChild) {
     const childData = child.childNodes;
     if (removeChild) childData.forEach((c) => c.nodeType === Node.TEXT_NODE && c.remove());
   }
-  if (!text) return;
-  const directions = text.trim().toLowerCase().split(',');
-  const [x, y = ''] = directions;
-  image.style.objectPosition = `${x} ${y}`;
+  if (!text) return false;
+  return applyObjectPosition(media, text);
+}
+
+export function decorateMediaFocalpoints(container) {
+  if (!container) return;
+  container.querySelectorAll(':scope > p').forEach((position) => {
+    const media = position.previousElementSibling;
+    if (media && !position.querySelector('picture, img, video, a, button')
+      && handleFocalpoint(media, position)) position.remove();
+  });
+  // Same line: text next to the media, in the cell itself (single paragraph) or in a <p>.
+  [container, ...container.querySelectorAll(':scope > p')].forEach((el) => {
+    const media = el.querySelector(':scope > :is(picture, video, .video-container, .video-holder)');
+    const texts = [...el.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    const mediaEl = media?.matches('video') ? media : media?.querySelector('img, video');
+    if (mediaEl && texts.length === 1 && applyObjectPosition(mediaEl, texts[0].textContent)) {
+      texts[0].remove();
+    }
+  });
+}
+
+function getFocalPosition(title) {
+  if (!title?.startsWith('data-focal:')) return null;
+  const coords = title.split(':')[1]?.split(',');
+  if (coords?.length !== 2) return null;
+  const [x, y] = coords;
+  return `${x}% ${y}%`;
 }
 
 // Used in DA focal point feature
 export function setBackgroundFocus(pic) {
   const img = pic?.querySelector('img');
-  if (!img) return;
-  const { title } = img.dataset;
-  if (!title?.startsWith('data-focal:')) return;
-  const coords = title.split(':')[1]?.split(',');
-  if (coords?.length !== 2) return;
-  const [x, y] = coords;
+  const position = getFocalPosition(img?.dataset.title);
+  if (!position) return;
   delete img.dataset.title;
-  img.style.objectPosition = `${x}% ${y}%`;
+  img.style.objectPosition = position;
 }
 
 export async function decorateBlockBg(block, node, { useHandleFocalpoint = false, className = 'background' } = {}) {
