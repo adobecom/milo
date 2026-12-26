@@ -72,8 +72,17 @@ function floorErrors(gates, floor) {
   ];
 }
 
+function sandboxErrors({ setup = '', egress = [] }) {
+  return [
+    ...(typeof setup !== 'string' ? ['sandbox.yaml: setup must be a string'] : []),
+    ...(Array.isArray(egress)
+      ? egress.flatMap((entry, i) => (entry?.host ? [] : [`sandbox.yaml: egress entry ${i + 1} needs a host`]))
+      : ['sandbox.yaml: egress must be a list']),
+  ];
+}
+
 // docs: parsed contract files keyed by name, undefined when absent.
-export function lintDocs({ manifest = {}, gates, floor, preview, pr }) {
+export function lintDocs({ manifest = {}, gates, floor, preview, pr, sandbox }) {
   return [
     ...['org', 'product', 'repo']
       .filter((field) => !manifest[field])
@@ -84,6 +93,7 @@ export function lintDocs({ manifest = {}, gates, floor, preview, pr }) {
     ...(gates && floor ? floorErrors(gates, floor) : []),
     ...(preview && !preview.pin_pattern ? ['preview.yaml: missing pin_pattern'] : []),
     ...(pr && !pr.template ? ['pr.yaml: missing template'] : []),
+    ...(sandbox ? sandboxErrors(sandbox) : []),
   ];
 }
 
@@ -93,6 +103,7 @@ const CONTRACT_FILES = {
   floor: 'floor/gates.yaml',
   preview: 'preview.yaml',
   pr: 'pr.yaml',
+  sandbox: 'sandbox.yaml',
 };
 
 // Reads the contract files. Returns the parsed docs plus parse/shape errors.

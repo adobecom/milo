@@ -13,6 +13,7 @@ and never edit this folder.
 | `floor/gates.yaml` | Copy of the acom org floor, the minimum every acom repo meets |
 | `preview.yaml` | Branch preview URLs, capture pages, logins for gated hosts |
 | `pr.yaml` | Branch naming and PR body template |
+| `sandbox.yaml` | Sandbox setup, preview tool, and the only sites a sandbox may reach |
 | `scripts/check-contract.mjs` | Checks the files parse and `gates.yaml` does not weaken the floor |
 | `scripts/check-contract.test.mjs` | Tests for that check, plus repo and owner names agreeing across files |
 | `scripts/check-block-structure.mjs` | Used by the `block-structure` gate |
