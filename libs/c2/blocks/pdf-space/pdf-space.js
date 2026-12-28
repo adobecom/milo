@@ -986,6 +986,10 @@ function mountMotion(el) {
     if (!active.parentNode) stage.insertBefore(active, ctaEl);
   }
 
+  function cacheBlockDocTop() {
+    LAYOUT_CACHE.blockDocTop = el.getBoundingClientRect().top + window.scrollY;
+  }
+
   function resize() {
     viewportWidth = window.innerWidth;
     viewportHeight = stage.clientHeight || window.innerHeight;
@@ -1027,7 +1031,7 @@ function mountMotion(el) {
     }
     LAYOUT_CACHE.textBlockWidth = textBlockEl.offsetWidth;
     positionCards();
-    LAYOUT_CACHE.blockDocTop = el.getBoundingClientRect().top + window.scrollY;
+    cacheBlockDocTop();
     LAYOUT_CACHE.blockHeight = el.offsetHeight;
     if (!ANIM_STATE.frame.isMobile && desktopMockupEl) {
       const aW = getAcrobatDesktopMockupWidth(viewportWidth, ANIM_STATE.frame.isTablet);
@@ -1420,6 +1424,9 @@ function mountMotion(el) {
   const onResize = debounce(resize, 100);
   window.addEventListener('resize', onResize);
   const unsubscribeNavHeight = onGnavHeightChange(onResize);
+  // Federal makes room for the promo with body padding, which the default content box ignores.
+  const pageObserver = new ResizeObserver(cacheBlockDocTop);
+  pageObserver.observe(document.body, { box: 'border-box' });
 
   const armFocusGuard = () => { suppressFocusSnap = true; };
   const disarmFocusGuard = () => {
@@ -1518,6 +1525,7 @@ function mountMotion(el) {
     io.disconnect();
     window.removeEventListener('resize', onResize);
     unsubscribeNavHeight();
+    pageObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('blur', armFocusGuard);
     window.removeEventListener('focus', disarmFocusGuard);
