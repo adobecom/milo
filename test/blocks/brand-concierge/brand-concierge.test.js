@@ -823,7 +823,7 @@ describe('Brand Concierge side overlay top', () => {
     header.remove();
     document.querySelector('meta[name="gnav-foundation"]')?.remove();
     document.querySelector('.bc-test-spacer')?.remove();
-    ['--c2-gnav-offset', '--feds-localnav-height', '--feds-sticky-promo-height']
+    ['--c2-gnav-offset', '--feds-localnav-height', '--feds-sticky-promo-height', '--global-height-breadcrumbs']
       .forEach((prop) => root.style.removeProperty(prop));
     document.body.style.removeProperty('--bc-side-overlay-top');
     window.scrollTo(0, 0);
@@ -842,6 +842,16 @@ describe('Brand Concierge side overlay top', () => {
     window.scrollTo(0, 500);
     sideOverlayTop();
     expect(overlayTop()).to.equal('96px');
+  });
+
+  it('ignores the C1 breadcrumbs height when the C2 nav already includes the row', () => {
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' }));
+    root.style.setProperty('--global-height-breadcrumbs', '33px');
+    header.classList.add('has-breadcrumbs');
+    header.style.height = '124px';
+    header.innerHTML = '<ul class="feds-breadcrumbs" style="position: absolute; top: 72px; height: 52px; margin: 0;"></ul>';
+    sideOverlayTop();
+    expect(overlayTop()).to.equal('124px');
   });
 
   it('follows C2 nav height changes on C1 pages while the side overlay is open', async () => {

@@ -7,7 +7,7 @@ setConfig({ codeRoot: '/libs', brandConciergeAA: 'testAA' });
 
 const { getChatSessionId } = await import('../../../../libs/c2/blocks/brand-concierge/bc-utils.js');
 const { bcAnalytics } = await import('../../../../libs/c2/blocks/brand-concierge/bc-analytics.js');
-const { openSideModal } = await import('../../../../libs/c2/blocks/brand-concierge/bc-bootstrap.js');
+const { openSideModal, sideOverlayTop } = await import('../../../../libs/c2/blocks/brand-concierge/bc-bootstrap.js');
 const { closeModal } = await import('../../../../libs/c2/blocks/modal/modal.js');
 
 /* eslint-disable no-underscore-dangle */
@@ -171,6 +171,7 @@ describe('Brand Concierge side overlay top', () => {
 
   afterEach(() => {
     header.remove();
+    document.querySelector('meta[name="foundation"]')?.remove();
     root.style.removeProperty('--c2-gnav-offset');
     document.body.style.removeProperty('--bc-side-overlay-top');
     document.body.classList.remove('bc-side-open');
@@ -193,5 +194,13 @@ describe('Brand Concierge side overlay top', () => {
       await new Promise((resolve) => { requestAnimationFrame(resolve); });
     }
     expect(overlayTop()).to.equal('136px');
+  });
+
+  it('clears the breadcrumbs row that hangs below the C2 header', () => {
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'foundation', content: 'c2' }));
+    header.classList.add('has-breadcrumbs');
+    header.innerHTML = '<ul class="feds-breadcrumbs" style="position: absolute; top: 72px; height: 52px; margin: 0;"></ul>';
+    sideOverlayTop();
+    expect(overlayTop()).to.equal('124px');
   });
 });

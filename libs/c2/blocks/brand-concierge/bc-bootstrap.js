@@ -53,7 +53,13 @@ export function sideOverlayTop() {
   const localNavMeasure = hasLocalNav && isCompact ? localNavHeight : 0;
   const breadcrumbMeasure = hasBreadcrumbs && !isCompact ? breadcrumbHeight : 0;
 
-  const newTop = gnavMeasure + localNavMeasure + breadcrumbMeasure;
+  // The C2 nav's second row can hang outside the header box, so measure where it ends.
+  const c2RowBottom = Math.max(0, ...[...gnav.querySelectorAll('.feds-breadcrumbs, .feds-localnav-bar')]
+    .map((row) => row.getBoundingClientRect().bottom));
+
+  const newTop = isC2() || isC2Nav()
+    ? Math.max(gnavMeasure + localNavMeasure, c2RowBottom)
+    : gnavMeasure + localNavMeasure + breadcrumbMeasure;
   if (newTop !== lastSideTop) {
     document.body.style.setProperty('--bc-side-overlay-top', `${newTop}px`);
     lastSideTop = newTop;
