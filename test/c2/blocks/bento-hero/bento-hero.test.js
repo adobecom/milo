@@ -42,6 +42,32 @@ describe('bento-hero', () => {
     expect(headings(el)).to.deep.equal(['First', 'Second']);
   });
 
+  it('starts a card at each row with a text cell (1-row card + 2-row card)', () => {
+    const el = makeBlock(`
+      <div><div>${text('First')}</div><div>${picture('first.png')}</div></div>
+      ${cardRows('Second', '#42f5a7')}`);
+    init(el);
+
+    const [first, second] = el.querySelectorAll(':scope > .card');
+    expect(headings(el)).to.deep.equal(['First', 'Second']);
+    expect(first.querySelector('.media img[src="first.png"]')).to.exist;
+    expect(first.querySelector('.background')).to.be.null;
+    expect(second.querySelector('.media picture')).to.exist;
+    expect(second.querySelector(':scope > .background').style.backgroundColor).to.equal('rgb(66, 245, 167)');
+  });
+
+  it('shows at most two cards and logs a warning for the rest', () => {
+    const log = [];
+    const { lana } = window;
+    window.lana = { log: (msg) => log.push(msg) };
+    const el = makeBlock(`${cardRows('First')}${cardRows('Second')}${cardRows('Third')}`);
+    init(el);
+    window.lana = lana;
+
+    expect(headings(el)).to.deep.equal(['First', 'Second']);
+    expect(log.some((msg) => msg.includes('3 cards'))).to.be.true;
+  });
+
   it('builds one card per row when there are only two rows', () => {
     const el = makeBlock(`
       <div><div>${text('First')}</div><div>${picture()}</div></div>

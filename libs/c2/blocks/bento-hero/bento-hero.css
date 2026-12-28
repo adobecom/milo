@@ -3,6 +3,7 @@
   --bento-hero-icon-size: 24px;
   --bento-hero-list-icon-glyph-size: 16px;
   --play-pause-button-inset: var(--s2a-spacing-md);
+  --bento-hero-play-button-space: calc(var(--play-pause-button-inset) + 48px);
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -163,6 +164,7 @@
       block-size: var(--bento-hero-list-icon-glyph-size);
     }
   }
+
 }
 
 @media (width >= 768px) {
@@ -175,6 +177,15 @@
 
     .card:last-child .background {
       display: none;
+    }
+
+    .card.overlay:has(.media video) .foreground {
+      padding-block-end: var(--bento-hero-play-button-space);
+      pointer-events: none;
+
+      > * {
+        pointer-events: auto;
+      }
     }
 
     .card.overlay .media {
@@ -251,6 +262,15 @@
         :is(img, video) {
           min-block-size: calc(var(--bento-hero-card-min-height) - 2 * var(--s2a-spacing-xs));
         }
+      }
+    }
+
+    .card:last-child:has(.media video) .foreground {
+      padding-block-end: var(--bento-hero-play-button-space);
+      pointer-events: none;
+
+      > * {
+        pointer-events: auto;
       }
     }
   }

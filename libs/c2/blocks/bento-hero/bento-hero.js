@@ -109,10 +109,22 @@ function decorateCard(rows) {
   return card;
 }
 
+function groupCardRows(rows) {
+  return rows.reduce((cards, row) => {
+    if (!cards.length || row.children.length > 1) cards.push([row]);
+    else cards[cards.length - 1].push(row);
+    return cards;
+  }, []);
+}
+
+const MAX_CARDS = 2;
+
 function decorate(block) {
-  const rows = [...block.children];
-  const cards = rows.length > 2 ? [rows.slice(0, 2), rows.slice(2)] : rows.map((row) => [row]);
-  block.replaceChildren(...cards.map(decorateCard));
+  const cards = groupCardRows([...block.children]);
+  if (cards.length > MAX_CARDS) {
+    window.lana?.log(`bento-hero: ${cards.length} cards authored, only the first ${MAX_CARDS} are shown`, { tags: 'bento-hero', severity: 'warning' });
+  }
+  block.replaceChildren(...cards.slice(0, MAX_CARDS).map(decorateCard));
 }
 
 const CARD_INDEX = { first: 0, second: 1 };
