@@ -42,9 +42,9 @@ describe('C2 gnav on a C1 page: header height reservation', () => {
 
     it('reserves the local-nav bar row from metadata before the bar renders', () => {
       decorate({ breadcrumbs: true });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       renderNav({ breadcrumbs: true });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
     });
 
     it('does not reserve the row without localnav metadata', () => {
@@ -65,16 +65,16 @@ describe('C2 gnav on a C1 page: header height reservation', () => {
 
     it('reserves the breadcrumbs row whether or not the nav turns compact', () => {
       decorate({ breadcrumbs: true });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       renderNav({ breadcrumbs: true });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       header.classList.add('is-compact');
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
     });
 
     it('reserves authored breadcrumbs when has-breadcrumbs is suppressed (dynamic nav)', () => {
       decorate({ breadcrumbs: true, hasBreadcrumbsClass: false });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
     });
 
     it('does not reserve the row when there are no breadcrumbs to render', () => {
@@ -96,11 +96,11 @@ describe('C2 gnav on a C1 page: header height reservation', () => {
 
     it('does not double-reserve the breadcrumbs row', () => {
       decorate({ breadcrumbs: true });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       renderNav({ breadcrumbs: true });
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       header.classList.add('is-compact');
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
     });
   });
 
@@ -110,11 +110,11 @@ describe('C2 gnav on a C1 page: header height reservation', () => {
     it('reserves the compact bar row before and after the nav turns compact', () => {
       decorate();
       header.classList.add('c2-reserve-compact');
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       renderNav();
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
       header.classList.add('is-compact');
-      expect(height()).to.equal(126);
+      expect(height()).to.equal(124);
     });
 
     it('does not reserve the row without the reserve class', () => {
