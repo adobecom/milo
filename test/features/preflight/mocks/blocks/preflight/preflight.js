@@ -1,7 +1,10 @@
 import { html, render, useEffect } from '../../../../../../libs/deps/htm-preact.js';
 
 function Report({ el }) {
-  useEffect(() => () => window.unmountedReports?.push(el), [el]);
+  useEffect(() => {
+    window.mountedReports?.push(el);
+    return () => window.unmountedReports?.push(el);
+  }, [el]);
   return html`<p>${document.querySelector('main').textContent}</p>`;
 }
 
