@@ -210,6 +210,66 @@ function decorateMediaVariant(container) {
   container.querySelector('.con-button.blue')?.classList.replace('blue', 'fill');
 }
 
+const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+
+// Extra rows are subsections; each one's paragraph before its heading is an eyebrow.
+function decorateLongForm(block, content) {
+  [...block.children].slice(1).forEach((row) => {
+    [...row.children].forEach((cell) => {
+      decorateMasText(cell);
+      content.append(...cell.childNodes);
+    });
+    row.remove();
+  });
+
+  const [title, ...subheadings] = content.querySelectorAll(HEADING_SELECTOR);
+  title?.classList.replace('heading-2', 'heading-3');
+  // Not a heading-* class so block-level heading overrides only resize the title.
+  subheadings.forEach((heading) => {
+    heading.classList.remove(...[...heading.classList].filter((c) => c.startsWith('heading-')));
+    heading.classList.add('subheading');
+  });
+  content.querySelectorAll('.body-md').forEach((body) => body.classList.replace('body-md', 'body-lg'));
+}
+
+function decorateStat(heading) {
+  const match = heading.textContent.trim().match(/^([\d.,]+)(\S*)\s*(.*)$/);
+  if (!match || heading.children.length) return;
+  const [, value, suffix, byline] = match;
+  heading.textContent = '';
+  heading.append(createTag('span', { class: 'stat-value' }, value));
+  if (suffix) heading.append(createTag('span', { class: 'stat-suffix' }, suffix));
+  if (byline) heading.append(createTag('span', { class: 'stat-byline' }, byline));
+}
+
+function decorateItems(block, foreground, isStats) {
+  const row = block.children[1];
+  if (!row) return;
+  const items = createTag('div', { class: 'rc-items' });
+  [...row.children].filter(hasCellContent).forEach((cell) => {
+    decorateMasText(cell);
+    cell.classList.add('rc-item');
+    cell.querySelectorAll(HEADING_SELECTOR).forEach((heading) => {
+      heading.classList.replace('heading-2', 'heading-6');
+      if (isStats) decorateStat(heading);
+    });
+    items.append(cell);
+  });
+  row.remove();
+  if (items.children.length) foreground.append(items);
+}
+
+// A text eyebrow can sit above an icon + label lockup that precedes the heading.
+function decorateLockupEyebrow(lockup) {
+  const prev = lockup?.previousElementSibling;
+  const isLockup = lockup?.nextElementSibling?.matches(HEADING_SELECTOR);
+  if (!isLockup || !prev || prev.previousElementSibling) return;
+  const bodyClass = [...prev.classList].find((c) => c.startsWith('body-'));
+  if (bodyClass && prev.matches('p') && !prev.querySelector('picture, img, a')) {
+    prev.classList.replace(bodyClass, 'eyebrow');
+  }
+}
+
 function decorate(block, root = block) {
   if (root.classList.contains('media')) {
     applyMediaSpacing(root);
@@ -222,6 +282,10 @@ function decorate(block, root = block) {
   content?.classList.add('content');
   foreground?.classList.add('foreground');
   decorateText(content);
+  if (content && root.classList.contains('long-form')) {
+    decorateLongForm(block, content);
+    return;
+  }
 
   const bgCell = foreground?.children[1];
   if (bgCell && !bgCell.querySelector('picture, img') && bgCell.textContent.trim()) {
@@ -237,8 +301,10 @@ function decorate(block, root = block) {
 
   const bodyClass = firstP && [...firstP.classList].find((c) => c.startsWith('body-'));
   if (bodyClass) firstP.classList.replace(bodyClass, 'eyebrow');
+  if (firstP) decorateLockupEyebrow(firstP);
   if (!isJumpLink) return;
   decorateJumpLinks(content, foreground);
+  decorateItems(block, foreground, root.classList.contains('stats'));
 }
 
 function applyHeroOverlay(el) {

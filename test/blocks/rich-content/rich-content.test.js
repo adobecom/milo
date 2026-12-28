@@ -264,6 +264,61 @@ describe('Rich Content', () => {
     expect([...paragraph.classList].some((c) => c.startsWith('heading-'))).to.be.false;
   });
 
+  const hasPrefix = (el, prefix) => [...el.classList].some((c) => c.startsWith(prefix));
+
+  it('merges long-form subsection rows into the content and marks later headings as subheadings', () => {
+    document.body.innerHTML = `<div class="section"><div class="rich-content long-form">
+      <div><div><p>Eyebrow</p><h2>Title</h2></div></div>
+      <div><div><p>Sub eyebrow</p><h3>Sub one</h3><p>Body</p><ul><li>Item</li></ul></div></div>
+      <div><div><h3>Sub two</h3><p>More</p></div></div>
+      </div></div>`;
+    const block = document.querySelector('.rich-content');
+    init(block);
+
+    expect(block.children.length).to.equal(1);
+    const content = block.querySelector('.foreground > .content');
+    const [title, subOne, subTwo] = content.querySelectorAll('h2, h3');
+    expect(hasPrefix(title, 'heading-')).to.be.true;
+    [subOne, subTwo].forEach((heading) => {
+      expect(heading.classList.contains('subheading')).to.be.true;
+      expect(hasPrefix(heading, 'heading-')).to.be.false;
+    });
+    expect(hasPrefix(subOne.previousElementSibling, 'body-')).to.be.false;
+    expect(content.querySelector('ul')).to.exist;
+  });
+
+  it('turns the second jump-link row into items and splits stat headings', () => {
+    document.body.innerHTML = `<div class="section"><div class="rich-content jump-link hero stats">
+      <div><div><h2>Heading</h2></div></div>
+      <div><div><h3>48% Byline</h3><p>Copy</p></div><div><h3>12x</h3><p>Copy</p></div><div></div></div>
+      </div></div>`;
+    const block = document.querySelector('.rich-content');
+    init(block);
+
+    expect(block.children.length).to.equal(1);
+    const items = block.querySelectorAll('.foreground > .rc-items > .rc-item');
+    expect(items.length).to.equal(2);
+    const [first, second] = [...items].map((item) => item.querySelector('h3'));
+    expect(first.querySelector('.stat-value').textContent).to.equal('48');
+    expect(first.querySelector('.stat-suffix').textContent).to.equal('%');
+    expect(first.querySelector('.stat-byline').textContent).to.equal('Byline');
+    expect(second.querySelector('.stat-suffix').textContent).to.equal('x');
+    expect(second.querySelector('.stat-byline')).to.be.null;
+  });
+
+  it('marks the text paragraph above a product lockup as an eyebrow', () => {
+    document.body.innerHTML = `<div class="section"><div class="rich-content hero center"><div><div>
+      <p>Eyebrow</p><p><picture><img src="/test/blocks/merch-card/mocks/photoshop.svg" alt=""></picture>Product label</p><h2>Heading</h2><p>Body</p>
+      </div></div></div></div>`;
+    const block = document.querySelector('.rich-content');
+    init(block);
+
+    const [eyebrow, lockup, , body] = block.querySelector('.content').children;
+    expect(eyebrow.classList.contains('eyebrow')).to.be.true;
+    expect(lockup.classList.contains('eyebrow')).to.be.true;
+    expect(body.classList.contains('eyebrow')).to.be.false;
+  });
+
   describe('jump links', () => {
     beforeEach(() => {
       document.body.innerHTML = `<div class="section"><div class="rich-content jump-link"><div><div>
