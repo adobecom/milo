@@ -1,8 +1,7 @@
 import { decorateBlockText, isTextVariant, normalizeMasFieldText } from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
-import { getGnavHeight } from '../../../blocks/global-navigation/utilities/utilities.js';
-import { onGnavHeightChange } from '../global-navigation/global-navigation.js';
+import { getGnavHeight, onGnavHeightChange } from '../global-navigation/global-navigation.js';
 import icons from '../../assets/icons.js';
 
 const leaveTimeouts = new WeakMap();
