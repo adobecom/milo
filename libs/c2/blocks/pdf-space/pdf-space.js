@@ -986,14 +986,15 @@ function mountMotion(el) {
     if (!active.parentNode) stage.insertBefore(active, ctaEl);
   }
 
-  function cacheBlockDocTop() {
+  function cachePinPosition() {
+    LAYOUT_CACHE.stageTop = parseFloat(getComputedStyle(stage).top) || 0;
     LAYOUT_CACHE.blockDocTop = el.getBoundingClientRect().top + window.scrollY;
   }
 
   function resize() {
     viewportWidth = window.innerWidth;
     viewportHeight = stage.clientHeight || window.innerHeight;
-    LAYOUT_CACHE.stageTop = parseFloat(getComputedStyle(stage).top) || 0;
+    cachePinPosition();
     // The stage already starts below a pinned promo, so only the rest of the nav covers it.
     LAYOUT_CACHE.navOffset = Math.max(0, getGnavHeight() - LAYOUT_CACHE.stageTop);
     refreshFrameProfile();
@@ -1031,7 +1032,6 @@ function mountMotion(el) {
     }
     LAYOUT_CACHE.textBlockWidth = textBlockEl.offsetWidth;
     positionCards();
-    cacheBlockDocTop();
     LAYOUT_CACHE.blockHeight = el.offsetHeight;
     if (!ANIM_STATE.frame.isMobile && desktopMockupEl) {
       const aW = getAcrobatDesktopMockupWidth(viewportWidth, ANIM_STATE.frame.isTablet);
@@ -1425,7 +1425,7 @@ function mountMotion(el) {
   window.addEventListener('resize', onResize);
   const unsubscribeNavHeight = onGnavHeightChange(onResize);
   // Federal makes room for the promo with body padding, which the default content box ignores.
-  const pageObserver = new ResizeObserver(cacheBlockDocTop);
+  const pageObserver = new ResizeObserver(cachePinPosition);
   pageObserver.observe(document.body, { box: 'border-box' });
 
   const armFocusGuard = () => { suppressFocusSnap = true; };

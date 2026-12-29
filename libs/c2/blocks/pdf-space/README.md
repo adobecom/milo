@@ -412,6 +412,9 @@ The rAF loop runs only while the block is in the visible viewport:
   The 200 px buffer ensures the loop is warm before the block scrolls into view.
 - **Stop:** The same observer calls `stopLoop()` (which calls
   `cancelAnimationFrame`) when the block leaves the extended viewport.
+- **Late layout shifts:** a `ResizeObserver` on the body's border box refreshes
+  the block's saved position when the page grows above it, such as the padding
+  Federal adds for a promo.
 - **Resize:** `window.resize` is debounced at 120 ms and calls `resize()`,
   which recomputes viewport dimensions, card sizes, mockup geometry, and the
   `timing.*` values for the active breakpoint. The same debounced `resize()`
@@ -420,7 +423,7 @@ The rAF loop runs only while the block is in the visible viewport:
   (`LAYOUT_CACHE.navOffset`) that places the headline and mockup.
 - **Cleanup:** A `MutationObserver` watches the block's **parent** for
   `childList` changes. When the block is removed from the document it:
-  stops the rAF loop, disconnects both observers, removes the resize listener,
+  stops the rAF loop, disconnects the observers, removes the resize listener,
   and calls `canvasGrid.destroy()` to remove pointer event listeners.
 
 `stopLoop` does not clean up observers — cleanup only happens on DOM removal.
