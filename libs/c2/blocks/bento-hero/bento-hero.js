@@ -9,6 +9,15 @@ import {
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const TEXT_CONFIG = { heading: '5', body: 'md' };
+const MEDIA_SELECTOR = 'picture, img, video, .video-container, .video-holder';
+const MEDIA_BG_SELECTOR = 'img, video, a[href*=".mp4"]';
+const MAX_CARDS = 2;
+const CARD_INDEX = { first: 0, second: 1 };
+const CARD_CUSTOMIZATION_REGEX = /^(first|second)-card-(.+)$/;
+// Keep mobile content until the desktop layout kicks in (matches the CSS breakpoint).
+const MOBILE_CONTENT_EXTENDED_QUERY = '(768px <= width < 1024px)';
+const DESKTOP_QUERY = '(width >= 1280px)';
+const MOBILE_QUERY = '(width < 768px)';
 
 function decorateEyebrows(foreground) {
   const heading = foreground.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)');
@@ -49,8 +58,6 @@ function decorateFocalpoints(cell) {
   decorateMediaFocalpoints(cell);
 }
 
-const MEDIA_SELECTOR = 'picture, img, video, .video-container, .video-holder';
-
 /* Extra paragraphs (e.g. position text) keep the media inside its <p>, which breaks the
  * media sizing; flatten media-only paragraphs so the cell matches the single-paragraph case. */
 function unwrapMedia(cell) {
@@ -64,8 +71,6 @@ function unwrapMedia(cell) {
 
 const hasContent = (cell) => !!cell
   && (!!cell.textContent.trim() || !!cell.querySelector('picture, img, video, a'));
-
-const MEDIA_BG_SELECTOR = 'img, video, a[href*=".mp4"]';
 
 // A single colour cell becomes a .background div; media or per-viewport cells use decorateBlockBg.
 function decorateBackground(card, bgCell) {
@@ -109,15 +114,16 @@ function decorateCard(rows) {
   return card;
 }
 
+/* A row with a non-empty text cell and a right-hand cell starts a card; any other row
+ * (single merged cell or empty, unmerged text cell) belongs to the card above. */
 function groupCardRows(rows) {
   return rows.reduce((cards, row) => {
-    if (!cards.length || row.children.length > 1) cards.push([row]);
+    const startsCard = row.children.length > 1 && hasContent(row.children[0]);
+    if (!cards.length || startsCard) cards.push([row]);
     else cards[cards.length - 1].push(row);
     return cards;
   }, []);
 }
-
-const MAX_CARDS = 2;
 
 function decorate(block) {
   const cards = groupCardRows([...block.children]);
@@ -126,9 +132,6 @@ function decorate(block) {
   }
   block.replaceChildren(...cards.slice(0, MAX_CARDS).map(decorateCard));
 }
-
-const CARD_INDEX = { first: 0, second: 1 };
-const CARD_CUSTOMIZATION_REGEX = /^(first|second)-card-(.+)$/;
 
 function applyCardCustomization(container, classes) {
   classes.forEach((cls) => {
@@ -175,11 +178,6 @@ function decorateCardCustomization(el, viewports) {
     applyThemeCustomization({ container: containerEl, customization, variants, blockDark });
   });
 }
-
-// Keep mobile content until the desktop layout kicks in (matches the CSS breakpoint).
-const MOBILE_CONTENT_EXTENDED_QUERY = '(768px <= width < 1024px)';
-const DESKTOP_QUERY = '(width >= 1280px)';
-const MOBILE_QUERY = '(width < 768px)';
 
 function extendMobileContent(el, viewports) {
   const { hasViewportVariations, content, allVariants } = viewports;

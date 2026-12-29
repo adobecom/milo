@@ -56,6 +56,21 @@ describe('bento-hero', () => {
     expect(second.querySelector(':scope > .background').style.backgroundColor).to.equal('rgb(66, 245, 167)');
   });
 
+  it('keeps a row with an empty, unmerged text cell in the card above', () => {
+    const unmergedRows = (heading, bg) => `
+      <div><div>${text(heading)}</div><div>${bg}</div></div>
+      <div><div></div><div>${picture(`${heading}.png`)}</div></div>`;
+    const el = makeBlock(`${unmergedRows('First', '#346beb')}${unmergedRows('Second', '#42f5a7')}`);
+    init(el);
+
+    const [first, second] = el.querySelectorAll(':scope > .card');
+    expect(headings(el)).to.deep.equal(['First', 'Second']);
+    expect(first.querySelector('.media img[src="First.png"]')).to.exist;
+    expect(first.classList.contains('has-background')).to.be.true;
+    expect(second.querySelector('.media img[src="Second.png"]')).to.exist;
+    expect(second.classList.contains('has-background')).to.be.true;
+  });
+
   it('shows at most two cards and logs a warning for the rest', () => {
     const log = [];
     const { lana } = window;
