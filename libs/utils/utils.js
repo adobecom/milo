@@ -133,6 +133,7 @@ const C1_BLOCKS = [
 const C2_BLOCKS = [
   'aside-c2',
   'base-card',
+  'bento-hero',
   'brand-concierge',
   'brand-concierge-global',
   'card-metadata',

@@ -3,7 +3,8 @@ import { expect } from '@esm-bundle/chai';
 import { setViewport } from '@web/test-runner-commands';
 import {
   setBackgroundFocus, decorateBlockText, getButtonType, decorateButtons,
-  decoratePictures, decorateViewportContent, normalizeMasFieldText,
+  decoratePictures, decorateViewportContent, normalizeMasFieldText, decorateMediaFocalpoints,
+  handleFocalpoint,
 } from '../../libs/utils/decorate.js';
 import { createTag } from '../../libs/utils/utils.js';
 
@@ -118,6 +119,69 @@ describe('setBackgroundFocus', () => {
     expect(img.dataset.title).to.equal('data-focal:50,50');
     setBackgroundFocus(pic);
     expect(img.dataset.title).to.be.undefined;
+  });
+});
+
+describe('decorateMediaFocalpoints', () => {
+  it('applies position text after an image or video and removes it', () => {
+    const cell = createTag('div');
+    cell.innerHTML = '<p><picture><img></picture></p><p>Left, Top</p><p><video></video></p><p>center bottom</p>';
+    decorateMediaFocalpoints(cell);
+    expect(cell.querySelector('img').style.objectPosition).to.equal('left top');
+    expect(cell.querySelector('img').classList.contains('has-focalpoint')).to.be.true;
+    expect(cell.querySelector('video').style.objectPosition).to.equal('center bottom');
+    expect(cell.querySelectorAll('p').length).to.equal(2);
+  });
+
+  it('applies position text on the same line as the media', () => {
+    const cell = createTag('div');
+    cell.innerHTML = '<picture><img></picture>bottom right';
+    const videoCell = createTag('div');
+    videoCell.innerHTML = '<div class="video-container"><video></video></div> left';
+    decorateMediaFocalpoints(cell);
+    decorateMediaFocalpoints(videoCell);
+    expect(cell.querySelector('img').style.objectPosition).to.equal('right bottom');
+    expect(cell.textContent).to.equal('');
+    expect(videoCell.querySelector('video').style.objectPosition).to.equal('left center');
+    expect(videoCell.textContent.trim()).to.equal('');
+  });
+
+  it('keeps text that is not a valid position', () => {
+    const cell = createTag('div');
+    cell.innerHTML = '<p><picture><img></picture></p><p>#ff0000</p>';
+    decorateMediaFocalpoints(cell);
+    expect(cell.querySelector('img').style.objectPosition).to.equal('');
+    expect(cell.querySelectorAll('p').length).to.equal(2);
+  });
+
+  it('keeps CSS-wide keywords such as inherit', () => {
+    const cell = createTag('div');
+    cell.innerHTML = '<p><picture><img></picture></p><p>inherit</p><p><video></video></p><p>unset</p>';
+    decorateMediaFocalpoints(cell);
+    cell.querySelectorAll('img, video').forEach((media) => {
+      expect(media.style.objectPosition).to.equal('');
+      expect(media.classList.contains('has-focalpoint')).to.be.false;
+    });
+    expect(cell.querySelectorAll('p').length).to.equal(4);
+  });
+});
+
+describe('handleFocalpoint', () => {
+  it('applies the position to a video', () => {
+    const pic = createTag('div', {}, '<video></video>');
+    const child = createTag('div', {}, '<p></p><p>right bottom</p>');
+    expect(handleFocalpoint(pic, child, true)).to.be.true;
+    expect(pic.querySelector('video').style.objectPosition).to.equal('right bottom');
+    expect(child.querySelectorAll('p').length).to.equal(1);
+  });
+
+  it('rejects an invalid position and leaves the media untouched', () => {
+    const pic = createTag('picture', {}, '<img>');
+    const child = createTag('div', {}, '<p></p><p>#fff</p>');
+    expect(handleFocalpoint(pic, child)).to.be.false;
+    const img = pic.querySelector('img');
+    expect(img.style.objectPosition).to.equal('');
+    expect(img.classList.contains('has-focalpoint')).to.be.false;
   });
 });
 
