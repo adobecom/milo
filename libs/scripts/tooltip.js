@@ -84,7 +84,7 @@ export default function addTooltipListeners() {
   if (!getC2GnavHeight && usesC2Gnav()) {
     import('../c2/blocks/global-navigation/global-navigation.js').then(({ getGnavHeight }) => {
       getC2GnavHeight = getGnavHeight;
-    });
+    }).catch((e) => window.lana?.log(`Failed to load the nav height: ${e}`, { tags: 'tooltip', severity: 'error' }));
   }
   ['keydown', 'mouseenter', 'focus', 'mouseleave', 'blur'].forEach((eventType) => {
     document.addEventListener(eventType, (event) => {

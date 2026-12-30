@@ -211,6 +211,48 @@ describe('Section Metdata', () => {
     }
   });
 
+  [
+    ['closed', (sec) => sec.classList.add('close-sticky-section'), (sec) => sec.classList.remove('close-sticky-section')],
+    ['removed', (sec) => sec.remove(), (sec) => document.querySelector('main').prepend(sec)],
+  ].forEach(([state, stop, restore]) => {
+    it(`stops following the C2 nav height once a sticky-top section is ${state}`, async () => {
+      const root = document.documentElement;
+      const meta = Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' });
+      const header = Object.assign(document.createElement('header'), { className: 'global-navigation c2-gnav-c1-host' });
+      const [sec, control] = [0, 1].map(() => {
+        const section = Object.assign(document.createElement('div'), { className: 'section sticky-top' });
+        section.innerHTML = '<div class="section-metadata"><div><div>style</div><div>sticky top</div></div></div>';
+        document.querySelector('main').append(section);
+        return section;
+      });
+      const changeHeight = async (height) => {
+        root.style.setProperty('--c2-global-height-nav', `${height}px`);
+        header.classList.toggle('height-changed');
+        await waitFor(() => control.style.top === `${height}px`);
+      };
+      document.head.append(meta);
+      document.body.prepend(header);
+      root.style.setProperty('--c2-global-height-nav', '124px');
+      try {
+        await init(sec.querySelector('.section-metadata'));
+        await init(control.querySelector('.section-metadata'));
+        stop(sec);
+        await changeHeight(196);
+        restore(sec);
+        await changeHeight(152);
+        window.dispatchEvent(new Event('resize'));
+        await delay(400);
+        expect(sec.style.top).to.equal('124px');
+      } finally {
+        meta.remove();
+        header.remove();
+        sec.remove();
+        control.remove();
+        root.style.removeProperty('--c2-global-height-nav');
+      }
+    });
+  });
+
   it('adds an anchor', async () => {
     const sec = document.querySelector('.section.anchor');
     const sm = sec.querySelector('.section-metadata');

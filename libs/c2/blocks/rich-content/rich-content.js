@@ -250,7 +250,9 @@ export default function init(el) {
   }
 
   applyHeroOverlay(el);
-  if (el.classList.contains('merch-moment')) initNavHeight(el);
+  if (el.classList.contains('merch-moment')) {
+    initNavHeight(el).catch((e) => window.lana?.log(`Failed to load the nav height: ${e}`, { tags: 'rich-content', severity: 'error' }));
+  }
   if (viewports.hasViewportVariations) {
     const observer = new MutationObserver(() => applyHeroOverlay(el));
     observer.observe(el, { childList: true });

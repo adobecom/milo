@@ -1,5 +1,5 @@
 import { getModal, closeModal } from '../modal/modal.js';
-import { createTag, getConfig, getMetadata, loadScript } from '../../utils/utils.js';
+import { createTag, getConfig, getMetadata, isC2GnavOnC1Host, loadScript } from '../../utils/utils.js';
 import { getBetaLabel, waitForCondition, expandIcon, isC2, isC2Nav } from './bc-utils.js';
 import { bcAnalytics, getAnalyticsLabel } from './bc-analytics.js';
 import chatUIConfig from './chat-ui-config.js';
@@ -418,7 +418,7 @@ export async function openModal(initialMessage, bootstrap) {
 }
 
 export async function openSideModal(initialMessage, bootstrap) {
-  const { onGnavHeightChange } = await loadNavHeight();
+  const navHeight = isC2GnavOnC1Host() ? await loadNavHeight() : undefined;
   const innerModal = new DocumentFragment();
   const title = createTag('h1', { class: 'bc-modal-title' }, `${chatLabelText}`);
   const expandButton = createTag('button', { class: 'bc-expand-button', 'aria-label': 'expand-modal' }, expandIcon);
@@ -442,7 +442,7 @@ export async function openSideModal(initialMessage, bootstrap) {
     }
   });
   resizeObserver.observe(document.body);
-  const unsubscribeNavHeight = onGnavHeightChange(() => sideOverlayTop());
+  const unsubscribeNavHeight = navHeight?.onGnavHeightChange(() => sideOverlayTop());
 
   let currentSidetop = document.body.style.getPropertyValue('--bc-side-overlay-top');
   const scrollListener = () => {
@@ -466,7 +466,7 @@ export async function openSideModal(initialMessage, bootstrap) {
     closeCallback: async () => {
       window.dispatchEvent(new CustomEvent('bc:side-modal-close'));
       resizeObserver.disconnect();
-      unsubscribeNavHeight();
+      unsubscribeNavHeight?.();
       window.removeEventListener('scroll', scrollListener);
       modal.classList.add('closing');
       await new Promise((resolve) => {

@@ -2889,9 +2889,13 @@ export async function scrollToHashedElement(hash, area = document, behavior = 's
   let bufferHeight = document.querySelector('.global-navigation')?.offsetHeight || 0;
   const isC2Gnav = getMetadata('foundation') === 'c2' || getMetadata('gnav-foundation') === 'c2';
   if (isC2Gnav) {
-    await getConfig().federal?.fedsGlobalNavigation;
-    const { getGnavHeight } = await import('../c2/blocks/global-navigation/global-navigation.js');
-    bufferHeight = getGnavHeight();
+    try {
+      await getConfig().federal?.fedsGlobalNavigation;
+      const { getGnavHeight } = await import('../c2/blocks/global-navigation/global-navigation.js');
+      bufferHeight = getGnavHeight();
+    } catch (e) {
+      window.lana?.log(`Failed to load the nav height: ${e}`, { tags: 'utils', severity: 'error' });
+    }
   }
 
   const topOffset = targetElement.getBoundingClientRect().top + window.scrollY;

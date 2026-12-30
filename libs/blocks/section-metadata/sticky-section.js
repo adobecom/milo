@@ -86,11 +86,25 @@ export default async function handleStickySection(sticky, section) {
     case 'sticky-top': {
       const { debounce } = await import('../../utils/action.js');
       const { getGnavHeight, onGnavHeightChange } = await loadNavHeight();
-      const setTop = (height) => { section.style.top = `${height}px`; };
-      window.addEventListener('resize', debounce(() => setTop(getGnavHeight())));
-      setTop(getGnavHeight());
-      onGnavHeightChange(setTop);
+      section.style.top = `${getGnavHeight()}px`;
       main.prepend(section);
+
+      let cleanup;
+      const updateTop = (height) => {
+        // Closing only hides the section, so it stays connected.
+        if (!section.isConnected || section.classList.contains('close-sticky-section')) {
+          cleanup();
+          return;
+        }
+        section.style.top = `${height}px`;
+      };
+      const onResize = debounce(() => updateTop(getGnavHeight()));
+      window.addEventListener('resize', onResize);
+      const unsubscribe = onGnavHeightChange(updateTop);
+      cleanup = () => {
+        unsubscribe();
+        window.removeEventListener('resize', onResize);
+      };
       break;
     }
     case 'sticky-bottom': {
