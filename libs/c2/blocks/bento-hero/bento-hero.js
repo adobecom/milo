@@ -8,6 +8,11 @@ import {
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 
 const TEXT_CONFIG = { heading: '5', body: 'md' };
+const MEDIA_SELECTOR = 'picture, img, video, .video-container, .video-holder';
+const MEDIA_BG_SELECTOR = 'img, video, a[href*=".mp4"]';
+const MAX_CARDS = 2;
+const CARD_INDEX = { first: 0, second: 1 };
+const CARD_CUSTOMIZATION_REGEX = /^(first|second)-card-(.+)$/;
 
 function decorateEyebrows(foreground) {
   const heading = foreground.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)');
@@ -48,8 +53,6 @@ function decorateFocalpoints(cell) {
   decorateMediaFocalpoints(cell);
 }
 
-const MEDIA_SELECTOR = 'picture, img, video, .video-container, .video-holder';
-
 /* Extra paragraphs (e.g. position text) keep the media inside its <p>, which breaks the
  * media sizing; flatten media-only paragraphs so the cell matches the single-paragraph case. */
 function unwrapMedia(cell) {
@@ -64,13 +67,15 @@ function unwrapMedia(cell) {
 const hasContent = (cell) => !!cell
   && (!!cell.textContent.trim() || !!cell.querySelector('picture, img, video, a'));
 
+// A single colour cell becomes a .background div; media or per-viewport cells use decorateBlockBg.
 function decorateBackground(card, bgCell) {
-  decorateBlockBg(card, bgCell);
-  if (bgCell.parentElement) return bgCell;
-  if (!card.style.background) return null;
-  const colorBg = createTag('div', { class: 'background', style: `background: ${card.style.background}` });
-  card.style.removeProperty('background');
-  return colorBg;
+  if (bgCell.querySelector(MEDIA_BG_SELECTOR) || bgCell.childElementCount > 1) {
+    decorateBlockBg(card, bgCell);
+    return bgCell;
+  }
+  const colorBg = createTag('div', { class: 'background' });
+  colorBg.style.background = bgCell.textContent.trim();
+  return colorBg.style.background ? colorBg : null;
 }
 
 /* A card is 1 or 2 rows: the text cell (merged when 2 rows) and 1 or 2 right-hand cells.
@@ -104,14 +109,24 @@ function decorateCard(rows) {
   return card;
 }
 
-function decorate(block) {
-  const rows = [...block.children];
-  const cards = rows.length > 2 ? [rows.slice(0, 2), rows.slice(2)] : rows.map((row) => [row]);
-  block.replaceChildren(...cards.map(decorateCard));
+/* A row with a non-empty text cell and a right-hand cell starts a card; any other row
+ * (single merged cell or empty, unmerged text cell) belongs to the card above. */
+function groupCardRows(rows) {
+  return rows.reduce((cards, row) => {
+    const startsCard = row.children.length > 1 && hasContent(row.children[0]);
+    if (!cards.length || startsCard) cards.push([row]);
+    else cards[cards.length - 1].push(row);
+    return cards;
+  }, []);
 }
 
-const CARD_INDEX = { first: 0, second: 1 };
-const CARD_CUSTOMIZATION_REGEX = /^(first|second)-card-(.+)$/;
+function decorate(block) {
+  const cards = groupCardRows([...block.children]);
+  if (cards.length > MAX_CARDS) {
+    window.lana?.log(`bento-hero: ${cards.length} cards authored, only the first ${MAX_CARDS} are shown`, { tags: 'bento-hero', severity: 'warning' });
+  }
+  block.replaceChildren(...cards.slice(0, MAX_CARDS).map(decorateCard));
+}
 
 function applyCardCustomization(container, classes) {
   classes.forEach((cls) => {
