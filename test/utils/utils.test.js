@@ -1531,6 +1531,27 @@ describe('Utils', () => {
       }
     });
 
+    it('offsets by the C2 nav height, including a pinned promo, on C2 nav pages', async () => {
+      const originalScrollTo = window.scrollTo;
+      const scrollSpy = sinon.spy();
+      window.scrollTo = scrollSpy;
+      const nav = document.querySelector('.global-navigation');
+      nav.style.height = '64px';
+      document.documentElement.style.setProperty('--c2-gnav-offset', '200px');
+      const meta = createTag('meta', { name: 'gnav-foundation', content: 'c2' });
+      try {
+        await utils.scrollToHashedElement('#not-block');
+        document.head.append(meta);
+        await utils.scrollToHashedElement('#not-block');
+        expect(scrollSpy.firstCall.args[0].top - scrollSpy.secondCall.args[0].top).to.equal(136);
+      } finally {
+        meta.remove();
+        nav.style.height = '';
+        document.documentElement.style.removeProperty('--c2-gnav-offset');
+        window.scrollTo = originalScrollTo;
+      }
+    });
+
     it('should not scroll if no hash is present', () => {
       window.location.hash = '';
       let scrollToCalled = false;

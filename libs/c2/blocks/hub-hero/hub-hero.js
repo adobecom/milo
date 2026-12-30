@@ -1,7 +1,7 @@
 import { decorateBlockText, isTextVariant, normalizeMasFieldText } from '../../../utils/decorate.js';
 import { createTag, getFederatedUrl } from '../../../utils/utils.js';
 import { sendAnalytics, processTrackingLabels } from '../../../martech/helpers.js';
-import { getGnavHeight } from '../../../blocks/global-navigation/utilities/utilities.js';
+import { getGnavHeight, onGnavHeightChange } from '../global-navigation/global-navigation.js';
 import icons from '../../assets/icons.js';
 
 const leaveTimeouts = new WeakMap();
@@ -209,6 +209,13 @@ const initCarouselPosition = (hubHero) => {
   });
   [header, ...headings, card].filter(Boolean).forEach((el) => resizeObserver.observe(el));
   window.addEventListener('resize', scheduleFollow, { signal: controller.signal });
+  if (header) {
+    const unsubscribe = onGnavHeightChange(() => {
+      syncHeights();
+      scheduleFollow();
+    });
+    controller.signal.addEventListener('abort', unsubscribe);
+  }
   mobileQuery.addEventListener('change', scheduleFollow, { signal: controller.signal });
 
   new MutationObserver((_, observer) => {

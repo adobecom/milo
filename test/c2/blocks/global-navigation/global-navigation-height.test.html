@@ -1,0 +1,351 @@
+<html>
+  <head>
+    <script type="importmap">
+      {
+        "imports": {
+          "https://main--federal--adobecom.aem.page/federal/libs/global-navigation/dist/main.js": "/test/c2/blocks/global-navigation/mocks/federal-main.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="/libs/styles/styles.css">
+    <meta name="gnav-source" content="https://main--federal--adobecom.aem.page/gnav">
+    <meta name="gnav-foundation" content="c2">
+  </head>
+  <body>
+    <header class="global-navigation c2-gnav-c1-host"></header>
+  </body>
+  <script type="module">
+    import { runTests } from '@web/test-runner-mocha';
+    import { expect } from '@esm-bundle/chai';
+    import sinon from 'sinon';
+    import { setViewport } from '@web/test-runner-commands';
+    import { setConfig, getConfig } from '../../../../libs/utils/utils.js';
+    import { setNavigation } from './mocks/federal-main.js';
+    import init, { getGnavHeight, onGnavHeightChange, GNAV_HEIGHT_CHANGE_EVENT } from '../../../../libs/c2/blocks/global-navigation/global-navigation.js';
+    import { waitFor, delay } from '../../../helpers/waitfor.js';
+
+    const DESKTOP = { width: 1440, height: 900 };
+    const MOBILE = { width: 390, height: 844 };
+    const header = document.querySelector('header');
+    let localnavMeta;
+
+    function addBreadcrumbs() {
+      header.insertAdjacentHTML('beforeend', '<div class="breadcrumbs"><ul><li><a href="/">Home</a></li></ul></div>');
+    }
+
+    function enableLocalnav() {
+      localnavMeta = document.createElement('meta');
+      localnavMeta.name = 'localnav';
+      localnavMeta.content = 'true';
+      document.head.append(localnavMeta);
+    }
+
+    async function measure(viewport) {
+      await setViewport(viewport);
+      return getGnavHeight();
+    }
+
+    runTests(() => {
+      // Only C1 styles are loaded, as on a C1 host: the C2 stylesheet that also
+      // defines --c2-global-height-nav must not be what makes these pass.
+      describe('C2 global-navigation height on a C1 host', () => {
+        before(async () => {
+          const link = document.querySelector('link[rel="stylesheet"]');
+          if (!link.sheet) await new Promise((resolve) => { link.addEventListener('load', resolve, { once: true }); });
+          expect(document.querySelector('link[href*="/c2/styles/"]')).to.equal(null);
+        });
+
+        afterEach(() => {
+          header.className = 'global-navigation c2-gnav-c1-host';
+          header.innerHTML = '';
+          localnavMeta?.remove();
+          localnavMeta = null;
+        });
+
+        describe('before Federal initializes', () => {
+          it('reports a single row without breadcrumbs or local navigation', async () => {
+            expect(await measure(DESKTOP)).to.equal(80);
+            expect(await measure(MOBILE)).to.equal(80);
+          });
+
+          it('includes the authored breadcrumbs row', async () => {
+            addBreadcrumbs();
+            expect(await measure(DESKTOP)).to.equal(124);
+            expect(await measure(MOBILE)).to.equal(124);
+          });
+
+          it('includes the local-navigation bar below the desktop breakpoint', async () => {
+            enableLocalnav();
+            expect(await measure(DESKTOP)).to.equal(80);
+            expect(await measure({ width: 1024, height: 900 })).to.equal(80);
+            expect(await measure({ width: 1023, height: 900 })).to.equal(124);
+            expect(await measure(MOBILE)).to.equal(124);
+          });
+
+          it('includes the local-navigation bar once a desktop header is compact', async () => {
+            enableLocalnav();
+            header.classList.add('is-compact');
+            expect(await measure(DESKTOP)).to.equal(124);
+          });
+
+          it('scopes the second-row rules to C2 navigation hosts', async () => {
+            header.classList.remove('c2-gnav-c1-host');
+            addBreadcrumbs();
+            enableLocalnav();
+            expect(await measure(MOBILE)).to.equal(80);
+          });
+
+          it('reports no height without a header (header: off)', async () => {
+            header.remove();
+            try {
+              expect(await measure(DESKTOP)).to.equal(0);
+            } finally {
+              document.body.prepend(header);
+            }
+          });
+        });
+
+        describe('sticky promo offset', () => {
+          let promo;
+          const cssLength = (name) => getComputedStyle(document.documentElement)
+            .getPropertyValue(name).trim();
+          const addPromo = ({ reveal = true, variant = 'minimized', pinned = true } = {}) => {
+            promo = document.createElement('div');
+            promo.className = `feds-promo-aside-wrapper${reveal ? ' feds-promo-bar--reveal' : ''}`;
+            promo.innerHTML = `<div class="feds-promo-bar feds-promo-bar--${variant}"></div>`;
+            document.body.prepend(promo);
+            document.documentElement.style.setProperty('--feds-promo-bar-height', '72px');
+            document.documentElement.classList.toggle('feds-promo-pinned', pinned);
+          };
+
+          afterEach(() => {
+            promo?.remove();
+            promo = null;
+            document.documentElement.style.removeProperty('--feds-promo-bar-height');
+            document.documentElement.classList.remove('feds-promo-pinned');
+          });
+
+          it('adds a revealed minimized promo to the offset at desktop widths', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('72px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('152px');
+          });
+
+          it('ignores a minimized promo that Federal does not pin (scrolls away)', async () => {
+            await setViewport(DESKTOP);
+            addPromo({ pinned: false });
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('80px');
+          });
+
+          it('includes the pinned promo in the height before Federal initializes', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            expect(getGnavHeight()).to.equal(152);
+          });
+
+          it('ignores the promo below 1024px', async () => {
+            await setViewport({ width: 1023, height: 900 });
+            addPromo();
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+            expect(cssLength('--c2-gnav-offset')).to.equal('80px');
+          });
+
+          it('ignores a promo that is not revealed or not minimized', async () => {
+            await setViewport(DESKTOP);
+            addPromo({ reveal: false });
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+            promo.remove();
+            addPromo({ variant: 'maximized' });
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+          });
+
+          it('drops the promo while a nav menu is open', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            header.innerHTML = '<div class="feds-popup is-open"></div>';
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+          });
+
+          it('drops the promo while a mega menu is active', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            header.innerHTML = '<div class="feds-menu-active"></div>';
+            expect(cssLength('--feds-sticky-promo-height')).to.equal('0px');
+          });
+
+          it('keeps block-level heading offsets above the C2-host heading rule', async () => {
+            const blogCss = document.createElement('link');
+            blogCss.rel = 'stylesheet';
+            blogCss.href = '/libs/blocks/blog-side-navigation/blog-side-navigation.css';
+            const loaded = new Promise((resolve) => { blogCss.addEventListener('load', resolve, { once: true }); });
+            document.head.append(blogCss);
+            await loaded;
+            await setViewport(MOBILE);
+            const content = document.createElement('div');
+            content.className = 'blog-article-content';
+            content.style.setProperty('--blog-side-navigation-height', '10px');
+            content.innerHTML = '<h2>T</h2>';
+            document.body.append(content);
+            try {
+              const margin = getComputedStyle(content.querySelector('h2')).scrollMarginTop;
+              expect(margin).to.equal(`${parseFloat(cssLength('--c2-gnav-offset')) + 10 + 24}px`);
+              expect(margin).to.not.equal(cssLength('--c2-gnav-offset'));
+            } finally {
+              content.remove();
+              blogCss.remove();
+            }
+          });
+
+          it('offsets C2-nav anchors and headings by the nav plus pinned promo', async () => {
+            await setViewport(DESKTOP);
+            addPromo();
+            const anchor = document.createElement('div');
+            anchor.className = 'section-anchor';
+            anchor.innerHTML = '<h2>Title</h2>';
+            document.body.append(anchor);
+            expect(getComputedStyle(anchor).scrollMarginTop).to.equal('152px');
+            expect(getComputedStyle(anchor.querySelector('h2')).scrollMarginTop).to.equal('152px');
+            anchor.remove();
+          });
+        });
+
+        describe('onGnavHeightChange', () => {
+          it('notifies listeners and the window event once per height change', async () => {
+            await setViewport(DESKTOP);
+            const heights = [];
+            const events = [];
+            const onEvent = (e) => events.push(e.detail.height);
+            window.addEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+            const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+            try {
+              enableLocalnav();
+              header.classList.add('is-compact');
+              await waitFor(() => heights.length === 1);
+              expect(heights).to.deep.equal([124]);
+              expect(events).to.deep.equal([124]);
+            } finally {
+              unsubscribe();
+              window.removeEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+            }
+            header.classList.remove('is-compact');
+            await delay(150);
+            expect(heights).to.deep.equal([124]);
+          });
+
+          it('keeps notifying listeners after one of them throws', async () => {
+            await setViewport(DESKTOP);
+            const originalLana = window.lana;
+            window.lana = { log: sinon.spy() };
+            const heights = [];
+            const events = [];
+            const onEvent = (e) => events.push(e.detail.height);
+            window.addEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+            const unsubscribeThrowing = onGnavHeightChange(() => { throw new Error('boom'); });
+            const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+            try {
+              enableLocalnav();
+              header.classList.add('is-compact');
+              await waitFor(() => heights.length === 1);
+              expect(heights).to.deep.equal([124]);
+              expect(events).to.deep.equal([124]);
+              expect(window.lana.log.calledOnce).to.equal(true);
+              expect(window.lana.log.firstCall.args[0]).to.include('Failed to run gnav height listener');
+            } finally {
+              unsubscribeThrowing();
+              unsubscribe();
+              window.removeEventListener(GNAV_HEIGHT_CHANGE_EVENT, onEvent);
+              window.lana = originalLana;
+            }
+          });
+
+          it('re-reads the height when the promo wrapper is inserted', async () => {
+            await setViewport(DESKTOP);
+            const heights = [];
+            const unsubscribe = onGnavHeightChange((height) => heights.push(height));
+            const promo = document.createElement('div');
+            promo.className = 'feds-promo-aside-wrapper';
+            try {
+              document.documentElement.style.setProperty('--c2-global-height-nav', '196px');
+              document.body.prepend(promo);
+              await waitFor(() => heights.includes(196));
+            } finally {
+              unsubscribe();
+              promo.remove();
+              document.documentElement.style.removeProperty('--c2-global-height-nav');
+            }
+          });
+
+          it('flags the promo as pinned only when Federal pins it', async () => {
+            await setViewport(DESKTOP);
+            const root = document.documentElement;
+            const unsubscribe = onGnavHeightChange(() => {});
+            const promo = document.createElement('div');
+            promo.className = 'feds-promo-aside-wrapper feds-promo-bar--reveal';
+            promo.innerHTML = '<div class="feds-promo-bar feds-promo-bar--minimized"></div>';
+            try {
+              document.body.prepend(promo);
+              await delay(150);
+              expect(root.classList.contains('feds-promo-pinned')).to.be.false;
+              header.style.top = '72px';
+              header.classList.add('pin-check');
+              await waitFor(() => root.classList.contains('feds-promo-pinned'));
+              header.style.removeProperty('top');
+              header.classList.remove('pin-check');
+              await waitFor(() => !root.classList.contains('feds-promo-pinned'));
+              promo.classList.add('feds-promo-bar--sticky');
+              await waitFor(() => root.classList.contains('feds-promo-pinned'));
+            } finally {
+              unsubscribe();
+              promo.remove();
+              header.style.removeProperty('top');
+              root.classList.remove('feds-promo-pinned');
+            }
+          });
+        });
+
+        // Runs last: once Federal resolves, the wrapper keeps delegating to it for
+        // the rest of this module's lifetime.
+        describe('across Federal initialization', () => {
+          let paramsGetStub;
+          let originalIms;
+
+          before(() => {
+            paramsGetStub = sinon.stub(URLSearchParams.prototype, 'get');
+            paramsGetStub.withArgs('cache').returns('off');
+            originalIms = window.adobeIMS;
+            window.adobeIMS = { initialized: true, isSignedInUser: () => false };
+            setConfig({ locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } }, locale: {}, contentRoot: '' });
+            getConfig().locale.contentRoot = '/test/features/placeholders';
+          });
+
+          after(() => {
+            paramsGetStub.restore();
+            if (originalIms === undefined) delete window.adobeIMS;
+            else window.adobeIMS = originalIms;
+            setNavigation({});
+          });
+
+          it('keeps the early height while Federal is pending, then delegates to Federal', async () => {
+            addBreadcrumbs();
+            await setViewport(DESKTOP);
+            let resolveNavigation;
+            setNavigation(new Promise((resolve) => { resolveNavigation = resolve; }));
+
+            await init(header);
+            expect(getGnavHeight()).to.equal(124);
+
+            const navigation = { getGnavHeight: sinon.stub().returns(124) };
+            resolveNavigation(navigation);
+            await getConfig().federal.fedsGlobalNavigation;
+
+            expect(getGnavHeight()).to.equal(124);
+            expect(navigation.getGnavHeight.calledOnce).to.equal(true);
+            expect(navigation.getGnavHeight.firstCall.thisValue).to.equal(navigation);
+          });
+        });
+      });
+    });
+  </script>
+</html>

@@ -282,4 +282,21 @@ describe('Comparison Table C2', () => {
       await setViewport({ width: 800, height: 600 });
     }
   });
+
+  it('re-syncs the sticky header offset when the nav height changes', async () => {
+    const root = document.documentElement;
+    root.style.setProperty('--c2-global-height-nav', '124px');
+    try {
+      document.body.innerHTML = `<header class="global-navigation"></header>${await readFile({ path: './mocks/default.html' })}`;
+      const el = document.querySelector('.comparison-table-c2');
+      init(el);
+      const container = el.querySelector('.header-cards-container');
+      await waitFor(() => container.style.getPropertyValue('--ct-nav-height') === '124px');
+      root.style.setProperty('--c2-global-height-nav', '196px');
+      document.querySelector('header').classList.add('promo-pinned');
+      await waitFor(() => container.style.getPropertyValue('--ct-nav-height') === '196px');
+    } finally {
+      root.style.removeProperty('--c2-global-height-nav');
+    }
+  });
 });

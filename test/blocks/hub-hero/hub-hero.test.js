@@ -6,6 +6,7 @@ import { mepMasStudioUrls } from '../../../libs/blocks/merch/mas-mep-utils.js';
 import { watchForMasContent, unwatchForMasContent } from '../../../libs/features/mep/mep-next/mep-mas.js';
 
 import init from '../../../libs/c2/blocks/hub-hero/hub-hero.js';
+import { waitFor } from '../../helpers/waitfor.js';
 
 const settleLayout = async () => {
   for (let frame = 0; frame < 3; frame += 1) {
@@ -1074,7 +1075,13 @@ describe('hub-hero block', () => {
       await setViewport(originalViewport);
     });
 
+    const setNavHeight = (navHeight) => document.documentElement.style
+      .setProperty('--c2-gnav-offset', `${navHeight}px`);
+
+    afterEach(() => document.documentElement.style.removeProperty('--c2-gnav-offset'));
+
     const loadResolvedStack = async (navHeight = 80) => {
+      setNavHeight(navHeight);
       await setViewport({ width: 1470, height: 800 });
       document.body.innerHTML = await readFile({ path: './mocks/default.html' });
       const header = document.createElement('header');
@@ -1097,10 +1104,12 @@ describe('hub-hero block', () => {
       };
     };
 
-    const expectCenteredStack = ({ header, heading, row }) => {
+    const expectCenteredStack = (
+      { header, heading, row },
+      navBottom = header.getBoundingClientRect().bottom,
+    ) => {
       const headline = heading.getBoundingClientRect();
       const cards = row.getBoundingClientRect();
-      const navBottom = header.getBoundingClientRect().bottom;
       expect(cards.top - headline.bottom).to.be.closeTo(40, 0.1);
       expect(headline.top).to.be.at.least(navBottom);
       expect(cards.bottom).to.be.at.most(window.innerHeight);
@@ -1116,8 +1125,16 @@ describe('hub-hero block', () => {
       });
     });
 
+    it('centers below a breadcrumbs row that hangs outside the C2 header box', async () => {
+      const stack = await loadResolvedStack(124);
+      stack.header.style.height = '80px';
+      await settleLayout();
+      expectCenteredStack(stack, 124);
+    });
+
     it('recenters after navigation height, headline wrapping and viewport changes', async () => {
       const stack = await loadResolvedStack();
+      setNavHeight(136);
       stack.header.style.height = '136px';
       await settleLayout();
       expectCenteredStack(stack);
@@ -1130,6 +1147,23 @@ describe('hub-hero block', () => {
       document.documentElement.setAttribute('dir', 'rtl');
       await settleLayout();
       expectCenteredStack(stack);
+    });
+
+    it('re-syncs the nav height when the C2 nav height changes', async () => {
+      const stack = await loadResolvedStack();
+      expect(stack.block.style.getPropertyValue('--hub-hero-nav-h')).to.equal('80px');
+      const root = document.documentElement.style;
+      const promo = document.createElement('div');
+      promo.className = 'feds-promo-aside-wrapper';
+      promo.style.height = '56px';
+      try {
+        document.body.prepend(promo);
+        root.setProperty('--c2-gnav-offset', '136px');
+        await waitFor(() => stack.block.style.getPropertyValue('--hub-hero-nav-h') === '136px');
+      } finally {
+        promo.remove();
+        root.removeProperty('--c2-gnav-offset');
+      }
     });
 
     it('centers the portrait stack when XL media reaches its 392px width cap', async () => {

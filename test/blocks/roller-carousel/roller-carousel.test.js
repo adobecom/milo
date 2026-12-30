@@ -1,6 +1,7 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import init from '../../../libs/c2/blocks/roller-carousel/roller-carousel.js';
+import { loadStyle } from '../../../libs/utils/utils.js';
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 const realMatchMedia = window.matchMedia.bind(window);
@@ -197,5 +198,41 @@ describe('C2 roller carousel', () => {
         expect(block.classList.contains('rcc-reduced-motion')).to.be.false;
       });
     });
+  });
+
+  it('pins the sticky stage below the nav and sticky promo offset', async () => {
+    await new Promise((resolve) => { loadStyle('/libs/c2/blocks/roller-carousel/roller-carousel.css', resolve); });
+    await setViewport({ width: 1100, height: 800 });
+    document.documentElement.style.setProperty('--c2-gnav-offset', '196px');
+    try {
+      const block = await loadBlock('default');
+      const sticky = block.querySelector('.rcc-sticky');
+      expect(getComputedStyle(sticky).top).to.equal('196px');
+    } finally {
+      document.documentElement.style.removeProperty('--c2-gnav-offset');
+      await setViewport({ width: 800, height: 600 });
+    }
+  });
+
+  it('moves the desktop layout gap below a pinned promo', async () => {
+    await new Promise((resolve) => { loadStyle('/libs/c2/blocks/roller-carousel/roller-carousel.css', resolve); });
+    await setViewport({ width: 1440, height: 900 });
+    const root = document.documentElement.style;
+    root.setProperty('--s2a-layout-xl', '160px');
+    root.setProperty('--s2a-spacing-lg', '24px');
+    try {
+      const block = await loadBlock('default');
+      const content = block.querySelector('.rcc-content');
+      expect(getComputedStyle(block.querySelector('.rcc-sticky')).top).to.equal('0px');
+
+      root.setProperty('--feds-sticky-promo-height', '72px');
+      expect(getComputedStyle(content).paddingTop).to.equal('232px');
+
+      root.setProperty('--feds-sticky-promo-height', '0px');
+      expect(getComputedStyle(content).paddingTop).to.equal('160px');
+    } finally {
+      ['--feds-sticky-promo-height', '--s2a-layout-xl', '--s2a-spacing-lg'].forEach((p) => root.removeProperty(p));
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 });

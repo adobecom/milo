@@ -1,4 +1,4 @@
-import { readFile } from '@web/test-runner-commands';
+import { readFile, setViewport } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
 import sinon from 'sinon';
 
@@ -146,6 +146,78 @@ describe('init', () => {
   it('returns the element', () => {
     const el = freshEl();
     expect(init(el)).to.equal(el);
+  });
+
+  it('lays the scene out below a promo pinned above the nav', async () => {
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/pdf-space/pdf-space.css' });
+    document.head.append(style);
+    const root = document.documentElement.style;
+    root.setProperty('--feds-sticky-promo-height', '72px');
+    const el = freshEl();
+    try {
+      init(el);
+      expect(getComputedStyle(el.querySelector('.pdf-space-stage')).top).to.equal('72px');
+      expect(el.querySelector('canvas').height).to.equal(window.innerHeight - 72);
+    } finally {
+      el.remove();
+      root.removeProperty('--feds-sticky-promo-height');
+      style.remove();
+    }
+  });
+
+  it('follows body padding that Federal adds for a promo after the first layout', async function followsLatePromo() {
+    this.timeout(8000);
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/pdf-space/pdf-space.css' });
+    document.head.append(style);
+    const observerStub = window.IntersectionObserver;
+    window.IntersectionObserver = function IntersectionObserver(callback) {
+      return { observe: () => callback([{ isIntersecting: true }]), disconnect() {} };
+    };
+    const el = freshEl();
+    const settle = () => new Promise((resolve) => { setTimeout(resolve, 400); });
+    try {
+      init(el);
+      const card = el.querySelector('.card');
+      await settle();
+      document.body.style.paddingTop = '300px';
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 600);
+      await settle();
+      const position = card.style.transform;
+      window.dispatchEvent(new Event('resize'));
+      await settle();
+      expect(position).to.equal(card.style.transform);
+    } finally {
+      window.IntersectionObserver = observerStub;
+      window.scrollTo(0, 0);
+      document.body.style.paddingTop = '';
+      el.remove();
+      style.remove();
+    }
+  });
+
+  it('places the reveal headline below the measured nav height', async () => {
+    const style = document.createElement('style');
+    style.textContent = await readFile({ path: '../../../libs/c2/blocks/pdf-space/pdf-space.css' });
+    document.head.append(style);
+    const root = document.documentElement.style;
+    const titleTop = (navHeight) => {
+      root.setProperty('--c2-gnav-offset', `${navHeight}px`);
+      const el = freshEl();
+      init(el);
+      const top = parseFloat(el.querySelector('.acrobat-title').style.top);
+      el.remove();
+      return top;
+    };
+    try {
+      await setViewport({ width: 390, height: 800 });
+      expect(titleTop(124) - titleTop(80)).to.equal(44);
+    } finally {
+      root.removeProperty('--c2-gnav-offset');
+      style.remove();
+      await setViewport({ width: 800, height: 600 });
+    }
   });
 });
 

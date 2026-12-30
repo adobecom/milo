@@ -1,17 +1,11 @@
 import { createTag } from '../../utils/utils.js';
 import { getMetadata, getDelayTime } from './section-metadata.js';
-import { getGnavHeight } from '../global-navigation/utilities/utilities.js';
-
-function handleTopHeight(section) {
-  const topHeight = getGnavHeight();
-  section.style.top = `${topHeight}px`;
-}
+import { loadNavHeight } from '../global-navigation/utilities/nav-height.js';
 
 function promoIntersectObserve(el, stickySectionEl, options = {}) {
   return new IntersectionObserver((entries, observer) => {
     entries.forEach((entry) => {
       if (el.classList.contains('close-sticky-section')) {
-        window.removeEventListener('resize', handleTopHeight);
         observer.unobserve(entry.target);
         return;
       }
@@ -91,9 +85,26 @@ export default async function handleStickySection(sticky, section) {
   switch (sticky) {
     case 'sticky-top': {
       const { debounce } = await import('../../utils/action.js');
-      window.addEventListener('resize', debounce(() => handleTopHeight(section)));
-      handleTopHeight(section);
+      const { getGnavHeight, onGnavHeightChange } = await loadNavHeight();
+      section.style.top = `${getGnavHeight()}px`;
       main.prepend(section);
+
+      let cleanup;
+      const updateTop = (height) => {
+        // Closing only hides the section, so it stays connected.
+        if (!section.isConnected || section.classList.contains('close-sticky-section')) {
+          cleanup();
+          return;
+        }
+        section.style.top = `${height}px`;
+      };
+      const onResize = debounce(() => updateTop(getGnavHeight()));
+      window.addEventListener('resize', onResize);
+      const unsubscribe = onGnavHeightChange(updateTop);
+      cleanup = () => {
+        unsubscribe();
+        window.removeEventListener('resize', onResize);
+      };
       break;
     }
     case 'sticky-bottom': {

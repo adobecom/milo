@@ -1,6 +1,8 @@
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
-import { setConfig } from '../../../libs/utils/utils.js';
+import sinon from 'sinon';
+import { setConfig, createTag } from '../../../libs/utils/utils.js';
+import { waitFor } from '../../helpers/waitfor.js';
 
 setConfig({ env: { name: 'stage' } });
 
@@ -46,6 +48,28 @@ describe('table of contents', () => {
       const heading = document.getElementById('what-we-offer');
 
       expect(heading === document.activeElement).to.be.true;
+    });
+
+    it('offsets by the C2 nav height, including a pinned promo, on C2-nav hosts', async () => {
+      const scrollTo = sinon.stub(window, 'scrollTo');
+      const header = createTag('header', { style: 'display: block; height: 64px' });
+      document.body.prepend(header);
+      document.documentElement.style.setProperty('--c2-gnav-offset', '200px');
+      const meta = createTag('meta', { name: 'gnav-foundation', content: 'c2' });
+      try {
+        document.querySelectorAll('.table-of-contents').forEach(tocInit);
+        const link = document.querySelector('.table-of-contents .toc-item a');
+        link.click();
+        expect(scrollTo.callCount).to.equal(1);
+        document.head.append(meta);
+        link.click();
+        await waitFor(() => scrollTo.callCount === 2);
+        expect(scrollTo.firstCall.args[1] - scrollTo.secondCall.args[1]).to.equal(136);
+      } finally {
+        meta.remove();
+        document.documentElement.style.removeProperty('--c2-gnav-offset');
+        scrollTo.restore();
+      }
     });
 
     it('display message standalone use not defined', () => {

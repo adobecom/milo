@@ -1,5 +1,6 @@
 import { createTag } from '../../../utils/utils.js';
 import { debounce } from '../../../utils/action.js';
+import { getGnavHeight, onGnavHeightChange } from '../global-navigation/global-navigation.js';
 
 // Scroll-driven animation: arc → peel → settle → slotting -> potential postReveal. See README.md
 
@@ -749,10 +750,11 @@ function mountMotion(el) {
     acrobatCtaTop: 0,
     deskPostRevealNeeded: 0,
     mobilePostRevealDistance: 0,
-    navOffset: 120, // hardcoded now until LNAV is finalized. Then we could do DOM measurement
+    navOffset: 0,
     mobileAcrobatMockupRestTop: 0,
     textBlockWidth: 0,
     blockDocTop: 0,
+    stageTop: 0,
     blockHeight: 0,
   };
 
@@ -984,9 +986,17 @@ function mountMotion(el) {
     if (!active.parentNode) stage.insertBefore(active, ctaEl);
   }
 
+  function cachePinPosition() {
+    LAYOUT_CACHE.stageTop = parseFloat(getComputedStyle(stage).top) || 0;
+    LAYOUT_CACHE.blockDocTop = el.getBoundingClientRect().top + window.scrollY;
+  }
+
   function resize() {
     viewportWidth = window.innerWidth;
-    viewportHeight = window.innerHeight;
+    viewportHeight = stage.clientHeight || window.innerHeight;
+    cachePinPosition();
+    // The stage already starts below a pinned promo, so only the rest of the nav covers it.
+    LAYOUT_CACHE.navOffset = Math.max(0, getGnavHeight() - LAYOUT_CACHE.stageTop);
     refreshFrameProfile();
     syncMockupWrappers();
     canvasGrid.resize();
@@ -1022,7 +1032,6 @@ function mountMotion(el) {
     }
     LAYOUT_CACHE.textBlockWidth = textBlockEl.offsetWidth;
     positionCards();
-    LAYOUT_CACHE.blockDocTop = el.getBoundingClientRect().top + window.scrollY;
     LAYOUT_CACHE.blockHeight = el.offsetHeight;
     if (!ANIM_STATE.frame.isMobile && desktopMockupEl) {
       const aW = getAcrobatDesktopMockupWidth(viewportWidth, ANIM_STATE.frame.isTablet);
@@ -1208,7 +1217,7 @@ function mountMotion(el) {
       blockTop = 0;
     } else {
       const { scrollY } = window;
-      blockTop = LAYOUT_CACHE.blockDocTop - scrollY;
+      blockTop = LAYOUT_CACHE.blockDocTop - scrollY - LAYOUT_CACHE.stageTop;
       const panRange = Math.max(1, LAYOUT_CACHE.blockHeight - viewportHeight);
       scrollCurrent = clamp01(-blockTop / panRange) * animScrollTotal;
     }
@@ -1414,6 +1423,10 @@ function mountMotion(el) {
   // ──────────────────── Bootstrap ────────────────────
   const onResize = debounce(resize, 100);
   window.addEventListener('resize', onResize);
+  const unsubscribeNavHeight = onGnavHeightChange(onResize);
+  // Federal makes room for the promo with body padding, which the default content box ignores.
+  const pageObserver = new ResizeObserver(cachePinPosition);
+  pageObserver.observe(document.body, { box: 'border-box' });
 
   const armFocusGuard = () => { suppressFocusSnap = true; };
   const disarmFocusGuard = () => {
@@ -1441,8 +1454,9 @@ function mountMotion(el) {
     const animScrollTotal = ANIM_STATE.timing.slottingStart + ANIM_STATE.timing.slottingDuration
       + ANIM_STATE.timing.postRevealScrollDistance;
     const blockDocTop = el.getBoundingClientRect().top + window.scrollY;
-    const panRange = Math.max(1, el.offsetHeight - window.innerHeight);
-    return blockDocTop + clamp01(targetScrollCurrent / animScrollTotal) * panRange;
+    const panRange = Math.max(1, el.offsetHeight - viewportHeight);
+    return blockDocTop - LAYOUT_CACHE.stageTop
+      + clamp01(targetScrollCurrent / animScrollTotal) * panRange;
   }
 
   function snapToFocusTarget(targetScrollCurrent) {
@@ -1510,6 +1524,8 @@ function mountMotion(el) {
     stopLoop();
     io.disconnect();
     window.removeEventListener('resize', onResize);
+    unsubscribeNavHeight();
+    pageObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('blur', armFocusGuard);
     window.removeEventListener('focus', disarmFocusGuard);

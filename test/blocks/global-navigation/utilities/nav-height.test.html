@@ -1,0 +1,68 @@
+<html>
+  <head>
+    <script type="importmap">
+      {
+        "imports": {
+          "/libs/c2/blocks/global-navigation/global-navigation.js": "/test/missing-nav-module.js"
+        }
+      }
+    </script>
+    <meta name="gnav-foundation" content="c2">
+  </head>
+  <body>
+    <header class="global-navigation" style="display: block; height: 90px"></header>
+    <main>
+      <div class="section" style="height: 3000px"><h2 id="target" style="margin: 1000px 0 0">Target</h2></div>
+      <div class="section sticky-top"></div>
+    </main>
+  </body>
+  <script type="module">
+    import { runTests } from '@web/test-runner-mocha';
+    import { expect } from '@esm-bundle/chai';
+    import sinon from 'sinon';
+    import { loadNavHeight } from '../../../../libs/blocks/global-navigation/utilities/nav-height.js';
+    import handleStickySection from '../../../../libs/blocks/section-metadata/sticky-section.js';
+    import { scrollToHashedElement } from '../../../../libs/utils/utils.js';
+
+    const requested = (path) => performance.getEntriesByType('resource').some(({ name }) => name.includes(path));
+
+    runTests(() => {
+      describe('nav height helper', () => {
+        beforeEach(() => { window.lana = { log: sinon.spy() }; });
+
+        it('does not load the C1 nav utilities until a C1-nav page asks for the height', async () => {
+          const utilities = '/blocks/global-navigation/utilities/utilities.js';
+          expect(requested(utilities)).to.be.false;
+          const meta = document.querySelector('meta[name="gnav-foundation"]');
+          meta.remove();
+          const { getGnavHeight } = await loadNavHeight();
+          document.head.append(meta);
+          expect(requested(utilities)).to.be.true;
+          expect(getGnavHeight()).to.equal(90);
+        });
+
+        it('falls back to the header height when the nav module fails to load', async () => {
+          const { getGnavHeight, onGnavHeightChange } = await loadNavHeight();
+          expect(getGnavHeight()).to.equal(90);
+          expect(onGnavHeightChange(() => {})).to.be.a('function');
+          expect(window.lana.log.calledOnce).to.be.true;
+        });
+
+        it('still places sticky sections when the nav module fails to load', async () => {
+          const section = document.querySelector('.sticky-top');
+          await handleStickySection('sticky-top', section);
+          expect(document.querySelector('main').firstElementChild).to.equal(section);
+          expect(section.style.top).to.equal('90px');
+        });
+
+        it('still scrolls to the hash when the nav module fails to load', async () => {
+          const scrollTo = sinon.stub(window, 'scrollTo');
+          const { top } = document.querySelector('#target').getBoundingClientRect();
+          await scrollToHashedElement('#target');
+          scrollTo.restore();
+          expect(scrollTo.firstCall.args[0].top).to.be.closeTo(top + window.scrollY - 90, 1);
+        });
+      });
+    });
+  </script>
+</html>

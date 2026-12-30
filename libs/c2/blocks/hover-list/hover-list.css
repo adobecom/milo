@@ -138,7 +138,7 @@
 @media (768px <= width < 1280px) {
   .hover-list-desc {
     position: sticky;
-    top: 180px;
+    top: calc(180px + var(--feds-sticky-promo-height, 0px));
   }
 }
 

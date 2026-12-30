@@ -8,7 +8,13 @@ setConfig({ codeRoot: '/libs', brandConciergeAA: 'testAA' });
 
 const { default: init } = await import('../../../libs/blocks/brand-concierge/brand-concierge.js');
 const { updateReplicatedValue, getChatSessionId } = await import('../../../libs/blocks/brand-concierge/bc-utils.js');
-const { getUpdatedChatUIConfig, createSusiComponentForModal } = await import('../../../libs/blocks/brand-concierge/bc-bootstrap.js');
+const {
+  getUpdatedChatUIConfig,
+  createSusiComponentForModal,
+  openSideModal,
+  sideOverlayTop,
+} = await import('../../../libs/blocks/brand-concierge/bc-bootstrap.js');
+const { closeModal } = await import('../../../libs/blocks/modal/modal.js');
 const { bcAnalytics } = await import('../../../libs/blocks/brand-concierge/bc-analytics.js');
 
 describe('Brand Concierge', () => {
@@ -793,5 +799,76 @@ describe('Brand Concierge - AcomAssistant flag', () => {
 
     expect(document.getElementById('brand-concierge-modal')).to.not.exist;
     expect(sendUserMessageSpy.calledWith(expected)).to.be.true;
+  });
+});
+
+describe('Brand Concierge side overlay top', () => {
+  const root = document.documentElement;
+  const overlayTop = () => document.body.style.getPropertyValue('--bc-side-overlay-top');
+  const settle = async () => {
+    for (let frame = 0; frame < 3; frame += 1) {
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    }
+  };
+  let header;
+
+  beforeEach(() => {
+    header = document.createElement('header');
+    header.className = 'global-navigation';
+    header.style.cssText = 'position: fixed; top: 0; width: 100%; height: 64px;';
+    document.body.prepend(header);
+  });
+
+  afterEach(async () => {
+    header.remove();
+    document.querySelector('meta[name="gnav-foundation"]')?.remove();
+    document.querySelector('.bc-test-spacer')?.remove();
+    ['--c2-gnav-offset', '--feds-localnav-height', '--feds-sticky-promo-height', '--global-height-breadcrumbs']
+      .forEach((prop) => root.style.removeProperty(prop));
+    document.body.style.removeProperty('--bc-side-overlay-top');
+    window.scrollTo(0, 0);
+    // Let the scroll event fire before the next test opens the overlay.
+    await settle();
+  });
+
+  it('keeps a pinned promo above the scrolled compact local nav', () => {
+    header.classList.add('local-nav', 'is-compact');
+    root.style.setProperty('--feds-localnav-height', '40px');
+    root.style.setProperty('--feds-sticky-promo-height', '56px');
+    const spacer = document.createElement('div');
+    spacer.className = 'bc-test-spacer';
+    spacer.style.height = '3000px';
+    document.body.append(spacer);
+    window.scrollTo(0, 500);
+    sideOverlayTop();
+    expect(overlayTop()).to.equal('96px');
+  });
+
+  it('ignores the C1 breadcrumbs height when the C2 nav already includes the row', () => {
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' }));
+    root.style.setProperty('--global-height-breadcrumbs', '33px');
+    header.classList.add('has-breadcrumbs');
+    header.style.height = '124px';
+    header.innerHTML = '<ul class="feds-breadcrumbs" style="position: absolute; top: 72px; height: 52px; margin: 0;"></ul>';
+    sideOverlayTop();
+    expect(overlayTop()).to.equal('124px');
+  });
+
+  it('follows C2 nav height changes on C1 pages while the side overlay is open', async () => {
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'gnav-foundation', content: 'c2' }));
+    root.style.setProperty('--c2-gnav-offset', '64px');
+    await openSideModal(null, () => {});
+    expect(overlayTop()).to.equal('64px');
+    header.style.top = '56px';
+    root.style.setProperty('--c2-gnav-offset', '120px');
+    header.classList.add('promo-pinned');
+    await waitFor(() => overlayTop() === '120px');
+
+    await closeModal(document.getElementById('brand-concierge-side'));
+    header.style.top = '0px';
+    root.style.setProperty('--c2-gnav-offset', '64px');
+    header.classList.remove('promo-pinned');
+    await settle();
+    expect(overlayTop()).to.equal('120px');
   });
 });

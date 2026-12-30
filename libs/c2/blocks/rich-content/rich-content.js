@@ -7,24 +7,17 @@ const NAV_HEIGHT_PROP = '--rc-nav-height';
 // Lets focused links clear the sticky header when tabbing back into the section.
 async function initNavHeight(el) {
   const section = el.closest('.section');
-  const header = document.querySelector('header');
-  if (!section || !header) return;
-  const { getGnavHeight } = await import('../../../blocks/global-navigation/utilities/utilities.js');
-  const observer = new ResizeObserver(() => {
+  if (!section) return;
+  const { getGnavHeight, onGnavHeightChange } = await import('../global-navigation/global-navigation.js');
+  const setNavHeight = (height) => section.style.setProperty(NAV_HEIGHT_PROP, `${height}px`);
+  setNavHeight(getGnavHeight());
+  const unsubscribe = onGnavHeightChange((height) => {
     if (!section.isConnected) {
-      observer.disconnect();
+      unsubscribe();
       return;
     }
-    try {
-      section.style.setProperty(NAV_HEIGHT_PROP, `${getGnavHeight()}px`);
-    } catch {
-      // Local nav not in the DOM yet; the header resize will retry.
-    }
+    setNavHeight(height);
   });
-  observer.observe(header);
-  // getGnavHeight() also counts the promo, which sits outside the header.
-  const promo = document.querySelector('.feds-promo-aside-wrapper');
-  if (promo) observer.observe(promo);
 }
 
 function hangOpeningQuote(header) {
@@ -84,16 +77,19 @@ function getJumpTarget(hash) {
 
 // Scroll to the resolved element, not the hash: scrollToHashedElement skips
 // IDs with `=` or ones that aren't valid selectors (e.g. `#2024-plans`).
-async function scrollToJumpTarget(target) {
+// Lenis gets a number: given an element it would also subtract the target's
+// scroll-margin-top (the nav offset), clearing the nav twice.
+async function scrollToJumpTarget(target, lenis) {
   let navHeight;
   try {
-    const { getGnavHeight } = await import('../../../blocks/global-navigation/utilities/utilities.js');
+    const { getGnavHeight } = await import('../global-navigation/global-navigation.js');
     navHeight = getGnavHeight();
   } catch {
     navHeight = document.querySelector('header')?.offsetHeight || 0;
   }
   const top = target.getBoundingClientRect().top + window.scrollY - navHeight;
-  window.scrollTo({ top, behavior: 'smooth' });
+  if (lenis) lenis.scrollTo(top, { force: true });
+  else window.scrollTo({ top, behavior: 'smooth' });
 }
 
 const isVisible = (el) => (el.checkVisibility
@@ -130,12 +126,7 @@ function decorateJumpLinks(content, foreground) {
       const hash = getSectionHash(anchor);
       const target = getJumpTarget(hash);
       if (!target) return;
-      if (window.lenis?.scrollTo) {
-        const offset = -(document.querySelector('.global-navigation')?.offsetHeight || 0);
-        window.lenis.scrollTo(target, { offset, force: true });
-      } else {
-        scrollToJumpTarget(target);
-      }
+      scrollToJumpTarget(target, window.lenis?.scrollTo ? window.lenis : null);
       focusJumpTarget(target);
     });
     list.append(createTag('li', {}, anchor));
@@ -259,7 +250,9 @@ export default function init(el) {
   }
 
   applyHeroOverlay(el);
-  if (el.classList.contains('merch-moment')) initNavHeight(el);
+  if (el.classList.contains('merch-moment')) {
+    initNavHeight(el).catch((e) => window.lana?.log(`Failed to load the nav height: ${e}`, { tags: 'rich-content', severity: 'error' }));
+  }
   if (viewports.hasViewportVariations) {
     const observer = new MutationObserver(() => applyHeroOverlay(el));
     observer.observe(el, { childList: true });
