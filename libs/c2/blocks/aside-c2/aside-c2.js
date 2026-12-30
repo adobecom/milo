@@ -56,7 +56,7 @@ function orderContent(el) {
 }
 
 function addOrderListeners(el) {
-  ['(width < 768px)', '(width < 1280px)'].forEach((query) => {
+  ['(width < 768px)', '(width < 1024px)', '(width < 1280px)'].forEach((query) => {
     window.matchMedia(query).addEventListener('change', () => orderContent(el));
   });
 }

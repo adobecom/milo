@@ -371,3 +371,30 @@ describe('C2 viewport inheritance in decorateSection', () => {
       .to.deep.equal(['Label', 'Frag B', 'Desktop B']);
   });
 });
+
+describe('C2 viewport inheritance with the tablet split', () => {
+  let meta;
+
+  before(() => {
+    setConfig({ codeRoot: '/libs', locales: { '': { ietf: 'en-US', tk: 'hah7vzn.css' } } });
+    meta = createTag('meta', { name: 'foundation', content: 'c2' });
+    document.head.append(meta);
+  });
+
+  after(() => meta.remove());
+
+  const texts = (block) => [...block.children]
+    .map((row) => [...row.children].map((c) => c.textContent.trim()).join('|'));
+
+  it('chains mobile, tablet portrait, tablet landscape and desktop', async () => {
+    const { block } = await loadBlockArea(`
+      <div class="quote hide-block">
+        <div><div>mobile-viewport</div></div><div><div>M0</div><div>M1</div></div>
+        <div><div>tablet-portrait-viewport</div></div><div><div></div><div>P1</div></div>
+        <div><div>tablet-landscape-viewport</div></div><div><div>L0</div><div></div></div>
+        <div><div>desktop-viewport</div></div><div><div></div><div></div></div>
+      </div>`);
+
+    expect(texts(block).filter((_, i) => i % 2)).to.deep.equal(['M0|M1', 'M0|P1', 'L0|P1', 'L0|P1']);
+  });
+});

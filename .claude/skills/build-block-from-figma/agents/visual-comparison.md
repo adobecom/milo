@@ -11,6 +11,8 @@ Use **Playwright MCP** for all browser interactions.
 |----------|-----------------|-------------|
 | S (mobile) | 375 px | Figma Mobile URL |
 | M (tablet) | 1024 px | Figma Tablet URL |
+| M (tablet portrait) | 900 px | Figma Tablet portrait URL |
+| M (tablet landscape) | 1100 px | Figma Tablet landscape URL |
 | L (desktop) | 1360 px | Figma Desktop URL |
 | XL (HD) | 1920 px | Figma HD URL |
 

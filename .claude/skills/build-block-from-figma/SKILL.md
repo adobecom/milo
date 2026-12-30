@@ -40,7 +40,7 @@ to read at the point it becomes relevant.
 | File | Purpose |
 |------|---------|
 | `design-tokens.md` | `--s2a-` token mapping rules, font-family exceptions, responsive token behaviour. |
-| `grid-system.md` | Breakpoints, column counts, container variants, n-up layouts, masonry. |
+| `grid-system.md` | Breakpoints, column counts, container variants, n-up layouts, masonry, per-viewport section metadata (`tablet-split`). |
 | `viewport-content.md` | Per-device content authoring spec, inheritance rules, `decorateViewportContent` API. |
 | `eds-patterns.md` | EDS block anatomy, shared utilities, CTA patterns, Fluffyjaws MCP usage. |
 | `acceptance-criteria.md` | JS/CSS rules, quality checklists, media-query syntax, token usage. |
@@ -64,6 +64,7 @@ Ask the user to provide the following before proceeding:
 | **Preview URL** | Yes | `http://localhost:6456/...`, `https://main--repo--org.aem.page/path`, or `https://main--repo--org.aem.live/path` |
 | **Figma URL — Mobile** (S, up to 767 px) | At least one Figma URL | frame link |
 | **Figma URL — Tablet** (M, 768–1279 px) | | frame link |
+| **Figma URL — Tablet portrait / landscape** (768–1023 px / 1024–1279 px) | | frame links — only when the design differs within tablet; use instead of the Tablet URL, never both |
 | **Figma URL — Desktop** (L, 1280–1440 px) | | frame link |
 | **Figma URL — HD** (XL, 1441 px +) | | frame link |
 | **Base branch** | No (default: `stage`) | `my-experiment`, `feature/viewport-parser` |
@@ -189,7 +190,9 @@ Before writing any code:
    (`decorateViewportContent`).
    **Load `references/viewport-content.md` now** — but only if the
    block's authored DOM contains `mobile-viewport`, `tablet-viewport`,
-   or `desktop-viewport` keywords.  If it does not, skip this reference.
+   `tablet-portrait-viewport`, `tablet-landscape-viewport` or
+   `desktop-viewport` keywords, or the user provided split tablet
+   frames.  If not, skip this reference.
 5. Read `libs/utils/utils.js` for `createTag` and any other helpers.
 6. Skim `libs/c2/blocks/section-metadata/section-metadata.css` for
    the grid/container system.
@@ -225,7 +228,7 @@ Figma MCP session expires:
 ```
 /tmp/build-block-figma/
   mobile.png
-  tablet.png
+  tablet.png            # or tablet-portrait.png + tablet-landscape.png
   desktop.png
   hd.png
 ```
@@ -251,7 +254,8 @@ Background      | solid  | gradient| gradient| gradient
 
 If an element (especially media — images, video, icons) appears in
 **any** Figma frame, explicitly flag which breakpoints include it and
-which do not.  Carry this inventory forward into Phase 4 as a
+which do not.  With split tablet frames, use separate Tablet portrait
+and Tablet landscape columns.  Carry this inventory forward into Phase 4 as a
 checklist — the implementation must match element presence per
 breakpoint exactly.
 

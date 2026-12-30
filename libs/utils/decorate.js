@@ -179,9 +179,22 @@ export function normalizeMasFieldText(cell, bodySize, fieldSelector = 'mas-field
     });
 }
 
+// CSS-wide keywords pass CSS.supports but are not positions.
+const CSS_WIDE_KEYWORDS = ['inherit', 'initial', 'unset', 'revert', 'revert-layer'];
+
+function applyObjectPosition(media, text) {
+  const [x, y = ''] = text.trim().toLowerCase().split(',');
+  const objectPosition = `${x} ${y}`.trim();
+  if (!objectPosition || CSS_WIDE_KEYWORDS.includes(objectPosition)
+    || !CSS.supports('object-position', objectPosition)) return false;
+  media.style.objectPosition = objectPosition;
+  media.classList.add('has-focalpoint');
+  return true;
+}
+
 export function handleFocalpoint(pic, child, removeChild) {
-  const image = pic.querySelector('img');
-  if (!child || !image) return;
+  const media = pic?.querySelector('img, video') ?? (pic?.matches?.('img, video') ? pic : null);
+  if (!child || !media) return false;
   let text = '';
   if (child.childElementCount === 2) {
     const dataElement = child.querySelectorAll('p')[1];
@@ -192,23 +205,44 @@ export function handleFocalpoint(pic, child, removeChild) {
     const childData = child.childNodes;
     if (removeChild) childData.forEach((c) => c.nodeType === Node.TEXT_NODE && c.remove());
   }
-  if (!text) return;
-  const directions = text.trim().toLowerCase().split(',');
-  const [x, y = ''] = directions;
-  image.style.objectPosition = `${x} ${y}`;
+  if (!text) return false;
+  return applyObjectPosition(media, text);
+}
+
+export function decorateMediaFocalpoints(container) {
+  if (!container) return;
+  container.querySelectorAll(':scope > p').forEach((position) => {
+    const media = position.previousElementSibling;
+    if (media && !position.querySelector('picture, img, video, a, button')
+      && handleFocalpoint(media, position)) position.remove();
+  });
+  // Same line: text next to the media, in the cell itself (single paragraph) or in a <p>.
+  [container, ...container.querySelectorAll(':scope > p')].forEach((el) => {
+    const media = el.querySelector(':scope > :is(picture, video, .video-container, .video-holder)');
+    const texts = [...el.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    const mediaEl = media?.matches('video') ? media : media?.querySelector('img, video');
+    if (mediaEl && texts.length === 1 && applyObjectPosition(mediaEl, texts[0].textContent)) {
+      texts[0].remove();
+    }
+  });
+}
+
+function getFocalPosition(title) {
+  if (!title?.startsWith('data-focal:')) return null;
+  const coords = title.split(':')[1]?.split(',');
+  if (coords?.length !== 2) return null;
+  const [x, y] = coords;
+  return `${x}% ${y}%`;
 }
 
 // Used in DA focal point feature
 export function setBackgroundFocus(pic) {
   const img = pic?.querySelector('img');
-  if (!img) return;
-  const { title } = img.dataset;
-  if (!title?.startsWith('data-focal:')) return;
-  const coords = title.split(':')[1]?.split(',');
-  if (coords?.length !== 2) return;
-  const [x, y] = coords;
+  const position = getFocalPosition(img?.dataset.title);
+  if (!position) return;
   delete img.dataset.title;
-  img.style.objectPosition = `${x}% ${y}%`;
+  img.style.objectPosition = position;
 }
 
 export async function decorateBlockBg(block, node, { useHandleFocalpoint = false, className = 'background' } = {}) {
@@ -671,24 +705,22 @@ export function decorateBlockKit(el, kits = {}) {
 
 /* Per-viewport content decoration */
 
-const VIEWPORT_QUERIES = {
-  'mobile-tablet-desktop': {
-    mobile: '(width < 768px)',
-    tablet: '(768px <= width < 1280px)',
-    desktop: '(width >= 1280px)',
-  },
-  'mobile-desktop': {
-    mobile: '(width < 1280px)',
-    desktop: '(width >= 1280px)',
-  },
-  'mobile-tablet': {
-    mobile: '(width < 768px)',
-    tablet: '(width >= 768px)',
-  },
-  mobile: { mobile: 'all' },
-  tablet: { tablet: 'all' },
-  desktop: { desktop: 'all' },
+const VIEWPORT_MIN_WIDTH = {
+  mobile: 0,
+  tablet: 768,
+  'tablet-portrait': 768,
+  'tablet-landscape': 1024,
+  desktop: 1280,
 };
+
+// Each authored viewport applies from its min width up to the next authored one's (first from 0).
+function getViewportQuery(vpKeys, i) {
+  const min = i ? VIEWPORT_MIN_WIDTH[vpKeys[i]] : 0;
+  const max = VIEWPORT_MIN_WIDTH[vpKeys[i + 1]];
+  if (min && max) return `(${min}px <= width < ${max}px)`;
+  if (max) return `(width < ${max}px)`;
+  return min ? `(width >= ${min}px)` : 'all';
+}
 
 export function cloneWithPreviewMetadata(source) {
   const clone = source.cloneNode(true);
@@ -745,6 +777,13 @@ function parseViewportContent(el) {
 
   warnDuplicateH1s(content);
 
+  if (content.tablet && (content['tablet-portrait'] || content['tablet-landscape'])) {
+    window.lana?.log('tablet-viewport combined with tablet-portrait/landscape-viewport', {
+      tags: 'viewport-content',
+      severity: 'warning',
+    });
+  }
+
   const allVariants = Object.values(content).flatMap(({ variants }) => variants);
 
   return { hasViewportVariations: true, content, allVariants };
@@ -755,13 +794,9 @@ function applyViewportContent(el, viewports) {
 
   const { content, allVariants } = viewports;
   const vpKeys = Object.keys(content);
-  const queryKey = vpKeys.join('-');
-  const queries = VIEWPORT_QUERIES[queryKey];
 
-  if (!queries) return;
-
-  vpKeys.forEach((viewport) => {
-    const mq = window.matchMedia(queries[viewport]);
+  vpKeys.forEach((viewport, i) => {
+    const mq = window.matchMedia(getViewportQuery(vpKeys, i));
     const { container, variants } = content[viewport];
     const children = [...container.children];
 
